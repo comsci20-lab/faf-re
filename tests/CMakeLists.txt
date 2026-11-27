@@ -22,12 +22,28 @@ add_test(NAME net_peer_transport COMMAND faf_peer_transport_tests)
 set_tests_properties(net_peer_transport PROPERTIES LABELS "Existing")
 
 # platform::net (issue #259): loopback sockets and the socket events the lockstep transport
-# waits on; Linux runs the same file on NetPosix.cpp (cmake/FafLinux.cmake).
+# waits on; Linux runs the same file on NetPosix.cpp (cmake/FafPosix.cmake).
 add_executable(faf_platform_net_tests EXCLUDE_FROM_ALL net/PlatformNetTests.cpp)
 target_link_libraries(faf_platform_net_tests PRIVATE faf_engine gtest_main)
 set_target_properties(faf_platform_net_tests PROPERTIES FOLDER "Tests/Net")
 add_test(NAME platform_net COMMAND faf_platform_net_tests)
 set_tests_properties(platform_net PROPERTIES LABELS "Net")
+
+# What the lobby puts on the wire for another player (LOBMSG_NewPeer): the Windows game's
+# bytes; Linux runs the same file (cmake/FafPosix.cmake).
+add_executable(faf_lobby_wire_tests EXCLUDE_FROM_ALL net/LobbyWireTests.cpp)
+target_link_libraries(faf_lobby_wire_tests PRIVATE faf_engine gtest_main)
+set_target_properties(faf_lobby_wire_tests PROPERTIES FOLDER "Tests/Net")
+add_test(NAME lobby_wire COMMAND faf_lobby_wire_tests)
+set_tests_properties(lobby_wire PROPERTIES LABELS "Net")
+
+# The game's TCP stream (moho/net/CNetTCPBuf.cpp), GPGNet's link and a live replay's stream: what
+# a read takes straight from the socket counts; Linux runs the same file (cmake/FafPosix.cmake).
+add_executable(faf_tcp_stream_tests EXCLUDE_FROM_ALL net/TcpStreamTests.cpp)
+target_link_libraries(faf_tcp_stream_tests PRIVATE faf_engine gtest_main)
+set_target_properties(faf_tcp_stream_tests PROPERTIES FOLDER "Tests/Net")
+add_test(NAME net_tcp_stream COMMAND faf_tcp_stream_tests)
+set_tests_properties(net_tcp_stream PROPERTIES LABELS "Net")
 
 # net_FastRetransmit (issue #237): a lost DATA packet's recovery with the
 # switch off and on, at a fast rate and at the game's rate.
@@ -36,6 +52,28 @@ target_link_libraries(faf_fast_retransmit_tests PRIVATE faf_engine gtest_main)
 set_target_properties(faf_fast_retransmit_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME net_fast_retransmit COMMAND faf_fast_retransmit_tests)
 set_tests_properties(net_fast_retransmit PROPERTIES LABELS "Existing")
+
+# The game channel (net_GameChannel): two connectors whose transports offer it carry their streams on a net channel
+# over loss, in order, and close as shipped; with the switch off they use the shipped DATA packets.
+add_executable(faf_game_channel_tests EXCLUDE_FROM_ALL net/GameChannelTests.cpp)
+target_link_libraries(faf_game_channel_tests PRIVATE faf_engine gtest_main)
+set_target_properties(faf_game_channel_tests PROPERTIES FOLDER "Tests/Net")
+add_test(NAME net_game_channel COMMAND faf_game_channel_tests)
+set_tests_properties(net_game_channel PROPERTIES LABELS "Net")
+
+# Network measurements (docs/NETWORK_MEASUREMENTS.md): beat delivery between N players over an impaired in-process
+# network, per carrier and console variables; one JSON object per run for tools/netbench. Not a test.
+add_executable(faf_netbench EXCLUDE_FROM_ALL net/NetBench.cpp)
+target_link_libraries(faf_netbench PRIVATE faf_engine)
+set_target_properties(faf_netbench PROPERTIES FOLDER "Tools")
+
+# The end of a UDP connector: Destroy, its thread's goodbyes, then the connector deleted with its
+# socket and event; Linux runs the same file (cmake/FafPosix.cmake).
+add_executable(faf_udp_connector_lifetime_tests EXCLUDE_FROM_ALL net/UdpConnectorLifetimeTests.cpp)
+target_link_libraries(faf_udp_connector_lifetime_tests PRIVATE faf_engine gtest_main)
+set_target_properties(faf_udp_connector_lifetime_tests PROPERTIES FOLDER "Tests/Net")
+add_test(NAME net_udp_connector_lifetime COMMAND faf_udp_connector_lifetime_tests)
+set_tests_properties(net_udp_connector_lifetime PROPERTIES LABELS "Net")
 
 # libjuice gathering against a STUN/TURN server (issue #228), run by hand:
 #   faf_juice_gather <host> <port> [<turn user> <turn password>]
@@ -123,8 +161,13 @@ add_test(NAME scripted_decal_placement COMMAND faf_scripted_decal_tests)
 set_tests_properties(scripted_decal_placement PROPERTIES LABELS "Render")
 
 # Engine addition: ImageCodec's DDS writer against the d3dx11_43.dll the process loads, so the
-# same exe checks Microsoft's on Windows and Wine's under Wine.
-add_executable(faf_image_codec_tests EXCLUDE_FROM_ALL image_codec/ImageCodecTests.cpp)
+# same exe checks Microsoft's on Windows and Wine's under Wine; and BC1 to BC3 on the CPU, as the
+# Vulkan backend decodes them for a device without BC textures, against DirectXTex and WARP, and
+# the formats it holds them in (VulkanCore.h, hence the Vulkan headers).
+add_executable(faf_image_codec_tests EXCLUDE_FROM_ALL image_codec/ImageCodecTests.cpp
+  image_codec/BlockCompressionTests.cpp image_codec/BlockCompressionCodecTests.cpp
+  image_codec/BlockCompressionWarpTests.cpp)
+target_include_directories(faf_image_codec_tests PRIVATE ${FAF_DEPENDENCIES_DIR}/vulkan/include)
 target_link_libraries(faf_image_codec_tests PRIVATE faf_engine gtest_main)
 set_target_properties(faf_image_codec_tests PROPERTIES FOLDER "Tests/Existing")
 add_test(NAME image_codec COMMAND faf_image_codec_tests)
@@ -242,6 +285,7 @@ add_subdirectory(remote)
 add_subdirectory(memory)
 add_subdirectory(tread_rotation)
 add_subdirectory(core)
+add_subdirectory(diagnostics)
 add_subdirectory(containers)
 add_subdirectory(lua)
 add_subdirectory(gal)
@@ -319,6 +363,7 @@ set(_faf_existing_test_targets
   faf_net_tests
   faf_peer_transport_tests
   faf_fast_retransmit_tests
+  faf_game_channel_tests
   faf_netlink_tests
   faf_profiler_tests
   faf_effect_scan_tests
@@ -371,13 +416,79 @@ set_target_properties(faf_occupation_manager_tests PROPERTIES FOLDER "Tests/Sim"
 add_test(NAME occupation_manager COMMAND faf_occupation_manager_tests)
 set_tests_properties(occupation_manager PROPERTIES LABELS "Sim")
 
+include(${CMAKE_SOURCE_DIR}/src/editor/graph/presets/EmbedGraphs.cmake)
+faf_embed_terrain_graphs(_faf_terrain_graph_files)
+# The map editor's terrain field library (src/editor/terrain, from FAF Studio): golden checksums at every thread count,
+# the Generate ops, the interop ops. Engine independent.
+add_executable(faf_editor_field_tests EXCLUDE_FROM_ALL editor/FieldTests.cpp editor/FieldLandTests.cpp editor/FieldInteropTests.cpp editor/ErosionTests.cpp
+  editor/MapTexturesTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMapTextures.cpp
+  editor/FieldStackTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdFieldStack.cpp
+  editor/GroundKindTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdGroundKind.cpp
+  editor/MaskGenTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMaskGen.cpp
+  editor/RecipeTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdRecipes.cpp
+  editor/RoundSixFieldTests.cpp
+  editor/RoundSevenFieldTests.cpp
+  editor/RoundEightFieldTests.cpp
+  editor/RoundNineFieldTests.cpp
+  editor/TextureSetsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdTexScale.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdTextureSets.cpp
+  editor/SlopeRulesTests.cpp
+  editor/ErosionSuiteTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdErosionSuite.cpp
+  editor/ScToolsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdScTools.cpp
+  editor/TerrainChecksTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdTerrainChecks.cpp
+  editor/MapLayoutTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMapLayout.cpp
+  editor/LayoutMarkersTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdLayoutMarkers.cpp
+  editor/AlphaGenTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdAlphaGen.cpp
+  editor/MissionTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMission.cpp
+  editor/ModProjectTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdModProject.cpp
+  editor/EffectMergeTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdEffectMerge.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdEmitter.cpp
+  editor/UnitLabTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdUnitLab.cpp
+  editor/EditorModsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdEditorMods.cpp
+  editor/UnitIconTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdUnitIcon.cpp
+  editor/RoundTwoFieldTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdKeptPaths.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdJsonTree.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/tools/EdSkeleton.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdDetailPass.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMissionImport.cpp
+  editor/SelectModesTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdSelectModes.cpp
+  editor/ViewMenuTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdViewMenu.cpp
+  editor/ScenarioInfoTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdScenarioInfo.cpp
+  editor/AssetCatalogTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdAssetCatalog.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdEmitter.cpp
+  editor/TerrainGraphTests.cpp ${_faf_terrain_graph_files} ${CMAKE_SOURCE_DIR}/src/editor/graph/EdTerrainGraph.cpp ${CMAKE_SOURCE_DIR}/src/editor/graph/EdTerrainNodes.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/graph/EdNodeGraph.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdJson.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdErosion.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldEro2.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldCore.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldFilt.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldGen.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldLand.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldSc.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldPath.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldInterop.cpp)
+target_include_directories(faf_editor_field_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(faf_editor_field_tests PRIVATE FAF_FIELD_CASES="${CMAKE_CURRENT_SOURCE_DIR}/editor/data/field_cases.lua"
+  FAF_EROSION_CASES="${CMAKE_CURRENT_SOURCE_DIR}/editor/data/erosion_cases.lua"
+  FAF_TERRAIN_GRAPHS="${CMAKE_CURRENT_SOURCE_DIR}/editor/data/graphs")
+target_compile_options(faf_editor_field_tests PRIVATE /EHsc -Wno-unused-function)
+target_link_libraries(faf_editor_field_tests PRIVATE gtest_main)
+set_target_properties(faf_editor_field_tests PROPERTIES FOLDER "Tests/Editor")
+add_test(NAME editor_field COMMAND faf_editor_field_tests)
+
 # The map editor height brush, symmetry check, height files and undo (src/editor/tools, src/editor/undo): exact symmetry,
 # byte-exact undo, height images read back as written.
 add_executable(faf_editor_brush_tests EXCLUDE_FROM_ALL editor/HeightBrushTests.cpp editor/HeightHistoryTests.cpp editor/SymmetryCheckTests.cpp editor/HeightFileTests.cpp
   editor/NewMapTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdNewMap.cpp
-  editor/MaskBrushTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMaskBrush.cpp
+  editor/PreviewTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdPreview.cpp
+  editor/MaskBrushTests.cpp editor/MaskEncodingTests.cpp editor/MaskBrushOptionsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMaskBrush.cpp
+  editor/BrushLibraryTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdBrushLibrary.cpp
+  editor/SymmetryFollowTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdSymmetryFollow.cpp
+  editor/ArrangeTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdArrange.cpp
+  editor/FindReplaceTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdFindReplace.cpp
+  editor/ScatterTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdScatter.cpp
+  editor/ModalTransformTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdModalTransform.cpp
+  editor/LooksTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLooks.cpp
+  editor/WaterMaskTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdWaterMasks.cpp
+  editor/InteropTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdInterop.cpp
+  editor/ShaderProfileTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdShaderProfiles.cpp
+  editor/LayerConvertTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdLayerConvert.cpp
+  editor/SymmetrizeTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdSymmetrize.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldSc.cpp
   editor/SaveFileTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdSaveFile.cpp
   editor/MarkerTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMarkers.cpp
+  editor/CameraFrameTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdCameraFrame.cpp
+  editor/ResizeTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdResize.cpp
+  editor/TerrainPathTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdTerrainPath.cpp
+  editor/TextureFilesTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdTextureFiles.cpp
+  editor/ScmTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdScm.cpp
   editor/DecalShapeTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdDecalShape.cpp
   editor/UnitTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdUnits.cpp
   editor/UnitFateTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdUnitFate.cpp
@@ -394,7 +505,7 @@ add_executable(faf_editor_brush_tests EXCLUDE_FROM_ALL editor/HeightBrushTests.c
   editor/PathingTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdPathing.cpp
   editor/PackageTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdPackage.cpp
   editor/WaterPresetTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdWaterPreset.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdJson.cpp
-  editor/LightingTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLighting.cpp
+  editor/LightingTests.cpp editor/ColourTextTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLighting.cpp
   editor/MarkerPresetTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdMarkerPreset.cpp
   editor/UnitPresetTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdUnitPreset.cpp
   editor/LayerPresetTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLayerPreset.cpp
@@ -409,12 +520,46 @@ add_executable(faf_editor_brush_tests EXCLUDE_FROM_ALL editor/HeightBrushTests.c
   editor/RecentMapsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdRecentMaps.cpp
   editor/VaultTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdVault.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdHttp.cpp
   editor/FafApiTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdFafApi.cpp
+  editor/CommandsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdCommands.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdWindowChrome.cpp
+  editor/KeymapTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdKeymap.cpp
+  editor/RoundSixTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdStrataThemes.cpp
+  editor/RoundSevenTests.cpp
+  editor/RoundEightTests.cpp
+  editor/RoundNineTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdPerf.cpp
+  editor/WorkspacesTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdWorkspaces.cpp
+  editor/StatusTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdStatus.cpp
+  editor/SettingsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdSettings.cpp
+  editor/TerrainExtrasTests.cpp
+  editor/MeshImportTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMeshImport.cpp
+  editor/RoundTwoAssetTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLuaTable.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdJsonTree.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/tools/EdUnitWizard.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdScaAnim.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMeshData.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMeshScan.cpp
+  editor/BuildersTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdBuilders.cpp
+  editor/ObjectsExtrasTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdMapStats.cpp
+  editor/EnvironmentExtrasTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLookMoods.cpp
+  editor/ShellExtrasTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdUserFiles.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdFramePacing.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdTipTally.cpp
+  editor/HomeModelTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdHomeModel.cpp
+  editor/AutosaveTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdAutosave.cpp
+  editor/HistoryTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdHistory.cpp
+  editor/HelpTopicsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdHelpTopics.cpp
+  editor/ProblemsTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdProblems.cpp
+  editor/CanvasFitTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdCanvasFit.cpp
+  editor/DdsSizeTests.cpp
+  editor/LuaApiTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLuaApi.cpp
+  editor/DebugRulesTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/EdDebugRules.cpp
+  editor/UnitCatalogTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdUnitCatalog.cpp
+  editor/LayoutTests.cpp
   editor/WaterBodiesEditTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdWaterBodies.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdLuaText.cpp
   ${CMAKE_SOURCE_DIR}/src/moho/sim/WaterBodies.cpp
   ${CMAKE_SOURCE_DIR}/src/editor/tools/EdHeightBrush.cpp ${CMAKE_SOURCE_DIR}/src/editor/tools/EdSymmetryCheck.cpp
+  ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdErosion.cpp ${CMAKE_SOURCE_DIR}/src/editor/terrain/EdFieldCore.cpp
   ${CMAKE_SOURCE_DIR}/src/editor/tools/EdHeightFile.cpp
   ${CMAKE_SOURCE_DIR}/src/editor/undo/EdHeightHistory.cpp)
 target_include_directories(faf_editor_brush_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(faf_editor_brush_tests PRIVATE FAF_UNITWIZ_DATA="${CMAKE_SOURCE_DIR}/src/editor/tools/data/unitwizdata.lua"
+  FAF_THEMES_DATA="${CMAKE_SOURCE_DIR}/src/editor/tools/data/envlib_themes.lua")
+# The terrain library (Water erode, Rain and Deposit) turns running out of memory into an op error.
+target_compile_options(faf_editor_brush_tests PRIVATE /EHsc)
 # The zlib the engine links: 1.2.3 on both architectures (src/CMakeLists.txt).
 target_link_libraries(faf_editor_brush_tests PRIVATE gtest_main ole32 windowscodecs zlib123 winhttp crypt32 shell32)
 set_target_properties(faf_editor_brush_tests PROPERTIES FOLDER "Tests/Editor")
@@ -423,12 +568,22 @@ set_tests_properties(editor_height_brush PROPERTIES LABELS "Editor")
 
 # The material editor's DDS files, read back by the engine's own decoder (so it links the engine).
 add_executable(faf_editor_bake_tests EXCLUDE_FROM_ALL editor/TextureBakeTests.cpp editor/SoundMuteTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/graph/EdTextureBake.cpp
-  ${CMAKE_SOURCE_DIR}/src/editor/graph/EdTextureGraph.cpp ${CMAKE_SOURCE_DIR}/src/editor/graph/EdNodeGraph.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdJson.cpp)
+  ${CMAKE_SOURCE_DIR}/src/editor/graph/EdTextureGraph.cpp ${CMAKE_SOURCE_DIR}/src/editor/graph/EdNodeGraph.cpp ${CMAKE_SOURCE_DIR}/src/editor/doc/EdJson.cpp
+  editor/ThemeTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/ui/EdTheme.cpp)
 target_include_directories(faf_editor_bake_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(faf_editor_bake_tests PRIVATE faf_engine gtest_main)
 set_target_properties(faf_editor_bake_tests PROPERTIES FOLDER "Tests/Editor")
 add_test(NAME editor_texture_bake COMMAND faf_editor_bake_tests)
 set_tests_properties(editor_texture_bake PROPERTIES LABELS "Editor")
+
+# Engine addition: the cue AudioEngine::Play hands out, which outlives a rebuild of the XACT engine
+# on a new sound output (src/moho/audio/RecoverableCue.h). Fake XACT cues and banks; no audio device.
+add_executable(faf_audio_tests EXCLUDE_FROM_ALL audio/AudioCueRecoveryTests.cpp)
+target_include_directories(faf_audio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(faf_audio_tests PRIVATE faf_engine gtest_main)
+set_target_properties(faf_audio_tests PROPERTIES FOLDER "Tests/Audio")
+add_test(NAME audio_cue_recovery COMMAND faf_audio_tests)
+set_tests_properties(audio_cue_recovery PROPERTIES LABELS "Audio")
 
 # The shell's mouse events from window-system events: wheel positions on the screen, as
 # WM_MOUSEWHEEL's (src/platform/shell/mouse.h). Shell.cpp is a client file, in faf_engine here;
@@ -444,6 +599,18 @@ target_link_libraries(faf_slab_tests PRIVATE faf_engine gtest_main)
 set_target_properties(faf_slab_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME slab_tests COMMAND faf_slab_tests)
 set_tests_properties(slab_tests PROPERTIES LABELS "Sim")
+
+# Swap-chain decisions (src/gpg/gal/backends/dxgi/DxgiSwapChainPolicy.h): header-only, no device.
+# Windows only: the header uses DXGI's own headers, which the Linux builds of faf_tests don't have.
+if(FAFRE_PLATFORM_WINDOWS)
+  add_executable(faf_dxgi_tests EXCLUDE_FROM_ALL dxgi/SwapChainPolicyTests.cpp)
+  target_include_directories(faf_dxgi_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  target_compile_features(faf_dxgi_tests PRIVATE cxx_std_20)
+  target_link_libraries(faf_dxgi_tests PRIVATE gtest_main)
+  set_target_properties(faf_dxgi_tests PROPERTIES FOLDER "Tests/Existing")
+  add_test(NAME dxgi_swap_chain_policy COMMAND faf_dxgi_tests)
+  set_tests_properties(dxgi_swap_chain_policy PROPERTIES LABELS "Existing")
+endif()
 
 # Every GoogleTest executable above and in the subdirectories. Keep this last: it sees only the
 # targets defined before it, so a test added below it is never built by faf_tests and ctest

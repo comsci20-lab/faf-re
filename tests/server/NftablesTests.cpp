@@ -19,16 +19,50 @@ namespace
     const std::string& part
   )
   {
-    return text.find(part) != std::string::npos;
+    return text.contains(part);
+  }
+
+  using faf::remote::net::IpAddress;
+  using faf::remote::net::MapIpv4;
+
+  [[nodiscard]] IpAddress Ip(
+    const char* const text
+  )
+  {
+    IpAddress address{};
+    EXPECT_TRUE(faf::remote::net::ParseAddress(text, address)) << text;
+    return address;
   }
 
   TEST(
     Nftables,
-    AddressText
+    ElementText
   )
   {
-    EXPECT_EQ(faf::server::NftablesAddressText(0xC0A82A4Du), "192.168.42.77");
-    EXPECT_EQ(faf::server::NftablesAddressText(0x0A000001u), "10.0.0.1");
+    EXPECT_EQ(faf::server::NftablesElementText(MapIpv4(0xC000024Du)), "192.0.2.77");
+    EXPECT_EQ(faf::server::NftablesElementText(MapIpv4(0xC6336401u)), "198.51.100.1");
+    EXPECT_EQ(faf::server::NftablesElementText(Ip("2001:db8:aa:bb:1:2:3:4")), "2001:db8:aa:bb::/64");
+  }
+
+  // Issue #160: IPv6 addresses go into their own set by /64; one /64 is one element.
+  TEST(
+    Nftables,
+    Ipv6ListedByPrefix
+  )
+  {
+    SNftablesConfig config;
+    config.port = 27050;
+    config.listed = {Ip("2001:db8:aa:bb::10"), MapIpv4(0xC000024Du), Ip("2001:db8:aa:bb::20"), Ip("2001:db8:cc::1")};
+    config.unlistedPerSourcePps = 100;
+    const std::string rules = MakeNftablesRuleset(config);
+    EXPECT_TRUE(Has(rules, "set listed6 {\n    type ipv6_addr\n    flags interval\n"));
+    EXPECT_TRUE(Has(rules, "elements = { 2001:db8:aa:bb::/64, 2001:db8:cc::/64 }"));
+    EXPECT_TRUE(Has(rules, "elements = { 192.0.2.77 }"));
+    EXPECT_TRUE(Has(rules, "udp dport 27050 ip6 saddr @listed6 counter accept"));
+    EXPECT_TRUE(
+      Has(rules, "meter faf_server_27050_unlisted6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate 100/second")
+    );
+    EXPECT_LT(rules.find("@listed6 counter accept"), rules.find("counter drop comment \"unlisted\""));
   }
 
   TEST(
@@ -38,11 +72,11 @@ namespace
   {
     SNftablesConfig config;
     config.port = 27050;
-    config.listed = {0xC0A82A4Du, 0x0A000001u};
+    config.listed = {MapIpv4(0xC000024Du), MapIpv4(0xC6336401u)};
     const std::string rules = MakeNftablesRuleset(config);
     EXPECT_TRUE(Has(rules, "table inet faf_server_27050 {"));
     EXPECT_TRUE(Has(rules, "delete table inet faf_server_27050\n")) << "loading it twice must replace, not add";
-    EXPECT_TRUE(Has(rules, "elements = { 192.168.42.77, 10.0.0.1 }"));
+    EXPECT_TRUE(Has(rules, "elements = { 192.0.2.77, 198.51.100.1 }"));
     EXPECT_TRUE(Has(rules, "udp dport 27050 ip saddr @listed4 counter accept"));
     EXPECT_FALSE(Has(rules, "meter")) << "no admission path";
     EXPECT_TRUE(Has(rules, "udp dport 27050 counter drop comment \"unlisted\""));

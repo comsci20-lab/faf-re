@@ -3,6 +3,11 @@
 // canvas, with Details for the selected node and a palette; every emitter plays in the particle view.
 
 #include "editor/ui/EdParticleEditor.h"
+
+#include "editor/doc/EdEffectMerge.h"
+#include "editor/doc/EdModProject.h"
+#include "gpg/core/utils/Logging.h"
+#include "editor/ui/EdControls.h"
 #include "editor/ui/EdUiScale.h"
 
 #include "editor/doc/EdMapFile.h"
@@ -158,6 +163,7 @@ namespace faf::editor
     mKeySelected = -1;
     mEffectName = effectName;
     mEffectPaths = gamePaths;
+    mOpenedPaths = gamePaths;
     mGraphClean = mGraph->Changes();
     mGraphBuilt = ~std::uint64_t{0};
     mGraphUndo = {mGraph->Save()};
@@ -177,8 +183,9 @@ namespace faf::editor
       return;
     }
     mGraphBuilt = mGraph->Changes();
-    std::string error;
-    if (!GraphEmitters(*mGraph, mFxEmitters, error)) {
+    if (auto emitters = GraphEmitters(*mGraph); emitters) {
+      mFxEmitters = std::move(*emitters);
+    } else {
       mFxEmitters.clear();
     }
     // A preview per emitter: kept (with its particles' age) while the count stays, the new settings taken.
@@ -204,12 +211,14 @@ namespace faf::editor
     std::string paths;
     for (const std::string& path : effect.paths) {
       std::string text;
-      EmitterBlueprint emitter;
-      std::string error;
-      if (!ReadGameFile(path, text) || !ParseEmitter(text, emitter, error)) {
+      if (!ReadGameFile(path, text)) {
         continue; // a beam or trail in the list, or a file FAF's data no longer has
       }
-      emitters.emplace_back(FileBase(path), std::move(emitter));
+      auto emitter = ParseEmitter(text);
+      if (!emitter) {
+        continue;
+      }
+      emitters.emplace_back(FileBase(path), std::move(*emitter));
       paths += (paths.empty() ? "" : ";") + path;
     }
     if (emitters.empty()) {
@@ -221,6 +230,18 @@ namespace faf::editor
     return true;
   }
 
+  namespace
+  {
+    std::vector<EffectTemplate> (*sTemplateSource)() = nullptr;
+  } // namespace
+
+  void EdParticleEditor::SetTemplateSource(
+    std::vector<EffectTemplate> (*source)()
+  )
+  {
+    sTemplateSource = source;
+  }
+
   void EdParticleEditor::ListTemplates()
   {
     if (mTemplatesListed) {
@@ -228,8 +249,18 @@ namespace faf::editor
     }
     mTemplatesListed = true;
     std::string text;
+    if (sTemplateSource != nullptr) {
+      mTemplates = sTemplateSource();
+    }
+    // The text parser's for anything the module import didn't give (or all of them without it).
     if (ReadGameFile("/lua/EffectTemplates.lua", text)) {
-      mTemplates = ParseEffectTemplates(text);
+      for (EffectTemplate& parsed : ParseEffectTemplates(text)) {
+        if (std::none_of(mTemplates.begin(), mTemplates.end(), [&parsed](const EffectTemplate& known) {
+          return known.name == parsed.name;
+        })) {
+          mTemplates.push_back(std::move(parsed));
+        }
+      }
       std::sort(mTemplates.begin(), mTemplates.end(), [](const EffectTemplate& a, const EffectTemplate& b) {
         return LowerName(a.name) < LowerName(b.name);
       });
@@ -279,10 +310,104 @@ namespace faf::editor
       return;
     }
     mGraphUndoAt = redo ? mGraphUndoAt + 1 : mGraphUndoAt - 1;
-    std::string error;
-    (void)mGraph->Load(mGraphUndo[mGraphUndoAt], error);
+    (void)mGraph->Load(mGraphUndo[mGraphUndoAt]);
     mGraphSnap = mGraph->Changes();
     mGraphClean = ~std::uint64_t{0};
+  }
+
+  bool EdParticleEditor::SaveToMod()
+  {
+    if (mFlatMode) {
+      if (mModFolder.empty()) {
+        mStatus = "Open a mod project first (Units workspace, Mod project)";
+        return false;
+      }
+      std::string text;
+      std::expected<FlatBlueprint, std::string> game;
+      if (mGamePath.empty() || !ReadGameFile(mGamePath, text) || !(game = ParseFlatBlueprint(text))) {
+        mStatus = "Only a beam or trail of the game's goes into a mod project as a change";
+        return false;
+      }
+      const EffectModBlueprint bp = FlatModBlueprint(*game, mFlat, mGamePath);
+      if (bp.text.empty()) {
+        mStatus = "Nothing changed from the game's " + mGamePath;
+        return false;
+      }
+      if (const auto written = ModWriteGenerated(mModFolder, EffectModFile(mGamePath), bp.text); !written) {
+        mStatus = "Can't: " + written.error();
+        return false;
+      }
+      mStatus = "Wrote " + EffectModFile(mGamePath) + " into the mod project " + mModName +
+        (bp.replaced ? " (replaces the game's: " + bp.why + ")" : " (" + std::to_string(bp.changed) + " changes)");
+      gpg::Logf("editor: particle editor: %s", mStatus.c_str());
+      return true;
+    }
+    SyncGraph();
+    return SaveEmittersToMod(mFxEmitters, mOpenedPaths);
+  }
+
+  bool EdParticleEditor::SaveEmittersToMod(
+    const std::vector<std::pair<std::string, EmitterBlueprint>>& emitters,
+    const std::string& paths
+  )
+  {
+    if (mModFolder.empty()) {
+      mStatus = "Open a mod project first (Units workspace, Mod project)";
+      return false;
+    }
+    std::vector<std::string> sources;
+    for (std::size_t start = 0; start < paths.size();) {
+      const std::size_t end = paths.find(';', start);
+      const std::string path = paths.substr(start, end == std::string::npos ? std::string::npos : end - start);
+      if (!path.empty() && !path.starts_with("/maps/")) {
+        sources.push_back(path);
+      }
+      if (end == std::string::npos) {
+        break;
+      }
+      start = end + 1;
+    }
+    int merges = 0;
+    int replaced = 0;
+    int own = 0;
+    int same = 0;
+    std::string why;
+    for (const auto& [name, emitter] : emitters) {
+      const auto source = std::find_if(sources.begin(), sources.end(), [&](const std::string& path) {
+        return FileBase(path) == name;
+      });
+      std::string text;
+      std::string relative;
+      std::expected<EmitterBlueprint, std::string> game;
+      std::string gameText;
+      if (source != sources.end() && ReadGameFile(*source, gameText) && (game = ParseEmitter(gameText))) {
+        const EffectModBlueprint bp = EmitterModBlueprint(*game, emitter, *source);
+        if (bp.text.empty()) {
+          ++same;
+          continue;
+        }
+        (bp.replaced ? replaced : merges) += 1;
+        if (bp.replaced && why.empty()) {
+          why = name + ": " + bp.why;
+        }
+        text = bp.text;
+        relative = EffectModFile(*source);
+      } else {
+        // An emitter of the effect's own: written whole; its id is its place in the mod.
+        text = std::string(kModProjectMark) + "\n" + WriteEmitter(emitter);
+        relative = "effects/emitters/" + name + ".bp";
+        ++own;
+      }
+      if (const auto written = ModWriteGenerated(mModFolder, relative, text); !written) {
+        mStatus = "Can't: " + written.error();
+        return false;
+      }
+    }
+    mStatus = "Mod project " + mModName + ": " + std::to_string(merges) + " merge(s), " + std::to_string(replaced) +
+      " replacement(s), " + std::to_string(own) + " emitter(s) of its own, " + std::to_string(same) + " unchanged" +
+      (why.empty() ? std::string() : "; replaced because " + why);
+    gpg::Logf("editor: particle editor: %s", mStatus.c_str());
+    return merges + replaced + own > 0;
   }
 
   bool EdParticleEditor::SaveGraph(
@@ -397,10 +522,7 @@ namespace faf::editor
     std::map<std::string, std::vector<const NodeType*>> byCategory;
     const std::string filter = LowerName(mPaletteFilter);
     for (const auto& type : mGraph->Registry().All()) {
-      if (
-        type->isOutput ||
-        (!filter.empty() && LowerName(type->title + " " + type->category).find(filter) == std::string::npos)
-      ) {
+      if (type->isOutput || (!filter.empty() && !LowerName(type->title + " " + type->category).contains(filter))) {
         continue;
       }
       byCategory[type->category].push_back(type.get());
@@ -417,7 +539,7 @@ namespace faf::editor
           ImGui::Text("%s", type->title.c_str());
           ImGui::EndDragDropSource();
         }
-        ImGui::SetItemTooltip("%s\n\nDouble-click or drag into the graph.", type->help.c_str());
+        EdSetItemTooltip("%s\n\nDouble-click or drag into the graph.", type->help.c_str());
       }
     }
   }
@@ -482,7 +604,7 @@ namespace faf::editor
       case ParamKind::Float:
       case ParamKind::Int: {
         const float speed = std::max((def.max - def.min) / 400.0f, 0.001f);
-        changed = ImGui::DragFloat(def.name.c_str(), &value.value[0], speed, def.min, def.max, "%.3f");
+        changed = FillDragFloat(def.name.c_str(), &value.value[0], speed, def.min, def.max, "%.3f");
         break;
       }
       case ParamKind::Bool: {
@@ -493,7 +615,7 @@ namespace faf::editor
       }
       case ParamKind::Choice: {
         const int current = std::clamp(static_cast<int>(value.value[0]), 0, static_cast<int>(def.choices.size()) - 1);
-        if (ImGui::BeginCombo(def.name.c_str(), def.choices[static_cast<std::size_t>(current)].c_str())) {
+        if (EdBeginCombo(def.name.c_str(), def.choices[static_cast<std::size_t>(current)].c_str())) {
           for (std::size_t c = 0; c < def.choices.size(); ++c) {
             if (ImGui::Selectable(def.choices[c].c_str(), static_cast<int>(c) == current)) {
               value.value[0] = static_cast<float>(c);
@@ -522,7 +644,7 @@ namespace faf::editor
         break;
       }
       if (!def.help.empty()) {
-        ImGui::SetItemTooltip("%s", def.help.c_str());
+        EdSetItemTooltip("%s", def.help.c_str());
       }
       ImGui::PopID();
       if (changed) {
@@ -540,8 +662,8 @@ namespace faf::editor
   {
     bool changed = false;
     ImGui::SetNextItemWidth(Em(120.0f));
-    changed |= ImGui::DragFloat("Time range", &range, 0.1f, 0.1f, 1000.0f, "%.2f");
-    ImGui::SetItemTooltip("The curve's time axis in ticks (10 a second)");
+    changed |= FillDragFloat("Time range", &range, 0.1f, 0.1f, 1000.0f, "%.2f");
+    EdSetItemTooltip("The curve's time axis in ticks (10 a second)");
     const float span = range > 0.0f ? range : 1.0f;
     float low = info != nullptr ? info->viewMin : 0.0f;
     float high = info != nullptr ? info->viewMax : 1.0f;
@@ -613,18 +735,18 @@ namespace faf::editor
       );
     }
     if (hovered) {
-      ImGui::SetTooltip("%s", hoverKey >= 0 ? "Drag to move; right-click removes" : "Double-click to add a key");
+      EdSetTooltip("%s", hoverKey >= 0 ? "Drag to move; right-click removes" : "Double-click to add a key");
     }
     if (mKeySelected >= 0 && static_cast<std::size_t>(mKeySelected) < keys.size()) {
       EmitterKey& key = keys[static_cast<std::size_t>(mKeySelected)];
       ImGui::SetNextItemWidth(Em(90.0f));
-      changed |= ImGui::DragFloat("Time", &key.x, 0.05f, 0.0f, span, "%.3f");
+      changed |= FillDragFloat("Time", &key.x, 0.05f, 0.0f, span, "%.3f");
       ImGui::SameLine();
       ImGui::SetNextItemWidth(Em(90.0f));
-      changed |= ImGui::DragFloat("Value", &key.y, 0.01f, 0.0f, 0.0f, "%.3f");
+      changed |= FillDragFloat("Value", &key.y, 0.01f, 0.0f, 0.0f, "%.3f");
       ImGui::SameLine();
       ImGui::SetNextItemWidth(Em(90.0f));
-      changed |= ImGui::DragFloat("Spread", &key.z, 0.01f, 0.0f, 0.0f, "%.3f");
+      changed |= FillDragFloat("Spread", &key.z, 0.01f, 0.0f, 0.0f, "%.3f");
     } else {
       ImGui::TextDisabled("%zu key(s). Click a key to edit its numbers.", keys.size());
     }

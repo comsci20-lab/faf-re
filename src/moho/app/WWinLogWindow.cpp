@@ -371,6 +371,20 @@ moho::WWinLogWindow::WWinLogWindow()
   mSavedY = preferences->GetInteger(fa::string(kLogWindowYPreferenceKey), kLogWindowGeometryFallback);
   mSavedX = preferences->GetInteger(fa::string(kLogWindowXPreferenceKey), kLogWindowGeometryFallback);
   SetBounds(mSavedX, mSavedY, mSavedWidth, mSavedHeight);
+  // Every change to the output goes through AppendOutput or Clear, which ask for a frame; an idle
+  // log window draws nothing (SDL's software renderer drew the whole window every game frame).
+  SetIdleRefreshMs(0u);
+
+  // wxDialog's constructor (0x004F3F8A) got no parent, so the 2.4.2 window library's dialog
+  // creation made the app's top window (the main frame) its owner: the log window stayed above
+  // the game and had no taskbar or Alt+Tab entry. Hovering the game still focuses it
+  // (WRenViewport::OnMouseEnter), which activates the frame but no longer lifts it over the log.
+  if (sMainWindow != nullptr) {
+    SetOwner(sMainWindow->GetPlatformWindow());
+  }
+  // Its style, 0x20000840 (caption, system menu, resize border), had no minimize or maximize box.
+  // A minimized owned window has no taskbar button and would sit as a bare title bar on the desktop.
+  SetDialogFrame();
 
   RebuildVisibleLinesFromControls();
 }
@@ -458,6 +472,7 @@ void moho::WWinLogWindow::Clear()
   mOutput.clear();
   mFirstVisibleLine = 0;
   mOwnerTarget->ResetCommittedLinesFromReplayBuffer(mBufferedLines);
+  RequestRedraw();
 }
 
 void moho::WWinLogWindow::AppendOutput(
@@ -480,6 +495,7 @@ void moho::WWinLogWindow::AppendOutput(
     mOutput.erase(mOutput.begin(), mOutput.begin() + static_cast<std::ptrdiff_t>(kMaxCommittedLogLines / 2u));
   }
   mScrollToEnd = true;
+  RequestRedraw();
 }
 bool moho::WWinLogWindow::ShouldDisplayCommittedLine(
   const CWinLogLine& line
@@ -567,6 +583,7 @@ void moho::WWinLogWindow::RebuildVisibleLinesFromControls()
   mFilterText = gpg::STR_ToLower(mFilterEdit.data());
 
   mOutput.clear();
+  RequestRedraw();
   mFirstVisibleLine = 0;
   mBufferedLines.clear();
 

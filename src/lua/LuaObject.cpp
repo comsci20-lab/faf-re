@@ -2,12 +2,12 @@
 #include "legacy/math/X87Math.h"
 #include <Windows.h>
 #include <array>
+#include <bit>
 #include <unordered_set>
 #include <vector>
 #include <thread>
 #include <mutex>
 #include <atomic>
-#include <xmmintrin.h>
 #include <bit>
 #include <algorithm>
 #include <cerrno>
@@ -19,6 +19,7 @@
 #include <cstdarg>
 #include <cstdint>
 #include <cstdlib>
+#include <span>
 #include <cstring>
 #include <ctime>
 #include <io.h>
@@ -60,56 +61,16 @@
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/console/CConCommand.h"
+#if FAFRE_PLATFORM_POSIX
+#include "platform/posix/NativePath.h"
+
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace LuaPlus;
 
 extern "C" int luaG_checkcode(const Proto* f);
-
-/**
- * Legacy CRT `_iob[]` global array shim.
- *
- * The old MSVCRT exported `_iob` as `FILE _iob[_IOB_ENTRIES]` via
- * `__imp___iob`. UCRT removed the global in favor of `__acrt_iob_func()`,
- * but third-party .lib files compiled against the old CRT (e.g. LuaPlus's
- * `lauxlib.obj`, `lbaselib.obj`, `liolib.obj`) still reference
- * `__imp___iob`. Provide a private backing array so the link resolves; the
- * streams are not functional — callers that actually use them will route
- * through `__iob_func()` above which dispatches to UCRT at runtime.
- */
-#if defined(_DLL)
-// Linked statically (/MT), the CRT's own _file.obj defines `_iob`.
-extern "C" __declspec(selectany) std::FILE _iob[20]{};
-#endif
-
-/**
- * Address: 0x00A89E54 (legacy CRT compat thunk)
- *
- * What it does:
- * Returns the base of the legacy `_iob[]` array. On UCRT, dispatches to
- * `__acrt_iob_func(0)` from `ucrtbase.dll` (the modern replacement) and
- * falls back to a static placeholder array if the symbol is unavailable.
- * Provided here because UCRT does not export `__iob_func` directly.
- */
-extern "C" std::FILE* __cdecl __iob_func(
-  void
-)
-{
-  using AcrtIobFunc = std::FILE*(__cdecl*)(unsigned int);
-  static AcrtIobFunc sAcrtIobFunc = []() noexcept -> AcrtIobFunc {
-    HMODULE const ucrtModule = ::GetModuleHandleA("ucrtbase.dll");
-    if (ucrtModule == nullptr) {
-      return nullptr;
-    }
-    return reinterpret_cast<AcrtIobFunc>(reinterpret_cast<void (*)()>(::GetProcAddress(ucrtModule, "__acrt_iob_func")));
-  }();
-
-  if (sAcrtIobFunc != nullptr) {
-    return sAcrtIobFunc(0u);
-  }
-
-  static std::FILE sLegacyIobFallback[20]{};
-  return sLegacyIobFallback;
-}
 
 // FUN_00923F20 / FUN_00923F40 are recovered once, further down this file, as
 // the `extern "C"` pair that `luaHelper_Realloc` / `luaHelper_Free` point at.
@@ -346,7 +307,7 @@ void luaD_growstack(lua_State* L, int n);
 void luaS_freeall(lua_State* L);
 const char* luaO_pushvfstring(lua_State* L, const char* fmt, va_list argp);
 int _errorfb(lua_State* L, int level);
-void luaG_runerror(lua_State* L, const char* format, ...);
+[[noreturn]] void luaG_runerror(lua_State* L, const char* format, ...);
 void luaV_concat(lua_State* L, int total, int last);
 int luaV_tostring(lua_State* L, TObject* obj);
 int luaV_equalval(lua_State* L, const TObject* left, const TObject* right);
@@ -384,7 +345,7 @@ Table* luaT_getmetatable(lua_State* L, const TObject* o);
 const TObject* luaV_tonumber(const TObject* obj, TObject* outNumber);
 int luaV_lessthan(lua_State* L, const TObject* l, const TObject* r);
 int luaH_next(lua_State* L, Table* table, TObject* key);
-void luaG_errormsg(lua_State* L);
+[[noreturn]] void luaG_errormsg(lua_State* L);
 
 /**
  * Address: 0x00D474D8 (luaT_typenames)
@@ -562,10 +523,10 @@ static void close_state(
  */
 void lua_setusergcfunction(
   lua_State* const state,
-  void(__cdecl* userGCFunction)(void*)
+  void(__cdecl* userGCFunction)(GCState*)
 )
 {
-  state->l_G->userGCFunction = reinterpret_cast<void(__cdecl*)(GCState*)>(userGCFunction);
+  state->l_G->userGCFunction = userGCFunction;
 }
 
 /**
@@ -640,7 +601,7 @@ lua_State* lua_newthread(
   luaC_checkGC(state);
 
   lua_State* const newThread = luaE_newthread(state);
-  auto* const threadObject = reinterpret_cast<GCObject*>(newThread);
+  auto* const threadObject = valtogco(newThread);
   TObject* const top = state->top;
   top->tt = static_cast<int>(threadObject->gch.tt);
   top->value.p = threadObject;

@@ -1,4 +1,5 @@
 #pragma once
+#include <utility>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -26,9 +27,9 @@ namespace gpg
     Warn = 2,
   };
 
-  inline constexpr int kDebug = static_cast<int>(LogSeverity::Debug);
-  inline constexpr int kInfo = static_cast<int>(LogSeverity::Info);
-  inline constexpr int kWarn = static_cast<int>(LogSeverity::Warn);
+  inline constexpr int kDebug = std::to_underlying(LogSeverity::Debug);
+  inline constexpr int kInfo = std::to_underlying(LogSeverity::Info);
+  inline constexpr int kWarn = std::to_underlying(LogSeverity::Warn);
 
   class LogTarget;
 
@@ -245,7 +246,7 @@ namespace gpg
   private:
     struct StreamBuffer : DListItem<StreamBuffer>
     {
-      std::uint8_t bytes[0x1000]{};
+      char bytes[0x1000]{};
     };
     static_assert(sizeof(StreamBuffer) == 0x1008, "PipeBuf::StreamBuffer size must be 0x1008");
 
@@ -255,8 +256,8 @@ namespace gpg
 
     std::mutex mMutex{};
     DList<StreamBuffer, void> mChunks{};
-    std::uint8_t* mReadLimit{};
-    std::uint8_t* mWriteCommit{};
+    char* mReadLimit{};
+    char* mWriteCommit{};
   };
 
   /**

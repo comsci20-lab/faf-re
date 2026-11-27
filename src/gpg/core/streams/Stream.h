@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <stdexcept>
+#include <utility>
 
 #include "gpg/core/containers/FastVector.h"
 #include "gpg/core/containers/String.h"
@@ -241,7 +242,7 @@ namespace gpg
      * What it does:
      * Writes one byte span through inline-buffer fast path or virtual write fallback.
      */
-    void Write(const char* buf, size_t size);
+    void Write(const void* buf, size_t size);
 
     /**
      * Address: 0x004CCD80 (FUN_004CCD80)
@@ -267,11 +268,12 @@ namespace gpg
      * Endianness: bytes are emitted as-is (little-endian on x86).
      */
     template <class T>
-    std::enable_if_t<std::is_trivially_copyable_v<T> && !std::is_pointer_v<T> && !std::is_enum_v<T>, void> Write(
+      requires(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T> && !std::is_enum_v<T>)
+    void Write(
       const T& value
     )
     {
-      Write(reinterpret_cast<const char*>(&value), sizeof(T));
+      Write(&value, sizeof(T));
     }
 
     /**
@@ -280,13 +282,13 @@ namespace gpg
      * Write enum by its underlying integral type.
      */
     template <class E>
-    std::enable_if_t<std::is_enum_v<E>, void> Write(
+      requires std::is_enum_v<E>
+    void Write(
       const E value
     )
     {
-      using U = std::underlying_type_t<E>;
-      U tmp = static_cast<U>(value);
-      Write(reinterpret_cast<const char*>(&tmp), sizeof(U));
+      const auto tmp = std::to_underlying(value);
+      Write(&tmp, sizeof(tmp));
     }
 
     /**
@@ -295,11 +297,12 @@ namespace gpg
      * Write fixed-size C array (e.g., byte blobs).
      */
     template <class T, std::size_t N>
-    std::enable_if_t<std::is_trivially_copyable_v<T>, void> Write(
+      requires std::is_trivially_copyable_v<T>
+    void Write(
       const T (&arr)[N]
     )
     {
-      Write(reinterpret_cast<const char*>(arr), sizeof(arr));
+      Write(arr, sizeof(arr));
     }
 
     /**
@@ -323,7 +326,7 @@ namespace gpg
      * What it does:
      * Reads one byte span from inline read window or virtual read fallback.
      */
-    size_t Read(char* buf, size_t size);
+    size_t Read(void* buf, size_t size);
 
     /**
      * Address: 0x004CCC10 (FUN_004CCC10)

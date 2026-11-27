@@ -61,6 +61,7 @@
 #include "moho/task/CTaskThread.h"
 #include "moho/ui/IUIManager.h"
 #include "moho/ui/UiWorldShapes.h"
+#include "platform/Window.h"
 #if FAF_SERVER_MODE
 #include "remote/client/OracleGolden.h"
 #include "remote/client/ServerConnect.h"
@@ -553,15 +554,10 @@ namespace
     fa::vector<fa::string>& args
   )
   {
-    fa::string failureReason;
-    if (
-      moho::REJOIN_BeginSetup(
-        args[0].c_str(),
-        std::atoi(args[1].c_str()),
-        static_cast<unsigned short>(std::atoi(args[2].c_str())),
-        &failureReason
-      )
-    ) {
+    const auto begun = moho::REJOIN_BeginSetup(
+      args[0].c_str(), std::atoi(args[1].c_str()), static_cast<unsigned short>(std::atoi(args[2].c_str()))
+    );
+    if (begun) {
       // The launcher, if there is one, still wants this game's results.
       if (moho::CFG_GetArgOption("/gpgnet", 1, &args) && !args.empty()) {
         u_long address = 0;
@@ -577,6 +573,7 @@ namespace
       (void)moho::UI_StartRejoinScreen();
       return;
     }
+    const fa::string& failureReason = begun.error();
     gpg::Warnf("REJOIN: refused: %s", failureReason.c_str());
     moho::WIN_OkBox("Ack!", gpg::STR_Printf("Unable to rejoin the game.\n\n%s", failureReason.c_str()).c_str());
     (void)moho::UI_StartSplashScreens();
@@ -977,48 +974,6 @@ namespace
     return value.equals_no_case("windowed");
   }
 
-  /**
-   * Pulls a saved window origin back onto the monitor nearest to it.
-   *
-   * The bound is the far edge minus the window extent, not the far edge
-   * itself. Clamping the origin to rcMonitor.right/bottom is the degenerate
-   * case: it places the top-left corner exactly on the edge the window is
-   * meant to stay inside, so the whole frame ends up past it. A saved
-   * y of 5978 came back as 1440 on a 2560x1440 monitor - technically clamped,
-   * entirely invisible - which read as the engine having drawn nothing.
-   */
-  void ClampPositionToMonitor(
-    ShellPoint* const inOutPosition,
-    const std::uint32_t width,
-    const std::uint32_t height
-  )
-  {
-    if (inOutPosition == nullptr) {
-      return;
-    }
-
-    const POINT monitorPoint{inOutPosition->x, inOutPosition->y};
-    const HMONITOR monitor = ::MonitorFromPoint(monitorPoint, MONITOR_DEFAULTTONEAREST);
-    MONITORINFO monitorInfo{};
-    monitorInfo.cbSize = sizeof(monitorInfo);
-    if (monitor == nullptr || ::GetMonitorInfoW(monitor, &monitorInfo) == FALSE) {
-      return;
-    }
-
-    // A window wider or taller than the monitor cannot fit; the max() then
-    // wins and the origin sits on the near edge, which is the best available.
-    const LONG rightBound = monitorInfo.rcMonitor.right - static_cast<LONG>(width);
-    const LONG bottomBound = monitorInfo.rcMonitor.bottom - static_cast<LONG>(height);
-
-    const LONG clampedX =
-      (std::max)(monitorInfo.rcMonitor.left, (std::min)(static_cast<LONG>(inOutPosition->x), rightBound));
-    const LONG clampedY =
-      (std::max)(monitorInfo.rcMonitor.top, (std::min)(static_cast<LONG>(inOutPosition->y), bottomBound));
-
-    inOutPosition->x = static_cast<std::int32_t>(clampedX);
-    inOutPosition->y = static_cast<std::int32_t>(clampedY);
-  }
-
   void ApplyPackedAntiAliasing(
     gpg::gal::Head& head,
     const std::int32_t packedAntiAliasing
@@ -1124,6 +1079,51 @@ namespace
     moho::SetupAntiAliasingSettings();
   }
 } // namespace
+
+namespace moho
+{
+  /**
+   * Pulls a saved window origin back onto the monitor nearest to it.
+   *
+   * The bound is the far edge minus the window extent, not the far edge
+   * itself. Clamping the origin to rcMonitor.right/bottom is the degenerate
+   * case: it places the top-left corner exactly on the edge the window is
+   * meant to stay inside, so the whole frame ends up past it. A saved
+   * y of 5978 came back as 1440 on a 2560x1440 monitor - technically clamped,
+   * entirely invisible - which read as the engine having drawn nothing.
+   */
+  void ClampPositionToMonitor(
+    ShellPoint* const inOutPosition,
+    const std::uint32_t width,
+    const std::uint32_t height
+  )
+  {
+    if (inOutPosition == nullptr) {
+      return;
+    }
+
+    const POINT monitorPoint{inOutPosition->x, inOutPosition->y};
+    const HMONITOR monitor = ::MonitorFromPoint(monitorPoint, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO monitorInfo{};
+    monitorInfo.cbSize = sizeof(monitorInfo);
+    if (monitor == nullptr || ::GetMonitorInfoW(monitor, &monitorInfo) == FALSE) {
+      return;
+    }
+
+    // A window wider or taller than the monitor cannot fit; the max() then
+    // wins and the origin sits on the near edge, which is the best available.
+    const LONG rightBound = monitorInfo.rcMonitor.right - static_cast<LONG>(width);
+    const LONG bottomBound = monitorInfo.rcMonitor.bottom - static_cast<LONG>(height);
+
+    const LONG clampedX =
+      (std::max)(monitorInfo.rcMonitor.left, (std::min)(static_cast<LONG>(inOutPosition->x), rightBound));
+    const LONG clampedY =
+      (std::max)(monitorInfo.rcMonitor.top, (std::min)(static_cast<LONG>(inOutPosition->y), bottomBound));
+
+    inOutPosition->x = static_cast<std::int32_t>(clampedX);
+    inOutPosition->y = static_cast<std::int32_t>(clampedY);
+  }
+} // namespace moho
 
 /**
  * Address: 0x008D5280 (FUN_008D5280, sub_8D5280)
@@ -1412,9 +1412,9 @@ bool CScApp::Init()
   if (context->GetHeadCount() > 0) {
     const gpg::gal::Head& primaryHead = context->GetHead(0);
     if (primaryHead.mWindowed && primaryHead.mHandle != nullptr) {
-      PublishWindowedPresentationBounds(reinterpret_cast<HWND>(primaryHead.mHandle));
+      PublishWindowedPresentationBounds(static_cast<HWND>(primaryHead.mHandle));
     } else if (!primaryHead.mWindowed && primaryHead.mHandle != nullptr && moho::USER_DebugFacilitiesEnabled()) {
-      (void)AppendLuaDebuggerSystemMenu(reinterpret_cast<HWND>(primaryHead.mHandle));
+      (void)AppendLuaDebuggerSystemMenu(static_cast<HWND>(primaryHead.mHandle));
     }
   }
 
@@ -1521,6 +1521,8 @@ void CScApp::Main()
   // heard.
   const bool fastForwarding = moho::gReplayFastForward.load(std::memory_order_relaxed);
   if (!fastForwarding) {
+    // Engine addition: back on the new output when Windows' default sound output changed.
+    moho::SND_RecoverOutput();
     moho::SND_Frame();
   }
   moho::DISK_UpdateWatcher();
@@ -1734,8 +1736,13 @@ namespace
       return moho::gAppRenderers;
     }
     const auto explicitApi = [](const DeviceApi api) {
+#if FAFRE_PLATFORM_POSIX
+      // Vulkan is the POSIX clients' only renderer (cmake/FafPosixClient.cmake): no Direct3D 9 to fall back to.
+      return std::vector<DeviceApi>{api};
+#else
       return (api == DeviceApi::Direct3D9) ? std::vector<DeviceApi>{api}
                                            : std::vector<DeviceApi>{api, DeviceApi::Direct3D9};
+#endif
     };
     if (moho::CFG_GetArgOption("/D3D10", 0, nullptr)) {
       return {DeviceApi::Direct3D10};
@@ -1770,7 +1777,10 @@ namespace
         return explicitApi(api);
       }
     }
-#if defined(_M_IX86)
+#if FAFRE_PLATFORM_POSIX
+    // The Linux and macOS clients build the Vulkan renderer alone (cmake/FafPosixClient.cmake).
+    return {DeviceApi::Vulkan};
+#elif FAFRE_ARCH_X86
     // The 32-bit build starts Direct3D 11 first: Direct3D 12 there faults the
     // GPU (an SM MMU fault, "device hung") on NVIDIA's 32-bit driver after
     // minutes of play, which the x64 build of the same code does not. It
@@ -1851,40 +1861,43 @@ namespace
    */
   void SetUpHeads(
     gpg::gal::DeviceContext& context,
-    gpg::gal::Head& primaryHead,
     fa::vector<fa::string>& options,
     moho::IUserPrefs* const preferences,
     bool& windowedByCommandLine,
     bool& secondarySetupMode
   )
   {
+    // Head 0 through a pointer: adding the second monitor's head can move the head list, so it is fetched
+    // again after AddHead (the binary kept the primary size in locals, 0x008D08D9, and wrote it at 0x008D0A7A).
+    gpg::gal::Head* primaryHead = &context.GetHead(0);
     if (TryGetWindowOptionArgs(&options)) {
       context.AddHead(gpg::gal::Head{});
+      primaryHead = &context.GetHead(0); // AddHead may move the heads
       gpg::gal::Head& secondaryHead = context.GetHead(1);
 
-      primaryHead.mWindowed = true;
+      primaryHead->mWindowed = true;
       secondaryHead.mWindowed = true;
-      primaryHead.mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[0]));
-      primaryHead.mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[1]));
+      primaryHead->mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[0]));
+      primaryHead->mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[1]));
 
       if (options.size() == 4) {
         secondaryHead.mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[2]));
         secondaryHead.mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[3]));
       } else {
-        secondaryHead.mWidth = primaryHead.mWidth;
-        secondaryHead.mHeight = primaryHead.mHeight;
+        secondaryHead.mWidth = primaryHead->mWidth;
+        secondaryHead.mHeight = primaryHead->mHeight;
       }
 
       moho::sAdapterNotCLOverridden = 0;
     } else if (TryGetFullscreenOptionArgs(&options)) {
-      primaryHead.mWindowed = true;
-      primaryHead.mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[0]));
-      primaryHead.mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[1]));
+      primaryHead->mWindowed = true;
+      primaryHead->mWidth = ClampAtLeast(moho::wnd_DefaultCreateWidth, ParseIntegerArg(options[0]));
+      primaryHead->mHeight = ClampAtLeast(moho::wnd_DefaultCreateHeight, ParseIntegerArg(options[1]));
       moho::sAdapterNotCLOverridden = 0;
     } else if (TryGetWindowedOptionArgs(&options)) {
-      primaryHead.mWindowed = false;
-      primaryHead.mWidth = ClampAtLeast(moho::wnd_MinCmdLineWidth, ParseIntegerArg(options[0]));
-      primaryHead.mHeight = ClampAtLeast(moho::wnd_MinCmdLineHeight, ParseIntegerArg(options[1]));
+      primaryHead->mWindowed = false;
+      primaryHead->mWidth = ClampAtLeast(moho::wnd_MinCmdLineWidth, ParseIntegerArg(options[0]));
+      primaryHead->mHeight = ClampAtLeast(moho::wnd_MinCmdLineHeight, ParseIntegerArg(options[1]));
       moho::sAdapterNotCLOverridden = 0;
       windowedByCommandLine = true;
       secondarySetupMode = true;
@@ -1896,15 +1909,16 @@ namespace
 
       if (!IsDisabledAdapterToken(secondaryAdapter) && !IsWindowedAdapterToken(primaryAdapter)) {
         context.AddHead(gpg::gal::Head{});
+        primaryHead = &context.GetHead(0); // AddHead may move the heads
         gpg::gal::Head& secondaryHead = context.GetHead(1);
-        primaryHead.mWindowed = true;
+        primaryHead->mWindowed = true;
         secondaryHead.mWindowed = true;
 
         moho::ResolutionTriple primaryResolution{};
         if (moho::CFG_ParseResolutionTriple(primaryAdapter.c_str(), &primaryResolution)) {
-          primaryHead.mWidth = static_cast<std::uint32_t>(primaryResolution.width);
-          primaryHead.mHeight = static_cast<std::uint32_t>(primaryResolution.height);
-          primaryHead.framesPerSecond = static_cast<std::uint32_t>(primaryResolution.framesPerSecond);
+          primaryHead->mWidth = static_cast<std::uint32_t>(primaryResolution.width);
+          primaryHead->mHeight = static_cast<std::uint32_t>(primaryResolution.height);
+          primaryHead->framesPerSecond = static_cast<std::uint32_t>(primaryResolution.framesPerSecond);
         }
 
         moho::ResolutionTriple secondaryResolution{};
@@ -1916,20 +1930,20 @@ namespace
       } else if (!IsWindowedAdapterToken(primaryAdapter)) {
         moho::ResolutionTriple primaryResolution{};
         if (moho::CFG_ParseResolutionTriple(primaryAdapter.c_str(), &primaryResolution)) {
-          primaryHead.mWindowed = true;
-          primaryHead.mWidth = static_cast<std::uint32_t>(primaryResolution.width);
-          primaryHead.mHeight = static_cast<std::uint32_t>(primaryResolution.height);
-          primaryHead.framesPerSecond = static_cast<std::uint32_t>(primaryResolution.framesPerSecond);
+          primaryHead->mWindowed = true;
+          primaryHead->mWidth = static_cast<std::uint32_t>(primaryResolution.width);
+          primaryHead->mHeight = static_cast<std::uint32_t>(primaryResolution.height);
+          primaryHead->framesPerSecond = static_cast<std::uint32_t>(primaryResolution.framesPerSecond);
         }
       } else {
-        primaryHead.mWindowed = false;
+        primaryHead->mWindowed = false;
         const fa::string widthKey("Windows.Main.width");
         const fa::string heightKey("Windows.Main.height");
-        primaryHead.mWidth = static_cast<std::uint32_t>(
+        primaryHead->mWidth = static_cast<std::uint32_t>(
           preferences != nullptr ? preferences->GetInteger(widthKey, moho::wnd_DefaultCreateWidth)
                                  : moho::wnd_DefaultCreateWidth
         );
-        primaryHead.mHeight = static_cast<std::uint32_t>(
+        primaryHead->mHeight = static_cast<std::uint32_t>(
           preferences != nullptr ? preferences->GetInteger(heightKey, moho::wnd_DefaultCreateHeight)
                                  : moho::wnd_DefaultCreateHeight
         );
@@ -1974,11 +1988,13 @@ bool CScApp::CreateDevice()
   context.mVSync = moho::OPTIONS_GetInt("vsync") == 1;
   context.AddHead(gpg::gal::Head{});
 
-  gpg::gal::Head& primaryHead = context.GetHead(0);
-  primaryHead.mWindowed = true;
-  primaryHead.mWidth = static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth);
-  primaryHead.mHeight = static_cast<std::uint32_t>(moho::wnd_DefaultCreateHeight);
-  primaryHead.framesPerSecond = 60;
+  {
+    gpg::gal::Head& defaults = context.GetHead(0);
+    defaults.mWindowed = true;
+    defaults.mWidth = static_cast<std::uint32_t>(moho::wnd_DefaultCreateWidth);
+    defaults.mHeight = static_cast<std::uint32_t>(moho::wnd_DefaultCreateHeight);
+    defaults.framesPerSecond = 60;
+  }
 
   ShellPoint position = kShellDefaultPosition;
   bool windowedByCommandLine = false;
@@ -1987,12 +2003,15 @@ bool CScApp::CreateDevice()
   // Engine addition (moho::gAppWindowed): the map editor is always one window. `mWindowed` is the
   // full-screen flag (CreateAppFrame picks the frame style from it), so false makes a window.
   if (moho::gAppWindowed) {
-    primaryHead.mWindowed = false;
-    primaryHead.mWidth = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateWidth, 1600));
-    primaryHead.mHeight = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateHeight, 1000));
+    gpg::gal::Head& editorHead = context.GetHead(0);
+    editorHead.mWindowed = false;
+    editorHead.mWidth = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateWidth, 1600));
+    editorHead.mHeight = static_cast<std::uint32_t>(std::max(moho::wnd_DefaultCreateHeight, 1000));
   } else {
-    SetUpHeads(context, primaryHead, options, preferences, windowedByCommandLine, secondarySetupMode);
+    SetUpHeads(context, options, preferences, windowedByCommandLine, secondarySetupMode);
   }
+  // Fetched after SetUpHeads: the second monitor's head moves the head list.
+  gpg::gal::Head& primaryHead = context.GetHead(0);
 
   if (
     context.GetHeadCount() == 1 && moho::CFG_GetArgOptionAliases(moho::CFG_GetAdapterOptionAliases(), 1, &options) &&
@@ -2020,7 +2039,7 @@ bool CScApp::CreateDevice()
       position.y = preferences->GetInteger(fa::string("Windows.Main.y"), position.y);
     }
 
-    ClampPositionToMonitor(&position, primaryHead.mWidth, primaryHead.mHeight);
+    moho::ClampPositionToMonitor(&position, primaryHead.mWidth, primaryHead.mHeight);
   }
 
   const std::int32_t packedAntiAliasing = moho::OPTIONS_GetInt("antialiasing");
@@ -2183,7 +2202,19 @@ bool CScApp::CreateAppFrame(
         static_cast<std::int32_t>(secondaryHead.mHeight),
       };
 
-      frame = new WSupComFrame(title.c_str(), position, secondarySize, frameStyle);
+      // Engine change: the second head's frame opens on the second display. The binary's Direct3D 9 put
+      // the second head on the adapter group's second adapter whatever its frame's place; a DXGI or Vulkan
+      // full-screen swap chain takes the display its window is on, so both heads claimed the first display
+      // and presenting failed (DXGI_ERROR_INVALID_CALL).
+      ShellPoint secondaryPosition = position;
+      int displayX = 0;
+      int displayY = 0;
+      int displayWidth = 0;
+      int displayHeight = 0;
+      if (platform::window::GetSecondaryDisplayBounds(&displayX, &displayY, &displayWidth, &displayHeight)) {
+        secondaryPosition = ShellPoint{displayX, displayY};
+      }
+      frame = new WSupComFrame(title.c_str(), secondaryPosition, secondarySize, frameStyle);
       frame->Show(!secondaryHead.mWindowed);
       secondaryHead.mHandle = primaryHead.mHandle;
       secondaryHead.mWindow = reinterpret_cast<void*>(static_cast<std::uintptr_t>(frame->GetHandle()));

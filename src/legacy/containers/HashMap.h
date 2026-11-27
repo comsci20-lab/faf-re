@@ -74,7 +74,7 @@ namespace fa
   ) noexcept
   {
     // `ldiv`'s quotient and remainder are by definition `key / 127773` and `key % 127773` (both
-    // truncating, C99 7.20.6.2); written out, the compiler turns the constant division into a
+    // truncating, C99 section 7.20.6.2); written out, the compiler turns the constant division into a
     // multiply instead of a library call on every hash.
     const long quot = key / 127773L;
     const long rem = key % 127773L;
@@ -150,9 +150,9 @@ namespace fa
     struct hash_map_key
     {
       template <class Pair>
-      [[nodiscard]] const auto& operator()(
+      [[nodiscard]] static const auto& operator()(
         const Pair& value
-      ) const noexcept
+      ) noexcept
       {
         return value.first;
       }
@@ -162,9 +162,9 @@ namespace fa
     struct hash_set_key
     {
       template <class Key>
-      [[nodiscard]] const Key& operator()(
+      [[nodiscard]] static const Key& operator()(
         const Key& value
-      ) const noexcept
+      ) noexcept
       {
         return value;
       }

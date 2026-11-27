@@ -91,6 +91,9 @@ namespace moho
 {
   extern bool ren_Fx;
   extern bool ren_Terrain;
+  // Engine addition (the map editor's mesh terrain): false skips only the height field's surface. ren_Terrain off
+  // skips the whole terrain block, the shadow map with it, so ground drawn as models would have no shadows.
+  bool ren_TerrainSurface = true;
   extern bool ren_ShowSkeletons;
   extern bool ren_Water;
   extern bool ren_Reflection;
@@ -229,7 +232,7 @@ void moho::WRenViewport::OnMouseEnter(
 
   const gpg::gal::Head& head = context->GetHead(0);
   if (head.mWindow != nullptr) {
-    (void)::SetFocus(reinterpret_cast<HWND>(head.mWindow));
+    (void)::SetFocus(static_cast<HWND>(head.mWindow));
   }
 }
 
@@ -263,7 +266,7 @@ void moho::WRenViewport::OnMouseLeave(
 
   const gpg::gal::Head& head = context->GetHead(1);
   if (head.mWindow != nullptr) {
-    (void)::SetFocus(reinterpret_cast<HWND>(head.mWindow));
+    (void)::SetFocus(static_cast<HWND>(head.mWindow));
   }
 }
 
@@ -1901,7 +1904,7 @@ void moho::WRenViewport::RenderWorldViewPostEffects()
 }
 
 void moho::WRenViewport::RenderWorldView(
-  const SWorldViewInfo* const worldView,
+  SWorldViewInfo* const worldView,
   const int head,
   const SWorldViewInfo* const begin,
   const bool regenerateShoreline
@@ -1974,6 +1977,23 @@ void moho::WRenViewport::RenderWorldView(
     mClutter.GenerateNew(mCam);
   }
 
+  // Binary 0x007F9334..0x007F936F: a view whose terrain renderer was made for
+  // another fidelity gets a new one. `[edi]` is the view's terrain, slot 1 is
+  // IsFidelity, called with graphics_Fidelity (0x00F58E88); when it answers
+  // false, IRenTerrain::Create (0x00809DA0) goes into mTerrain (0x007FB7C0)
+  // and slot 2 creates it over REN_GetTerrainRes (0x007FA170); 0x007F936A
+  // copies mTerrain back into the binary's local shared_ptr (0x007F7B00),
+  // which this function reads as worldView->mTerrain below. This is what
+  // makes graphics_Fidelity, which the Options screen changes live, take
+  // effect in a running game: starting on Low and choosing High left the Low
+  // terrain and water in place without it.
+  if (worldView->mTerrain && !worldView->mTerrain->IsFidelity(moho::graphics_Fidelity)) {
+    worldView->mTerrain.reset(IRenTerrain::Create());
+    if (worldView->mTerrain) {
+      (void)worldView->mTerrain->Create(REN_GetTerrainRes());
+    }
+  }
+
   // Refresh mScreenPos/mScreenSize/mFullScreen from THIS view's camera
   // before drawing it. The binary calls UpdateRenderViewportCoordinates
   // twice (confirmed via its two code xrefs): once per-iteration right
@@ -2034,7 +2054,7 @@ void moho::WRenViewport::RenderWorldView(
     }
 
     FogOn(worldView->mView->CameraGetZoom());
-    {
+    if (moho::ren_TerrainSurface) {
       const gpg::gal::RenderProfileScope profileTerrain("Terrain");
       RenderCompositeTerrain(terrain);
     }
@@ -2474,10 +2494,10 @@ void moho::WRenViewport::Render(
   // strand the scene BeginScene opened above, and the Present that
   // CD3DDevice::Paint issues at the head of the next frame would fail with
   // D3DERR_INVALIDCALL.
-  const SWorldViewInfo* const begin = worldViews.begin();
-  const SWorldViewInfo* const end = worldViews.end();
+  SWorldViewInfo* const begin = worldViews.begin();
+  SWorldViewInfo* const end = worldViews.end();
 
-  for (const SWorldViewInfo* worldView = begin; worldView != end; ++worldView) {
+  for (SWorldViewInfo* worldView = begin; worldView != end; ++worldView) {
     RenderWorldView(worldView, head, begin, regenerateShoreline);
   }
 
@@ -2667,28 +2687,10 @@ void moho::WRenViewport::RenderCompositeTerrain(
   // worker is still building can wait a frame (gpg/gal/PipelineDefer.h); a decal or stratum shader first seen when
   // the camera moved stalled the frame 0.4 s on the driver.
   const gpg::gal::PipelineDeferScope deferPipelines;
-  const auto drewNormals = terrain->DrawNormals(
+  (void)terrain->DrawNormals(
     moho::REN_GetGameTick(), moho::REN_GetSimDeltaSeconds(), mPrimaryTargetLocks[mHead], shadowContext
   );
   terrain->DrawTerrainSkirt();
-
-  // (rectCacheCount=122..128) and the vertex upload runs, yet the viewport is
-  // flat -- so the failure is at or after this composite dispatch. Report
-  // whether this is even reached, what DrawNormals returned, and whether the
-  // primary target lock it draws into is bound.
-  {
-    static int sCompositeBudget = 0;
-    if (sCompositeBudget < 5) {
-      ++sCompositeBudget;
-      gpg::Warnf(
-        "[COMPDIAG] RenderCompositeTerrain head=%d drewNormals=%d target=%p shadowCtx=%p",
-        mHead,
-        static_cast<int>(drewNormals),
-        static_cast<const void*>(mPrimaryTargetLocks[mHead].get()),
-        static_cast<const void*>(shadowContext)
-      );
-    }
-  }
 }
 
 /**
@@ -3122,9 +3124,9 @@ namespace
     const moho::SFogInfo& fogInfo
   ) noexcept
   {
-    const std::uint32_t red = ClampFogColorChannel(fogInfo.mStartDistance);
-    const std::uint32_t green = ClampFogColorChannel(fogInfo.mCutoffDistance);
-    const std::uint32_t blue = ClampFogColorChannel(fogInfo.mMinClamp);
+    const std::uint32_t red = ClampFogColorChannel(fogInfo.mColorR);
+    const std::uint32_t green = ClampFogColorChannel(fogInfo.mColorG);
+    const std::uint32_t blue = ClampFogColorChannel(fogInfo.mColorB);
     return 0xFF000000u | (red << 16u) | (green << 8u) | blue;
   }
 } // namespace
@@ -3151,8 +3153,8 @@ void moho::WRenViewport::FogOn(
     return;
   }
 
-  const float fogStart = fogInfo.mMaxClamp + fogOffset;
-  const float fogEnd = fogInfo.mCurveExponent + fogOffset;
+  const float fogStart = fogInfo.mStart + fogOffset;
+  const float fogEnd = fogInfo.mEnd + fogOffset;
   const std::uint32_t fogColor = PackFogColorArgb255(fogInfo);
   device->SetFogState(true, &mCam->projection, fogStart, fogEnd, static_cast<int>(fogColor));
 

@@ -1,5 +1,6 @@
 #include "ReadArchive.h"
 
+#include <utility>
 #include <cstdint>
 #include <cstddef>
 #include <cstdio>
@@ -196,7 +197,7 @@ namespace
      * serialization failure on EOF/read errors.
      */
     void ReadBytes(
-      char* const bytes,
+      void* const bytes,
       const size_t byteCount
     ) override
     {
@@ -434,15 +435,15 @@ namespace
 
       switch (marker) {
       case '}':
-        return static_cast<int>(ArchiveToken::ObjectTerminator);
+        return std::to_underlying(ArchiveToken::ObjectTerminator);
       case 'N':
-        return static_cast<int>(ArchiveToken::NewObjectToken);
+        return std::to_underlying(ArchiveToken::NewObjectToken);
       case '0':
-        return static_cast<int>(ArchiveToken::NullPointerToken);
+        return std::to_underlying(ArchiveToken::NullPointerToken);
       case '*':
-        return static_cast<int>(ArchiveToken::ExistingPointerToken);
+        return std::to_underlying(ArchiveToken::ExistingPointerToken);
       case '{':
-        return static_cast<int>(ArchiveToken::ObjectStart);
+        return std::to_underlying(ArchiveToken::ObjectStart);
       default:
         ThrowSerializationError(
           STR_Printf("Error detected in archive: invalid marker token 0x%02x", static_cast<int>(marker))
@@ -511,7 +512,7 @@ namespace
       void* const outValue
     )
     {
-      ReadBytes(reinterpret_cast<char*>(outValue), sizeof(short));
+      ReadBytes(static_cast<char*>(outValue), sizeof(short));
     }
 
     /**
@@ -524,7 +525,7 @@ namespace
       void* const outValue
     )
     {
-      ReadBytes(reinterpret_cast<char*>(outValue), sizeof(unsigned short));
+      ReadBytes(static_cast<char*>(outValue), sizeof(unsigned short));
     }
 
     /**
@@ -600,7 +601,7 @@ namespace
       void* const outValue
     )
     {
-      ReadBytes(reinterpret_cast<char*>(outValue), sizeof(__int64));
+      ReadBytes(static_cast<char*>(outValue), sizeof(__int64));
     }
 
     /**
@@ -613,7 +614,7 @@ namespace
       void* const outValue
     )
     {
-      ReadBytes(reinterpret_cast<char*>(outValue), sizeof(unsigned __int64));
+      ReadBytes(static_cast<char*>(outValue), sizeof(unsigned __int64));
     }
 
     /**
@@ -626,7 +627,7 @@ namespace
       void* const outValue
     )
     {
-      ReadBytes(reinterpret_cast<char*>(outValue), sizeof(float));
+      ReadBytes(static_cast<char*>(outValue), sizeof(float));
     }
 
     // `gpg::CreateBinaryReadArchive` (0x009048B0) allocates 0x44 and sets
@@ -842,10 +843,11 @@ namespace
      * hexadecimal token per byte.
      */
     void ReadBytes(
-      char* const bytes,
+      void* const data,
       const size_t byteCount
     ) override
     {
+      auto* const bytes = static_cast<char*>(data);
       std::istream& stream = *mCachedStream;
       std::string token;
       for (size_t index = 0; index < byteCount; ++index) {
@@ -1138,7 +1140,7 @@ void ReadArchive::Read(
   }
 
   const int marker = NextMarker();
-  if (marker != static_cast<int>(ArchiveToken::ObjectStart)) {
+  if (marker != std::to_underlying(ArchiveToken::ObjectStart)) {
     ArchiveToken tokenCopy = static_cast<ArchiveToken>(marker);
     const RRef tokenRef = RRef_ArchiveToken(&tokenCopy);
     const fa::string tokenLexical = tokenRef.mType ? tokenRef.GetLexical() : STR_Printf("%d", marker);
@@ -1161,7 +1163,7 @@ void ReadArchive::Read(
 
   type->serLoadFunc_(this, object, handle.version, const_cast<RRef*>(&ownerRef));
 
-  if (NextMarker() != static_cast<int>(ArchiveToken::ObjectTerminator)) {
+  if (NextMarker() != std::to_underlying(ArchiveToken::ObjectTerminator)) {
     ThrowSerializationError(STR_Printf(
       "Error detected in archive: data for object of type \"%s\" did not terminate properly.", SafeTypeName(type)
     ));
@@ -1273,17 +1275,16 @@ ReadArchive* ReadArchive::ReadPointer_Listener_NavPath(
  * at offset 0 -- the FUN_007638D0 asm links each node before `listHead`
  * itself.
  */
-moho::Listener<const moho::SNavPath&>* gpg::ReadAndLinkNavPathListeners(
+void gpg::ReadAndLinkNavPathListeners(
   ReadArchive* const archive,
-  moho::Broadcaster<const moho::SNavPath&>* const listHead,
-  const int version,
-  const gpg::RRef* const ownerRef
+  void* const objectPtr,
+  int,
+  gpg::RRef* const ownerRef
 )
 {
-  (void)version;
-
+  auto* const listHead = static_cast<moho::Broadcaster<const moho::SNavPath&>*>(objectPtr);
   if (archive == nullptr || listHead == nullptr) {
-    return nullptr;
+    return;
   }
 
   moho::Listener<const moho::SNavPath&>* listener = nullptr;
@@ -1292,8 +1293,6 @@ moho::Listener<const moho::SNavPath&>* gpg::ReadAndLinkNavPathListeners(
     listHead->AddListener(listener);
     archive->ReadPointer_Listener_NavPath(&listener, ownerRef);
   }
-
-  return listener;
 }
 
 /**

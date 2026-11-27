@@ -1,5 +1,7 @@
 #include "editor/doc/EdFafApi.h"
 
+#include <sstream>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -292,12 +294,11 @@ namespace faf::editor
     }
 
     /** A POST to Hydra's token or device endpoint. */
-    bool PostForm(
+    std::expected<void, std::string> PostForm(
       const std::string& path,
       const std::vector<std::pair<std::string, std::string>>& fields,
       long& status,
-      JsonNode& answer,
-      std::string& error
+      JsonNode& answer
     )
     {
       HttpCall call;
@@ -306,14 +307,15 @@ namespace faf::editor
       call.headers = "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\n";
       call.body = Form(fields);
       std::string body;
-      if (!HttpRequest(call, status, body, error)) {
-        return false;
+      if (const auto sent = HttpRequest(call, status, body); !sent) {
+        return std::unexpected(sent.error());
       }
-      if (!ParseJson(body, answer, error)) {
-        error = "FAF's login answered " + std::to_string(status) + " with text that isn't JSON";
-        return false;
+      auto parsed = ParseJson(body);
+      if (!parsed) {
+        return std::unexpected("FAF's login answered " + std::to_string(status) + " with text that isn't JSON");
       }
-      return true;
+      answer = std::move(*parsed);
+      return {};
     }
   } // namespace
 
@@ -368,24 +370,20 @@ namespace faf::editor
     return value != nullptr && value->kind == Kind::Bool && value->boolean;
   }
 
-  bool ParseJson(
-    const std::string& text,
-    JsonNode& out,
-    std::string& error
+  std::expected<JsonNode, std::string> ParseJson(
+    const std::string& text
   )
   {
     JsonReader reader{text, 0, {}};
-    out = JsonNode{};
+    JsonNode out;
     if (!reader.Value(out, 0)) {
-      error = reader.error;
-      return false;
+      return std::unexpected(reader.error);
     }
     reader.Space();
     if (reader.at != text.size()) {
-      error = "text after the value";
-      return false;
+      return std::unexpected("text after the value");
     }
-    return true;
+    return out;
   }
 
   namespace
@@ -575,28 +573,27 @@ namespace faf::editor
     return any;
   }
 
-  bool ParseVaultSearch(
+  std::expected<void, std::string> ParseVaultSearch(
     const std::string& json,
     std::vector<VaultMap>& maps,
-    int& pages,
-    std::string& error
+    int& pages
   )
   {
-    JsonNode root;
-    if (!ParseJson(json, root, error)) {
-      return false;
+    const auto parsed = ParseJson(json);
+    if (!parsed) {
+      return std::unexpected(parsed.error());
     }
+    const JsonNode& root = *parsed;
     if (const JsonNode* const errors = root.Get("errors"); errors != nullptr && !errors->items.empty()) {
-      error = errors->items.front().String("detail");
+      std::string error = errors->items.front().String("detail");
       if (error.empty()) {
         error = errors->items.front().String("title");
       }
-      return false;
+      return std::unexpected(std::move(error));
     }
     const JsonNode* const data = root.Get("data");
     if (data == nullptr || data->kind != JsonNode::Kind::Array) {
-      error = "the answer has no maps";
-      return false;
+      return std::unexpected("the answer has no maps");
     }
     for (const JsonNode& item : data->items) {
       const JsonNode* const attributes = item.Get("attributes");
@@ -641,7 +638,7 @@ namespace faf::editor
         pages = std::max(1, static_cast<int>(page->Number("totalPages", 1.0)));
       }
     }
-    return true;
+    return {};
   }
 
   EdFafSession::~EdFafSession()
@@ -702,13 +699,21 @@ namespace faf::editor
     long status = 0;
     std::string body;
     std::string error;
-    JsonNode me;
-    if (!HttpRequest(call, status, body, error) || status != 200 || !ParseJson(body, me, error)) {
+    std::expected<JsonNode, std::string> me = std::unexpected(std::string());
+    if (const auto sent = HttpRequest(call, status, body); !sent) {
+      error = sent.error();
+    } else if (status == 200) {
+      me = ParseJson(body);
+      if (!me) {
+        error = me.error();
+      }
+    }
+    if (!me) {
       FafLog("editor: FAF: /me answered %ld%s%s", status, error.empty() ? "" : ": ", error.c_str());
       return;
     }
     std::string name;
-    if (const JsonNode* const data = me.Get("data")) {
+    if (const JsonNode* const data = me->Get("data")) {
       if (const JsonNode* const attributes = data->Get("attributes")) {
         name = attributes->String("userName");
         if (name.empty()) {
@@ -780,9 +785,7 @@ namespace faf::editor
     }
   }
 
-  bool EdFafSession::RefreshAccess(
-    std::string& error
-  )
+  std::expected<void, std::string> EdFafSession::RefreshAccess()
   {
     std::string refresh;
     {
@@ -790,25 +793,25 @@ namespace faf::editor
       refresh = mRefreshToken;
     }
     if (refresh.empty()) {
-      error = "not logged in";
-      return false;
+      return std::unexpected("not logged in");
     }
     long status = 0;
     JsonNode answer;
-    if (!PostForm(
-          "/oauth2/token",
-          {{"grant_type", "refresh_token"}, {"refresh_token", refresh}, {"client_id", kFafClientId}},
-          status,
-          answer,
-          error
-        )) {
-      return false;
+    if (
+      auto posted = PostForm(
+        "/oauth2/token",
+        {{"grant_type", "refresh_token"}, {"refresh_token", refresh}, {"client_id", kFafClientId}},
+        status,
+        answer
+      );
+      !posted
+    ) {
+      return std::unexpected(std::move(posted.error()));
     }
     if (status != 200 || answer.String("access_token").empty()) {
-      error = "FAF's login refused the kept login (" + answer.String("error") + "); log in again";
       std::lock_guard<std::mutex> lock(mLock);
       mRefreshToken.clear();
-      return false;
+      return std::unexpected("FAF's login refused the kept login (" + answer.String("error") + "); log in again");
     }
     {
       std::lock_guard<std::mutex> lock(mLock);
@@ -818,7 +821,7 @@ namespace faf::editor
       }
     }
     SaveRefreshToken();
-    return true;
+    return {};
   }
 
   void EdFafSession::Resume()
@@ -832,14 +835,13 @@ namespace faf::editor
     mState = State::Working;
     SetMessage("Logging in to FAF...");
     Run([this] {
-      std::string error;
-      if (RefreshAccess(error)) {
+      if (const auto refreshed = RefreshAccess()) {
         FetchUserName();
         mState = State::LoggedIn;
         SetMessage("Logged in to FAF");
       } else {
         mState = State::LoggedOut;
-        SetMessage(error);
+        SetMessage(refreshed.error());
         SaveRefreshToken();
       }
     });
@@ -856,13 +858,13 @@ namespace faf::editor
     Run([this] {
       long status = 0;
       JsonNode device;
-      std::string error;
-      if (
-        !PostForm("/oauth2/device/auth", {{"client_id", kFafClientId}, {"scope", kFafScopes}}, status, device, error) ||
-        status != 200
-      ) {
+      const auto posted =
+        PostForm("/oauth2/device/auth", {{"client_id", kFafClientId}, {"scope", kFafScopes}}, status, device);
+      if (!posted || status != 200) {
         mState = State::LoggedOut;
-        SetMessage(error.empty() ? "FAF's login answered " + std::to_string(status) : error);
+        SetMessage(
+          posted || posted.error().empty() ? "FAF's login answered " + std::to_string(status) : posted.error()
+        );
         return;
       }
       const std::string deviceCode = device.String("device_code");
@@ -892,17 +894,16 @@ namespace faf::editor
           break;
         }
         JsonNode token;
-        const bool answered = PostForm(
+        const auto answered = PostForm(
           "/oauth2/token",
           {{"grant_type", "urn:ietf:params:oauth:grant-type:device_code"},
            {"device_code", deviceCode},
            {"client_id", kFafClientId}},
           status,
-          token,
-          error
+          token
         );
         // Each new kind of answer once in the log, so a login that never ends says why.
-        const std::string poll = std::to_string(status) + " " + (answered ? token.String("error") : error);
+        const std::string poll = std::to_string(status) + " " + (answered ? token.String("error") : answered.error());
         if (poll != lastPoll) {
           FafLog("editor: FAF: waiting for approval, the token endpoint answers %s", poll.c_str());
           lastPoll = poll;
@@ -954,6 +955,110 @@ namespace faf::editor
     SetMessage("Logged out of FAF");
   }
 
+  std::string MapUploadBody(
+    const std::string& boundary,
+    const std::string& zipName,
+    const std::string& zipBytes,
+    const bool ranked
+  )
+  {
+    std::string body;
+    body.reserve(zipBytes.size() + 512U);
+    body += "--" + boundary + "\r\n";
+    body += "Content-Disposition: form-data; name=\"file\"; filename=\"" + zipName + "\"\r\n";
+    body += "Content-Type: application/octet-stream\r\n\r\n";
+    body += zipBytes;
+    body += "\r\n--" + boundary + "\r\n";
+    body += "Content-Disposition: form-data; name=\"metadata\"\r\n";
+    body += "Content-Type: application/json\r\n\r\n";
+    body += std::string("{\"isRanked\":") + (ranked ? "true" : "false") + "}";
+    body += "\r\n--" + boundary + "--\r\n";
+    return body;
+  }
+
+  EdFafSession::UploadState EdFafSession::Upload() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mUpload;
+  }
+
+  void EdFafSession::UploadMap(
+    std::filesystem::path zip,
+    const bool ranked
+  )
+  {
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      if (mUpload.running) {
+        return;
+      }
+      if (mState.load() != State::LoggedIn) {
+        mUpload = UploadState{false, true, false, "Sign in to FAF first (the start screen's FAF vault page)"};
+        return;
+      }
+      mUpload = UploadState{true, false, false, "Uploading " + zip.filename().string() + "..."};
+    }
+    Run([this, zip, ranked] {
+      std::string bytes;
+      {
+        std::ifstream in(zip, std::ios::binary);
+        std::ostringstream all;
+        all << in.rdbuf();
+        bytes = all.str();
+      }
+      UploadState result{false, true, false, {}};
+      if (bytes.empty()) {
+        result.message = "Couldn't read " + zip.string();
+      } else {
+        // A boundary the zip doesn't hold (practically always the first).
+        std::string boundary = "----FafEditorUpload7d3b";
+        for (int n = 0; bytes.contains(boundary); ++n) {
+          boundary = "----FafEditorUpload" + std::to_string(n) + "x9q";
+        }
+        for (int attempt = 0; attempt < 2; ++attempt) {
+          HttpCall call;
+          call.method = "POST";
+          call.url = std::string(kFafApiUrl) + "/maps/upload";
+          {
+            std::lock_guard<std::mutex> lock(mLock);
+            call.headers = "Accept: application/json\r\nAuthorization: Bearer " + mAccessToken +
+              "\r\nContent-Type: multipart/form-data; boundary=" + boundary + "\r\n";
+          }
+          call.body = MapUploadBody(boundary, zip.filename().string(), bytes, ranked);
+          long status = 0;
+          std::string body;
+          if (const auto sent = HttpRequest(call, status, body); !sent) {
+            result.message = "The upload didn't reach FAF: " + sent.error();
+            break;
+          }
+          if (status == 401 && attempt == 0 && RefreshAccess()) {
+            continue;
+          }
+          if (status >= 200 && status < 300) {
+            result.ok = true;
+            result.message = "Uploaded to the FAF vault: " + zip.filename().string();
+          } else {
+            std::string detail;
+            if (const auto answer = ParseJson(body)) {
+              if (const JsonNode* const errors = answer->Get("errors"); errors != nullptr && !errors->items.empty()) {
+                detail = errors->items.front().String("detail");
+                if (detail.empty()) {
+                  detail = errors->items.front().String("title");
+                }
+              }
+            } else {
+              detail = answer.error();
+            }
+            result.message = "FAF's vault answered " + std::to_string(status) + (detail.empty() ? "" : ": " + detail);
+          }
+          break;
+        }
+      }
+      std::lock_guard<std::mutex> lock(mLock);
+      mUpload = result;
+    });
+  }
+
   void EdFafSession::Search(
     const VaultQuery& query,
     const int page
@@ -966,43 +1071,8 @@ namespace faf::editor
       std::string error;
       std::vector<VaultMap> maps;
       int pages = 0;
-      for (int attempt = 0; attempt < 2; ++attempt) {
-        HttpCall call;
-        call.url = VaultSearchUrl(query, page);
-        {
-          std::lock_guard<std::mutex> lock(mLock);
-          call.headers = "Accept: application/vnd.api+json\r\nAuthorization: Bearer " + mAccessToken + "\r\n";
-        }
-        long status = 0;
-        std::string body;
-        if (!HttpRequest(call, status, body, error)) {
-          break;
-        }
-        if (status == 401 && attempt == 0) {
-          // The access token lasts an hour: a new one from the refresh token, then the search again.
-          if (!RefreshAccess(error)) {
-            mState = State::LoggedOut;
-            break;
-          }
-          continue;
-        }
-        if (status != 200) {
-          // The API says what it didn't take (a filter or an order it doesn't know).
-          JsonNode answer;
-          std::string detail;
-          if (ParseJson(body, answer, detail)) {
-            if (const JsonNode* const errors = answer.Get("errors"); errors != nullptr && !errors->items.empty()) {
-              detail = errors->items.front().String("detail");
-            }
-          }
-          error = "FAF's map API answered " + std::to_string(status) + (detail.empty() ? "" : ": " + detail);
-          break;
-        }
-        if (!ParseVaultSearch(body, maps, pages, error)) {
-          break;
-        }
-        error.clear();
-        break;
+      if (const auto fetched = FetchMaps(query, page, maps, pages); !fetched) {
+        error = fetched.error();
       }
       {
         std::lock_guard<std::mutex> lock(mLock);
@@ -1013,6 +1083,112 @@ namespace faf::editor
       SetMessage(error.empty() ? std::string() : error);
       mSearching = false;
     });
+  }
+
+  void EdFafSession::SearchNamed(
+    const std::string& name,
+    const VaultQuery& query
+  )
+  {
+    if (mState.load() != State::LoggedIn) {
+      return;
+    }
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      mNamed[name] = Named{};
+    }
+    Run([this, name, query] {
+      Named result;
+      int pages = 0;
+      if (const auto fetched = FetchMaps(query, 1, result.maps, pages); !fetched) {
+        result.error = fetched.error();
+      }
+      result.done = true;
+      std::lock_guard<std::mutex> lock(mLock);
+      mNamed[name] = std::move(result);
+    });
+  }
+
+  bool EdFafSession::NamedResults(
+    const std::string& name,
+    std::vector<VaultMap>& maps,
+    std::string& error
+  ) const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    const auto found = mNamed.find(name);
+    if (found == mNamed.end() || !found->second.done) {
+      return false;
+    }
+    maps = found->second.maps;
+    error = found->second.error;
+    return true;
+  }
+
+  bool EdFafSession::NamedAsked(
+    const std::string& name
+  ) const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mNamed.contains(name);
+  }
+
+  std::expected<void, std::string> EdFafSession::FetchMaps(
+    const VaultQuery& query,
+    const int page,
+    std::vector<VaultMap>& maps,
+    int& pages
+  )
+  {
+    std::string error;
+    {
+      for (int attempt = 0; attempt < 2; ++attempt) {
+        HttpCall call;
+        call.url = VaultSearchUrl(query, page);
+        {
+          std::lock_guard<std::mutex> lock(mLock);
+          call.headers = "Accept: application/vnd.api+json\r\nAuthorization: Bearer " + mAccessToken + "\r\n";
+        }
+        long status = 0;
+        std::string body;
+        if (const auto sent = HttpRequest(call, status, body); !sent) {
+          error = sent.error();
+          break;
+        }
+        if (status == 401 && attempt == 0) {
+          // The access token lasts an hour: a new one from the refresh token, then the search again.
+          if (const auto refreshed = RefreshAccess(); !refreshed) {
+            error = refreshed.error();
+            mState = State::LoggedOut;
+            break;
+          }
+          continue;
+        }
+        if (status != 200) {
+          // The API says what it didn't take (a filter or an order it doesn't know).
+          std::string detail;
+          if (const auto answer = ParseJson(body)) {
+            if (const JsonNode* const errors = answer->Get("errors"); errors != nullptr && !errors->items.empty()) {
+              detail = errors->items.front().String("detail");
+            }
+          } else {
+            detail = answer.error();
+          }
+          error = "FAF's map API answered " + std::to_string(status) + (detail.empty() ? "" : ": " + detail);
+          break;
+        }
+        if (const auto read = ParseVaultSearch(body, maps, pages); !read) {
+          error = read.error();
+          break;
+        }
+        error.clear();
+        break;
+      }
+    }
+    if (!error.empty()) {
+      return std::unexpected(std::move(error));
+    }
+    return {};
   }
 
   bool EdFafSession::TakeResults(
@@ -1060,7 +1236,7 @@ namespace faf::editor
           }
           // The link's last part is the file's name in both caches ("maps/previews/large/x.png" -> "large/x.png").
           const std::string file = next.substr(next.find_last_of('/') + 1);
-          const std::string size = next.find("/small/") != std::string::npos ? "small" : "large";
+          const std::string size = next.contains("/small/") ? "small" : "large";
           std::string body;
           const auto readFile = [&](const std::filesystem::path& path) {
             std::ifstream in(path, std::ios::binary);
@@ -1078,8 +1254,7 @@ namespace faf::editor
             HttpCall call;
             call.url = next;
             long status = 0;
-            std::string error;
-            ok = HttpRequest(call, status, body, error) && status == 200 && !body.empty();
+            ok = HttpRequest(call, status, body) && status == 200 && !body.empty();
             if (ok && !own.empty()) {
               std::error_code code;
               std::filesystem::create_directories(own.parent_path(), code);

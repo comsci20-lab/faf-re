@@ -349,10 +349,12 @@ namespace gpg::gal::d3d11
       Translator(
         std::string text,
         const bool shaderModel41,
-        const std::string_view original
+        const std::string_view original,
+        const bool functionMath
       )
         : mText(std::move(text))
         , mShaderModel41(shaderModel41)
+        , mFunctionMath(functionMath)
       {
         CollectAlphaTests(original);
       }
@@ -366,11 +368,16 @@ namespace gpg::gal::d3d11
         CollectStateObjects();
         DropUndefinedFixedFunctionTechniques();
         CollectStructsAndFunctions();
+        CancelViewportShiftInEffectFixedFunction();
         DisableAlphaTestD3D10();
         RewritePasses();
         RestoreD3D9RasterizerSemantics();
         RestoreD3D9AlphaBlending();
-        PrependD3D9IntrinsicDomains();
+        if (mFunctionMath) {
+          PrependD3D9IntrinsicFunctions();
+        } else {
+          PrependD3D9IntrinsicDomains();
+        }
         if (mWrappers != 0U) {
           mNotes.push_back("pixel shader inputs re-linked through " + std::to_string(mWrappers) + " wrapper(s)");
         }
@@ -533,7 +540,7 @@ namespace gpg::gal::d3d11
       )
       {
         for (const std::string_view base : {"float", "half", "int", "uint", "bool", "double"}) {
-          if (word.substr(0U, base.size()) != base) {
+          if (!word.starts_with(base)) {
             continue;
           }
           const std::string_view rest = word.substr(base.size());
@@ -730,7 +737,7 @@ namespace gpg::gal::d3d11
         const std::string& returnSemantic
       )
       {
-        if (mFunctions.count(name) != 0U || name == "if" || name == "while" || name == "for" || name == "switch") {
+        if (mFunctions.contains(name) || name == "if" || name == "while" || name == "for" || name == "switch") {
           return;
         }
         Function function{};
@@ -1057,7 +1064,7 @@ namespace gpg::gal::d3d11
           if (close == std::string::npos) {
             break;
           }
-          if (mSeparateAlphaBlendStates.count(name) != 0U) {
+          if (mSeparateAlphaBlendStates.contains(name)) {
             searchFrom = close + 1U;
             continue;
           }
@@ -1120,10 +1127,166 @@ namespace gpg::gal::d3d11
         );
       }
 
+      /**
+       * Where `name` is defined: the index of the name in its head and of the
+       * body's opening brace. False when the effect does not define it.
+       */
+      bool FindFunctionDefinition(
+        const std::string_view name,
+        std::size_t& namePosition,
+        std::size_t& open
+      ) const
+      {
+        for (std::size_t at = mText.find(name); at != std::string::npos; at = mText.find(name, at + 1U)) {
+          const std::size_t end = at + name.size();
+          if ((at != 0U && IsIdentifierChar(mText[at - 1U])) || (end < mText.size() && IsIdentifierChar(mText[end]))) {
+            continue;
+          }
+          std::size_t before = at;
+          while (before > 0U && std::isspace(static_cast<unsigned char>(mText[before - 1U])) != 0) {
+            --before;
+          }
+          if (before == at || before == 0U || !IsIdentifierChar(mText[before - 1U])) {
+            continue;
+          }
+          std::size_t paren = end;
+          while (paren < mText.size() && std::isspace(static_cast<unsigned char>(mText[paren])) != 0) {
+            ++paren;
+          }
+          if (paren >= mText.size() || mText[paren] != '(') {
+            continue;
+          }
+          const std::size_t brace = mText.find_first_of(";{", paren + 1U);
+          if (brace == std::string::npos || mText[brace] != '{') {
+            continue;
+          }
+          namePosition = at;
+          open = brace;
+          return true;
+        }
+        return false;
+      }
+
+      /**
+       * GPG's D3D10 fixed-function vertex shaders that an effect defines itself
+       * (frame.fx's FixedFuncVS and FixedFuncBloomVS, terrain.fx's FixedFuncVS)
+       * already add D3D10's half pixel to the pre-transformed position. The
+       * backends also move every viewport origin by that half pixel
+       * (DeviceD3D11::SetViewport, Direct3D9PixelCentreShift), so these passes
+       * drew half a pixel right of and below where D3D9 puts them. The bloom
+       * passes each copy the previous pass's output, so the glow drifted down
+       * and right by half a texel per pass: (1 + 2 * ren_BloomBlurCount) half
+       * texels of the half-size target, plus half a pixel for the composite.
+       *
+       * The effect's function is renamed and called through a wrapper of the
+       * old name that moves the position back by the viewport's shift, read
+       * from faf_ViewportSize (the origin is a whole pixel plus the shift).
+       */
+      void CancelViewportShiftInEffectFixedFunction()
+      {
+        for (const char* const function : {"FixedFuncVS", "FixedFuncBloomVS"}) {
+          // The emulation (DropUndefinedFixedFunctionTechniques) already maps into the
+          // shifted viewport (cartographic.fx's Terrain_Stage1 uses it).
+          if (mEmulatedFixedFuncVS && std::string_view(function) == "FixedFuncVS") {
+            continue;
+          }
+          const auto found = mFunctions.find(function);
+          if (found == mFunctions.end()) {
+            continue;
+          }
+          std::size_t namePosition = 0U;
+          std::size_t open = 0U;
+          if (!FindFunctionDefinition(function, namePosition, open)) {
+            continue;
+          }
+          const std::size_t close = MatchingBrace(mText, open);
+          const std::size_t paren = mText.find('(', namePosition);
+          const std::size_t parenClose = mText.find(')', paren);
+          if (close == std::string::npos || parenClose == std::string::npos || parenClose > open) {
+            continue;
+          }
+
+          const Function& definition = found->second;
+          std::string position;
+          if (definition.returnSemantic.empty()) {
+            const auto members = mStructs.find(definition.returnType);
+            if (members != mStructs.end()) {
+              for (const Variable& member : members->second) {
+                if (member.semantic == "POSITION") {
+                  position = "faf_out." + member.name;
+                  break;
+                }
+              }
+            }
+          } else if (NormaliseSemantic(definition.returnSemantic) == "POSITION") {
+            position = "faf_out";
+          }
+          if (position.empty()) {
+            mNotes.push_back(std::string(function) + " left as is: no POSITION output found");
+            continue;
+          }
+
+          std::string arguments;
+          for (const Variable& parameter : definition.parameters) {
+            arguments += (arguments.empty() ? "" : ", ") + parameter.name;
+          }
+          const std::string renamed = std::string("faf_D3D10Centred") + function;
+          const std::string semantic =
+            definition.returnSemantic.empty() ? std::string() : " : " + definition.returnSemantic;
+          const std::string wrapper = "\n" + definition.returnType + " " + function + "(" +
+            mText.substr(paren + 1U, parenClose - paren - 1U) + ")" + semantic + "\n{\n    " + definition.returnType +
+            " faf_out = " + renamed + "(" + arguments + ");\n    " + position +
+            ".xy += float2(-2.0, 2.0) * frac(faf_ViewportSize.xy) * faf_ViewportSize.zw * " + position + ".w;\n" +
+            "    return faf_out;\n}\n";
+
+          mText.insert(close + 1U, wrapper);
+          mText.replace(namePosition, std::string_view(function).size(), renamed);
+          if (mText.find("faf_ViewportSize;") == std::string::npos) {
+            mText.insert(0U, "float4 faf_ViewportSize; // (left, top, 1/width, 1/height), set by the backend\n");
+          }
+          mNotes.push_back(std::string(function) + " moved back by the viewport's D3D9 pixel-centre shift");
+        }
+      }
+
+      /**
+       * The same emulation for D3DCompile (fxc). Its preprocessor does not
+       * expand a macro whose replacement contains the macro's own name, so
+       * PrependD3D9IntrinsicDomains' `#define sqrt(x) sqrt(abs(x))` leaves
+       * every sqrt as the shader model 4 one: NaN for a negative operand, which
+       * stores as black (the UEF shield's normal reconstruction
+       * sqrt(1 - dot(xy, xy)) went black this way). Here the macros name
+       * helper functions, defined before the macros so they use the real
+       * intrinsics; pow keeps D3D9's |x|^y and the sign of a negative base for
+       * an odd integer exponent.
+       */
+      void PrependD3D9IntrinsicFunctions()
+      {
+        std::string text;
+        for (const char* const type : {"float", "float2", "float3", "float4"}) {
+          const std::string t = type;
+          text += t + " faf_sqrt(" + t + " x) { return sqrt(abs(x)); }\n";
+          text += t + " faf_rsqrt(" + t + " x) { return rsqrt(abs(x)); }\n";
+        }
+        text += "float faf_pow(float x, float y) { float r = pow(abs(x), y); return (x < 0 && frac(y * 0.5) == 0.5) ? "
+                "-r : r; }\n"
+                "float2 faf_pow(float2 x, float2 y) { return float2(faf_pow(x.x, y.x), faf_pow(x.y, y.y)); }\n"
+                "float3 faf_pow(float3 x, float3 y) { return float3(faf_pow(x.x, y.x), faf_pow(x.y, y.y), faf_pow(x.z, "
+                "y.z)); }\n"
+                "float4 faf_pow(float4 x, float4 y) { return float4(faf_pow(x.x, y.x), faf_pow(x.y, y.y), faf_pow(x.z, "
+                "y.z), faf_pow(x.w, y.w)); }\n"
+                "float2 faf_pow(float2 x, float y) { return faf_pow(x, float2(y, y)); }\n"
+                "float3 faf_pow(float3 x, float y) { return faf_pow(x, float3(y, y, y)); }\n"
+                "float4 faf_pow(float4 x, float y) { return faf_pow(x, float4(y, y, y, y)); }\n"
+                "#define sqrt(x) faf_sqrt(x)\n"
+                "#define rsqrt(x) faf_rsqrt(x)\n"
+                "#define pow(x, y) faf_pow(x, y)\n";
+        mText.insert(0U, text);
+      }
+
       void DropUndefinedFixedFunctionTechniques()
       {
         for (const char* const function : {"FixedFuncVS", "FixedFuncBloomVS", "FixedFuncPS"}) {
-          if (mText.find(function) == std::string::npos) {
+          if (!mText.contains(function)) {
             continue;
           }
           if (gEffectFastScan) {
@@ -1162,6 +1325,7 @@ namespace gpg::gal::d3d11
               "}\n"
             );
             mNotes.push_back("D3D9 fixed-function FixedFuncVS emulated for pre-transformed vertices");
+            mEmulatedFixedFuncVS = true;
             continue;
           }
           static const std::regex techniqueHead(R"(\btechnique1[01]\s+(\w+)\s*(<(?:[^>"]|"[^"]*")*>)?\s*\{)");
@@ -1191,7 +1355,7 @@ namespace gpg::gal::d3d11
               break;
             }
             const std::string_view body = std::string_view(mText).substr(open, close - open);
-            if (body.find(function) != std::string_view::npos) {
+            if (body.contains(function)) {
               mNotes.push_back(
                 "technique " + droppedName + " dropped: it uses the undefined D3D9 fixed-function " + function
               );
@@ -1982,6 +2146,8 @@ namespace gpg::gal::d3d11
       std::map<std::string, std::string> mAlphaTestWrappers; // pixel shader | function | reference -> wrapper
       std::size_t mAlphaTestedPasses = 0U;
       bool mShaderModel41 = false;
+      bool mEmulatedFixedFuncVS = false; // FixedFuncVS is the translator's emulation, not the effect's
+      bool mFunctionMath = false;
     };
   } // namespace
 
@@ -1990,7 +2156,8 @@ namespace gpg::gal::d3d11
   TranslatedEffectSource TranslateEffectSource(
     const std::string_view preprocessed,
     const bool shaderModel41,
-    const std::string_view original
+    const std::string_view original,
+    const bool functionMath
   )
   {
     static const bool sStartupFlagRead = [] {
@@ -2002,7 +2169,8 @@ namespace gpg::gal::d3d11
     }();
     (void)sStartupFlagRead;
 
-    TranslatedEffectSource result = Translator(StripDirectives(preprocessed), shaderModel41, original).Run();
+    TranslatedEffectSource result =
+      Translator(StripDirectives(preprocessed), shaderModel41, original, functionMath).Run();
 
     static const bool sVerify = [] {
       const char* const value = std::getenv("FAF_FX_SCAN_VERIFY");
@@ -2011,7 +2179,8 @@ namespace gpg::gal::d3d11
     if (sVerify) {
       const bool wasFast = gEffectFastScan;
       gEffectFastScan = !wasFast;
-      const TranslatedEffectSource other = Translator(StripDirectives(preprocessed), shaderModel41, original).Run();
+      const TranslatedEffectSource other =
+        Translator(StripDirectives(preprocessed), shaderModel41, original, functionMath).Run();
       gEffectFastScan = wasFast;
       gpg::Logf(
         "effect scan verify: %zu bytes, %s",

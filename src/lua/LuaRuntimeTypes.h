@@ -2,27 +2,22 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 #include "lua/LuaPrimitives.h"
 
-typedef unsigned __int8 lu_byte;
-typedef int ls_nstr;
-typedef size_t lu_mem;
-typedef unsigned int lu_hash;
-typedef int ls_hash;
-typedef unsigned int Instruction;
-typedef __int64 type_ptrdiff_t;
-typedef int(__cdecl* CFunction)(lua_State* L);
-typedef void(__cdecl* Hook)(lua_State* L, lua_Debug* ar);
-typedef void*(__cdecl* ReallocFunction)(
-  void* ptr,
-  int oldsize,
-  int size,
-  void* data,
-  const char* allocName,
-  unsigned int flags
-);
-typedef void(__cdecl* FreeFunction)(void* ptr, int oldsize, void* data);
+using lu_byte = unsigned __int8;
+using ls_nstr = int;
+using lu_mem = size_t;
+using lu_hash = unsigned int;
+using ls_hash = int;
+using Instruction = unsigned int;
+using type_ptrdiff_t = __int64;
+using CFunction = int(__cdecl*)(lua_State* L);
+using Hook = void(__cdecl*)(lua_State* L, lua_Debug* ar);
+using ReallocFunction =
+  void*(__cdecl*)(void* ptr, int oldsize, int size, void* data, const char* allocName, unsigned int flags);
+using FreeFunction = void(__cdecl*)(void* ptr, int oldsize, void* data);
 
 struct type_lua_longjmp;
 
@@ -33,7 +28,7 @@ struct GCheader
   lu_byte marked; // GC mark/color flags.
 };
 
-struct __declspec(align(4)) TString
+struct TString
 {
   GCObject* next;
   lu_byte tt;
@@ -723,7 +718,9 @@ struct global_State
   Hook hook;                               // +0x15C Active debug hook callback.
 };
 
-struct __declspec(align(8)) lua_State
+struct alignas(
+  8
+) lua_State
 {
   GCObject* next;
   lu_byte tt;
@@ -808,6 +805,31 @@ union GCObject
   UpVal uv;
   lua_State th;
 };
+
+/**
+ * Lua 5.0's `valtogco` (lstate.h): every collectable object is a member of the
+ * `GCObject` union (a closure through `Closure`), and a union is
+ * pointer-interconvertible with its members, so one of them is the union. The
+ * way back is the member: `&o->ts`, `&o->h`, `&o->cl.l`.
+ */
+template <class T>
+  requires(
+    std::is_same_v<std::remove_const_t<T>, GCheader> || std::is_same_v<std::remove_const_t<T>, TString> ||
+    std::is_same_v<std::remove_const_t<T>, Udata> || std::is_same_v<std::remove_const_t<T>, Closure> ||
+    std::is_same_v<std::remove_const_t<T>, CClosure> || std::is_same_v<std::remove_const_t<T>, LClosure> ||
+    std::is_same_v<std::remove_const_t<T>, Table> || std::is_same_v<std::remove_const_t<T>, Proto> ||
+    std::is_same_v<std::remove_const_t<T>, UpVal> || std::is_same_v<std::remove_const_t<T>, lua_State>
+  )
+[[nodiscard]] inline auto* valtogco(
+  T* const object
+) noexcept
+{
+  if constexpr (std::is_const_v<T>) {
+    return reinterpret_cast<const GCObject*>(object);
+  } else {
+    return reinterpret_cast<GCObject*>(object);
+  }
+}
 
 #if INTPTR_MAX == INT32_MAX
 static_assert(offsetof(lua_State, l_G) == 0x10, "lua_State::l_G must be at +0x10 (x86)");

@@ -1,6 +1,7 @@
 #include "moho/unit/core/UserUnitPrivate.h"
 
 #include "moho/resource/CSimResources.h"
+#include <utility>
 
 namespace
 {
@@ -107,13 +108,6 @@ namespace
   // offset.
   [[nodiscard]] VisionDB::Handle*& GetUserUnitVisionHandle(
     UserUnit* const self
-  ) noexcept
-  {
-    return self->mVisionHandle;
-  }
-
-  [[maybe_unused]] [[nodiscard]] const VisionDB::Handle* GetUserUnitVisionHandle(
-    const UserUnit* const self
   ) noexcept
   {
     return self->mVisionHandle;
@@ -869,6 +863,12 @@ void UserUnit::UpdateVisibility()
   UserEntity* const entityView = this;
   MeshInstance* const meshInstance = entityView->mMeshInstance;
   if (meshInstance == nullptr) {
+    return;
+  }
+  // Not in the binary: the map editor's "Game units" off (ed_HideUserUnits, UserEntity.h) keeps the unit hidden here,
+  // or this update shows it again between the editor's frames and it flickers. Drawing only.
+  if (ed_HideUserUnits) {
+    meshInstance->isHidden = 1u;
     return;
   }
 
@@ -1728,7 +1728,7 @@ bool UserUnit::FindWeaponBy(
     const auto& weaponBlueprint = weaponBlueprints[i];
     if (
       rangeCategoryFilter != kRangeCategoryAll &&
-      rangeCategoryFilter != static_cast<std::int32_t>(weaponBlueprint.RangeCategory)
+      rangeCategoryFilter != std::to_underlying(weaponBlueprint.RangeCategory)
     ) {
       continue;
     }

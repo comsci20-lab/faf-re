@@ -460,41 +460,6 @@ namespace
     return {line.pos.x + line.dir.x * t, line.pos.y + line.dir.y * t, line.pos.z + line.dir.z * t};
   }
 
-  /**
-   * Address: 0x00577540 (FUN_00577540, Moho__CColHitResult__PlaneIntersection)
-   *
-   * What it does:
-   * Intersects parametric segment line against plane `{normal,dist}` and
-   * returns NaN vector when outside segment range.
-   */
-  [[maybe_unused]] [[nodiscard]] Wm3::Vec3f PlaneIntersection(
-    const moho::GeomLine3& line,
-    const moho::VecDist& plane,
-    moho::CGeomHitResult* outHit
-  )
-  {
-    // 0x00577540-0x0057756C: the denominator sums `(y + z) + x`; the
-    // numerator dot (0x0057757D-0x00577593) sums `(x + y) + z`.
-    const float dotDen = ((line.dir.y * plane.dir.y) + (line.dir.z * plane.dir.z)) + (line.dir.x * plane.dir.x);
-    if (dotDen == 0.0f) {
-      return Wm3::Vec3f::NaN();
-    }
-
-    const float dotPos = line.pos.x * plane.dir.x + line.pos.y * plane.dir.y + line.pos.z * plane.dir.z;
-    const float t = (plane.dist - dotPos) / dotDen;
-    // 0x005775A4 / 0x005775AF: both range tests are `comiss` + `jb`, so an
-    // unordered `t` is rejected.
-    if (!(t >= line.closest) || !(line.farthest >= t)) {
-      return Wm3::Vec3f::NaN();
-    }
-
-    if (outHit) {
-      outHit->distance = t;
-    }
-
-    return PointOnLine(line, t);
-  }
-
   constexpr float kHeightWordScale = 0.0078125f;
   constexpr float kNoWaterElevation = -10000.0f;
 
@@ -502,7 +467,7 @@ namespace
     const moho::EOccupancyCaps caps
   ) noexcept
   {
-    return static_cast<std::uint8_t>(caps);
+    return std::to_underlying(caps);
   }
 
   [[nodiscard]] constexpr moho::EOccupancyCaps ToOccupancyCaps(
@@ -512,10 +477,10 @@ namespace
     return static_cast<moho::EOccupancyCaps>(mask);
   }
 
-  constexpr std::uint8_t kOccLand = static_cast<std::uint8_t>(moho::EOccupancyCaps::OC_LAND);
-  constexpr std::uint8_t kOccSeabed = static_cast<std::uint8_t>(moho::EOccupancyCaps::OC_SEABED);
-  constexpr std::uint8_t kOccSub = static_cast<std::uint8_t>(moho::EOccupancyCaps::OC_SUB);
-  constexpr std::uint8_t kOccWater = static_cast<std::uint8_t>(moho::EOccupancyCaps::OC_WATER);
+  constexpr std::uint8_t kOccLand = std::to_underlying(moho::EOccupancyCaps::OC_LAND);
+  constexpr std::uint8_t kOccSeabed = std::to_underlying(moho::EOccupancyCaps::OC_SEABED);
+  constexpr std::uint8_t kOccSub = std::to_underlying(moho::EOccupancyCaps::OC_SUB);
+  constexpr std::uint8_t kOccWater = std::to_underlying(moho::EOccupancyCaps::OC_WATER);
   constexpr std::uint8_t kOccLandSeabed = static_cast<std::uint8_t>(kOccLand | kOccSeabed);
   constexpr std::uint8_t kOccWaterSubSeabed = static_cast<std::uint8_t>(kOccWater | kOccSub | kOccSeabed);
 
@@ -3497,9 +3462,7 @@ namespace moho
   {
     EOccupancyCaps caps = OCCUPY_MobileCheck(footprint, *grid.sim->mMapData, pos);
     if (occupancyCaps == EOccupancyCaps::OC_WATER) {
-      caps = static_cast<EOccupancyCaps>(
-        static_cast<std::uint8_t>(caps) & ~static_cast<std::uint8_t>(EOccupancyCaps::OC_SUB)
-      );
+      caps = static_cast<EOccupancyCaps>(std::to_underlying(caps) & ~std::to_underlying(EOccupancyCaps::OC_SUB));
     }
     return OCCUPY_FootprintFits(grid, pos, footprint, caps);
   }
@@ -3824,9 +3787,8 @@ namespace moho
         ),
       };
       const EOccupancyCaps mobileCaps = OCCUPY_MobileCheck(blueprint.mFootprint, map, originCell);
-      dest.pos = COORDS_GridSnap(
-        &map, worldPos, blueprint.mFootprint, static_cast<ELayer>(static_cast<std::uint8_t>(mobileCaps))
-      );
+      dest.pos =
+        COORDS_GridSnap(&map, worldPos, blueprint.mFootprint, static_cast<ELayer>(std::to_underlying(mobileCaps)));
       dest.layers = static_cast<std::int32_t>(mobileCaps);
       return static_cast<std::int32_t>(mobileCaps) != LAYER_None;
     }
@@ -3845,7 +3807,7 @@ namespace moho
     dest.pos = COORDS_ToWorldPos(
       &map,
       originCell,
-      static_cast<ELayer>(static_cast<std::uint8_t>(blueprint.mFootprint.mOccupancyCaps)),
+      static_cast<ELayer>(std::to_underlying(blueprint.mFootprint.mOccupancyCaps)),
       static_cast<int>(blueprint.mFootprint.mSizeX),
       static_cast<int>(blueprint.mFootprint.mSizeZ)
     );
@@ -3872,18 +3834,17 @@ namespace moho
 
     std::int32_t layerCaps = blueprint.Physics.BuildOnLayerCapsMask;
     if (!flatnessOk) {
-      layerCaps &= ~(static_cast<std::int32_t>(LAYER_Land) | static_cast<std::int32_t>(LAYER_Seabed));
+      layerCaps &= ~(std::to_underlying(LAYER_Land) | std::to_underlying(LAYER_Seabed));
     }
 
     // Engine addition: the water level at the structure's position.
     const float effectiveWaterElevation = map.GetWaterElevationAt(worldPos.x, worldPos.z);
     if (effectiveWaterElevation > skirtMinHeight) {
-      layerCaps &= ~static_cast<std::int32_t>(LAYER_Land);
+      layerCaps &= ~std::to_underlying(LAYER_Land);
     }
     if (skirtMaxHeight > (effectiveWaterElevation - blueprint.mFootprint.mMinWaterDepth)) {
       layerCaps &=
-        ~(static_cast<std::int32_t>(LAYER_Seabed) | static_cast<std::int32_t>(LAYER_Sub) |
-          static_cast<std::int32_t>(LAYER_Water));
+        ~(std::to_underlying(LAYER_Seabed) | std::to_underlying(LAYER_Sub) | std::to_underlying(LAYER_Water));
     }
     if (layerCaps == 0) {
       return false;

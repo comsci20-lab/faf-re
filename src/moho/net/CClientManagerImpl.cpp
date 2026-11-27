@@ -4,11 +4,14 @@
 #include "CMessageStream.h"
 #include "CNetClient.h"
 #include "CNetUDPConnection.h"
+#include "CNetUDPConnector.h"
 #include "CNullClient.h"
+#include "LagControl.h"
 #include "CReplayClient.h"
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
 
+#include <utility>
 #include <algorithm>
 #include <iterator>
 #include <cstddef>
@@ -493,7 +496,7 @@ void CMarshaller::VerifyChecksum(
 {
   CMessage message{ECmdStreamOp::CMDST_VerifyChecksum};
   CMessageStream stream{message};
-  stream.Write(reinterpret_cast<const char*>(&digest), sizeof(digest));
+  stream.Write(&digest, sizeof(digest));
   stream.Write(seqNo);
   mClientManager->ProcessClients(message);
 }
@@ -544,7 +547,7 @@ void CMarshaller::CreateUnit(
   const auto armyByte = static_cast<std::uint8_t>(armyIndex);
   stream.Write(armyByte);
   stream.Write(blueprintId.name);
-  stream.Write(reinterpret_cast<const char*>(&pos), sizeof(pos));
+  stream.Write(&pos, sizeof(pos));
   stream.Write(heading);
   mClientManager->ProcessClients(message);
 }
@@ -561,7 +564,7 @@ void CMarshaller::CreateProp(
   CMessage message{ECmdStreamOp::CMDST_CreateProp};
   CMessageStream stream{message};
   stream.Write(blueprintPath);
-  stream.Write(reinterpret_cast<const char*>(&pos), sizeof(pos));
+  stream.Write(&pos, sizeof(pos));
   mClientManager->ProcessClients(message);
 }
 
@@ -591,7 +594,7 @@ void CMarshaller::WarpEntity(
   CMessage message{ECmdStreamOp::CMDST_WarpEntity};
   CMessageStream stream{message};
   stream.Write(entityId);
-  stream.Write(reinterpret_cast<const char*>(&transform), sizeof(transform));
+  stream.Write(&transform, sizeof(transform));
   mClientManager->ProcessClients(message);
 }
 
@@ -711,7 +714,7 @@ void CMarshaller::SetCommandType(
   CMessage message{ECmdStreamOp::CMDST_SetCommandType};
   CMessageStream stream{message};
   stream.Write(cmdId);
-  const auto typeWord = static_cast<std::int32_t>(type);
+  const auto typeWord = std::to_underlying(type);
   stream.Write(typeWord);
   mClientManager->ProcessClients(message);
 }
@@ -730,7 +733,7 @@ void CMarshaller::SetCommandCells(
   CMessageStream stream{message};
   stream.Write(cmdId);
   WriteCells(stream, cells);
-  stream.Write(reinterpret_cast<const char*>(&pos), sizeof(pos));
+  stream.Write(&pos, sizeof(pos));
   mClientManager->ProcessClients(message);
 }
 
@@ -764,7 +767,7 @@ void CMarshaller::ExecuteDebugCommand(
   CMessage message{ECmdStreamOp::CMDST_DebugCommand};
   CMessageStream stream{message};
   stream.Write(commandText);
-  stream.Write(reinterpret_cast<const char*>(&worldPos), sizeof(worldPos));
+  stream.Write(&worldPos, sizeof(worldPos));
   const auto armyByte = static_cast<std::uint8_t>(armyIndex);
   stream.Write(armyByte);
   WriteEntIdSet(stream, entities);
@@ -821,6 +824,22 @@ void CMarshaller::AdvanceBeat(
   CMessageStream stream{message};
   stream.Write(beatDelta);
   mClientManager->ProcessClients(message);
+  // Engine addition (net_FlushBeats): the beat is complete, so it leaves now rather than net_SendDelay (25 ms) later.
+  // Only when it is sent changes; the bytes and their order are the same.
+  if (net_FlushBeats != 0) {
+    mClientManager->FlushConnections();
+  }
+}
+
+void CClientManagerImpl::FlushConnections()
+{
+  std::scoped_lock lock(mLock);
+  // Only the UDP connector: its Push flushes under its own lock and wakes its thread. A game on the TCP protocol
+  // keeps the shipped timing; CNetTCPConnector::Push walks its connections without a lock and may delete one, and
+  // nothing called it during a game before.
+  if (auto* const udp = dynamic_cast<CNetUDPConnector*>(mConnector); udp != nullptr) {
+    udp->Push();
+  }
 }
 
 /**
@@ -874,7 +893,7 @@ void CMarshaller::WriteCommandData(
 
   stream.Write(commandData.unk38);
   if (commandData.unk38 != -1) {
-    stream.Write(reinterpret_cast<const char*>(&commandData.mOri), sizeof(commandData.mOri));
+    stream.Write(&commandData.mOri, sizeof(commandData.mOri));
     stream.Write(commandData.unk4C);
   }
 
@@ -899,14 +918,14 @@ void CMarshaller::WriteTarget(
   const SSTITarget& target
 )
 {
-  const auto targetTypeWord = static_cast<std::int32_t>(target.mType);
+  const auto targetTypeWord = std::to_underlying(target.mType);
   const auto targetTypeByte = static_cast<std::uint8_t>(targetTypeWord);
   stream.Write(targetTypeByte);
 
-  if (targetTypeWord == static_cast<std::int32_t>(EAiTargetType::AITARGET_Entity)) {
+  if (targetTypeWord == std::to_underlying(EAiTargetType::AITARGET_Entity)) {
     stream.Write(target.mEntityId);
-  } else if (targetTypeWord == static_cast<std::int32_t>(EAiTargetType::AITARGET_Ground)) {
-    stream.Write(reinterpret_cast<const char*>(&target.mPos), sizeof(target.mPos));
+  } else if (targetTypeWord == std::to_underlying(EAiTargetType::AITARGET_Ground)) {
+    stream.Write(&target.mPos, sizeof(target.mPos));
   }
 }
 
@@ -923,7 +942,7 @@ void CMarshaller::WriteCells(
   stream.Write(count);
 
   if (count > 0) {
-    stream.Write(reinterpret_cast<const char*>(cells.start_), static_cast<std::size_t>(count) * sizeof(SOCellPos));
+    stream.Write(cells.start_, static_cast<std::size_t>(count) * sizeof(SOCellPos));
   }
 }
 
@@ -942,6 +961,8 @@ CClientManagerImpl::~CClientManagerImpl()
     if (found != store.sessions.end()) { WriteGameWaitRow(found->second.game, found->second.history, true); store.sessions.erase(found); } }
   // It holds client pointers, and deleting a client can still route a message.
   mRejoinFeed.reset();
+  // Engine addition (issue #275): rejoin candidates hold this manager, its seats and links of its connector.
+  REJOIN_ForgetManager(*this);
 
   for (CClientBase*& client : mClients) {
     delete client;
@@ -1550,6 +1571,17 @@ void CClientManagerImpl::DoBeat()
     CMessageStream stream{message};
     stream.Write(mAvailableBeat);
     ProcessClients(message);
+  }
+  // Engine addition (net_LagAuto): the slowest round trip to a peer, once per new beat, for the order delay
+  // (LagControl.h).
+  if (mAvailableBeat > availableBefore) {
+    float maxPingMs = 0.0f;
+    for (CClientBase* const client : mClients) {
+      if (auto* const net = dynamic_cast<CNetClient*>(client); net != nullptr && net->mConnection != nullptr) {
+        maxPingMs = std::max(maxPingMs, net->mConnection->GetPing());
+      }
+    }
+    NET_LagNotePing(maxPingMs);
   }
   // Engine additions (issue #236), off by default.
   NoteAvailableBeat(availableBefore, mAvailableBeat);

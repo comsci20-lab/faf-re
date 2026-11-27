@@ -162,9 +162,9 @@ namespace gpg::diag
       std::FILE* const sink
     )
     {
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
       ReportLine(sink, "Arch      : x86");
-#elif defined(_M_X64)
+#elif FAFRE_ARCH_X64
       ReportLine(sink, "Arch      : x64");
 #else
       ReportLine(sink, "Arch      : unknown");
@@ -204,10 +204,12 @@ namespace gpg::diag
                   // CV_INFO_PDB70: 'RSDS', GUID, age, zero-terminated path.
                   // AddressOfRawData is the mapped RVA (PointerToRawData is a
                   // file offset and does not map into memory).
-                  const auto* const cv = reinterpret_cast<const unsigned char*>(base) + debug[e].AddressOfRawData;
+                  const auto* const cv = base + debug[e].AddressOfRawData;
                   if (cv[0] == 'R' && cv[1] == 'S' && cv[2] == 'D' && cv[3] == 'S') {
-                    const GUID& sig = *reinterpret_cast<const GUID*>(cv + 4);
-                    const DWORD age = *reinterpret_cast<const DWORD*>(cv + 20);
+                    GUID sig{};
+                    DWORD age = 0;
+                    std::memcpy(&sig, cv + 4, sizeof(sig));
+                    std::memcpy(&age, cv + 20, sizeof(age));
                     const char* const pdbPath = reinterpret_cast<const char*>(cv + 24);
                     ReportLine(
                       sink,
@@ -470,12 +472,12 @@ namespace gpg::diag
         ReportLine(sink, "unavailable (no context record)");
         return;
       }
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
       const CONTEXT* const c = context.exceptionInfo->ContextRecord;
       ReportLine(sink, "EAX=%08lX EBX=%08lX ECX=%08lX EDX=%08lX", c->Eax, c->Ebx, c->Ecx, c->Edx);
       ReportLine(sink, "ESI=%08lX EDI=%08lX EBP=%08lX ESP=%08lX", c->Esi, c->Edi, c->Ebp, c->Esp);
       ReportLine(sink, "EIP=%08lX EFLAGS=%08lX", c->Eip, c->EFlags);
-#elif defined(_M_X64)
+#elif FAFRE_ARCH_X64
       const CONTEXT* const c = context.exceptionInfo->ContextRecord;
       ReportLine(sink, "RAX=%016llX RBX=%016llX RCX=%016llX RDX=%016llX", c->Rax, c->Rbx, c->Rcx, c->Rdx);
       ReportLine(sink, "RSI=%016llX RDI=%016llX RBP=%016llX RSP=%016llX", c->Rsi, c->Rdi, c->Rbp, c->Rsp);
@@ -499,12 +501,12 @@ namespace gpg::diag
     {
       std::uint32_t count = 0;
       STACKFRAME64 frame{};
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
       const DWORD machine = IMAGE_FILE_MACHINE_I386;
       frame.AddrPC.Offset = context.Eip;
       frame.AddrStack.Offset = context.Esp;
       frame.AddrFrame.Offset = context.Ebp;
-#elif defined(_M_X64)
+#elif FAFRE_ARCH_X64
       const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
       frame.AddrPC.Offset = context.Rip;
       frame.AddrStack.Offset = context.Rsp;
@@ -953,9 +955,9 @@ namespace gpg::diag
       ::RtlCaptureContext(&context);
       EXCEPTION_RECORD record{};
       record.ExceptionCode = 0xE0000001; // synthetic: engine fatal
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
       record.ExceptionAddress = reinterpret_cast<PVOID>(context.Eip);
-#elif defined(_M_X64)
+#elif FAFRE_ARCH_X64
       record.ExceptionAddress = reinterpret_cast<PVOID>(context.Rip);
 #else
       record.ExceptionAddress = nullptr;

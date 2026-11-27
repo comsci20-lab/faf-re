@@ -7,7 +7,14 @@ Thanks for helping. This engine has one job above all others: play every game ex
 - For anything bigger than a small fix, open an issue first (or comment on one) and say what you plan to do. A short plan saves a rewrite.
 - Say when you start, so nobody else does the same work: comment "working on this" on the issue, or open a draft PR early. Check open issues and draft PRs before you begin. If you stop, say so, so someone else can take it over.
 - One topic per pull request. A bug fix, a refactor and a new switch are three PRs.
-- Build and run it yourself: [Build](README.md#build). `.\build.ps1` builds x64 Release; `.\build.ps1 -Arch both` builds x86 too.
+- Build and run it yourself, on x64 and x86: [Build](README.md#build). `.\build.ps1 -Arch both` builds both. A pull request whose description says it was not built, or not run, is closed without review.
+
+## What every pull request needs
+
+Reviewing a change means checking it, and the maintainers can't test every pull request from scratch. So every pull request brings its own proof:
+
+1. **Evidence for every change.** The template's **Evidence** section says, for each change, what shows the problem and what shows the change fixes it: a replay ID and the beat it goes wrong at, log lines, a crash stack, the binary addresses you read for recovered code, before/after screenshots or a video for UI and rendering, the test that covers it. A change with no evidence behind it is taken out of the PR or the PR is closed. "Should work" is not evidence.
+2. **Replays on x64 and x86.** Every pull request that changes anything besides documentation and CI plays replays from [docs/PR_REPLAY_CHECK.md](docs/PR_REPLAY_CHECK.md) on both architectures and lists them in the **Testing** table, failures included: at least 3 different core-set replays on x64 and 3 on x86, and the whole core set on both for sim, replay and network changes ([Sim parity](#sim-parity-the-rule-that-decides-most-reviews), rule 5). The `PR sim impact` check fails without them, and the PR is not merged until it passes.
 
 ## Sim parity: the rule that decides most reviews
 
@@ -19,7 +26,7 @@ Code under `src/moho/{sim,unit,ai,entity,command,collision,path,projectile,visio
 2. **A switch never changes what the sim computes.** Every performance switch gives the same checksums whether it is on or off ([docs/SWITCHES.md](docs/SWITCHES.md)). A setting that changes the result is a gameplay change, not a switch: rule 1 applies.
 3. **No new sim setting that changes the result.** A sim console variable or sim command (`TSimConVar`, `CSimConFunc`, a `DoSimCommand` alias) goes to every player through the command stream and into the replay. Debug tools that only draw or print are fine, as long as they are registered cheat-only (`allowWithoutCheats = false`). Anything that changes sim state through one needs the maintainer's agreement before you write it.
 4. **Nothing local reaches the sim.** Thread count, frame rate, wall-clock time, hardware, file timestamps, UI state and local console variables must not change what the sim computes.
-5. **Prove it with replays.** Play the core set from [docs/PR_REPLAY_CHECK.md](docs/PR_REPLAY_CHECK.md) (the extended set too for pathfinding, formations, x87 math, AI-facing engine functions or sim threading) and list every replay in the PR, failures included. How parity is measured: [docs/RETAIL_REPLAY_PARITY.md](docs/RETAIL_REPLAY_PARITY.md).
+5. **Prove it with replays.** Play the core set from [docs/PR_REPLAY_CHECK.md](docs/PR_REPLAY_CHECK.md) on x64 and on x86 (the extended set too for pathfinding, formations, x87 math, AI-facing engine functions or sim threading) and list every replay in the PR, failures included. How parity is measured: [docs/RETAIL_REPLAY_PARITY.md](docs/RETAIL_REPLAY_PARITY.md).
 
 A PR that ticks "Sim behaviour changes" or "Not sure", or that adds a sim console variable or sim command, gets the **`parity: at risk`** label automatically. It is not merged until the maintainer has signed off on why it cannot desync a game or a replay; they remove the label when it is settled.
 
@@ -50,6 +57,22 @@ git clang-format origin/master
 ```
 
 `git clang-format` comes with LLVM (Windows: `C:\Program Files\LLVM\bin`), or with `pip install clang-format==22.1.8`, which is the version the check uses.
+
+### Language level
+
+The code is C++23. Windows builds use clang-cl 22 with Microsoft's standard library, and Linux builds use clang 18 with libc++ 18, which has less of the C++23 library. Use only what both have; the Linux jobs fail otherwise.
+
+Prefer the C++23 spelling where it fits:
+
+- `s.contains(x)`, `s.starts_with(x)`, `s.ends_with(x)` on strings (`fa::string` has them too) and `map.contains(key)`, not `find` compared with `npos` or `end()`.
+- `std::to_underlying(e)` for an enum's integer value, `std::byteswap` for a byte swap, `0uz` for a `std::size_t` literal, `#elifdef` / `#elifndef`.
+- `static` call operators on function objects without state (hashers, comparators, deleters).
+- An explicit object parameter (`template <class Self> auto& Get(this Self& self)`) instead of a const and a mutable copy of the same method, or a CRTP base.
+- A function that can fail returns `std::expected<T, std::string>` (`std::expected<void, std::string>` when there is no value), not a `bool` and an error out-parameter: the engine's own code does this throughout. Success text that the old message parameter also carried goes in the value (`std::expected<std::string, std::string>`). `std::optional`'s `and_then`, `transform` and `or_else`. `std::ranges::to`. `if consteval`.
+
+libc++ 18 lacks `std::flat_map`, `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::out_ptr`, `std::bind_back`, `std::spanstream`, `std::ranges::contains`, `std::ranges::fold_left`, and `views::zip`, `views::enumerate`, `views::chunk` and `views::stride`. clang 18 lacks `[[assume]]`. clang 18 does support explicit object parameters but leaves `__cpp_explicit_this_parameter` undefined, so don't test that macro.
+
+Recovered functions keep one function per binary address: don't turn one into a template, which an explicit object parameter does. Keep `GPG_UNREACHABLE`, which reports an error and carries on as the binary does. For a point no input can reach, such as the end of a switch that returns for every value of an enum the engine itself produces, use `FAF_UNREACHABLE()` (`gpg/core/utils/Unreachable.h`): `std::unreachable()` in release builds, a report and an abort otherwise. Never use it where the value can come from a replay, the network, Lua or a file.
 
 ### Platform guards
 
@@ -134,9 +157,21 @@ To check every commit as you make it, call `node .github/scripts/commit-lint.js 
 
 Commits made before this rule use an older `Area: sentence` style; they stay as they are.
 
+### Player notes
+
+Each release carries short notes for players, which FAF Develop's lobby changelog shows. They come from `Player-Note:` lines in the commit messages since the previous release (`tools/release/nightly_notes.py`). A `feat`, `fix` or `perf` commit that changes `src/` or `data/` ends with one:
+
+```
+fix(render): shadows no longer flicker when zooming out
+
+Player-Note: Shadows no longer flicker when you zoom out.
+```
+
+Write one when players will notice the change in the game: what they see or hear, the UI or controls, how units and the game behave, multiplayer and connections, a crash or desync that no longer happens, or a speed-up they can feel. One plain sentence, without file, function or switch names. When players won't notice it (a refactor, logging, a change behind a switch that is off by default), write `Player-Note: none`, which the release leaves out. Other commit types need no line.
+
 ## Pull requests
 
-- Fill in the template ([.github/pull_request_template.md](.github/pull_request_template.md)), especially **Sim impact** (tick exactly one box) and **Testing** (the replays you played). The `PR sim impact` check fails without them.
+- Fill in the template ([.github/pull_request_template.md](.github/pull_request_template.md)), especially **Evidence**, **Sim impact** (tick exactly one box) and **Testing** (the replays you played on x64 and x86). The `PR sim impact` check fails without them ([What every pull request needs](#what-every-pull-request-needs)).
 - Most labels are set automatically from the template, the changed files and the diff: `sim: ...`, `area: ...`, `parity: at risk`, `recovery`, `needs template`, `needs replay check`, `merge conflict`. A label a maintainer sets or removes by hand is left alone.
 - Say what you could not test. "Not tested on x86" is useful; silence is not.
 - Keep the PR up to date with `master` and resolve conflicts yourself.

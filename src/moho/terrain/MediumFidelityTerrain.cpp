@@ -2,6 +2,7 @@
 #include "moho/terrain/SplatChunkRenderer.h"
 #include "moho/terrain/SplatBudget.h"
 
+#include <utility>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -996,7 +997,7 @@ namespace moho
 
     for (const TerrainDecalDrawCommand& command : mDecalDrawCommands) {
       CWldTerrainDecal& decal = *command.decal;
-      if (static_cast<std::int32_t>(decal.mType) != decalType) {
+      if (std::to_underlying(decal.mType) != decalType) {
         continue;
       }
 
@@ -1548,7 +1549,8 @@ namespace moho
 
     auto* const terrainRes = mTerrainResource;
 
-    bool dirty = terrainRes->IsInEditMode();
+    // Engine addition: in edit mode only when the heights moved (TerrainHeightsMoved), not every frame.
+    bool dirty = terrainRes->IsInEditMode() && TerrainHeightsMoved(this);
     if (!dirty) {
       dirty = mCamera->tranform.Compare(mOverlayTransform);
     }
@@ -1647,7 +1649,7 @@ namespace moho
                 &command.startIndex,
                 &addedIndexCount,
                 &command.startVertex,
-                reinterpret_cast<std::uint32_t*>(&command.endVertex)
+                &command.endVertex
               );
               command.indexCount = static_cast<std::int32_t>(addedIndexCount);
 

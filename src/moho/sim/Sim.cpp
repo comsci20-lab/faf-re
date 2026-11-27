@@ -1,8 +1,10 @@
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/sim/SimPrivate2.h"
+#include "moho/sim/SimConVarAccess.h"
 #include "moho/entity/EntityMemoryManager.h"
 #include "moho/sim/SimBlockLane.h"
 
+#include <utility>
 #include <mutex>
 #include <thread>
 
@@ -96,7 +98,7 @@ namespace moho
     ~CPrfTimeLogItem();
   };
 
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
   static_assert(sizeof(CPrfTimeLogItem) == 0x18, "CPrfTimeLogItem size must be 0x18");
 #endif
 } // namespace moho
@@ -799,7 +801,7 @@ namespace moho
     const SOCellPos& cellPos
   ) const
   {
-    return static_cast<std::uint8_t>(OCCUPY_FootprintFits(*mOGrid, cellPos, *mFootprint, EOccupancyCaps::OC_ANY)) != 0u;
+    return std::to_underlying(OCCUPY_FootprintFits(*mOGrid, cellPos, *mFootprint, EOccupancyCaps::OC_ANY)) != 0u;
   }
 
   // Address: 0x007647A0 (FUN_007647A0) -- always-in-bounds policy for preview traversal.
@@ -845,27 +847,24 @@ namespace moho
    *
    * What it does:
    * Publishes the accepted/rejected path's cells to the owning army through
-   * `CArmyImpl::SetUnknownVectorWithMeta` (vtable slot +0x5C on the owner),
-   * reusing the same generic word-vector-with-meta payload
-   * (`Moho::SArmyVectorWithMeta`) `CArmyImpl` uses for its variable-data copy
-   * lane: each 4-byte `SOCellPos` cell is packed into one `mWords` element and
-   * the previous footprint pointer is carried in `mMetaWord`. Clears the
-   * active footprint lane before publishing.
+   * `CArmyImpl::SetPathPreview` (vtable slot +0x5C on the owner), with the
+   * footprint it was searched with. Clears the active footprint lane before
+   * publishing.
    */
   void PathPreviewFinder::OnPathAccepted(
     const SNavPath& path
   )
   {
-    SArmyVectorWithMeta payload{};
+    SArmyPathPreview preview{};
     const std::size_t cellCount = path.Count();
-    payload.mWords.resize(cellCount);
+    preview.mCells.resize(cellCount);
     for (std::size_t i = 0; i < cellCount; ++i) {
-      payload.mWords[i] = std::bit_cast<std::uint32_t>(path.start[i]);
+      preview.mCells[i] = path.start[i];
     }
-    payload.mMetaWord = reinterpret_cast<std::uintptr_t>(mFootprint);
+    preview.mFootprint = mFootprint;
     mFootprint = nullptr;
 
-    mOwnerContext->SetUnknownVectorWithMeta(&payload);
+    mOwnerContext->SetPathPreview(preview);
   }
 
   bool PathPreviewFinder::ShouldSearchRect(
@@ -905,8 +904,7 @@ namespace moho
    */
   std::int32_t PathPreviewFinder::GetPathcap() const
   {
-    CSimConVarInstanceBase* const instance = mSim->GetSimVar(&gSimConVar_path_TimeoutPreview);
-    return *reinterpret_cast<const std::int32_t*>(instance->GetValueStorage());
+    return ReadSimConVar(mSim, gSimConVar_path_TimeoutPreview);
   }
 
   // Address: 0x007647D0 (FUN_007647D0) -- clears one output result-cell lane.
@@ -934,7 +932,7 @@ namespace moho
     // asm evidence (0x007648A9-0x007648B7): OCCUPY_FootprintFits is tested
     // against the just-assigned mStartCell, not mGoalCell.
     mStartCellIsTraversable =
-      static_cast<std::uint8_t>(OCCUPY_FootprintFits(*mOGrid, mStartCell, *footprint, EOccupancyCaps::OC_ANY)) != 0u;
+      std::to_underlying(OCCUPY_FootprintFits(*mOGrid, mStartCell, *footprint, EOccupancyCaps::OC_ANY)) != 0u;
 
     // `PathQueue::QueueTraveler`, inlined (0x007648BC..0x007648EF): unlink,
     // self-link, append before the queue's pending sentinel.
@@ -1162,8 +1160,7 @@ namespace moho
         std::shared_ptr<void> clearedSlot;
         focusArmy->SetUnknownSharedRef(&clearedSlot);
 
-        SArmyVectorWithMeta clearedPayload{};
-        focusArmy->SetUnknownVectorWithMeta(&clearedPayload);
+        focusArmy->SetPathPreview(SArmyPathPreview{});
       }
     }
 

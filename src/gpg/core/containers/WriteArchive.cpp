@@ -1,5 +1,6 @@
 #include "WriteArchive.h"
 
+#include <utility>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -56,7 +57,6 @@ namespace
   // offset 0x28 directly. That read was out of bounds: the class was 0x24 bytes
   // here (its base was 4 short and the duplicate handle was missing), so the lane
   // picked up whatever followed the allocation and handed it to `fwrite`.
-  void WriteBinaryCompatibilityLane(BinaryWriteArchive* archive, const void* buffer, std::size_t elementSize);
 
   class TextWriteArchive final : public gpg::WriteArchive
   {
@@ -86,7 +86,7 @@ namespace
      * extra separator after every fourth byte).
      */
     void WriteBytes(
-      char* bytes,
+      const void* const data,
       size_t byteCount
     ) override
     {
@@ -94,9 +94,10 @@ namespace
         return;
       }
 
+      const auto* const bytes = static_cast<const unsigned char*>(data);
       int lineColumn = 0;
       for (size_t i = 0; i < byteCount; ++i) {
-        const unsigned char value = static_cast<unsigned char>(bytes[i]);
+        const unsigned char value = bytes[i];
         const fa::string encodedByte = STR_Printf("%02x", static_cast<unsigned int>(value));
         (*mStream) << encodedByte.c_str();
 
@@ -349,7 +350,7 @@ namespace
      * throws `SerializationError("nowrite")` when the stream write fails.
      */
     void WriteBytes(
-      char* bytes,
+      const void* const bytes,
       size_t byteCount
     ) override
     {
@@ -640,7 +641,7 @@ namespace
     }
 
     void WriteBytes(
-      char* const bytes,
+      const void* const bytes,
       const size_t byteCount
     ) override
     {
@@ -746,7 +747,7 @@ namespace
     }
 
   private:
-    static constexpr std::size_t kBufferBytes = std::size_t{4} * 1024u * 1024u;
+    static constexpr std::size_t kBufferBytes = 4uz * 1024u * 1024u;
 
     template <std::size_t Width, typename T>
     void Scalar(
@@ -807,15 +808,6 @@ namespace
     std::size_t mUsed = 0u;
     TrackedPointerIndex mIndex;
   };
-
-  void WriteBinaryCompatibilityLane(
-    BinaryWriteArchive* const archive,
-    const void* const buffer,
-    const std::size_t elementSize
-  )
-  {
-    archive->WriteScalarLane(buffer, elementSize);
-  }
 
 } // namespace
 
@@ -1039,10 +1031,10 @@ void WriteArchive::Write(
     ));
   }
 
-  WriteMarker(static_cast<int>(ArchiveToken::ObjectStart));
+  WriteMarker(std::to_underlying(ArchiveToken::ObjectStart));
   WriteRefCounts(type);
   type->serSaveFunc_(this, const_cast<void*>(object), type->version_, const_cast<RRef*>(&ownerRef));
-  WriteMarker(static_cast<int>(ArchiveToken::ObjectTerminator));
+  WriteMarker(std::to_underlying(ArchiveToken::ObjectTerminator));
 }
 
 /**
@@ -1061,8 +1053,7 @@ WriteArchive& WriteArchive::PreCreatedPtr(
     ThrowSerializationError("Error while creating archive: NULL pre-created pointers are not allowed.");
   }
 
-  const bool known =
-    mFastObjRefs != nullptr ? mFastObjRefs->Find(objectRef) != nullptr : mObjRefs.find(objectRef) != mObjRefs.end();
+  const bool known = mFastObjRefs != nullptr ? mFastObjRefs->Find(objectRef) != nullptr : mObjRefs.contains(objectRef);
   if (known) {
     ThrowSerializationError(
       "Error while creating archive: can't register pre-created pointer because it has already been serialized."
@@ -1122,9 +1113,9 @@ void WriteArchive::EndSection(
       const TrackedPointerIndex::Entry& entry = mFastObjRefs->At(index);
       if (entry.record.ownership == TrackedPointerState::Unowned) {
         ThrowSerializationError(STR_Printf(
-          "Error while creating archive: nobody claimed ownership of %s 0x%08llx",
+          "Error while creating archive: nobody claimed ownership of %s %p",
           SafeTypeName(entry.key.mType),
-          static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(entry.key.mObj))
+          static_cast<const void*>(entry.key.mObj)
         ));
       }
     }
@@ -1135,9 +1126,9 @@ void WriteArchive::EndSection(
     for (TrackedPointerMap::const_iterator it = mObjRefs.begin(); it != mObjRefs.end(); ++it) {
       if (it->second.ownership == TrackedPointerState::Unowned) {
         ThrowSerializationError(STR_Printf(
-          "Error while creating archive: nobody claimed ownership of %s 0x%08llx",
+          "Error while creating archive: nobody claimed ownership of %s %p",
           SafeTypeName(it->first.mType),
-          static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(it->first.mObj))
+          static_cast<const void*>(it->first.mObj)
         ));
       }
     }

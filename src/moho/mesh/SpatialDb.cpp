@@ -1,4 +1,5 @@
 #include "moho/mesh/MeshPrivate.h"
+#include <utility>
 
 bool moho::ren_ParallelCull = true;
 namespace
@@ -26,7 +27,7 @@ namespace
     const moho::EEntityType type
   ) noexcept
   {
-    return static_cast<std::uint32_t>(type);
+    return std::to_underlying(type);
   }
 
   template <class T>
@@ -1666,7 +1667,7 @@ namespace moho
    * AABBs intersect `bounds`, then appends matches from inline root shard data.
    */
   template <class T>
-  [[maybe_unused]] std::int32_t CollectShardsInBoxIntoDestination(
+  std::int32_t CollectShardsInBoxIntoDestination(
     const Wm3::AxisAlignedBox3f& bounds,
     gpg::fastvector<T*>& destination,
     moho::SpatialDB<T>& db,

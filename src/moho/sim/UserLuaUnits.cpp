@@ -1,5 +1,6 @@
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/sim/UserLuaPrivate.h"
+#include <utility>
 
 using EntId = std::int32_t;
 namespace
@@ -216,7 +217,7 @@ namespace
       return nullptr;
     }
 
-    auto* const entity = reinterpret_cast<UserEntity*>(unit);
+    UserEntity* const entity = unit;
     const std::uint32_t attachmentParentRef = entity->mVariableData.mAttachmentParentRef;
     if (attachmentParentRef == 0u || attachmentParentRef == ToRaw(EEntityIdSentinel::Invalid)) {
       return nullptr;
@@ -1252,7 +1253,7 @@ int moho::cfunc_GetAttachedUnitsListL(
         continue;
       }
 
-      UserEntity* const sourceEntity = reinterpret_cast<UserEntity*>(sourceUnit);
+      UserEntity* const sourceEntity = sourceUnit;
       CWldSession* const session = sourceEntity->mSession;
       if (session == nullptr) {
         continue;
@@ -1422,9 +1423,8 @@ int moho::cfunc_GetAssistingUnitsListL(
   const EntityCategorySet* const podStagingCategoryRange = session->mRules->GetEntityCategory("PODSTAGINGPLATFORM");
   const EntityCategorySet* const podCategoryRange = session->mRules->GetEntityCategory("POD");
   const EntityCategorySet* const podStagingCategory =
-    podStagingCategoryRange != nullptr ? reinterpret_cast<const EntityCategorySet*>(podStagingCategoryRange) : nullptr;
-  const EntityCategorySet* const podCategory =
-    podCategoryRange != nullptr ? reinterpret_cast<const EntityCategorySet*>(podCategoryRange) : nullptr;
+    podStagingCategoryRange != nullptr ? podStagingCategoryRange : nullptr;
+  const EntityCategorySet* const podCategory = podCategoryRange != nullptr ? podCategoryRange : nullptr;
   const UserArmy* const focusArmy = session->GetFocusUserArmy();
   if (!sourceUnitsObject.IsTable() || podCategory == nullptr || focusArmy == nullptr) {
     resultTable.PushStack(state);
@@ -1465,7 +1465,7 @@ int moho::cfunc_GetAssistingUnitsListL(
         continue;
       }
 
-      UserEntity* const candidateEntity = reinterpret_cast<UserEntity*>(candidateUnit);
+      UserEntity* const candidateEntity = candidateUnit;
       if (candidateEntity->mArmy != focusArmy) {
         continue;
       }
@@ -2006,7 +2006,7 @@ int moho::cfunc_GetHighlightCommand(
   const SSTITarget& target = command->mVariableData.mTarget1;
 
   lua_newtable(luaContext);
-  setNumber("commandType", static_cast<lua_Number>(static_cast<std::int32_t>(command->mVariableData.mCmdType)));
+  setNumber("commandType", static_cast<lua_Number>(std::to_underlying(command->mVariableData.mCmdType)));
   setNumber("x", static_cast<lua_Number>(target.mPos.x));
   setNumber("y", static_cast<lua_Number>(target.mPos.y));
   setNumber("z", static_cast<lua_Number>(target.mPos.z));

@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -82,6 +83,9 @@ func siblingExe(name string) string {
 	self, err := os.Executable()
 	if err != nil {
 		return ""
+	}
+	if runtime.GOOS != "windows" {
+		name = strings.TrimSuffix(name, ".exe") // Linux and macOS programs have no extension
 	}
 	p := filepath.Join(filepath.Dir(self), name)
 	if _, err = os.Stat(p); err == nil {
@@ -292,7 +296,7 @@ func cmdSelftest(ctx context.Context, args []string) int {
 				continue
 			}
 			opts := scenario.Options{RunDir: filepath.Join(root, sc.Name), Verbose: c.verbose,
-				Hub: hubURL, HubSecret: secret, Advertise: "127.0.0.1"}
+				Hub: hubURL, HubSecret: secret, Advertise: "127.0.0.1", TurnIP: c.turnIP}
 			// Selftests are unattended: a console step must only end the way it
 			// would with nobody typing, so it gets input that never arrives.
 			never, _ := io.Pipe()

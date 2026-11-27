@@ -426,7 +426,9 @@ namespace
       out.type = down ? EventType::MouseDown : EventType::MouseUp;
       out.window = window;
       out.button = button;
-      out.clicks = source.button.clicks;
+      // Issue #478: as Windows counts them, a press after a double click starts over, so only every
+      // second press of a run is a double click (SDL counts on: 3 for a triple click).
+      out.clicks = source.button.clicks >= 2 && source.button.clicks % 2 == 0 ? 2 : (source.button.clicks > 0 ? 1 : 0);
       ToPixels(window, source.button.x, source.button.y, out.x, out.y);
       out.buttonsDown = ButtonsDownOf(SDL_GetMouseState(nullptr, nullptr));
       out.modifiers = ModifiersOf(SDL_GetModState());
@@ -450,6 +452,9 @@ namespace
       const int virtualKey = VirtualKeyOf(source.key.key);
       SetModifierKeyState(source.key.key, down);
       if (virtualKey == 0) {
+        return false;
+      }
+      if (down && system::IsSystemShortcut(virtualKey, source.key.mod)) {
         return false;
       }
       system::OnKey(virtualKey, down);
@@ -559,6 +564,15 @@ namespace platform::window::sdl
     return gCursorRequestHandler != nullptr && gCursorRequestHandler(window);
   }
 
+  int PixelsToWindowUnits(
+    SDL_Window* const window,
+    const int pixels
+  )
+  {
+    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0f;
+    return density > 0.0f ? static_cast<int>(std::lround(static_cast<float>(pixels) / density)) : pixels;
+  }
+
   bool KeyOfVirtualKey(
     const int virtualKey,
     unsigned int& keycode,
@@ -633,13 +647,15 @@ namespace platform::window
     const int y,
     const int width,
     const int height,
-    const bool resizable
+    const bool resizable,
+    const bool bordered
   )
   {
     if (!gInitialized) {
       return nullptr;
     }
     SDL_PropertiesID properties = SDL_CreateProperties();
+    (void)SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, !bordered);
     (void)SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, utf8Title != nullptr ? utf8Title : "");
     (void)SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_X_NUMBER, x < 0 ? SDL_WINDOWPOS_CENTERED : x);
     (void)SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y < 0 ? SDL_WINDOWPOS_CENTERED : y);
@@ -747,6 +763,19 @@ namespace platform::window
     // Events still queued for it name a window that is gone.
     for (auto it = gQueued.begin(); it != gQueued.end();) {
       it = it->window == window ? gQueued.erase(it) : it + 1;
+    }
+    // SDL destroys the windows it owns with it, but a tool window's maker destroys it
+    // (ToolWindow::SetOwner): they are let go and hidden, as Windows takes owned windows down
+    // with their owner.
+    int count = 0;
+    if (SDL_Window** const windows = SDL_GetWindows(&count); windows != nullptr) {
+      for (int index = 0; index < count; ++index) {
+        if (SDL_GetWindowParent(windows[index]) == AsWindow(window)) {
+          (void)SDL_HideWindow(windows[index]);
+          (void)SDL_SetWindowParent(windows[index], nullptr);
+        }
+      }
+      SDL_free(windows);
     }
     sdl::OnWindowDestroyed(AsWindow(window));
     SDL_DestroyWindow(AsWindow(window));
@@ -879,7 +908,9 @@ namespace platform::window
       int currentHeight = 0;
       (void)SDL_GetWindowSize(AsWindow(window), &currentWidth, &currentHeight);
       (void)SDL_SetWindowSize(
-        AsWindow(window), width != -1 ? width : currentWidth, height != -1 ? height : currentHeight
+        AsWindow(window),
+        width != -1 ? sdl::PixelsToWindowUnits(AsWindow(window), width) : currentWidth,
+        height != -1 ? sdl::PixelsToWindowUnits(AsWindow(window), height) : currentHeight
       );
     }
     (void)SDL_SyncWindow(AsWindow(window));
@@ -911,6 +942,23 @@ namespace platform::window
     if (window != nullptr) {
       (void)SDL_RestoreWindow(AsWindow(window));
     }
+  }
+
+  void SetFrameStyle(
+    const Handle window,
+    const bool bordered,
+    const bool resizable,
+    const bool clipChildren
+  )
+  {
+    if (window == nullptr || sdl::IsChild(AsWindow(window))) {
+      return;
+    }
+    (void)SDL_SetWindowBordered(AsWindow(window), bordered);
+    (void)SDL_SetWindowResizable(AsWindow(window), resizable);
+    sdl::SetClipChildren(AsWindow(window), clipChildren);
+    (void)SDL_SyncWindow(AsWindow(window));
+    sdl::OnWindowRectChanged(AsWindow(window));
   }
 
   void SetFullscreen(
@@ -1184,6 +1232,43 @@ namespace platform::window
     gFolderPickAnswer.pending = true;
     gFolderPickAnswer.chosen = chosen;
     gFolderPickAnswer.path = utf8Path != nullptr ? utf8Path : "";
+  }
+
+  bool GetSecondaryDisplayBounds(
+    int* const x,
+    int* const y,
+    int* const width,
+    int* const height
+  )
+  {
+    const SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+    int count = 0;
+    SDL_DisplayID* const displays = SDL_GetDisplays(&count);
+    bool found = false;
+    for (int index = 0; displays != nullptr && index < count && !found; ++index) {
+      SDL_Rect bounds{};
+      if (displays[index] != primary && SDL_GetDisplayBounds(displays[index], &bounds)) {
+        *x = bounds.x;
+        *y = bounds.y;
+        *width = bounds.w;
+        *height = bounds.h;
+        found = true;
+      }
+    }
+    SDL_free(displays);
+    return found;
+  }
+
+  float DisplayScale(
+    Handle const window
+  )
+  {
+    if (!gInitialized) {
+      return 1.0f;
+    }
+    const float scale = window != nullptr ? SDL_GetWindowDisplayScale(static_cast<SDL_Window*>(window))
+                                          : SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+    return scale > 0.0f ? scale : 1.0f;
   }
 
   bool ShowSplash(

@@ -2,6 +2,7 @@
 #include "moho/lua/CScrLuaInitForm.h"
 #include "platform/Interlocked.h"
 
+#include <utility>
 #include <atomic>
 #include <algorithm>
 #include <bit>
@@ -38,13 +39,8 @@
 
 namespace
 {
-  struct StatIntrusiveNode
-  {
-    StatIntrusiveNode* prev;
-    StatIntrusiveNode* next;
-    moho::StatItem* parent;
-    moho::StatItem* owner;
-  };
+  using StatTreeLink = moho::TDatTreeItem<moho::StatItem>::Link;
+  using StatTreeNode = moho::TDatTreeItem<moho::StatItem>::Node;
 
   constexpr const char* kRootStatName = "Root";
   constexpr const char* kBeginLoggingStatsLuaHelpText = "Begin logging stats";
@@ -375,18 +371,18 @@ namespace
     AssignStatItemTypeDestroyCallbacks(type);
   }
 
-  [[nodiscard]] StatIntrusiveNode* AsSelfNode(
+  [[nodiscard]] StatTreeNode* AsSelfNode(
     moho::StatItem* item
   ) noexcept
   {
-    return reinterpret_cast<StatIntrusiveNode*>(&item->head1Prev);
+    return &item->mSiblings;
   }
 
-  [[nodiscard]] StatIntrusiveNode* AsChildHead(
+  [[nodiscard]] StatTreeLink* AsChildHead(
     moho::StatItem* item
   ) noexcept
   {
-    return reinterpret_cast<StatIntrusiveNode*>(&item->head2Prev);
+    return &item->mChildren;
   }
 
   /**
@@ -604,16 +600,16 @@ namespace
 
     const moho::EStatType type = item->mType;
     if (type != moho::EStatType::kNone && type != moho::EStatType::kString) {
-      const bool useRealtimeValue = (item->mUseRealtimeSlot == static_cast<std::int32_t>(moho::EPulseMode::kTick));
+      const bool useRealtimeValue = (item->mUseRealtimeSlot == std::to_underlying(moho::EPulseMode::kTick));
       const float sampleValue = item->GetFloat(useRealtimeValue);
       if (sampleValue != 0.0f) {
         AppendStatSample(item, frameIndex, sampleValue);
       }
     }
 
-    for (StatIntrusiveNode* node = AsChildHead(item)->next; node != nullptr && node != AsChildHead(item);
-         node = node->next) {
-      moho::StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(item)->mNext; node != nullptr && node != AsChildHead(item);
+         node = node->mNext) {
+      moho::StatItem* const child = moho::StatItem::OwnerOf(node);
       if (!child) {
         break;
       }
@@ -637,9 +633,9 @@ namespace
     }
 
     item->mSampleHistory.Clear();
-    for (StatIntrusiveNode* node = AsChildHead(item)->next; node != nullptr && node != AsChildHead(item);
-         node = node->next) {
-      moho::StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(item)->mNext; node != nullptr && node != AsChildHead(item);
+         node = node->mNext) {
+      moho::StatItem* const child = moho::StatItem::OwnerOf(node);
       if (!child) {
         break;
       }
@@ -741,9 +737,9 @@ namespace
     }
 
     bool childWroteLine = false;
-    for (StatIntrusiveNode* node = AsChildHead(item)->next; node != nullptr && node != AsChildHead(item);
-         node = node->next) {
-      moho::StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(item)->mNext; node != nullptr && node != AsChildHead(item);
+         node = node->mNext) {
+      moho::StatItem* const child = moho::StatItem::OwnerOf(node);
       if (!child) {
         break;
       }
@@ -951,29 +947,29 @@ namespace moho
 
   void StatItem::ResetTreeLinks()
   {
-    StatIntrusiveNode* const selfNode = AsSelfNode(this);
-    selfNode->prev = selfNode;
-    selfNode->next = selfNode;
-    selfNode->parent = nullptr;
-    selfNode->owner = this;
+    StatTreeNode* const selfNode = AsSelfNode(this);
+    selfNode->mPrev = selfNode;
+    selfNode->mNext = selfNode;
+    selfNode->mParent = nullptr;
+    selfNode->mOwner = this;
 
-    StatIntrusiveNode* const childHead = AsChildHead(this);
-    childHead->prev = childHead;
-    childHead->next = childHead;
-    owner2 = this;
+    StatTreeLink* const childHead = AsChildHead(this);
+    childHead->mPrev = childHead;
+    childHead->mNext = childHead;
+    mChildOwner = this;
     mTreeMeta = 0;
   }
 
   void StatItem::DetachSelfNode()
   {
-    StatIntrusiveNode* const selfNode = AsSelfNode(this);
-    if (selfNode->next != nullptr && selfNode->prev != nullptr) {
-      selfNode->next->prev = selfNode->prev;
-      selfNode->prev->next = selfNode->next;
+    StatTreeNode* const selfNode = AsSelfNode(this);
+    if (selfNode->mNext != nullptr && selfNode->mPrev != nullptr) {
+      selfNode->mNext->mPrev = selfNode->mPrev;
+      selfNode->mPrev->mNext = selfNode->mNext;
     }
-    selfNode->prev = selfNode;
-    selfNode->next = selfNode;
-    selfNode->parent = nullptr;
+    selfNode->mPrev = selfNode;
+    selfNode->mNext = selfNode;
+    selfNode->mParent = nullptr;
   }
 
   void StatItem::AttachChild(
@@ -986,23 +982,23 @@ namespace moho
 
     child->DetachSelfNode();
 
-    StatIntrusiveNode* const childNode = AsSelfNode(child);
-    childNode->parent = this;
+    StatTreeNode* const childNode = AsSelfNode(child);
+    childNode->mParent = this;
 
-    StatIntrusiveNode* const parentHead = AsChildHead(this);
-    childNode->prev = parentHead->prev;
-    childNode->next = parentHead;
-    parentHead->prev = childNode;
-    childNode->prev->next = childNode;
+    StatTreeLink* const parentHead = AsChildHead(this);
+    childNode->mPrev = parentHead->mPrev;
+    childNode->mNext = parentHead;
+    parentHead->mPrev = childNode;
+    childNode->mPrev->mNext = childNode;
   }
 
   StatItem* StatItem::FindDirectChildByName(
     const fa::string& token
   )
   {
-    for (StatIntrusiveNode* node = AsChildHead(this)->next; node != nullptr && node != AsChildHead(this);
-         node = node->next) {
-      StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(this)->mNext; node != nullptr && node != AsChildHead(this);
+         node = node->mNext) {
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (child == nullptr) {
         break;
       }
@@ -1018,9 +1014,9 @@ namespace moho
     void* const context
   )
   {
-    for (StatIntrusiveNode* node = AsChildHead(this)->next; node != nullptr && node != AsChildHead(this);
-         node = node->next) {
-      StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(this)->mNext; node != nullptr && node != AsChildHead(this);
+         node = node->mNext) {
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (child == nullptr) {
         break;
       }
@@ -1317,17 +1313,17 @@ namespace moho
     outObject.AssignNewTable(state, 0, 0);
     item->ToLua(state, &outObject);
 
-    StatIntrusiveNode* const childHead = AsChildHead(item);
-    if (childHead == nullptr || childHead->next == childHead) {
+    StatTreeLink* const childHead = AsChildHead(item);
+    if (childHead == nullptr || childHead->mNext == childHead) {
       return;
     }
 
     LuaPlus::LuaObject children(state);
     children.AssignNewTable(state, 0, 0);
 
-    for (StatIntrusiveNode* node = childHead->next; node != nullptr && node != childHead;) {
-      StatIntrusiveNode* const next = node->next;
-      StatItem* const child = node->owner;
+    for (StatTreeLink* node = childHead->mNext; node != nullptr && node != childHead;) {
+      StatTreeLink* const next = node->mNext;
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (child == nullptr) {
         break;
       }
@@ -1401,9 +1397,9 @@ namespace moho
       return;
     }
 
-    for (StatIntrusiveNode* node = AsChildHead(root)->next; node != nullptr && node != AsChildHead(root);
-         node = node->next) {
-      StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(root)->mNext; node != nullptr && node != AsChildHead(root);
+         node = node->mNext) {
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (!child) {
         break;
       }
@@ -1595,7 +1591,7 @@ namespace moho
     EngineStats* const engineStats = GetEngineStats();
     StatItem* const rootItem = engineStats ? engineStats->mItem.get() : nullptr;
     if (rootItem) {
-      rootItem->ClearChildren(static_cast<std::int32_t>(EPulseMode::kFrame));
+      rootItem->ClearChildren(std::to_underlying(EPulseMode::kFrame));
     }
 
     if (engineStats && engineStats->mIsLogging != 0) {
@@ -1768,13 +1764,13 @@ namespace moho
    */
   StatItem::~StatItem()
   {
-    for (StatIntrusiveNode* node = AsChildHead(this)->next; node != nullptr && node != AsChildHead(this);) {
-      StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(this)->mNext; node != nullptr && node != AsChildHead(this);) {
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (child == nullptr) {
         break;
       }
 
-      StatIntrusiveNode* const next = node->next;
+      StatTreeLink* const next = node->mNext;
       delete child;
       node = next;
     }
@@ -1843,9 +1839,9 @@ namespace moho
       return;
     }
 
-    for (StatIntrusiveNode* node = AsChildHead(this)->next; node != nullptr && node != AsChildHead(this);
-         node = node->next) {
-      StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(this)->mNext; node != nullptr && node != AsChildHead(this);
+         node = node->mNext) {
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (!child) {
         break;
       }
@@ -1861,15 +1857,15 @@ namespace moho
   )
   {
     if (mUseRealtimeSlot == pulseMode) {
-      if (pulseMode == static_cast<std::int32_t>(EPulseMode::kTick) && mType != EStatType::kString) {
+      if (pulseMode == std::to_underlying(EPulseMode::kTick) && mType != EStatType::kString) {
         (void)SyncRealtimeValueBitsFromPrimary(this);
       }
       Clear(false);
     }
 
-    for (StatIntrusiveNode* node = AsChildHead(this)->next; node != nullptr && node != AsChildHead(this);
-         node = node->next) {
-      StatItem* const child = node->owner;
+    for (StatTreeLink* node = AsChildHead(this)->mNext; node != nullptr && node != AsChildHead(this);
+         node = node->mNext) {
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (!child) {
         break;
       }
@@ -1890,10 +1886,10 @@ namespace moho
     }
 
     const gpg::RRef nullOwner{};
-    for (StatIntrusiveNode* node = AsChildHead(const_cast<StatItem*>(this))->next;
+    for (StatTreeLink* node = AsChildHead(const_cast<StatItem*>(this))->mNext;
          node != nullptr && node != AsChildHead(const_cast<StatItem*>(this));
-         node = node->next) {
-      StatItem* const child = node->owner;
+         node = node->mNext) {
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       if (!child) {
         break;
       }
@@ -2302,9 +2298,9 @@ namespace moho
   void EPulseModeTypeInfo::AddEnums()
   {
     mPrefix = "STAT_PULSE_";
-    AddEnum(StripPrefix("STAT_PULSE_NONE"), static_cast<std::int32_t>(EPulseMode::kNone));
-    AddEnum(StripPrefix("STAT_PULSE_TICK"), static_cast<std::int32_t>(EPulseMode::kTick));
-    AddEnum(StripPrefix("STAT_PULSE_FRAME"), static_cast<std::int32_t>(EPulseMode::kFrame));
+    AddEnum(StripPrefix("STAT_PULSE_NONE"), std::to_underlying(EPulseMode::kNone));
+    AddEnum(StripPrefix("STAT_PULSE_TICK"), std::to_underlying(EPulseMode::kTick));
+    AddEnum(StripPrefix("STAT_PULSE_FRAME"), std::to_underlying(EPulseMode::kFrame));
   }
 
   /**
@@ -2488,9 +2484,9 @@ namespace moho
     fa::mutex::scoped_lock lock(stats.mLock);
     const std::function<void(StatItem*, const fa::string&)> walk =
       [&](StatItem* const parent, const fa::string& prefix) {
-      for (StatIntrusiveNode* node = AsChildHead(parent)->next; node != nullptr && node != AsChildHead(parent);
-           node = node->next) {
-        StatItem* const child = node->owner;
+      for (StatTreeLink* node = AsChildHead(parent)->mNext; node != nullptr && node != AsChildHead(parent);
+           node = node->mNext) {
+        StatItem* const child = moho::StatItem::OwnerOf(node);
         if (child == nullptr) {
           break;
         }
@@ -2519,22 +2515,22 @@ namespace moho
     struct SFrame
     {
       StatItem* parent;
-      StatIntrusiveNode* node;
+      StatTreeLink* node;
     };
     thread_local std::vector<SFrame> stack; // a server reads thousands of trees a beat
     stack.clear();
-    stack.push_back({stats.mItem.get(), AsChildHead(stats.mItem.get())->next});
+    stack.push_back({stats.mItem.get(), AsChildHead(stats.mItem.get())->mNext});
     while (!stack.empty()) {
       SFrame& top = stack.back();
-      StatIntrusiveNode* const node = top.node;
-      if (node == nullptr || node == AsChildHead(top.parent) || node->owner == nullptr) {
+      StatTreeLink* const node = top.node;
+      if (node == nullptr || node == AsChildHead(top.parent) || moho::StatItem::OwnerOf(node) == nullptr) {
         stack.pop_back();
         continue;
       }
-      top.node = node->next;
-      StatItem* const child = node->owner;
+      top.node = node->mNext;
+      StatItem* const child = moho::StatItem::OwnerOf(node);
       out.push_back(child);
-      stack.push_back({child, AsChildHead(child)->next});
+      stack.push_back({child, AsChildHead(child)->mNext});
     }
   }
 #endif

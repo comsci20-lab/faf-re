@@ -292,7 +292,7 @@ namespace faf::remote::client
       static_cast<unsigned long long>(views.tableRecords),
       static_cast<unsigned long long>(views.tableFailures + mTablesBad),
       static_cast<unsigned long long>(views.tableResets),
-      mViews ? mViews->Tables().Deposits().size() : std::size_t{0},
+      mViews ? mViews->Tables().Deposits().size() : 0uz,
       static_cast<unsigned long long>(mViews ? mViews->RebuildStats().terrainEdits : 0u),
       static_cast<unsigned long long>(mViews ? mViews->RebuildStats().unknownTableIds : 0u),
       static_cast<int>(mClock.ServerSimRate()),
@@ -526,7 +526,7 @@ namespace faf::remote::client
     rebuilder.HeldPoseUpdates(packet->mEntityUpdates, packet->mUnitUpdates);
 
     auto* const stream = new gpg::MemBufferStream(static_cast<unsigned int>(mEmptySync.size() + 16u));
-    stream->Write(reinterpret_cast<const char*>(mEmptySync.data()), mEmptySync.size());
+    stream->Write(mEmptySync.data(), mEmptySync.size());
     packet->mStream = stream;
     if (mInterp.Stats().synthesized <= 5u) {
       gpg::Logf(
@@ -941,7 +941,7 @@ namespace faf::remote::client
       );
     }
     auto* const stream = new gpg::MemBufferStream(static_cast<unsigned int>(sync.size() + 16u));
-    stream->Write(reinterpret_cast<const char*>(sync.data()), sync.size());
+    stream->Write(sync.data(), sync.size());
     packet->mStream = stream;
     StampView(view, *packet); // plan WP10.9: its display tick, with its stamp queued beside it
     mLastBeat = packet->mCurBeat;

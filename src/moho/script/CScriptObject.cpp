@@ -435,7 +435,7 @@ namespace
    * Emits the `OnCharPressed` script-warning lane for one caught C++ exception
    * during `CScriptObject::RunScriptOnCharPressed`.
    */
-  [[maybe_unused]] void LogOnCharPressedExceptionWarning(
+  void LogOnCharPressedExceptionWarning(
     const WeakPtr<CScriptObject>& weakGuard,
     const std::exception& exceptionObject
   )
@@ -554,7 +554,7 @@ void CScriptObject::MemberSerialize(
  */
 fa::string CScriptObject::GetErrorDescription()
 {
-  return gpg::STR_Printf("CScriptObject at %08x", reinterpret_cast<std::uintptr_t>(this));
+  return gpg::STR_Printf("CScriptObject at %p", static_cast<const void*>(this));
 }
 
 /**

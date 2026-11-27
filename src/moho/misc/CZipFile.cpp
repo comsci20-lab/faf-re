@@ -118,9 +118,9 @@ namespace
 
   struct ZipFileEntrySharedDeleter
   {
-    void operator()(
+    static void operator()(
       moho::CZipFileEntry* const entry
-    ) const noexcept
+    ) noexcept
     {
       if (entry != nullptr) {
         entry->mName.tidy(true, 0U);
@@ -220,16 +220,14 @@ namespace
     (void)stream.Seek(gpg::Stream::OriginBegin, static_cast<std::int64_t>(entry.mLocalHeaderOffset));
 
     moho::SZipLocalFileHeader localHeader{};
-    const std::size_t signatureRead =
-      stream.Read(reinterpret_cast<char*>(&localHeader.mSignature), sizeof(localHeader.mSignature));
+    const std::size_t signatureRead = stream.Read(&localHeader.mSignature, sizeof(localHeader.mSignature));
     if (signatureRead != sizeof(localHeader.mSignature) || localHeader.mSignature != kZipLocalFileHeaderMagic) {
       entry.mLocalHeaderOffset = kInvalidZipOffset;
       return false;
     }
 
-    const std::size_t tailRead = stream.Read(
-      reinterpret_cast<char*>(&localHeader.mVersionNeeded), sizeof(localHeader) - sizeof(localHeader.mSignature)
-    );
+    const std::size_t tailRead =
+      stream.Read(&localHeader.mVersionNeeded, sizeof(localHeader) - sizeof(localHeader.mSignature));
     if (tailRead != sizeof(localHeader) - sizeof(localHeader.mSignature)) {
       entry.mLocalHeaderOffset = kInvalidZipOffset;
       return false;
@@ -638,7 +636,7 @@ namespace moho
     // Engine addition: the binary keeps every file it decompressed for the whole session, so a texture's
     // bytes stay after its upload and a mesh file's after its geometry is built. On x64 a second read
     // decompresses again; x86 keeps the original behaviour.
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
     bool gKeepEntryData = true;
 #else
     bool gKeepEntryData = false;

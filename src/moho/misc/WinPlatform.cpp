@@ -18,6 +18,7 @@
 #include <cstring>
 #include <cwchar>
 #include <mutex>
+#include <print>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -52,7 +53,7 @@ namespace
     StackWalkSeedRegisters* const outRegisters
   )
   {
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
     if (outRegisters == nullptr) {
       return;
     }
@@ -79,7 +80,7 @@ namespace
    * What it does:
    * Returns the process-global error-report output directory wide string.
    */
-  [[maybe_unused]] std::wstring* GetLegacyErrorReportOutputDirStorage() noexcept
+  std::wstring* GetLegacyErrorReportOutputDirStorage() noexcept
   {
     return &sLegacyErrorReportOutputDir;
   }
@@ -90,7 +91,7 @@ namespace
    * Initializes one local wide string into empty SSO state, then assigns from
    * one zero-terminated wide source.
    */
-  [[maybe_unused]] std::wstring* InitializeAndAssignWideStringFromNullTerminatedInput(
+  std::wstring* InitializeAndAssignWideStringFromNullTerminatedInput(
     std::wstring* const destination,
     const wchar_t* const source
   )
@@ -107,7 +108,7 @@ namespace
    * What it does:
    * Returns whether the global error-report output directory is empty.
    */
-  [[maybe_unused]] bool IsLegacyErrorReportOutputDirEmpty() noexcept
+  bool IsLegacyErrorReportOutputDirEmpty() noexcept
   {
     return GetLegacyErrorReportOutputDirStorage()->empty();
   }
@@ -118,7 +119,7 @@ namespace
    * What it does:
    * Appends one zero-terminated wide source to the destination string.
    */
-  [[maybe_unused]] std::wstring* AppendWideStringFromNullTerminatedInputA(
+  std::wstring* AppendWideStringFromNullTerminatedInputA(
     std::wstring* const destination,
     const wchar_t* const source
   )
@@ -133,7 +134,7 @@ namespace
    * Assigns the global error-report output directory from one zero-terminated
    * wide source.
    */
-  [[maybe_unused]] std::wstring* AssignErrorReportOutputDirFromNullTerminatedInput(
+  std::wstring* AssignErrorReportOutputDirFromNullTerminatedInput(
     const wchar_t* const source
   )
   {
@@ -357,7 +358,7 @@ std::uint32_t moho::PLAT_GetCallStack(
     return 0;
   }
 
-#if defined(_M_IX86)
+#if FAFRE_ARCH_X86
   STACKFRAME stackFrame{};
   stackFrame.AddrFrame.Mode = AddrModeFlat;
   stackFrame.AddrPC.Mode = AddrModeFlat;
@@ -416,7 +417,7 @@ std::uint32_t moho::PLAT_GetCallStack(
   }
 
   return frameCount;
-#elif defined(_M_X64)
+#elif FAFRE_ARCH_X64
   CONTEXT context{};
   if (contextRecord != nullptr) {
     context = *static_cast<const CONTEXT*>(contextRecord);
@@ -630,7 +631,7 @@ void moho::WIN_OkBox(
     sOkBoxPresenter(caption, text);
     return;
   }
-  std::fprintf(stderr, "[%s] %s\n", caption != nullptr ? caption : "", text != nullptr ? text : "");
+  std::println(stderr, "[{}] {}", caption != nullptr ? caption : "", text != nullptr ? text : "");
   std::fflush(stderr);
 }
 

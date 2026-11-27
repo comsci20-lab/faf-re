@@ -9,6 +9,8 @@
 
 #include <intrin.h>
 
+#include "platform/SpinPause.h"
+
 #include "gpg/core/containers/ArchiveSerialization.h"
 #include "gpg/core/containers/FastVector.h"
 #include "gpg/core/reflection/Reflection.h"
@@ -126,7 +128,7 @@ namespace
    * Initializes one pose-bone array runtime lane set to use its inline storage
    * block: begin/end/original point at inline, capacity points one element past.
    */
-  [[maybe_unused]] [[nodiscard]] moho::CAniPoseBoneArray* InitializePoseBoneArrayInlineLanes(
+  [[nodiscard]] moho::CAniPoseBoneArray* InitializePoseBoneArrayInlineLanes(
     moho::CAniPoseBoneArray* const storage
   ) noexcept
   {
@@ -304,7 +306,7 @@ namespace moho
         return self->mCompositeTransform;
       }
       if (observed == kCompositeBusy) {
-        _mm_pause();
+        platform::SpinPause();
         continue;
       }
       if (state.compare_exchange_weak(observed, kCompositeBusy, std::memory_order_acquire, std::memory_order_relaxed)) {

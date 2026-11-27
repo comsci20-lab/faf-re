@@ -12,18 +12,16 @@
 #include <map>
 #include <mutex>
 #include <new>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 #include <thread>
 #include <vector>
-#include <windows.h>
+#include <Windows.h>
 #include <mmreg.h>
 #include <mmsystem.h>
 #include <dsound.h>
-#if FAFRE_PLATFORM_WINDOWS
-#include <mmdeviceapi.h>
-#endif
 #include "gpg/core/utils/SharedPtrUtils.h"
 #if !FAFRE_PLATFORM_WINDOWS
 // The Linux client's XACT and X3DAudio: FAudio (issue #258).
@@ -37,12 +35,11 @@
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Set.h"
 #include "legacy/containers/String.h"
+#include "moho/audio/AudioOutputWatch.h"
+#include "moho/audio/IUserSoundManager.h"
+#include "moho/audio/RecoverableCue.h"
 #include "moho/audio/XAudioError.h"
 #include "moho/audio/XactClock.h"
-#include "moho/audio/RecoverableCue.h"
-#if FAFRE_PLATFORM_WINDOWS
-#include "moho/audio/AudioOutputSelection.h"
-#endif
 #include "moho/audio/CSimSoundManager.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/console/CConCommand.h"
@@ -51,121 +48,15 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/camera/VTransform.h"
 
+/**
+ * Address: 0x00BC67C0 (FUN_00BC67C0, dynamic initializer for `sSoundConfiguration`)
+ * Address: 0x00BF0DB0 (FUN_00BF0DB0, dynamic atexit destructor for `sSoundConfiguration`)
+ * Address: 0x004DC230 (FUN_004DC230, boost::scoped_ptr<SoundConfiguration>::swap, emitted for its reset)
+ */
+std::unique_ptr<moho::SoundConfiguration> moho::sSoundConfiguration;
+
 namespace
 {
-#if FAFRE_PLATFORM_WINDOWS
-  // FAF addition: Core Audio notifications only mark a generation. XACT is
-  // rebuilt later on the normal audio thread, never inside a COM callback.
-  class AudioEndpointWatch final : public IMMNotificationClient
-  {
-  public:
-    std::atomic<unsigned> mGeneration{0};
-    IMMDeviceEnumerator* mEnumerator = nullptr;
-
-    void TrackEndpoint(const std::wstring& endpoint)
-    {
-      const std::lock_guard lock(mMutex);
-      mEndpoint = endpoint;
-      mDeviceState = DEVICE_STATE_ACTIVE;
-    }
-
-    AudioEndpointWatch()
-    {
-      if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER,
-                                    IID_PPV_ARGS(&mEnumerator)))) {
-        mEnumerator->RegisterEndpointNotificationCallback(this);
-      }
-    }
-    void Close()
-    {
-      if (mEnumerator) {
-        mEnumerator->UnregisterEndpointNotificationCallback(this);
-        mEnumerator->Release();
-        mEnumerator = nullptr;
-      }
-      Release();
-    }
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** object) override
-    {
-      if (!object) return E_POINTER;
-      *object = nullptr;
-      if (iid != __uuidof(IUnknown) && iid != __uuidof(IMMNotificationClient)) return E_NOINTERFACE;
-      *object = static_cast<IMMNotificationClient*>(this);
-      AddRef();
-      return S_OK;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ++mRefs; }
-    ULONG STDMETHODCALLTYPE Release() override
-    {
-      const auto refs = --mRefs;
-      if (!refs) delete this;
-      return refs;
-    }
-    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR id) override
-    {
-      if (flow == eRender && role == eMultimedia) {
-        const std::lock_guard lock(mMutex);
-        if (mEndpoint != (id ? id : L"")) ++mGeneration;
-      }
-      return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR id, DWORD state) override { DeviceChanged(id, state); return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR id) override { DeviceChanged(id, DEVICE_STATE_NOTPRESENT); return S_OK; }
-    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
-
-  private:
-    std::atomic<ULONG> mRefs{1};
-    std::mutex mMutex;
-    std::wstring mEndpoint;
-    DWORD mDeviceState = DEVICE_STATE_ACTIVE;
-
-    void DeviceChanged(LPCWSTR id, DWORD state)
-    {
-      const std::lock_guard lock(mMutex);
-      if (id && mEndpoint == id && state != mDeviceState) {
-        mDeviceState = state;
-        ++mGeneration;
-      }
-    }
-  };
-
-  struct AudioRecoveryState
-  {
-    AudioEndpointWatch* mWatch = new AudioEndpointWatch;
-    std::set<moho::RecoverableCue*> mCues;
-    std::map<std::uint16_t, float> mGlobals;
-    std::wstring mEndpoint;
-    std::wstring mRenderer;
-    unsigned mGeneration = 0;
-    ULONGLONG mNextCheck = 0;
-    bool mPending = false;
-    bool mRestoreCues = false;
-    bool mBanksPending = false;
-    int mLastWorkError = 0;
-
-    ~AudioRecoveryState() { mWatch->Close(); }
-  };
-
-  // Sidecar state keeps recovered engine layouts unchanged.
-  std::map<moho::AudioEngineImpl*, AudioRecoveryState> sAudioRecovery;
-
-  bool ReadAudioEndpoint(AudioRecoveryState& state, std::wstring& id)
-  {
-    if (!state.mWatch->mEnumerator) return false;
-    moho::AudioOutputDevice selected;
-    const auto result = moho::ReadSelectedAudioOutput(*state.mWatch->mEnumerator, selected);
-    if (result == HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) { id.clear(); return true; }
-    if (FAILED(result)) return false;
-    id = std::move(selected.endpointId);
-    return true;
-  }
-
-  int InitializeSelectedOutput(moho::AudioEngineImpl& impl);
-  void RecoverAudioOutput(moho::AudioEngineImpl& impl, int workResult);
-  bool ConfigureAudioOutput(moho::AudioEngineImpl& impl);
-#endif
-
   // Engine addition (dedicated-server plan WPL.4): sSoundEnabled (CSimSoundManager.h), the
   // test Sim::Sim made on sSoundConfiguration before it creates its sound manager.
   bool IsSoundEnabled()
@@ -176,14 +67,6 @@ namespace
 
   [[maybe_unused]] const bool gSoundEnabledSet = (moho::sSoundEnabled = &IsSoundEnabled, true);
 } // namespace
-
-/**
- * Address: 0x00BC67C0 (FUN_00BC67C0, dynamic initializer for `sSoundConfiguration`)
- * Address: 0x00BF0DB0 (FUN_00BF0DB0, dynamic atexit destructor for `sSoundConfiguration`)
- * Address: 0x004DC230 (FUN_004DC230, boost::scoped_ptr<SoundConfiguration>::swap, emitted for its reset)
- */
-// Construct after the recovery sidecar so engines are destroyed before it.
-std::unique_ptr<moho::SoundConfiguration> moho::sSoundConfiguration;
 
 namespace
 {
@@ -302,6 +185,12 @@ namespace
     4.71238899f,
     1.57079637f,
   };
+
+#if FAFRE_PLATFORM_WINDOWS
+  // Engine addition (output recovery, defined with its state below): keeps a copy of a sound bank's
+  // bytes as read from its file.
+  void KeepSoundBankFile(const moho::AudioEngineImpl* engine, const void* loader, const char* begin, const char* end);
+#endif
 
   struct AudioSoundBankLoader
   {
@@ -578,6 +467,10 @@ namespace
 
     mName = moho::FILE_Base(soundBankPath, true);
     gpg::Debugf("SND: Loaded SoundBank '%s'", mName.c_str());
+#if FAFRE_PLATFORM_WINDOWS
+    // Engine addition (output recovery): the bank's bytes as read, to make it again later.
+    KeepSoundBankFile(mEngine, this, mBuffer.mBegin, mBuffer.mEnd);
+#endif
     return true;
   }
 
@@ -1165,6 +1058,68 @@ namespace
     const std::uint16_t orientationVariable = cue->GetVariableIndex("OrientationAngle");
     return cue->SetVariable(orientationVariable, settings->mEmitterToListenerAngle * 57.295776f);
   }
+
+#if FAFRE_PLATFORM_WINDOWS
+  /**
+   * Engine addition (output recovery, see `SND_RecoverOutput`): what an engine needs, besides its
+   * recovered fields, to come back on a new sound output.
+   */
+  struct AudioOutputRecovery
+  {
+    std::set<moho::RecoverableCue*> mCues;           // the cues `AudioEngine::Play` handed out, live
+    std::map<std::uint16_t, float> mGlobalVariables; // what `SND_SetGlobalVariable` set
+    // Each sound bank's bytes as read from its file, by loader. XACT keeps a bank's run-time state
+    // in the buffer it was made from, so a bank that played can't be made again from that buffer
+    // (it fails with "Invalid data"); the rebuild copies these back first.
+    std::map<const void*, std::vector<char>> mSoundBankFiles;
+    bool mCuesPending = false; // cues to make again after a rebuild
+    ULONGLONG mCuesPendingSince = 0;
+  };
+
+  // Guards OutputRecovery(): sounds are played on the main thread, and on the sound build thread
+  // while it makes the engines (USER_StartSoundEarly).
+  // Never destroyed either: engines that `sSoundConfiguration`'s exit-time destructor deletes lock
+  // it, and that destructor runs after this file's later statics are gone.
+  std::mutex& sOutputRecoveryLock = *new std::mutex();
+
+  // One entry per engine with cues or global variables. Never destroyed, so engines that
+  // `sSoundConfiguration`'s exit-time destructor deletes still find it.
+  std::map<const moho::AudioEngineImpl*, AudioOutputRecovery>& OutputRecovery()
+  {
+    static auto* const recovery = new std::map<const moho::AudioEngineImpl*, AudioOutputRecovery>();
+    return *recovery;
+  }
+
+  void KeepSoundBankFile(
+    const moho::AudioEngineImpl* const engine,
+    const void* const loader,
+    const char* const begin,
+    const char* const end
+  )
+  {
+    if (engine == nullptr || begin == nullptr || end <= begin) {
+      return;
+    }
+    const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+    OutputRecovery()[engine].mSoundBankFiles[loader].assign(begin, end);
+  }
+
+  // Held around `SND_Frame`'s DoWork calls, which loading threads make too
+  // (`SND_FrameExtraDoWorkTick`), and by the rebuild, so no DoWork reaches an engine being replaced.
+  std::mutex sAudioWorkLock;
+
+  // Set by `SND_Frame` when a DoWork result says the output is gone; read by `SND_RecoverOutput`.
+  std::atomic<bool> sOutputLost{false};
+
+  // XACT's "no audio device" (XACTENGINE_E_NOAUDIODEVICE) and WASAPI's AUDCLNT_E_DEVICE_INVALIDATED.
+  [[nodiscard]] bool IsOutputLostResult(
+    const int result
+  )
+  {
+    const auto code = static_cast<std::uint32_t>(result);
+    return code == 0x8AC70017u || code == 0x88890004u;
+  }
+#endif
 } // namespace
 
 namespace moho
@@ -1283,6 +1238,48 @@ namespace moho
   static_assert(sizeof(WAVEFORMATEXTENSIBLE) == 0x28, "WAVEFORMATEXTENSIBLE size must be 0x28");
 
   /**
+   * Engine addition (issue #488): 3D sound as the original game played it, on the X3DAudio this
+   * engine loads (xaudio2_9.dll; the original imports X3DAudio1_2.dll). Two things differ there:
+   *
+   * - The subwoofer. X3DAudio1_2.dll sends every sound to an output's LFE channel at the LFE curve's
+   *   level (the engine's flat curve: full); X3DAudio 2.9 does only with X3DAUDIO_CALCULATE_REDIRECT_TO_LFE.
+   *   With that flag its matrices equal 1_2's on 5.1 and 7.1 (both DLLs called with the engine's inputs);
+   *   on an output without LFE the flag must not be passed (2.9 then writes past the matrix).
+   * - The distance fade on outputs the speaker setting doesn't describe. The original sized the 3D
+   *   settings from DirectSound's speaker setting (ResolveDstChannelCount); when the output had another
+   *   channel count (7.1 or 5.1 "surround", which it read as stereo), SetMatrixCoefficients refused
+   *   the matrix, the apply stopped before `Distance` (ApplySettingsToCue) and every 3D sound played at
+   *   full volume wherever it was; FAF's patch only logs that once ("SND: XACT3DApply failed").
+   *   This engine sizes them from the real output (ConfigureEngineForOutput), so the apply works and
+   *   the sound data's distance fade applies. With the switch on, the apply is skipped in that case,
+   *   as it failed in the original, without its write past the buffer.
+   *
+   * 0 keeps the fade on every output and no LFE send.
+   */
+  bool snd_RetailSpatial = true;
+  TConVar<bool> gTConVar_snd_RetailSpatial(
+    "snd_RetailSpatial",
+    "3D sound as the original game: subwoofer send on 5.1/7.1, and no distance fade when the output's channels "
+    "differ from the Windows speaker setting (1, the default); or the distance fade on every output (0). "
+    "/nosndretailspatial sets 0 at startup.",
+    &snd_RetailSpatial
+  );
+
+  [[nodiscard]] bool RetailSpatialOn()
+  {
+    static const bool startupOff = CFG_GetArgOption("/nosndretailspatial", 0u, nullptr);
+    return snd_RetailSpatial && !startupOff;
+  }
+
+  // X3DAudio's SPEAKER_LOW_FREQUENCY and X3DAUDIO_CALCULATE_REDIRECT_TO_LFE.
+  constexpr std::uint32_t kSpeakerLowFrequency = 0x8u;
+  constexpr std::uint32_t kX3dCalculateRedirectToLfe = 0x20000u;
+
+  // Whether the output X3DAudio was last initialized for has an LFE channel (func_AudioInitialize).
+  // Every engine of the game shares the one output.
+  std::atomic<bool> sX3dOutputHasLfe{false};
+
+  /**
    * Address: 0x004D8170 (FUN_004D8170, func_AudioInitialize)
    *
    * What it does:
@@ -1315,6 +1312,7 @@ namespace moho
       return kHresultFail;
     }
     X3DAudio().mInitialize(finalMixFormat.dwChannelMask, speedOfSound, audioHandle);
+    sX3dOutputHasLfe.store((finalMixFormat.dwChannelMask & kSpeakerLowFrequency) != 0u);
     return result;
   }
 
@@ -1661,7 +1659,10 @@ namespace moho
     if (X3DAudio().mCalculate == nullptr) {
       return kHresultFail;
     }
-    X3DAudio().mCalculate(audioHandle, listener, emitter, kX3dCalculateFlags, settings);
+    // snd_RetailSpatial: X3DAudio1_2's LFE send (see the switch).
+    const std::uint32_t flags =
+      kX3dCalculateFlags | (RetailSpatialOn() && sX3dOutputHasLfe.load() ? kX3dCalculateRedirectToLfe : 0u);
+    X3DAudio().mCalculate(audioHandle, listener, emitter, flags, settings);
     return 0;
   }
 
@@ -1684,6 +1685,58 @@ namespace moho
       if (result < 0) {
         gpg::Warnf("SND: Error registering notification.\n%s", func_SoundErrorCodeToMsg(result));
       }
+    }
+
+    /**
+     * The engine's set-up after its XACT instance is initialized, shared by the constructor and
+     * the output recovery: sizes the 3D settings for the output's channels and registers the
+     * engine-wide notifications.
+     *
+     * Deliberate change from retail: retail sized mSettings (mDelayTimes and
+     * mMatrixCoefficients) in AudioEngineImpl using ResolveDstChannelCount from
+     * DirectSound's speaker setting (which on modern Windows reports 9/8 for
+     * 5.1/7.1 Surround and defaults to stereo, 2 floats). X3DAudio is initialized
+     * from XACT's real output channel mask (GetFinalMixFormat). If the output has
+     * 5.1/7.1 channels (6 or 8 floats), X3DAudioCalculate writes past the 2-float
+     * buffer into adjacent heap memory (corrupting AudioEngine instances), and
+     * SetMatrixCoefficients fails with "XACT3DApply failed: Invalid arg".
+     * Size mSettings from the real output channel count from GetFinalMixFormat.
+     */
+    void ConfigureEngineForOutput(
+      AudioEngineImpl& impl
+    )
+    {
+      WAVEFORMATEXTENSIBLE finalMixFormat{};
+      if (impl.mInstance->GetFinalMixFormat(&finalMixFormat) >= 0) {
+        const std::uint32_t realDstChannels = finalMixFormat.Format.nChannels;
+        // Issue #488: which case of snd_RetailSpatial a player's output is in (once per output).
+        static std::uint32_t sLoggedChannels = 0u;
+        if (realDstChannels != sLoggedChannels) {
+          sLoggedChannels = realDstChannels;
+          const std::uint32_t settingChannels = ResolveDstChannelCount(sSoundConfiguration.get());
+          gpg::Logf(
+            "SND: output has %u channels (mask 0x%X), the speaker setting %u%s",
+            realDstChannels,
+            static_cast<unsigned>(finalMixFormat.dwChannelMask),
+            settingChannels,
+            settingChannels != realDstChannels && RetailSpatialOn()
+              ? "; 3D sound plays without the distance fade, as in the original (snd_RetailSpatial)"
+              : ""
+          );
+        }
+        if (realDstChannels != 0u && realDstChannels != impl.mSettings.mDstChannelCount) {
+          delete[] impl.mSettings.mDelayTimes;
+          delete[] impl.mSettings.mMatrixCoefficients;
+          impl.mSettings.mDstChannelCount = realDstChannels;
+          impl.mSettings.mDelayTimes = new float[realDstChannels]();
+          impl.mSettings.mMatrixCoefficients = new float[realDstChannels * impl.mSettings.mSrcChannelCount]();
+        }
+      }
+
+      RegisterNotificationOrWarn(&impl, 10u);
+      RegisterNotificationOrWarn(&impl, 11u);
+      RegisterNotificationOrWarn(&impl, 17u);
+      RegisterNotificationOrWarn(&impl, 18u);
     }
   } // namespace
 
@@ -1927,18 +1980,25 @@ namespace moho
       return;
     }
 
+#if FAFRE_PLATFORM_WINDOWS
+    // Engine addition (output recovery): no DoWork while SND_RecoverOutput replaces an engine.
+    const std::lock_guard<std::mutex> workGuard(sAudioWorkLock);
+#endif
     for (std::uint32_t index = 0;; ++index) {
       if (index >= configuration->EngineCount()) {
         break;
       }
 
-      if (AudioEngineImpl* const impl = configuration->EngineImplAt(index);
-          impl != nullptr && impl->mInstance != nullptr) {
-#if FAFRE_PLATFORM_WINDOWS
+      if (
+        AudioEngineImpl* const impl = configuration->EngineImplAt(index); impl != nullptr && impl->mInstance != nullptr
+      ) {
         const int workResult = impl->mInstance->DoWork();
-        RecoverAudioOutput(*impl, workResult);
+#if FAFRE_PLATFORM_WINDOWS
+        if (IsOutputLostResult(workResult)) {
+          sOutputLost.store(true, std::memory_order_release);
+        }
 #else
-        impl->mInstance->DoWork();
+        (void)workResult;
 #endif
         configuration = GetSoundConfigurationSingletonB();
       }
@@ -2118,7 +2178,9 @@ namespace moho
       gpg::Warnf("SND: Error setting global variable [index:%i]", varIndex);
     }
 #if FAFRE_PLATFORM_WINDOWS
-    sAudioRecovery[engine->mImpl].mGlobals[varIndex] = value;
+    // Engine addition (output recovery): a rebuilt engine starts from the defaults again.
+    const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+    OutputRecovery()[engine->mImpl].mGlobalVariables[varIndex] = value;
 #endif
   }
 
@@ -2197,11 +2259,7 @@ namespace moho
 
     // FUN_004D9410 passes SoundConfiguration +0x34, the embedded XACT 2.5
     // parameter object. Typed callback fields grow and align natively on x64.
-#if FAFRE_PLATFORM_WINDOWS
-    const int initializeResult = InitializeSelectedOutput(*mImpl);
-#else
     const int initializeResult = mImpl->mInstance->Initialize(&configuration->mRuntimeParams);
-#endif
     if (initializeResult < 0) {
       // The HRESULT too (engine addition): "Unknown XACT Error" alone doesn't say which.
       gpg::Warnf(
@@ -2213,13 +2271,6 @@ namespace moho
       return;
     }
 
-#if FAFRE_PLATFORM_WINDOWS
-    if (!ConfigureAudioOutput(*mImpl)) {
-      configuration->mNoSound = 1u;
-      return;
-    }
-
-#else
     const int audio3dResult = func_AudioInitialize(mImpl->mInstance, mImpl->mAudioHandle);
     if (audio3dResult < 0) {
       gpg::Warnf("SND: Error initializing 3D audio.\n%s", func_SoundErrorCodeToMsg(audio3dResult));
@@ -2227,33 +2278,10 @@ namespace moho
       return;
     }
 
-    // Deliberate change from retail: retail sized mSettings (mDelayTimes and
-    // mMatrixCoefficients) in AudioEngineImpl using ResolveDstChannelCount from
-    // DirectSound's speaker setting (which on modern Windows reports 9/8 for
-    // 5.1/7.1 Surround and defaults to stereo, 2 floats). X3DAudio is initialized
-    // from XACT's real output channel mask (GetFinalMixFormat). If the output has
-    // 5.1/7.1 channels (6 or 8 floats), X3DAudioCalculate writes past the 2-float
-    // buffer into adjacent heap memory (corrupting AudioEngine instances), and
-    // SetMatrixCoefficients fails with "XACT3DApply failed: Invalid arg".
-    // Size mSettings from the real output channel count from GetFinalMixFormat.
-    WAVEFORMATEXTENSIBLE finalMixFormat{};
-    if (mImpl->mInstance->GetFinalMixFormat(&finalMixFormat) >= 0) {
-      const std::uint32_t realDstChannels = finalMixFormat.Format.nChannels;
-      if (realDstChannels != 0u && realDstChannels != mImpl->mSettings.mDstChannelCount) {
-        delete[] mImpl->mSettings.mDelayTimes;
-        delete[] mImpl->mSettings.mMatrixCoefficients;
-        mImpl->mSettings.mDstChannelCount = realDstChannels;
-        mImpl->mSettings.mDelayTimes = new float[realDstChannels]();
-        mImpl->mSettings.mMatrixCoefficients = new float[realDstChannels * mImpl->mSettings.mSrcChannelCount]();
-      }
-    }
+    // The 3D settings sized for the real output, and the notifications (the size is a deliberate
+    // change from retail, see ConfigureEngineForOutput).
+    ConfigureEngineForOutput(*mImpl);
 
-    RegisterNotificationOrWarn(mImpl, 10u);
-    RegisterNotificationOrWarn(mImpl, 11u);
-    RegisterNotificationOrWarn(mImpl, 17u);
-    RegisterNotificationOrWarn(mImpl, 18u);
-
-#endif
     gpg::Logf("MEM: %i bytes SND", 0);
     func_LoadSoundPath(mImpl, voicePath);
 
@@ -2430,9 +2458,16 @@ namespace moho
   AudioEngineImpl::~AudioEngineImpl()
   {
 #if FAFRE_PLATFORM_WINDOWS
-    if (const auto found = sAudioRecovery.find(this); found != sAudioRecovery.end()) {
-      for (auto* cue : found->second.mCues) cue->Detach(true);
-      sAudioRecovery.erase(found);
+    // Engine addition (output recovery): the XACT cues behind this engine's recoverable cues go
+    // with it; the game may still hold those cues and destroy them later.
+    {
+      const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+      if (const auto found = OutputRecovery().find(this); found != OutputRecovery().end()) {
+        for (RecoverableCue* const cue : found->second.mCues) {
+          cue->Detach(true);
+        }
+        OutputRecovery().erase(found);
+      }
     }
 #endif
     // The banks and wave banks go first, while `mInstance` is still alive:
@@ -2506,14 +2541,19 @@ namespace moho
 
     const int result =
       preloadOnly != 0 ? loader->mBank->Prepare(cueId, 0u, 0u, outCue) : loader->mBank->Play(cueId, 0u, 0u, outCue);
-#if FAFRE_PLATFORM_WINDOWS
-    if (result >= 0 && outCue != nullptr && *outCue != nullptr) {
-      *outCue = new RecoverableCue(sAudioRecovery[engine->mImpl].mCues, *outCue, bankId, cueId,
-                                 preloadOnly != 0,
-                                 &sAudioRecovery[engine->mImpl].mRestoreCues);
-    }
-#endif
     if (result >= 0) {
+#if FAFRE_PLATFORM_WINDOWS
+      // Engine addition (output recovery): the caller keeps a cue that outlives a rebuild of this
+      // engine on another output (SND_RecoverOutput). A play with no cue back has nothing to keep.
+      if (outCue != nullptr && *outCue != nullptr) {
+        std::set<RecoverableCue*>* registry = nullptr;
+        {
+          const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+          registry = &OutputRecovery()[engine->mImpl].mCues; // map nodes don't move
+        }
+        *outCue = new RecoverableCue(*registry, &sOutputRecoveryLock, *outCue, bankId, cueId, preloadOnly == 0);
+      }
+#endif
       return result;
     }
 
@@ -2661,11 +2701,6 @@ namespace moho
     }
 
     mImpl->mInstance->Stop(categoryId, 0);
-#if FAFRE_PLATFORM_WINDOWS
-    if (::_stricmp(category, kGlobalCategoryName) == 0) {
-      for (auto* cue : sAudioRecovery[mImpl].mCues) cue->Stop(0);
-    }
-#endif
   }
 
   /**
@@ -2812,7 +2847,13 @@ namespace moho
       return;
     }
 
-    const int applyResult = ApplySettingsToCue(&impl->mSettings, cue);
+    // snd_RetailSpatial: where the original's settings, sized from the speaker setting, didn't fit the
+    // output, its SetMatrixCoefficients refused them with E_INVALIDARG and nothing was applied (see the
+    // switch). The same refusal here, without passing XACT a matrix of the wrong size.
+    constexpr int kHresultInvalidArg = static_cast<int>(0x80070057u);
+    const bool retailRefuses =
+      RetailSpatialOn() && ResolveDstChannelCount(sSoundConfiguration.get()) != impl->mSettings.mDstChannelCount;
+    const int applyResult = retailRefuses ? kHresultInvalidArg : ApplySettingsToCue(&impl->mSettings, cue);
     if (applyResult < 0) {
       // FAF hot-patch (FA-Binary-Patches xact_3dapply.cpp / section/xact_3d_fix.cpp):
       // 0x004D9A60 jumps to a copy of this body at 0x01291B52 in which this warning
@@ -2857,182 +2898,311 @@ namespace moho
 
     return cueState == 0x20;
   }
-} // namespace moho
 
 #if FAFRE_PLATFORM_WINDOWS
-namespace
-{
-  int InitializeSelectedOutput(moho::AudioEngineImpl& impl)
+  namespace
   {
-    auto& state = sAudioRecovery[&impl];
-    if (!state.mWatch->mEnumerator) return static_cast<int>(0x8AC70017u);
-    const auto generation = state.mWatch->mGeneration.load();
-    moho::AudioOutputDevice selected;
-    const auto result = moho::ReadSelectedAudioOutput(*state.mWatch->mEnumerator, selected);
-    if (FAILED(result)) return result;
-    auto parameters = impl.mConfigs->mRuntimeParams;
-    state.mRenderer = std::move(selected.rendererId);
-    parameters.pRendererID = state.mRenderer.data();
-    const int initialized = impl.mInstance->Initialize(&parameters);
-    if (initialized >= 0) {
-      state.mEndpoint = std::move(selected.endpointId);
-      state.mGeneration = generation;
-      state.mWatch->TrackEndpoint(state.mEndpoint);
-      gpg::Logf("SND: Using Windows multimedia output renderer %ls", state.mRenderer.c_str());
-    }
-    return initialized;
-  }
+    // A rebuild waits this long after the last change Windows reported: one change of the default
+    // arrives as several notifications (one per role), an unplugged device as two.
+    constexpr ULONGLONG kOutputSettleMs = 300u;
+    // A rebuild that failed (no output left, or the new one refused) is tried again this often.
+    constexpr ULONGLONG kOutputRetryMs = 2000u;
+    // Cues whose streaming wave bank is still being prepared are tried this long, then given up.
+    constexpr ULONGLONG kCueRestoreMs = 10000u;
 
-  bool ConfigureAudioOutput(moho::AudioEngineImpl& impl)
-  {
-    const int result = moho::func_AudioInitialize(impl.mInstance, impl.mAudioHandle);
-    if (result < 0) {
-      gpg::Warnf("SND: Error initializing 3D audio.\n%s", moho::func_SoundErrorCodeToMsg(result));
-      return false;
-    }
-    // Deliberate retail divergence: use XACT's actual channel count instead of
-    // DirectSound's speaker setting. A stereo-sized matrix would overflow on
-    // 5.1/7.1 outputs. Recalculate it on reconnect as well as at startup.
-    WAVEFORMATEXTENSIBLE format{};
-    if (impl.mInstance->GetFinalMixFormat(&format) < 0 || format.Format.nChannels == 0) return false;
-    const auto channels = format.Format.nChannels;
-    if (channels != impl.mSettings.mDstChannelCount) {
-      delete[] impl.mSettings.mDelayTimes;
-      delete[] impl.mSettings.mMatrixCoefficients;
-      impl.mSettings.mDstChannelCount = channels;
-      impl.mSettings.mDelayTimes = new float[channels]();
-      impl.mSettings.mMatrixCoefficients = new float[channels * impl.mSettings.mSrcChannelCount]();
-    }
-    for (const auto type : {10u, 11u, 17u, 18u}) moho::RegisterNotificationOrWarn(&impl, type);
-    return true;
-  }
+    AudioOutputWatch* sOutputWatch = nullptr;
+    bool sOutputWatchTried = false;
+    std::uint32_t sOutputChangesSeen = 0u;
+    bool sRebuildPending = false;
+    bool sRebuildAll = false; // false: a retry, only for engines a failed rebuild left without one
+    ULONGLONG sRebuildAt = 0u;
 
-  void RecoverAudioOutput(moho::AudioEngineImpl& impl, const int workResult)
-  {
-    const auto found = sAudioRecovery.find(&impl);
-    if (found == sAudioRecovery.end()) return;
-    auto& state = found->second;
-    state.mPending |= moho::IsAudioOutputLost(workResult);
-    if (workResult < 0 && workResult != state.mLastWorkError) {
-      gpg::Warnf("SND: Audio work returned 0x%08X%s", static_cast<unsigned>(workResult),
-                 moho::IsAudioOutputLost(workResult) ? "; output recovery scheduled" : "; preserving current output");
+    // Makes the XACT instance on a thread in the multithreaded apartment, as the startup does
+    // (USER_StartSoundEarly); the main thread's apartment is single-threaded (WinApp.cpp).
+    void CreateXactInstance(
+      AudioEngineImpl& impl
+    )
+    {
+      std::thread creator([&impl] {
+        (void)::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        try {
+          func_RetreiveXACTCOMInterface(&impl);
+        } catch (const XAudioError& error) {
+          gpg::Warnf("%s", error.what());
+          impl.mInstance = nullptr;
+        }
+      });
+      creator.join();
     }
-    state.mLastWorkError = workResult < 0 ? workResult : 0;
-    const auto now = GetTickCount64();
-    if (now < state.mNextCheck) return;
-    state.mNextCheck = now + 1000;
 
-    const auto generation = state.mWatch->mGeneration.load();
-    std::wstring endpoint;
-    if (!ReadAudioEndpoint(state, endpoint)) return;
-    state.mPending |= generation != state.mGeneration || endpoint != state.mEndpoint;
-    if (endpoint.empty()) { state.mPending = true; return; }
-
-    if (state.mPending) {
-      // Give each generation independent streaming handles. Teardown can cancel
-      // pending I/O on the old handles; it must not cancel the new bank's reads.
-      std::vector<std::pair<AudioStreamingWaveBankLoader*, HANDLE>> streams;
-      for (void* entry : impl.mHandles) {
-        if (auto* stream = dynamic_cast<AudioStreamingWaveBankLoader*>(static_cast<AudioWaveBankLoaderBase*>(entry))) {
-          const HANDLE file = ReOpenFile(stream->mFileHandle, GENERIC_READ, FILE_SHARE_READ, FILE_FLAG_OVERLAPPED);
-          if (file == INVALID_HANDLE_VALUE) {
-            const DWORD error = GetLastError();
-            for (const auto& opened : streams) CloseHandle(opened.second);
-            gpg::Warnf("SND: Could not reopen streaming bank for recovery (Windows error %u)", error);
-            return;
+    /**
+     * Brings one engine back on the current default output: destroys its cues' XACT cues, its
+     * banks and its XACT instance, makes a new instance, sets it up as the constructor does, and
+     * makes the wave banks and sound banks again from the files and buffers their loaders kept.
+     * Volumes, paused categories and global variables are set again. The cues come back over the
+     * next frames (RestoreCues). False when it failed: the engine then has no instance, which
+     * every caller checks, and plays nothing until a later try works.
+     */
+    bool RebuildEngineForOutput(
+      AudioEngineImpl& impl,
+      SoundConfiguration& configuration
+    )
+    {
+      {
+        const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+        if (const auto found = OutputRecovery().find(&impl); found != OutputRecovery().end()) {
+          for (RecoverableCue* const cue : found->second.mCues) {
+            cue->Detach();
           }
-          streams.emplace_back(stream, file);
         }
       }
-      auto* previous = impl.mInstance;
-      for (auto* cue : state.mCues) cue->Detach();
-      for (void* entry : impl.mBanks) {
-        auto* loader = static_cast<AudioSoundBankLoader*>(entry);
-        if (loader->mBank) loader->mBank->Destroy();
-        loader->mBank = nullptr;
+      for (std::size_t index = 0; index < impl.mBanks.size(); ++index) {
+        auto* const loader = static_cast<AudioSoundBankLoader*>(impl.mBanks.begin()[index]);
+        if (loader != nullptr && loader->mBank != nullptr) {
+          loader->mBank->Destroy();
+          loader->mBank = nullptr;
+        }
       }
-      for (void* entry : impl.mHandles) {
-        auto* loader = static_cast<AudioWaveBankLoaderBase*>(entry);
-        if (loader->mWaveBank) loader->mWaveBank->Destroy();
-        loader->mWaveBank = nullptr;
+      for (std::size_t index = 0; index < impl.mHandles.size(); ++index) {
+        auto* const loader = static_cast<AudioWaveBankLoaderBase*>(impl.mHandles.begin()[index]);
+        if (loader != nullptr && loader->mWaveBank != nullptr) {
+          loader->mWaveBank->Destroy();
+          loader->mWaveBank = nullptr;
+        }
       }
-      previous->ShutDown();
-      for (const auto& [stream, file] : streams) {
-        CloseHandle(stream->mFileHandle);
-        stream->mFileHandle = file;
+      if (impl.mInstance != nullptr) {
+        impl.mInstance->ShutDown();
+        impl.mInstance->Release();
+        impl.mInstance = nullptr;
       }
 
-      // Stop the old renderer before initializing its replacement. Some legacy
-      // XACT renderers share backend state across instances.
-      impl.mInstance = nullptr;
-      try {
-        moho::func_RetreiveXACTCOMInterface(&impl);
-      } catch (const moho::XAudioError&) {
-        impl.mInstance = previous;
-        return;
+      CreateXactInstance(impl);
+      if (impl.mInstance == nullptr) {
+        return false;
       }
-      const int initialized = impl.mInstance ? InitializeSelectedOutput(impl) : E_FAIL;
-      if (initialized < 0) {
-        gpg::Warnf("SND: Output initialization failed: 0x%08X; retrying", static_cast<unsigned>(initialized));
-        if (impl.mInstance) { impl.mInstance->ShutDown(); impl.mInstance->Release(); }
-        impl.mInstance = previous;
-        return;
+      // XACT opens the default output (pRendererID is null), as at startup.
+      const int initializeResult = impl.mInstance->Initialize(&configuration.mRuntimeParams);
+      if (initializeResult < 0) {
+        gpg::Warnf(
+          "SND: Error initializing audio engine on the new output.\n%s (0x%08X)",
+          func_SoundErrorCodeToMsg(initializeResult),
+          static_cast<unsigned>(initializeResult)
+        );
+        impl.mInstance->Release();
+        impl.mInstance = nullptr;
+        return false;
       }
-      previous->Release();
-      if (!ConfigureAudioOutput(impl)) return;
-      state.mPending = false;
-      state.mBanksPending = true;
-      state.mRestoreCues = true;
-      gpg::Logf("SND: Audio output recovered after device change");
-    }
-    if (state.mBanksPending) {
-      bool ready = true;
-      for (void* entry : impl.mHandles) {
-        auto* loader = static_cast<AudioWaveBankLoaderBase*>(entry);
-        if (loader->mWaveBank) continue;
-        int result = E_FAIL;
-        if (auto* streaming = dynamic_cast<AudioStreamingWaveBankLoader*>(loader)) {
-          AudioStreamingWaveBankCreateParams params{};
-          params.file = streaming->mFileHandle;
-          params.packetSize = 0x12u;
-          result = impl.mInstance->CreateStreamingWaveBank(&params, &loader->mWaveBank);
-        } else if (auto* memory = dynamic_cast<AudioInMemoryWaveBankLoader*>(loader)) {
-          result = impl.mInstance->CreateInMemoryWaveBank(memory->mMappedBuffer.mBegin,
-            static_cast<std::int32_t>(memory->mMappedBuffer.mEnd - memory->mMappedBuffer.mBegin),
-            0, 0, &loader->mWaveBank);
+      const int audio3dResult = func_AudioInitialize(impl.mInstance, impl.mAudioHandle);
+      if (audio3dResult < 0) {
+        gpg::Warnf("SND: Error initializing 3D audio.\n%s", func_SoundErrorCodeToMsg(audio3dResult));
+      }
+      ConfigureEngineForOutput(impl);
+
+      // Wave banks first, then sound banks, the order func_LoadSoundPath loads them in.
+      for (std::size_t index = 0; index < impl.mHandles.size(); ++index) {
+        auto* const loader = static_cast<AudioWaveBankLoaderBase*>(impl.mHandles.begin()[index]);
+        if (loader == nullptr) {
+          continue;
         }
-        ready &= result >= 0;
-        if (result < 0) gpg::Warnf("SND: Wave bank recovery failed: 0x%08X; retrying bank", static_cast<unsigned>(result));
+        int result = 0;
+        if (auto* const streaming = dynamic_cast<AudioStreamingWaveBankLoader*>(loader); streaming != nullptr) {
+          // The same parameters as AudioStreamingWaveBankLoader::Load, on the file it kept open.
+          AudioStreamingWaveBankCreateParams createParams{};
+          createParams.file = streaming->mFileHandle;
+          createParams.offset = 0u;
+          createParams.flags = 0u;
+          createParams.packetSize = 0x12u;
+          result = impl.mInstance->CreateStreamingWaveBank(&createParams, &loader->mWaveBank);
+          if (result >= 0) {
+            AudioNotificationDesc notification{};
+            notification.type = XACTNOTIFICATIONTYPE_WAVEBANKPREPARED;
+            notification.pWaveBank = reinterpret_cast<IXACT3WaveBank*>(loader->mWaveBank);
+            (void)impl.mInstance->RegisterNotification(&notification);
+          }
+        } else if (auto* const inMemory = dynamic_cast<AudioInMemoryWaveBankLoader*>(loader); inMemory != nullptr) {
+          result = impl.mInstance->CreateInMemoryWaveBank(
+            inMemory->mMappedBuffer.mBegin,
+            static_cast<std::int32_t>(inMemory->mMappedBuffer.mEnd - inMemory->mMappedBuffer.mBegin),
+            0u,
+            0u,
+            &loader->mWaveBank
+          );
+        }
+        if (result < 0) {
+          gpg::Warnf(
+            "SND: Error loading WaveBank '%s' on the new output: %s (0x%08X)",
+            loader->mName.c_str(),
+            func_SoundErrorCodeToMsg(result),
+            static_cast<unsigned>(result)
+          );
+          loader->mWaveBank = nullptr;
+        }
       }
-      // A missing bank retries in place. Never reset an otherwise healthy
-      // renderer and cut every playing sound short for a content/I/O failure.
-      if (!ready) return;
-      // Reuse the original buffers and slots: CSndParams caches bank/cue IDs.
-      for (void* entry : impl.mBanks) {
-        auto* loader = static_cast<AudioSoundBankLoader*>(entry);
-        if (loader->mBank) continue;
-        const int result = impl.mInstance->CreateSoundBank(loader->mBuffer.mBegin,
+      std::size_t changedBanks = 0;
+      for (std::size_t index = 0; index < impl.mBanks.size(); ++index) {
+        auto* const loader = static_cast<AudioSoundBankLoader*>(impl.mBanks.begin()[index]);
+        if (loader == nullptr) {
+          continue;
+        }
+        {
+          // The bank's bytes as read: XACT changed the buffer while the old bank played from it.
+          const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+          const AudioOutputRecovery& recovery = OutputRecovery()[&impl];
+          const auto file = recovery.mSoundBankFiles.find(loader);
+          const std::size_t size = static_cast<std::size_t>(loader->mBuffer.mEnd - loader->mBuffer.mBegin);
+          if (file != recovery.mSoundBankFiles.end() && file->second.size() == size && size != 0) {
+            if (std::memcmp(loader->mBuffer.mBegin, file->second.data(), size) != 0) {
+              std::memcpy(loader->mBuffer.mBegin, file->second.data(), size);
+              ++changedBanks;
+            }
+          }
+        }
+        const int result = impl.mInstance->CreateSoundBank(
+          loader->mBuffer.mBegin,
           static_cast<std::int32_t>(loader->mBuffer.mEnd - loader->mBuffer.mBegin),
-          0, 0, &loader->mBank);
-        ready &= result >= 0;
-        if (result < 0) gpg::Warnf("SND: Sound bank recovery failed: 0x%08X; retrying bank", static_cast<unsigned>(result));
+          0u,
+          0u,
+          &loader->mBank
+        );
+        if (result < 0) {
+          gpg::Warnf(
+            "SND: Error loading SoundBank '%s' on the new output: %s (0x%08X, %u bytes)",
+            loader->mName.c_str(),
+            func_SoundErrorCodeToMsg(result),
+            static_cast<unsigned>(result),
+            static_cast<unsigned>(loader->mBuffer.mEnd - loader->mBuffer.mBegin)
+          );
+          loader->mBank = nullptr;
+        }
       }
-      for (const auto& [category, volume] : impl.mCategoryVolumes) impl.mInstance->SetVolume(category, volume);
-      for (const auto& category : impl.mPausedCategoryNames) {
-        impl.mInstance->Pause(impl.mInstance->GetCategory(category.c_str()), 1);
+      if (changedBanks != 0) {
+        gpg::Debugf("SND: %u sound banks made again from their file's bytes", static_cast<unsigned>(changedBanks));
       }
-      for (const auto& [index, value] : state.mGlobals) impl.mInstance->SetGlobalVariable(index, value);
-      state.mBanksPending = !ready;
-      state.mRestoreCues = true;
+
+      // What the game set on the old instance: category volumes (the mute too, SND_Mute sets the
+      // Global category's), paused categories, and global variables.
+      for (const auto& [category, volume] : impl.mCategoryVolumes) {
+        (void)impl.mInstance->SetVolume(category, volume);
+      }
+      for (const fa::string& category : impl.mPausedCategoryNames) {
+        const std::uint16_t categoryId = impl.mInstance->GetCategory(category.c_str());
+        if (categoryId != kInvalidCategoryId) {
+          (void)impl.mInstance->Pause(categoryId, 1);
+        }
+      }
+      const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+      AudioOutputRecovery& recovery = OutputRecovery()[&impl];
+      for (const auto& [variable, value] : recovery.mGlobalVariables) {
+        (void)impl.mInstance->SetGlobalVariable(variable, value);
+      }
+      recovery.mCuesPending = !recovery.mCues.empty();
+      recovery.mCuesPendingSince = ::GetTickCount64();
+      return true;
     }
-    if (state.mRestoreCues) {
-      impl.mInstance->DoWork(); // streaming banks prepare asynchronously
-      state.mRestoreCues = false;
-      for (auto* cue : state.mCues) {
-        auto* loader = FindBankLoader(&impl, cue->Bank());
-        if (!cue->Restore(loader ? loader->mBank : nullptr)) state.mRestoreCues = true;
+
+    /**
+     * Makes again, from the rebuilt sound banks, the cues the game still holds. A cue whose
+     * streaming wave bank is still being prepared fails and is tried on the next frame, up to
+     * kCueRestoreMs; then the game sees it stopped.
+     */
+    void RestoreCues(
+      AudioEngineImpl& impl
+    )
+    {
+      const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+      const auto found = OutputRecovery().find(&impl);
+      if (found == OutputRecovery().end() || !found->second.mCuesPending || impl.mInstance == nullptr) {
+        return;
+      }
+      AudioOutputRecovery& recovery = found->second;
+      const bool giveUp = ::GetTickCount64() - recovery.mCuesPendingSince > kCueRestoreMs;
+      bool pending = false;
+      std::size_t abandoned = 0;
+      for (RecoverableCue* const cue : recovery.mCues) {
+        AudioSoundBankLoader* const loader = FindBankLoader(&impl, cue->BankId());
+        if (cue->Restore(loader != nullptr ? loader->mBank : nullptr)) {
+          continue;
+        }
+        if (giveUp) {
+          cue->Abandon();
+          ++abandoned;
+        } else {
+          pending = true;
+        }
+      }
+      recovery.mCuesPending = pending;
+      if (abandoned != 0) {
+        gpg::Warnf("SND: %u sounds didn't come back on the new output", static_cast<unsigned>(abandoned));
+      }
+    }
+  } // namespace
+
+  void SND_RecoverOutput()
+  {
+    SoundConfiguration* const configuration = sSoundConfiguration.get();
+    if (configuration == nullptr || configuration->mNoSound != 0u || USER_SoundBuildPending()) {
+      return;
+    }
+    if (!sOutputWatchTried) {
+      sOutputWatchTried = true;
+      sOutputWatch = AudioOutputWatch::Start();
+      if (sOutputWatch != nullptr) {
+        sOutputChangesSeen = sOutputWatch->Changes();
+      }
+    }
+
+    const ULONGLONG now = ::GetTickCount64();
+    if (sOutputWatch != nullptr && sOutputWatch->Changes() != sOutputChangesSeen) {
+      sOutputChangesSeen = sOutputWatch->Changes();
+      sRebuildPending = true;
+      sRebuildAll = true;
+      sRebuildAt = now + kOutputSettleMs;
+    }
+    if (sOutputLost.exchange(false, std::memory_order_acq_rel) && !sRebuildPending) {
+      sRebuildPending = true;
+      sRebuildAll = true;
+      sRebuildAt = now;
+    }
+
+    const std::lock_guard<std::mutex> workGuard(sAudioWorkLock);
+    if (sRebuildPending && now >= sRebuildAt) {
+      sRebuildPending = false;
+      std::size_t rebuilt = 0;
+      std::size_t failed = 0;
+      for (std::uint32_t index = 0; index < configuration->EngineCount(); ++index) {
+        AudioEngineImpl* const impl = configuration->EngineImplAt(index);
+        if (impl == nullptr || (!sRebuildAll && impl->mInstance != nullptr)) {
+          continue;
+        }
+        if (RebuildEngineForOutput(*impl, *configuration)) {
+          ++rebuilt;
+        } else {
+          ++failed;
+        }
+      }
+      const bool retrying = !sRebuildAll;
+      if (failed != 0) {
+        sRebuildPending = true;
+        sRebuildAll = false;
+        sRebuildAt = now + kOutputRetryMs;
+      }
+      // A retry that failed again isn't logged: with no output left it fails every 2 s.
+      if (!retrying || failed == 0) {
+        gpg::Logf(
+          "SND: the sound output changed; %u audio engines rebuilt on the default output, %u failed%s",
+          static_cast<unsigned>(rebuilt),
+          static_cast<unsigned>(failed),
+          failed != 0 ? " (trying again every 2 s)" : ""
+        );
+      }
+    }
+    for (std::uint32_t index = 0; index < configuration->EngineCount(); ++index) {
+      if (AudioEngineImpl* const impl = configuration->EngineImplAt(index); impl != nullptr) {
+        RestoreCues(*impl);
       }
     }
   }
-} // namespace
+#else
+  void SND_RecoverOutput() {}
 #endif
+} // namespace moho

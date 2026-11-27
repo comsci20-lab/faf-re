@@ -448,10 +448,10 @@ namespace moho
    */
   struct MeshKeyLess
   {
-    [[nodiscard]] bool operator()(
+    [[nodiscard]] static bool operator()(
       const MeshKey& lhs,
       const MeshKey& rhs
-    ) const noexcept
+    ) noexcept
     {
       return lhs.LessThan(rhs);
     }
@@ -994,6 +994,19 @@ namespace moho
   /** FAF addition: the material's depth technique cuts it out by its albedo's alpha ("DepthClip",
    * "UndulatingDepthClip"). */
   bool MeshMaterialAlphaTraced(MeshMaterial& material);
+
+  /**
+   * The colour MeshRenderer::RenderThumbnail clears its target to: retail's opaque black (0xFF000000, FUN_007E11C0)
+   * unless the map editor sets another for one render (a unit icon drawn on black and on white keys its background
+   * out). The game never changes it.
+   */
+  extern std::uint32_t ren_ThumbnailClearColor;
+  /**
+   * The field of view (degrees) of a thumbnail asked for while it is above 0: a perspective camera framing the mesh's
+   * bounding sphere, for the map editor's unit icons (FAF Studio's icon recipe). 0, retail's: the orthographic camera
+   * of BuildThumbnailCamera. The game never changes it; the editor sets it around one request.
+   */
+  extern float ren_ThumbnailFov;
 
   class MeshRenderer
   {

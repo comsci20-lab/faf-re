@@ -73,8 +73,7 @@ namespace moho
     TConVar<int> gTConVar_sim_FixProjectileMapEdgeCollision(
       "sim_FixProjectileMapEdgeCollision",
       "FA-Binary-Patches #180: a surface-colliding projectile outside the map hits the terrain extended from the "
-      "nearest map edge, instead of #154's impact below height 0 (-1 game version: no release has it yet, 0 off, 1 "
-      "on).",
+      "nearest map edge, instead of #154's impact below height 0 (-1 game version, from 3841; 0 off, 1 on).",
       &sim_FixProjectileMapEdgeCollision
     );
     TConVar<int> gTConVar_sim_FixWaterBodies(
@@ -93,7 +92,12 @@ namespace moho
 
     // Game versions from the FAForever/fa changelogs: 3836 (2026-05-16) shipped #143, #145 and
     // #157; 3840 (2026-10-20) shipped every engine patch merged since, #154, #169 and #175 among
-    // them. 3837..3839 changed only Lua. The 3841 executable shipped #180, replacing #154.
+    // them. 3837..3839 changed only Lua. 3841 (2026-11-13) shipped #180, the one engine patch
+    // merged after 3840's exe. Without it, 3841 replays 28115815 and 28115876 give the checksum of
+    // the one client that desynced live (beat 2400, beat 6050); with it, the other eleven
+    // players' checksum. A patch no release carries yet
+    // gets kFafGameVersionUnreleased; when a release ships it, put that game version here and
+    // raise kFafGameVersionLatest.
     const std::array<SFafSimFixInfo, static_cast<std::size_t>(EFafSimFix::Count)> kFafSimFixes{{
       {"sim_FixAimLeadOncePerTick", 3836, &sim_FixAimLeadOncePerTick},
       {"sim_FixTargetPointCollisionCentre", 3836, &sim_FixTargetPointCollisionCentre},
@@ -230,7 +234,7 @@ namespace moho
   ) noexcept
   {
     constexpr std::string_view kPrefix = "Supreme Commander v1.50.";
-    if (header.substr(0, kPrefix.size()) != kPrefix) {
+    if (!header.starts_with(kPrefix)) {
       return 0;
     }
     header.remove_prefix(kPrefix.size());

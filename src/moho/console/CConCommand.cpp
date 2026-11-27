@@ -285,7 +285,7 @@ namespace
 
     if (args.size() < 2) {
       *value = !*value;
-      gpg::Logf("toggled %s is now %s", name ? name : "", *value ? "on" : "off");
+      CON_Printf("toggled %s is now %s", name ? name : "", *value ? "on" : "off");
       return;
     }
 
@@ -305,7 +305,7 @@ namespace
       return;
     }
     if (TokenEqNoCase(op, "show")) {
-      gpg::Logf("bool %s is %s", name ? name : "", *value ? "on" : "off");
+      CON_Printf("bool %s is %s", name ? name : "", *value ? "on" : "off");
       return;
     }
     if (TokenEqNoCase(op, "tog")) {
@@ -433,16 +433,16 @@ namespace
       return;
     }
 
-    gpg::Logf("string %s == %s", name ? name : "", value->c_str());
+    CON_Printf("string %s == %s", name ? name : "", value->c_str());
   }
 
   struct ConsoleCommandNameLess
   {
     [[nodiscard]]
-    bool operator()(
+    static bool operator()(
       const std::string& lhs,
       const std::string& rhs
-    ) const noexcept
+    ) noexcept
     {
       return _stricmp(lhs.c_str(), rhs.c_str()) < 0;
     }
@@ -557,7 +557,9 @@ namespace
     std::string text(commandText);
     bool inQuotes = false;
     int tokenStart = -1;
-    std::size_t tokenEnd = text.size();
+    // Where a comment or `;` ends the line; otherwise the end of `text` after the loop, which removes the
+    // backslash of each escaped quote and so shortens it.
+    std::size_t tokenEnd = std::string::npos;
 
     for (std::size_t index = 0; index < text.size(); ++index) {
       const char ch = text[index];
@@ -621,7 +623,9 @@ namespace
     }
 
     if (tokenStart != -1) {
-      PushTokenFromRange(text, static_cast<std::size_t>(tokenStart), tokenEnd, tokens);
+      PushTokenFromRange(
+        text, static_cast<std::size_t>(tokenStart), tokenEnd == std::string::npos ? text.size() : tokenEnd, tokens
+      );
     }
   }
 
@@ -660,7 +664,7 @@ namespace
     if (text.empty()) {
       return true;
     }
-    if (text.find("//") != std::string_view::npos) {
+    if (text.contains("//")) {
       return true;
     }
     return text.find_first_of("#; \t\"") != std::string_view::npos;
@@ -1660,7 +1664,7 @@ void moho::TConVar<int>::Handle(
   if (args.size() >= 2) {
     HandleIntConVarCommand(args, value);
   } else {
-    gpg::Logf("int %s == %d", mName ? mName : "", *value);
+    CON_Printf("int %s == %d", mName ? mName : "", *value);
   }
 }
 
@@ -1684,7 +1688,7 @@ void moho::TConVar<std::uint8_t>::Handle(
   if (args.size() >= 2) {
     HandleUInt8ConVarCommand(args, value);
   } else {
-    gpg::Logf("uint8 %s == %d", mName ? mName : "", static_cast<int>(*value));
+    CON_Printf("uint8 %s == %d", mName ? mName : "", static_cast<int>(*value));
   }
 }
 
@@ -1708,7 +1712,7 @@ void moho::TConVar<float>::Handle(
   if (args.size() >= 2) {
     HandleFloatConVarCommand(args, value);
   } else {
-    gpg::Logf("float %s == %.4f", mName ? mName : "", *value);
+    CON_Printf("float %s == %.4f", mName ? mName : "", *value);
   }
 }
 
@@ -1842,7 +1846,9 @@ namespace
   CConFunc gCConFunc_CON_ExecuteLastCommand(
     "CON_ExecuteLastCommand",
     kConsoleStartupConExecuteLastCommandDescription,
-    reinterpret_cast<CConFunc::Callback>(&moho::CON_ExecuteLastCommand)
+    [](const fa::vector<fa::string>&) {
+      moho::CON_ExecuteLastCommand();
+    }
   );
 
   /**

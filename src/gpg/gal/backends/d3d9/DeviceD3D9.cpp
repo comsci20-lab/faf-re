@@ -1,5 +1,9 @@
 #include "gpg/gal/backends/d3d9/D3D9Private.h"
 
+#include <memory>
+
+#include "gpg/core/utils/Logging.h"
+
 namespace gpg::gal
 {
   namespace
@@ -905,7 +909,7 @@ namespace gpg::gal
       CollectAllAdaptersForSetup(*this);
       CheckAdapterSelectionForSetup(*this, *context);
 
-      const HWND primaryWindow = reinterpret_cast<HWND>(context->GetHead(0U).mHandle);
+      const HWND primaryWindow = static_cast<HWND>(context->GetHead(0U).mHandle);
       const unsigned int behaviorFlags = ((headCount > 1) ? 0x200U : 0U) | 0x44U;
       GetDeviceParameters(presentParameters, context);
 
@@ -1057,8 +1061,8 @@ namespace gpg::gal
       outParameters->MultiSampleType = static_cast<D3DMULTISAMPLE_TYPE>(head.antialiasingHigh);
       outParameters->MultiSampleQuality = head.antialiasingLow;
       outParameters->SwapEffect = D3DSWAPEFFECT_DISCARD;
-      outParameters->hDeviceWindow = (headIndex == 0U && head.mWindowed) ? reinterpret_cast<HWND>(head.mHandle)
-                                                                         : reinterpret_cast<HWND>(head.mWindow);
+      outParameters->hDeviceWindow =
+        (headIndex == 0U && head.mWindowed) ? static_cast<HWND>(head.mHandle) : static_cast<HWND>(head.mWindow);
       outParameters->Windowed = head.mWindowed ? 0 : 1;
       outParameters->EnableAutoDepthStencil = 0;
       outParameters->AutoDepthStencilFormat = D3DFMT_UNKNOWN;
@@ -1472,13 +1476,22 @@ namespace gpg::gal
 
     SafeRelease(mFrameEventQuery);
 
-    // Allocated with new[] (0x008F3130) and, unlike Setup's, never freed.
-    D3DPRESENT_PARAMETERS* const parameters =
-      new D3DPRESENT_PARAMETERS[static_cast<std::size_t>(context->GetHeadCount())];
+    // Allocated with new[] (0x008F3130) and, unlike Setup's, never freed
+    // in the binary; FAF frees it, so that every vsync or resolution
+    // change does not leak the array.
+    const std::unique_ptr<D3DPRESENT_PARAMETERS[]> parameterStorage(
+      new D3DPRESENT_PARAMETERS[static_cast<std::size_t>(context->GetHeadCount())]
+    );
+    D3DPRESENT_PARAMETERS* const parameters = parameterStorage.get();
     GetDeviceParameters(parameters, context);
 
     const HRESULT resetResult = mDevice->Reset(parameters);
     if (resetResult < 0) {
+      // The device stays in its lost state (D3DERR_DEVICELOST when
+      // another application holds the display, D3DERR_INVALIDCALL when a
+      // default-pool resource is still alive); say which, then throw as
+      // the binary does (CD3DDevice::InitContext catches it).
+      gpg::Warnf("D3D9: IDirect3DDevice9::Reset failed (HRESULT 0x%08lX)", static_cast<unsigned long>(resetResult));
       ThrowGalErrorFromHresult("DeviceD3D9.cpp", 866, resetResult);
     }
 

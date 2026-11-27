@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -58,7 +59,7 @@ namespace gpg
         Grow();
       }
       if ((mCount >> kChunkBits) == mChunks.size()) {
-        mChunks.push_back(std::make_unique<Entry[]>(std::size_t{1} << kChunkBits));
+        mChunks.push_back(std::make_unique<Entry[]>(1uz << kChunkBits));
       }
       Entry& entry = At(mCount);
       entry.key = key;
@@ -88,15 +89,15 @@ namespace gpg
     }
 
   private:
-    static constexpr std::size_t kInitialSlots = std::size_t{1} << 16;
+    static constexpr std::size_t kInitialSlots = 1uz << 16;
     static constexpr std::uint32_t kChunkBits = 14u;
 
     [[nodiscard]] static std::size_t Hash(
       const RRef& key
     ) noexcept
     {
-      const std::uint64_t object = reinterpret_cast<std::uintptr_t>(key.mObj);
-      const std::uint64_t type = reinterpret_cast<std::uintptr_t>(key.mType);
+      const std::uint64_t object = std::hash<const void*>{}(key.mObj);
+      const std::uint64_t type = std::hash<const void*>{}(key.mType);
       const std::uint64_t mixed = (object ^ (type << 21u)) * 0x9E3779B97F4A7C15ull;
       return static_cast<std::size_t>(mixed >> 20u);
     }

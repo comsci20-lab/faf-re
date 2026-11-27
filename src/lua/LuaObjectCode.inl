@@ -94,7 +94,7 @@ int addk(
   functionProto->k[functionState->nk] = *valueObject;
   faf_lua51_gc_barrier_value(
     functionState->L,
-    reinterpret_cast<GCObject*>(functionProto),
+    valtogco(functionProto),
     valueObject
   ); // Lua 5.1.5 lcode.c: addk() constant barrier
 
@@ -247,7 +247,7 @@ extern "C" int luaL_error(
   va_end(arguments);
 
   lua_concat(state, 2);
-  return lua_error(state);
+  lua_error(state);
 }
 
 /**
@@ -473,7 +473,7 @@ int setarrayvector(
   lua_State* const state
 )
 {
-#if defined(_M_X64) || defined(__x86_64__)
+#if FAFRE_ARCH_64BIT
   // The binary's array is `size * 8` bytes (0x00927248), and realloc_0 moves it to a new block when it grows
   // past the old one or shrinks to half of it. Landing in the 896-byte class it takes the block the next
   // formation would have reused; ours is twice as big and doesn't come from that list (26910291 at tick 68348,
@@ -583,7 +583,7 @@ Table* luaH_new(
 )
 {
   Table* const table = luaM_new<Table>(state);
-  luaC_link(state, reinterpret_cast<GCObject*>(table), LUA_TTABLE);
+  luaC_link(state, valtogco(table), LUA_TTABLE);
 
   global_State* const globalState = state->l_G;
   table->metatable = DefaultTableMetatable(globalState);
@@ -934,7 +934,7 @@ int indexupvalue(
   );
 
   proto->upvalues[existingUpvalueCount] = name;
-  faf_lua51_gc_barrier_f(fs->L, reinterpret_cast<GCObject*>(proto), reinterpret_cast<GCObject*>(name));
+  faf_lua51_gc_barrier_f(fs->L, valtogco(proto), valtogco(name));
   fs->upvalues[existingUpvalueCount] = *value;
   proto->nups = static_cast<lu_byte>(existingUpvalueCount + 1);
   return existingUpvalueCount;
@@ -962,11 +962,10 @@ namespace
   int luaO_str2d(const char* s, float* result);
   int luaV_tostring(lua_State* L, TObject* obj);
   const char* getobjname(int stackPos, CallInfo* callInfo, const char** nameOut);
-  void luaG_runerror(lua_State* L, const char* format, ...);
+  [[noreturn]] void luaG_runerror(lua_State* L, const char* format, ...);
   int luaZ_fill(ZIO* stream);
   size_t luaZ_read(ZIO* stream, void* buffer, size_t size);
   char* luaZ_openspace(lua_State* L, Mbuffer* buff, size_t n);
-  std::FILE* __cdecl __iob_func(void);
   void luaO_chunkid(char* out, const char* source, int bufflen);
   void luaA_pushobject(lua_State* L, const TObject* o);
   int luaopen_serialize(lua_State* L);
@@ -1021,9 +1020,9 @@ namespace
       global_State* const globalState = state->l_G;
       userdata->metatable = DefaultUserdataMetatable(globalState);
       userdata->next = globalState->rootudata;
-      globalState->rootudata = reinterpret_cast<GCObject*>(userdata);
+      globalState->rootudata = valtogco(userdata);
       sweep_boundaries::NoteLinked(
-        globalState, sweep_boundaries::kListUserdata, reinterpret_cast<GCObject*>(userdata)
+        globalState, sweep_boundaries::kListUserdata, valtogco(userdata)
       ); // engine addition: lua_ParallelSweep
     }
 
@@ -1075,9 +1074,9 @@ extern "C" Udata* luaS_newudata(
   global_State* const globalState = state->l_G;
   userdata->metatable = DefaultUserdataMetatable(globalState);
   userdata->next = globalState->rootudata;
-  globalState->rootudata = reinterpret_cast<GCObject*>(userdata);
+  globalState->rootudata = valtogco(userdata);
   sweep_boundaries::NoteLinked(
-    globalState, sweep_boundaries::kListUserdata, reinterpret_cast<GCObject*>(userdata)
+    globalState, sweep_boundaries::kListUserdata, valtogco(userdata)
   ); // engine addition: lua_ParallelSweep
   return userdata;
 }
@@ -1120,9 +1119,9 @@ namespace
     global_State* const globalState = state->l_G;
     userdata->metatable = DefaultUserdataMetatable(globalState);
     userdata->next = globalState->rootudata;
-    globalState->rootudata = reinterpret_cast<GCObject*>(userdata);
+    globalState->rootudata = valtogco(userdata);
     sweep_boundaries::NoteLinked(
-      globalState, sweep_boundaries::kListUserdata, reinterpret_cast<GCObject*>(userdata)
+      globalState, sweep_boundaries::kListUserdata, valtogco(userdata)
     ); // engine addition: lua_ParallelSweep
     return userdata;
   }
