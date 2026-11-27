@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 
@@ -21,8 +22,94 @@ namespace moho
     // A stall: the session had run out of beats (the net_Lag lead was used up) and this
     // peer had not sent the next one. Its length is the time the game stood still.
     std::uint64_t gameWaitEpisodes = 0; // stalls on this peer over the session
-    double gameAverageWaitMs = 0;       // their average length
+    // Typical stall length, recent stalls first: each stall's weight halves every
+    // kAverageHalfLifeSeconds, and kAveragePriorStalls stalls of 0 ms are added, so a
+    // peer with few or old stalls is near 0 and one stalling often shows its real length.
+    double gameAverageWaitMs = 0;
   };
+
+  /**
+   * Engine addition (not in the binary): which clients a stalled beat is waiting on.
+   *
+   * A beat runs once every client has confirmed every other client's commands for it
+   * (`CClientBase::IsReadyForBeat`). `lacks[r]` has bit s set when client r has not
+   * confirmed client s's beat yet: for the local client that is a beat we have not
+   * received, for a remote client a confirmation it has not sent us. A missing
+   * confirmation does not say whose fault it is: r may lack s's beat because s sends
+   * late, or r's own connection may be slow. Each gap is put on the side with more
+   * gaps: a sender most clients lack sends late; a client that lacks most senders
+   * (ourselves included, through the beats we have not received) has the slow
+   * connection. With as many on both sides, the client with more gaps of either kind
+   * is waited on, and both when that ties too: from here the two can't be told apart. A client that has not confirmed
+   * its own beat, which it sends together with the beat, is waited on.
+   *
+   * So one late sender is the only one waited on, not every client still missing its
+   * beat, and when the others have not confirmed our beat, the local client is the
+   * one waited on: our own connection is the slow one. When we lack the beat of every
+   * other client (two or more of them) and none of them has confirmed ours either, the
+   * one link they all share is ours, and the local client alone is waited on: a slow
+   * download of ours delays every beat and every confirmation we receive alike. Others
+   * that sent late but confirmed our beat on time are the ones waited on.
+   *
+   * `present` holds the clients that take part (not ejected); `count` is at most 64.
+   */
+  [[nodiscard]] inline std::uint64_t NetworkWaitBlame(
+    const std::uint64_t* const lacks,
+    const unsigned count,
+    const unsigned local,
+    const std::uint64_t present
+  )
+  {
+    const auto bit = [](const unsigned i) {
+      return std::uint64_t{1} << i;
+    };
+    unsigned rowGaps[64]{};
+    unsigned columnGaps[64]{};
+    for (unsigned r = 0; r < count; ++r) {
+      for (unsigned s = 0; s < count; ++s) {
+        if ((lacks[r] & bit(s)) != 0) {
+          ++rowGaps[r];
+          ++columnGaps[s];
+        }
+      }
+    }
+    std::uint64_t blamed = 0;
+    for (unsigned r = 0; r < count; ++r) {
+      for (unsigned s = 0; s < count; ++s) {
+        if ((lacks[r] & bit(s)) == 0) {
+          continue;
+        }
+        if (r == s) {
+          blamed |= bit(r);
+          continue;
+        }
+        unsigned receiverSide = rowGaps[r];
+        unsigned senderSide = columnGaps[s];
+        if (receiverSide == senderSide) {
+          // A tie: the client with more gaps of either kind; both when that ties too.
+          receiverSide = rowGaps[r] + columnGaps[r];
+          senderSide = rowGaps[s] + columnGaps[s];
+        }
+        if (receiverSide >= senderSide) {
+          blamed |= bit(r);
+        }
+        if (senderSide >= receiverSide) {
+          blamed |= bit(s);
+        }
+      }
+    }
+    const std::uint64_t others = present & ~bit(local);
+    bool everyConfirmationLate = true;
+    for (unsigned r = 0; r < count; ++r) {
+      if ((others & bit(r)) != 0 && (lacks[r] & bit(local)) == 0) {
+        everyConfirmationLate = false;
+      }
+    }
+    if ((others & (others - 1)) != 0 && (lacks[local] & others) == others && everyConfirmationLate) {
+      return bit(local);
+    }
+    return blamed;
+  }
 
   /**
    * Engine addition (not in the binary): records, from wall-clock samples, when
@@ -38,6 +125,8 @@ namespace moho
     static constexpr double kWindowSeconds = 30.0;
     // A gap between samples longer than this (a hitch, a debugger) adds at most this much.
     static constexpr double kMaxSampleGapSeconds = 5.0;
+    static constexpr double kAverageHalfLifeSeconds = 300.0;
+    static constexpr double kAveragePriorStalls = 10.0;
 
     void Observe(
       const double now,
@@ -67,7 +156,10 @@ namespace moho
       for (unsigned i = 0; i < kMaxPeers; ++i) {
         if (!(peers & (std::uint64_t{1} << i)) && mStallSeconds[i] > 0) {
           ++mEpisodeCounts[i];
-          mEpisodeSeconds[i] += mStallSeconds[i];
+          const double decay = Decay(now - mAverageTime[i]);
+          mAverageSeconds[i] = mAverageSeconds[i] * decay + mStallSeconds[i];
+          mAverageWeight[i] = mAverageWeight[i] * decay + 1.0;
+          mAverageTime[i] = now;
           mStallSeconds[i] = 0;
         }
       }
@@ -116,14 +208,19 @@ namespace moho
         if (mGameSeconds > 0) {
           result.gameWaitPercent = mPeerGameSeconds[peer] * 100.0 / mGameSeconds;
         }
-        if (mEpisodeCounts[peer] > 0) {
-          result.gameAverageWaitMs = mEpisodeSeconds[peer] * 1000.0 / static_cast<double>(mEpisodeCounts[peer]);
-        }
+        const double decay = Decay(now - mAverageTime[peer]);
+        result.gameAverageWaitMs =
+          mAverageSeconds[peer] * decay * 1000.0 / (mAverageWeight[peer] * decay + kAveragePriorStalls);
       }
       return result;
     }
 
   private:
+    static double Decay(const double seconds)
+    {
+      return seconds > 0 ? std::exp2(-seconds / kAverageHalfLifeSeconds) : 1.0;
+    }
+
     struct Span
     {
       double begin;
@@ -134,7 +231,9 @@ namespace moho
 
     std::deque<Span> mSpans;
     std::uint64_t mEpisodeCounts[kMaxPeers]{};
-    double mEpisodeSeconds[kMaxPeers]{}; // total length of the counted stalls
+    double mAverageSeconds[kMaxPeers]{}; // decayed sum of stall lengths
+    double mAverageWeight[kMaxPeers]{};  // decayed number of stalls
+    double mAverageTime[kMaxPeers]{};    // when the two above were last decayed
     double mStallSeconds[kMaxPeers]{};   // length of the stall in progress
 
     double mGameSeconds = 0;

@@ -1312,16 +1312,42 @@ void CClientManagerImpl::RefreshNetworkWaitDiagnostics()
   // Only the demanded beat, never speculative lead or normal schedule time.
   if (active && state.waiting && state.target > mAvailableBeat && state.target > mDispatchedBeat
       && mLocalClient && mLocalClient->mQueuedBeat >= static_cast<unsigned>(state.target)) {
-    std::uint64_t peers = 0;
-    for (std::size_t i = 0; i < mClients.size(); ++i) {
-      auto* peer = mClients[i];
-      if (!peer || peer == mLocalClient || peer->mEjected || peer->mEjectPending) continue;
-      peers |= std::uint64_t{1} << i;
-      if (peer->mQueuedBeat < static_cast<unsigned>(state.target) || !peer->IsReadyForBeat(state.target))
-        missing |= std::uint64_t{1} << i;
+    const int beat = state.target;
+    const std::size_t count = mClients.size();
+    std::uint64_t blocking = 0;
+    for (std::size_t s = 0; s < count; ++s) {
+      CClientBase* const sender = mClients[s];
+      if (sender == nullptr || sender->mEjected) {
+        continue;
+      }
+      bool blocks = !sender->mEjectPending;
+      if (sender->mEjectPending) {
+        int mostExpiredBeat = beat;
+        sender->GetMostExpiredEjectRequest(mostExpiredBeat);
+        blocks = beat < mostExpiredBeat;
+      }
+      if (blocks) {
+        blocking |= std::uint64_t{1} << s;
+      }
     }
-    // Waiting on every peer at once (two or more) is this client's own hold-up: nobody is blamed.
-    if (missing == peers && (peers & (peers - 1)) != 0) missing = 0;
+    std::uint64_t lacks[NetworkWaitTracker::kMaxPeers]{};
+    unsigned local = 0;
+    for (std::size_t r = 0; r < count; ++r) {
+      const CClientBase* const receiver = mClients[r];
+      if (receiver == mLocalClient) {
+        local = static_cast<unsigned>(r);
+      }
+      if (receiver == nullptr || receiver->mEjected || receiver->mEjectPending) {
+        continue;
+      }
+      const fa::vector<int32_t>& acks = receiver->mLatestAckReceived;
+      for (std::size_t s = 0; s < count && s < acks.size(); ++s) {
+        if ((blocking & (std::uint64_t{1} << s)) != 0 && acks[s] < beat) {
+          lacks[r] |= std::uint64_t{1} << s;
+        }
+      }
+    }
+    missing = NetworkWaitBlame(lacks, static_cast<unsigned>(count), local, blocking);
   }
   const double now = WaitClock();
   state.history.Observe(now, active, missing);
