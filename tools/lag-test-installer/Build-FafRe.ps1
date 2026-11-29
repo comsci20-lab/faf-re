@@ -43,7 +43,7 @@ function Get-Download([string]$Url, [string]$Name, [string]$Digest, [string]$Pub
     if ($Url -match '^https://github.com/([^/]+/[^/]+)/releases/download/([^/]+)/([^/?]+)$') {
         $repo = $Matches[1]; $tag = $Matches[2]; $assetName = [uri]::UnescapeDataString($Matches[3])
         try {
-            $releaseInfo = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers @{'User-Agent'='Microchip-faf-re-builder'}
+            $releaseInfo = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers @{'User-Agent'='Microchip-faf-re-installer'}
             $asset = @($releaseInfo.assets | Where-Object name -eq $assetName)
             if ($asset.Count -eq 1) { $urls += $asset[0].url }
         } catch { Write-Host 'GitHub asset API unavailable; using the release download route.' }
@@ -53,7 +53,7 @@ function Get-Download([string]$Url, [string]$Name, [string]$Digest, [string]$Pub
             try {
                 $request = if ($attempt -eq 1) { $base } elseif ($base.Contains('?')) { "$base&microchip_retry=$attempt" } else { "$base`?microchip_retry=$attempt" }
                 Write-Host "Downloading $Name (attempt $attempt/3)..."
-                $headers = @{'User-Agent'='Microchip-faf-re-builder'}
+                $headers = @{'User-Agent'='Microchip-faf-re-installer'}
                 if ($base.StartsWith('https://api.github.com/')) { $headers.Accept = 'application/octet-stream' }
                 Invoke-WebRequest -Uri $request -Headers $headers -OutFile "$path.partial" -UseBasicParsing -TimeoutSec 1800
                 Test-Download "$path.partial" $Digest $Publisher
@@ -91,7 +91,7 @@ function Ensure-VS {
 }
 function Get-ReleaseAsset([string]$Repo, [string]$Pattern, [string]$Release = 'latest') {
     $endpoint = if ($Release -eq 'latest') { 'latest' } else { "tags/$Release" }
-    $releaseInfo = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/$endpoint" -Headers @{'User-Agent'='Microchip-faf-re-builder'}
+    $releaseInfo = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/$endpoint" -Headers @{'User-Agent'='Microchip-faf-re-installer'}
     $asset = @($releaseInfo.assets | Where-Object name -Match $Pattern)
     if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[a-fA-F0-9]{64}$') { throw "No verified Windows installer found for $Repo." }
     return $asset[0]

@@ -15,10 +15,10 @@ using System.Windows.Forms;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
-[assembly: AssemblyTitle("Microchip faf-re builder")]
+[assembly: AssemblyTitle("Microchip faf-re installer")]
 [assembly: AssemblyDescription("Build and install faf-re, Lag Test and configurable simulation threading")]
 [assembly: AssemblyCompany("Microchip")]
-[assembly: AssemblyProduct("Microchip faf-re builder")]
+[assembly: AssemblyProduct("Microchip faf-re installer")]
 [assembly: AssemblyCopyright("Author: Microchip")]
 [assembly: AssemblyVersion("2.0.0.0")]
 
@@ -284,7 +284,7 @@ internal static class Setup
     {
         using (var client = new WebClient())
         {
-            client.Headers["User-Agent"] = "Microchip-faf-re-builder";
+            client.Headers["User-Agent"] = "Microchip-faf-re-installer";
             return Json.DeserializeObject(client.DownloadString("https://api.github.com/repos/Draiget/faf-re/" + endpoint));
         }
     }
@@ -378,7 +378,7 @@ internal sealed class BuilderForm : Form
     string Engine { get { return engines.SelectedItem as string; } }
     internal BuilderForm()
     {
-        Text = "Microchip faf-re builder"; ClientSize = new Size(900, 870);
+        Text = "Microchip faf-re installer"; ClientSize = new Size(900, 870);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 10f);
         BackColor = Color.FromArgb(8, 14, 20); ForeColor = Color.FromArgb(218, 231, 238);
@@ -409,7 +409,7 @@ internal sealed class BuilderForm : Form
     {
         Color cyan = Color.FromArgb(114, 215, 230), muted = Color.FromArgb(145, 169, 184);
         Caption("FORGED ALLIANCE FOREVER", 30, 15, 500, 9, cyan, FontStyle.Bold);
-        Caption("Microchip faf-re builder", 28, 36, 690, 25, ForeColor, FontStyle.Bold);
+        Caption("Microchip faf-re installer", 28, 36, 690, 25, ForeColor, FontStyle.Bold);
         Caption("Engine installation   /   Lag Test   /   FAF connection", 31, 84, 650, 10, muted);
         Caption("01  /  INSTALLATION", 44, 139, 500, 11, cyan, FontStyle.Bold);
         Caption("Version", 44, 183, 150, 10, ForeColor);
