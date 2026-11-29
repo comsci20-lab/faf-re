@@ -43,6 +43,26 @@ local function Percent(total, seconds)
     return total * 100 / (seconds + PRIOR_MINUTES * 60)
 end
 
+-- A bad game: the player was the worst and held that game up for at least this share of it.
+BAD_GAME_PERCENT = 3
+-- Everyone starts with this many clean games, so one bad game in one game is not 100 %.
+PRIOR_GAMES = 2
+-- Red: at least this many bad games and at least this bad-game rate.
+RED_BAD_GAMES = 3
+RED_RATE = 30
+
+-- Fills in the derived values: rate (bad games / games, with the clean-game cushion), severity
+-- (average wait % of the games the player was worst in) and level ('red', 'orange' or 'clean').
+local function Finish(entry)
+    entry.percent = Percent(entry.total, entry.seconds)
+    entry.rate = entry.badGames * 100 / (entry.games + PRIOR_GAMES)
+    entry.severity = entry.worstGames > 0 and entry.worstPercentSum / entry.worstGames or 0
+    if entry.badGames >= RED_BAD_GAMES and entry.rate >= RED_RATE then entry.level = 'red'
+    elseif entry.badGames > 0 then entry.level = 'orange'
+    else entry.level = 'clean' end
+    return entry
+end
+
 -- Returns {[key] = {percent = n, total = s, seconds = s, worstGames = n, games = n}}, keyed by
 -- 'id:<FAF id>' when the row recorded the player's ID, otherwise by 'name:<name>' (rows before IDs).
 -- percent = wait caused in games where the player was the worst / all game time played with them,
@@ -72,7 +92,7 @@ function Parse(text)
                 end
                 for name in pairs(players) do
                     local key = Key(name)
-                    local entry = scores[key] or {total = 0, seconds = 0, worstGames = 0, games = 0}
+                    local entry = scores[key] or {total = 0, seconds = 0, worstGames = 0, games = 0, badGames = 0, worstPercentSum = 0}
                     scores[key] = entry
                     entry.games = entry.games + 1
                     entry.seconds = entry.seconds + minutes * 60
@@ -85,13 +105,14 @@ function Parse(text)
                     local entry = scores[Key(worst)]
                     entry.total = entry.total + wait
                     entry.worstGames = entry.worstGames + 1
+                    local gamePercent = minutes > 0 and wait * 100 / (minutes * 60) or 0
+                    entry.worstPercentSum = entry.worstPercentSum + gamePercent
+                    if gamePercent >= BAD_GAME_PERCENT then entry.badGames = entry.badGames + 1 end
                 end
             end
         end
     end
-    for _, entry in pairs(scores) do
-        entry.percent = Percent(entry.total, entry.seconds)
-    end
+    for _, entry in pairs(scores) do Finish(entry) end
     return scores
 end
 
@@ -107,11 +128,11 @@ function Get(name, id)
     local byName = name and cache['name:' .. name]
     if not byId then return byName end
     if not byName then return byId end
-    local seconds = byId.seconds + byName.seconds
-    local total = byId.total + byName.total
-    return {total = total, seconds = seconds, games = byId.games + byName.games,
-            worstGames = byId.worstGames + byName.worstGames,
-            percent = Percent(total, seconds)}
+    local merged = {}
+    for _, field in ipairs({'total', 'seconds', 'games', 'worstGames', 'badGames', 'worstPercentSum'}) do
+        merged[field] = byId[field] + byName[field]
+    end
+    return Finish(merged)
 end
 
 function Reset() cache = nil end

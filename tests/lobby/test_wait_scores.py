@@ -69,6 +69,29 @@ class WaitScoreTests(unittest.TestCase):
         scores = self.parse(HEADER + '\n"g1","a","b",ended,24.0,,,"",,,\n')
         self.assertEqual(len(list(scores.items())), 0)
 
+    def test_bad_game_rate_calls_out_repeat_laggers(self):
+        # Gus: worst in 4 of 4 games, holding each up 5 % (3 min of 60): 4 bad games of 4 + 2 cushion = 67 %.
+        # Hal: worst once, 1 % (under the 3 % bar): no bad games.
+        rows = [HEADER]
+        for g in range(4):
+            rows.append(f'"g{g}","a","b",ended,60.0,"Gus",5.00,"Gus 5.00%; Hal 0.10%","Gus 180.0; Hal 3.6",,')
+        rows.append('"h","a","b",ended,60.0,"Hal",1.00,"Gus 0.00%; Hal 1.00%","Gus 0; Hal 36.0",,')
+        scores = self.parse("\n".join(rows))
+        gus, hal = scores["name:Gus"], scores["name:Hal"]
+        self.assertEqual((gus.badGames, gus.games), (4, 5))
+        self.assertAlmostEqual(gus.rate, 4 * 100 / 7)
+        self.assertAlmostEqual(gus.severity, 5.0)
+        self.assertEqual(gus.level, "red")
+        self.assertEqual((hal.badGames, hal.worstGames), (0, 1))
+        self.assertEqual(hal.level, "clean")
+
+    def test_one_bad_game_is_orange_not_red(self):
+        csv = HEADER + '\n"g","a","b",ended,30.0,"Ivy",10.00,"Ivy 10.00%","Ivy 180.0",,\n'
+        ivy = self.parse(csv)["name:Ivy"]
+        self.assertEqual(ivy.badGames, 1)
+        self.assertAlmostEqual(ivy.rate, 100 / 3)
+        self.assertEqual(ivy.level, "orange")
+
     def test_missing_history_gives_no_scores(self):
         self.assertEqual(len(list(self.parse(None).items())), 0)
 

@@ -407,12 +407,18 @@ SetSlotInfo = function(slotNum, playerInfo)
     LagHeader()
     local cell = LagCell(GUI.slots and GUI.slots[slotNum])
     if cell then
-        local text = ''
+        -- Bad games / games: red for a repeat lagger, orange for some bad games, grey when clean.
+        local text, color = '', 'ffb9bfb9'
         if playerInfo and playerInfo.Human then
             local ok, score = pcall(WaitScores.Get, playerInfo.PlayerName, playerInfo.OwnerID)
-            text = ok and score and string.format('%.1f%%', score.percent) or ''
+            if ok and score then
+                text = string.format('%d/%d', score.badGames, score.games)
+                if score.level == 'red' then color = 'ffff4040'
+                elseif score.level == 'orange' then color = 'ffffa020' end
+            end
         end
         cell:SetText(text)
+        cell:SetColor(color)
     end
     return result
 end
@@ -531,14 +537,18 @@ local function LagReportLines()
         end
     end
     table.sort(rows, function(a, b)
-        local av, bv = a.score and a.score.percent or -1, b.score and b.score.percent or -1
+        local av, bv = a.score and a.score.rate or -1, b.score and b.score.rate or -1
+        if av ~= bv then return av > bv end
+        av, bv = a.score and a.score.severity or -1, b.score and b.score.severity or -1
         if av ~= bv then return av > bv end
         return a.name < b.name
     end)
     for _, row in ipairs(rows) do
         if row.score then
-            table.insert(lines, string.format('%s: %.1f%% of %d min played (worst in %d of %d games)',
-                row.name, row.score.percent, math.floor(row.score.seconds / 60 + 0.5), row.score.worstGames, row.score.games))
+            local s = row.score
+            local tag = s.level == 'red' and 'BAD LAGGER - ' or ''
+            table.insert(lines, string.format('%s%s: %d/%d bad games (%.0f%%), avg %.1f%% held up when worst (worst in %d)',
+                tag, row.name, s.badGames, s.games, s.rate, s.severity, s.worstGames))
         else
             table.insert(lines, row.name .. ': no lag recorded')
         end
