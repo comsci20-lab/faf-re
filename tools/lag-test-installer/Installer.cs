@@ -33,7 +33,10 @@ internal static class Setup
     internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 16777216 };
     internal static string Prefs { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forged Alliance Forever", "client.prefs"); } }
     internal static string Work { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microchip", "faf-re-builder"); } }
-    internal static readonly string[] Hooks = { "lobby.lua", "connectiontest.lua", "connectionscore.lua" };
+    // Your fork's branch: the engine and its fafengine Lua are built and installed together from it.
+    internal const string SourceRepo = "comsci20-lab/faf-re";
+    internal const string SourceBranch = "master";
+    internal static readonly string[] Hooks = { "lobby.lua", "connectiontest.lua", "connectionscore.lua", "waitscores.lua" };
     internal static byte[] Resource(string name)
     {
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
@@ -218,11 +221,18 @@ internal static class Setup
         if (Directory.Exists(engineHooks))
             foreach (string source in Directory.GetFiles(engineHooks, "*", SearchOption.AllDirectories))
                 files.Add(Path.Combine(target, "fafengine", source.Substring(engineHooks.Length + 1)), File.ReadAllBytes(source));
-        files[Path.Combine(target, "fafengine", "lua", "options", "options.lua")] = Resource("options.lua");
-        AddHooks(files, target);
+        // The build's own fafengine Lua (lobby, lag scores, options) matches its engine; only the
+        // saved sim-worker choice is written into its lobby.lua.
+        if (File.Exists(Path.Combine(target, "microchip-threading.json")))
+        {
+            int[] saved = Threading(target);
+            string lobby = Path.Combine(target, "fafengine", "lua", "ui", "lobby", "lobby.lua");
+            if (files.ContainsKey(lobby))
+                files[lobby] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(files[lobby]).Replace("local microchipSimWorkers = nil", "local microchipSimWorkers = " + (saved[0] != 0 ? saved[1] : 0)));
+        }
         foreach (string source in Directory.GetFiles(original, "*.lua")) files[Path.Combine(target, Path.GetFileName(source))] = File.ReadAllBytes(source);
         if (File.Exists(Path.Combine(target, "microchip-threading.json"))) AddAffinity(files, target, Threading(target)[2] != 0);
-        files[Path.Combine(target, "microchip-install.json")] = Encoding.UTF8.GetBytes(Json.Serialize(new { revision = revision, source = "https://github.com/Draiget/faf-re", author = "Microchip", installedUtc = DateTime.UtcNow.ToString("o") }));
+        files[Path.Combine(target, "microchip-install.json")] = Encoding.UTF8.GetBytes(Json.Serialize(new { revision = revision, source = "https://github.com/" + SourceRepo + "/tree/" + SourceBranch, author = "Microchip", installedUtc = DateTime.UtcNow.ToString("o") }));
         if (shortcut)
         {
             string temporary = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".lnk");
@@ -285,14 +295,14 @@ internal static class Setup
         using (var client = new WebClient())
         {
             client.Headers["User-Agent"] = "Microchip-faf-re-installer";
-            return Json.DeserializeObject(client.DownloadString("https://api.github.com/repos/Draiget/faf-re/" + endpoint));
+            return Json.DeserializeObject(client.DownloadString("https://api.github.com/repos/" + SourceRepo + "/" + endpoint));
         }
     }
     internal static List<VersionChoice> Versions()
     {
-        var latest = (Dictionary<string, object>)((object[])Api("commits?per_page=1"))[0];
+        var latest = (Dictionary<string, object>)((object[])Api("commits?sha=" + SourceBranch + "&per_page=1"))[0];
         string sha = (string)latest["sha"];
-        var choices = new List<VersionChoice> { new VersionChoice { Label = "Latest (" + sha.Substring(0, 8) + ")", Revision = sha } };
+        var choices = new List<VersionChoice> { new VersionChoice { Label = "Latest " + SourceBranch + " (" + sha.Substring(0, 8) + ")", Revision = sha } };
         object[] tags;
         try { tags = (object[])Api("tags?per_page=50"); } catch (WebException) { tags = new object[0]; }
         foreach (Dictionary<string, object> tag in tags)
@@ -300,9 +310,6 @@ internal static class Setup
             var commit = (Dictionary<string, object>)tag["commit"];
             choices.Add(new VersionChoice { Label = (string)tag["name"] + " (" + ((string)commit["sha"]).Substring(0, 8) + ")", Revision = (string)commit["sha"] });
         }
-        const string previous = "e4cc5d8b03cc29a9100fa29f08eea57f6aaa0a95";
-        if (!choices.Any(choice => choice.Revision == previous))
-            choices.Add(new VersionChoice { Label = "Previously working - 26 Oct 2026 (e4cc5d8b)", Revision = previous });
         return choices;
     }
     internal static string RunWorker(string mode, string revision, Action<string> progress)

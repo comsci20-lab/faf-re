@@ -152,12 +152,12 @@ function Build-Source([string]$Git, [string]$VS) {
     $source = Join-Path $Workspace "source-$($SourceRevision.Substring(0,12))"
     if (-not (Test-Path -LiteralPath $source)) {
         Write-Host 'Downloading the faf-re source...'
-        Invoke-Native $Git @('clone', '--filter=blob:none', '--no-checkout', 'https://github.com/Draiget/faf-re.git', $source)
+        Invoke-Native $Git @('clone', '--filter=blob:none', '--no-checkout', 'https://github.com/comsci20-lab/faf-re.git', $source)
         Invoke-Native $Git @('-C', $source, 'checkout', '--detach', $SourceRevision)
     }
     $origin = & $Git -C $source remote get-url origin
     $head = & $Git -C $source rev-parse HEAD
-    if ($origin -ne 'https://github.com/Draiget/faf-re.git' -or $head -ne $SourceRevision) { throw 'The cached source does not match the expected repository/revision. Choose a fresh build folder.' }
+    if ($origin -ne 'https://github.com/comsci20-lab/faf-re.git' -or $head -ne $SourceRevision) { throw 'The cached source does not match the expected repository/revision. Choose a fresh build folder.' }
     $changes = & $Git -C $source status --porcelain --untracked-files=no
     if ($changes) { throw 'The cached source has local changes. Preserve them and choose a fresh build folder.' }
     Invoke-Native $Git @('-C', $source, 'submodule', 'update', '--init', '--recursive')

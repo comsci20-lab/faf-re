@@ -41,6 +41,10 @@ internal static class BuilderTests
             Assert(Setup.Detect(prefs, new[] { engine }).Single() == custom, "Executable command detection");
             File.WriteAllText(prefs, original);
             string output = Path.Combine(root, "output"); FakeEngine(output);
+            // A real build carries its own fafengine Lua; the installer copies it as built.
+            string builtLobby = Path.Combine(output, "fafengine", "lua", "ui", "lobby");
+            Directory.CreateDirectory(builtLobby);
+            foreach (string name in Setup.Hooks) File.WriteAllBytes(Path.Combine(builtLobby, name), Setup.Resource(name));
             File.WriteAllBytes(Path.Combine(output, "dxcompiler.dll"), new byte[] { 1, 2, 3 });
             File.WriteAllBytes(Path.Combine(output, "dxil.dll"), new byte[] { 4, 5, 6 });
             string backup = Setup.InstallBuild(data, output, new string('a', 40), false);

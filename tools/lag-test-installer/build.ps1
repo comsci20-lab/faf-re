@@ -5,7 +5,7 @@ $output = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-P
 New-Item -ItemType Directory -Path (Split-Path $output) -Force | Out-Null
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/reference:System.Web.Extensions.dll', '/reference:System.Core.dll', "/out:$output", "/win32manifest:$PSScriptRoot/app.manifest", "/resource:$PSScriptRoot/Build-FafRe.ps1,worker.ps1")
-foreach ($name in @('lobby.lua', 'connectiontest.lua', 'connectionscore.lua')) {
+foreach ($name in @('lobby.lua', 'connectiontest.lua', 'connectionscore.lua', 'waitscores.lua')) {
     $arguments += "/resource:$root/data/fafengine/lua/ui/lobby/$name,$name"
 }
 $arguments += "/resource:$root/data/fafengine/lua/options/options.lua,options.lua"
