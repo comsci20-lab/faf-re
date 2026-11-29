@@ -26,7 +26,7 @@ LANGUAGES = {'ru': Language.RUSSIAN, 'de': Language.GERMAN,
 AVAILABLE = {code: lang for code, lang in LANGUAGES.items()
              if any((HOME / 'models' / code / t).is_file() for t in ('sentencepiece.model', 'bpe.model'))}
 DETECTOR = LanguageDetectorBuilder.from_languages(
-    Language.ENGLISH, *AVAILABLE.values()).with_low_accuracy_mode().build()
+    Language.ENGLISH, *AVAILABLE.values()).build()  # high accuracy: low mode misreads short chat
 CACHE = {}
 
 
@@ -47,11 +47,20 @@ class BPETokenizer:
         return self.detokenizer.detokenize(' '.join(tokens).replace('@@ ', '').split())
 
 
+def similar(a, b):
+    from difflib import SequenceMatcher
+    norm = lambda t: ''.join(c for c in t.lower() if c.isalnum() or c == ' ').split()
+    return SequenceMatcher(None, norm(a), norm(b)).ratio() >= .7
+
+
 def translate(text):
     if len(text.encode('utf-8')) > 2048 or sum(c.isalpha() for c in text) < 4:
         return '', ''
     scores = DETECTOR.compute_language_confidence_values(text)
-    if not scores or scores[0].language == Language.ENGLISH or scores[0].value < .6:
+    if not scores or scores[0].language == Language.ENGLISH or scores[0].value < .75:
+        return '', ''
+    english = next((s.value for s in scores if s.language == Language.ENGLISH), 0)
+    if scores[0].value - english < .5:  # English slang often scores close behind
         return '', ''
     code = next((c for c, lang in AVAILABLE.items() if lang == scores[0].language), None)
     if not code:
