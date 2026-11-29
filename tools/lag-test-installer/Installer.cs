@@ -20,7 +20,7 @@ using System.Drawing.Drawing2D;
 [assembly: AssemblyCompany("Microchip")]
 [assembly: AssemblyProduct("Microchip faf-re installer")]
 [assembly: AssemblyCopyright("Author: Microchip")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
 
 internal sealed class VersionChoice
 {
