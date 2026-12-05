@@ -74,7 +74,12 @@ end
 
 -- The rest of the append-only overlay installs its unrelated hooks when loaded.
 local function TryLaunch() end
-function import() return {} end
+function import(path)
+    if path == '/fafengine/modules/lua/ui/lobby/lobbyview.lua' then
+        return {Current = function() return view end}
+    end
+    return {}
+end
 Prefs = {GetFromCurrentProfile = function() end}
 function LOG() end
 function WARN(message) error(message) end
@@ -159,6 +164,7 @@ class ObserverSeatingTests(unittest.TestCase):
     def test_eligibility_is_checked_before_sending(self):
         for change in (
             "singlePlayer = true",
+            "view = {classic = false}",
             "ServerLobbyControl = 'organiser'",
             "GUI.uiCreated = false",
             "gameInfo.firstUpdateAvailableSlotsDone = false",
