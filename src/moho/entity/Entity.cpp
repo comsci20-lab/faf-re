@@ -1474,11 +1474,7 @@ namespace moho
     RealtimeStatsEnabled = 0u;
     std::memset(pad_01F9_01FB, 0, sizeof(pad_01F9_01FB));
 
-    LuaPlus::LuaObject arg1{};
-    LuaPlus::LuaObject arg2{};
-    LuaPlus::LuaObject arg3{};
-    LuaPlus::LuaObject scriptFactory = ResolveBlueprintScriptFactory(sim, blueprint);
-    CreateLuaObject(scriptFactory, arg1, arg2, arg3);
+    CreateEntityLuaObject(ResolveBlueprintScriptFactory(sim, blueprint));
 
     id_ = static_cast<EntId>(moho::ToRaw(moho::EEntityIdSentinel::Invalid));
     BluePrint = nullptr;

@@ -16,6 +16,7 @@
 #endif
 #include <Windows.h>
 #else
+#include <cerrno>
 #include <sys/mman.h>
 #endif
 
@@ -121,6 +122,7 @@ namespace
   [[clang::no_destroy]] std::mutex gSpanLock;
   std::size_t gNextSpan = 0;
   std::size_t gCommittedBytes = 0;
+  unsigned long gLastCommitError = 0;
   std::uint8_t gSpanClass[kSpanCount];
   std::uint32_t gLargeSpans[kSpanCount]; // on a large block's first span: its span count
   // Each free run owns at least one arena span; freeing needs no host-heap allocation.
@@ -226,10 +228,12 @@ namespace
     void* const start = reinterpret_cast<void*>(gBase + gCommittedBytes);
 #if FAFRE_PLATFORM_WINDOWS
     if (::VirtualAlloc(start, commit, MEM_COMMIT, PAGE_READWRITE) == nullptr) {
+      gLastCommitError = ::GetLastError();
       return false;
     }
 #else
     if (::mprotect(start, commit, PROT_READ | PROT_WRITE) != 0) {
+      gLastCommitError = static_cast<unsigned long>(errno);
       return false;
     }
 #if FAFRE_PLATFORM_LINUX // MADV_HUGEPAGE is Linux's transparent huge page advice
@@ -661,6 +665,8 @@ namespace lua
     ArenaUsage usage;
     {
       std::lock_guard<std::mutex> guard(gSpanLock);
+      usage.reservedBytes = gReserveBytes;
+      usage.lastCommitError = gLastCommitError;
       usage.committedBytes = gCommittedBytes;
       usage.spanBytes = gNextSpan * kSpanBytes;
       static_assert(ArenaUsage::kClasses == kClassCount);

@@ -92,10 +92,12 @@ namespace moho
      */
     virtual fa::string GetErrorDescription();
 
+    void CreateEntityLuaObject(const LuaPlus::LuaObject& factory);
+
     /**
      * Address: 0x004C70D0
      */
-    void CreateLuaObject(
+    int CreateLuaObject(
       const LuaPlus::LuaObject&,
       const LuaPlus::LuaObject&,
       const LuaPlus::LuaObject&,

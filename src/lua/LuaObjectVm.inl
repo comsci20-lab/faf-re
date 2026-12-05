@@ -2260,6 +2260,8 @@ int LuaCallProtected(
     (void)luaD_call(state, func, nresults);
   } catch (const lua::lua_Error& error) {
     return error.code;
+  } catch (const lua::EntityFactoryOutOfMemory&) {
+    throw;
   } catch (...) {
     return LUA_ERRRUN;
   }
@@ -2548,13 +2550,20 @@ int luaD_call(
   const auto unwindFrameForError = [&](const char* const message) {
     StkId const errorSlot = state->stack + funcOffset;
     luaF_close(state, errorSlot);
-    (void)PushLuaStringAtStackSlot(state, errorSlot, message);
+    if (message) {
+      (void)PushLuaStringAtStackSlot(state, errorSlot, message);
+    } else {
+      errorSlot->tt = LUA_TNIL;
+      state->top = errorSlot + 1;
+    }
 
     state->ci = state->base_ci + frameOffset;
     state->base = state->ci->base;
     state->nCcalls = savedNestedCalls;
     state->l_G->allowhook = savedAllowHook;
-    (void)luaD_refreshstacklimit(state);
+    if (message) {
+      (void)luaD_refreshstacklimit(state);
+    }
   };
 
   try {
@@ -2577,6 +2586,10 @@ int luaD_call(
     }
 
     luaD_poscall(state, nResults, firstResult);
+  } catch (const lua::EntityFactoryOutOfMemory&) {
+    // No script receives this error. Avoid allocating a Lua string while unwinding it.
+    unwindFrameForError(nullptr);
+    throw;
   } catch (const fa::exception& error) {
     // Every lua_Error arrives here: fa::exception is what MSVC8's
     // std::exception was, and the original caught exactly that.

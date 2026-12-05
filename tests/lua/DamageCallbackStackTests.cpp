@@ -3,6 +3,8 @@
 #include <string>
 #include <gtest/gtest.h>
 
+#include "lua/LuaError.h"
+#include "lua/LuaMemAccounting.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaPrimitives.h"
 #include "moho/entity/Entity.h"
@@ -226,6 +228,39 @@ namespace
     object.RunScriptEntityOnDamage(source, 7.0f, payload, "Normal");
     CheckSentinel();
     Run("assert(callbacks.damageCalls == 1)");
+  }
+
+  TEST_F(
+    DamageCallbackStack,
+    EntityFactoryMemoryFailureEscapesProtectedCallsAndCoroutines
+  )
+  {
+    lua_State* const L = state.GetCState();
+    lua_pushcclosure(L, [](lua_State* factoryState) -> int {
+      auto& reallocate = factoryState->l_G->reallocFunc;
+      reallocate = [](void*, int, int, void*, const char*, unsigned int) -> void* {
+        return nullptr;
+      };
+      (void)luaM_realloc(factoryState, nullptr, 0, 64, 0, 64);
+      return 0;
+    }, 0);
+    lua_setglobal(L, "failFactory");
+    Run("factory = setmetatable({}, { __call = failFactory })");
+    CallbackObject entity;
+    lua_pushlightuserdata(L, &entity);
+    lua_pushcclosure(L, [](lua_State* caller) -> int {
+      auto* target = static_cast<CallbackObject*>(lua_touserdata(caller, lua_upvalueindex(1)));
+      target->CreateEntityLuaObject(caller->stateUserData->GetGlobal("factory"));
+      return 0;
+    }, 1);
+    lua_setglobal(L, "createEntity");
+    constexpr char chunk[] = "coroutine.resume(coroutine.create(function() pcall(createEntity) end))";
+    ASSERT_EQ(luaL_loadbuffer(L, chunk, sizeof(chunk) - 1, "=factory"), 0);
+    const auto saved = L->l_G->reallocFunc;
+    EXPECT_THROW((void)LuaCallProtected(L, 0, 0), lua::EntityFactoryOutOfMemory);
+    L->l_G->reallocFunc = saved;
+    EXPECT_EQ(entity.mLuaObj.GetActiveState(), nullptr);
+    Run("assert(1 + 1 == 2)");
   }
 
   int standardExceptionCalls = 0;

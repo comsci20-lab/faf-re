@@ -71,6 +71,8 @@ namespace lua
   /** What the range holds, for memory diagnostics. */
   struct ArenaUsage
   {
+    std::size_t reservedBytes = 0;
+    unsigned long lastCommitError = 0;
     std::size_t committedBytes = 0;
     /** Spans handed out so far, the range's high-water mark. */
     std::size_t spanBytes = 0;
