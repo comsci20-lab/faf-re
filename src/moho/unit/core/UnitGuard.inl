@@ -536,7 +536,7 @@ Unit::Unit(
 
   // A null pointee means nothing has claimed the mesh lane yet.
   if (mVarDat.mScmResource.get() == nullptr) {
-    SetMesh(blueprint.Display.MeshBlueprint, placeholderMesh, true);
+    FAF_UNIT_PART(SetMesh(blueprint.Display.MeshBlueprint, placeholderMesh, true)) // the actor goes into the part block
   }
 
   // --- layer, terrain type and spawn elevation ---------------------------

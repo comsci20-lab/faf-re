@@ -1,10 +1,28 @@
 # Performance
 
-The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, in about **40 % less time**.
+The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, and simulates a 12-player game **1.8 times as fast** with 4 sim worker threads (1.3 times on one thread).
 
-*Snapshot: 10/11/2026, master f0e20932b.*
+*Snapshots: 05/12/2026, master 7dd1131fc (chart and first table); 10/11/2026, master f0e20932b (the rest).*
 
-## Against retail
+## Against retail, 05/12/2026
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/speed-vs-retail-dark.svg">
+  <img alt="Game seconds simulated per real second over the game, retail against our x64 on one sim thread and with 4 sim worker threads." src="images/speed-vs-retail-light.svg">
+</picture>
+
+Master 7dd1131fc, x64, every switch at its default. Two vault replays, both recorded on game version 3835, played in the game client with that version's files (FAF's packages and `ForgedAlliance.exe` for 3835), flat out (`wld_RunWithTheWind 1`, `WLD_GameSpeed 50`) in a minimized 1920x1080 window, one game at a time on the same Windows PC. Each version played each replay twice, the second pass in reverse order. Every run matched every recorded checksum. Time is wall-clock seconds from game 0:00 to the end, averaged over both runs; the curves are game seconds per real second over a two-minute window of game time.
+
+| Replay | Retail | x64, one sim thread | x64, `/simworkers 4` |
+|---|---|---|---|
+| 26885749, 12 players, 54 min | 1473 s | 1100 s (1.34×) | 810 s (1.82×) |
+| 26943656, 6 players with M28AI, 15 min | 253 s | 191 s (1.32×) | 158 s (1.60×) |
+
+With 4 worker threads the 12-player game runs at 1.82× to 1.93× retail's speed from minute 15 to minute 45. The two runs of one version differed by up to 10 % (retail 1571 s and 1429 s in total, load included), so each factor carries a few percent of noise.
+
+The table below is the earlier run with 8 worker threads and the game drawing frames.
+
+## Against retail, 10/11/2026
 
 Five FAF vault replays, played one at a time, retail and ours back to back in the same session. Retail runs D3D9. Ours runs x64 with every switch at its default, 8 sim workers and D3D12. Time is wall-clock seconds from game 0:00 to the end of the replay. Every run matched every checksum the players recorded.
 

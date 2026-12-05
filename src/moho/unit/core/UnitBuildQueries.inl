@@ -320,8 +320,7 @@ void Unit::SetMesh(
   CAniActor* const oldActor = AniActor;
   AniActor = newActor;
   if (oldActor != nullptr) {
-    oldActor->~CAniActor();
-    ::operator delete(oldActor);
+    delete oldActor; // its own operator delete: the actor may sit in the unit's part block (sim_UnitParts)
   }
 }
 
