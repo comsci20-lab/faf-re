@@ -490,7 +490,9 @@ void RestoreCoroutineAfterError(
   }
 
   state->l_G->allowhook = savedAllowHook;
-  (void)luaD_refreshstacklimit(state);
+  if (errorText) {
+    (void)luaD_refreshstacklimit(state);
+  }
 }
 
 /**

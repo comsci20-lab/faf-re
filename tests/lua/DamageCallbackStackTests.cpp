@@ -238,17 +238,10 @@ namespace
     lua_State* const L = state.GetCState();
     lua_pushcclosure(L, [](lua_State* factoryState) -> int {
       auto& reallocate = factoryState->l_G->reallocFunc;
-      const auto saved = reallocate;
       reallocate = [](void*, int, int, void*, const char*, unsigned int) -> void* {
         return nullptr;
       };
-      try {
-        (void)luaM_realloc(factoryState, nullptr, 0, 64, 0, 64);
-      } catch (...) {
-        reallocate = saved;
-        throw;
-      }
-      reallocate = saved;
+      (void)luaM_realloc(factoryState, nullptr, 0, 64, 0, 64);
       return 0;
     }, 0);
     lua_setglobal(L, "failFactory");
@@ -263,7 +256,9 @@ namespace
     lua_setglobal(L, "createEntity");
     constexpr char chunk[] = "coroutine.resume(coroutine.create(function() pcall(createEntity) end))";
     ASSERT_EQ(luaL_loadbuffer(L, chunk, sizeof(chunk) - 1, "=factory"), 0);
+    const auto saved = L->l_G->reallocFunc;
     EXPECT_THROW((void)LuaCallProtected(L, 0, 0), lua::EntityFactoryOutOfMemory);
+    L->l_G->reallocFunc = saved;
     EXPECT_EQ(entity.mLuaObj.GetActiveState(), nullptr);
     Run("assert(1 + 1 == 2)");
   }

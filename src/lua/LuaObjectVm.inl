@@ -2561,7 +2561,9 @@ int luaD_call(
     state->base = state->ci->base;
     state->nCcalls = savedNestedCalls;
     state->l_G->allowhook = savedAllowHook;
-    (void)luaD_refreshstacklimit(state);
+    if (message) {
+      (void)luaD_refreshstacklimit(state);
+    }
   };
 
   try {

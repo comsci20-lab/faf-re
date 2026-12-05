@@ -612,8 +612,9 @@ int CScriptObject::CreateLuaObject(
     const int nargs = lua_gettop(lstate) - funcTop;
     const int status = LuaCallProtected(lstate, nargs, 1);
     if (status != 0) {
-      const LuaPlus::LuaStackObject err(state, -1);
-      gpg::Warnf("Error in lua: %s", err.GetString());
+      // Reporting an allocation failure must also work when Lua cannot build the error string.
+      const char* message = status == LUA_ERRMEM ? "out of memory" : LuaPlus::LuaStackObject(state, -1).GetString();
+      gpg::Warnf("Error in lua: %s", message);
       lua_settop(lstate, stackTop);
       return status;
     }
