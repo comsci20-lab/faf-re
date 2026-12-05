@@ -25,7 +25,7 @@ namespace moho
     INTEL_SonarStealth = 13,
   };
 
-  static_assert(sizeof(EIntel) == 0x04, "EIntel size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EIntel) == 0x04, "EIntel size must be 0x04");
 
   class EIntelTypeInfo final : public gpg::REnumType
   {
@@ -60,7 +60,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EIntelTypeInfo) == 0x78, "EIntelTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EIntelTypeInfo) == 0x78, "EIntelTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BC7B90 (FUN_00BC7B90, register_EIntelTypeInfo)

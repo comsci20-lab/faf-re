@@ -68,6 +68,9 @@ namespace moho
    */
   void register_sSolidTextureMap();
 
-  static_assert(offsetof(CD3DSolidBatchTexture, mColor) == 0x20, "CD3DSolidBatchTexture::mColor offset must be 0x20");
-  static_assert(sizeof(CD3DSolidBatchTexture) == 0x24, "CD3DSolidBatchTexture size must be 0x24");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DSolidBatchTexture, mColor) == 0x20,
+    "CD3DSolidBatchTexture::mColor offset must be 0x20"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CD3DSolidBatchTexture) == 0x24, "CD3DSolidBatchTexture size must be 0x24");
 } // namespace moho

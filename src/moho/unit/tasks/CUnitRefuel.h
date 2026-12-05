@@ -103,13 +103,13 @@ namespace moho
     std::uint8_t mPad3A[0x02];     // 0x3A
   };
 
-  static_assert(sizeof(CUnitRefuel) == 0x3C, "CUnitRefuel size must be 0x3C");
-  static_assert(offsetof(CUnitRefuel, mTargetUnit) == 0x30, "CUnitRefuel::mTargetUnit offset must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitRefuel) == 0x3C, "CUnitRefuel size must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitRefuel, mTargetUnit) == 0x30, "CUnitRefuel::mTargetUnit offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitRefuel, mHasTransportReservation) == 0x38,
     "CUnitRefuel::mHasTransportReservation offset must be 0x38"
   );
-  static_assert(offsetof(CUnitRefuel, mIsCarrier) == 0x39, "CUnitRefuel::mIsCarrier offset must be 0x39");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitRefuel, mIsCarrier) == 0x39, "CUnitRefuel::mIsCarrier offset must be 0x39");
 } // namespace moho
 
 namespace gpg

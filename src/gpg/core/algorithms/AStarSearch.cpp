@@ -31,12 +31,15 @@ namespace
   }
 } // namespace
 
-bool gpg::AStarFlatNodeTableEnabled() noexcept
+std::atomic<int> gpg::detail::gAStarFlatNodeTableState{0};
+
+int gpg::detail::AStarFlatNodeTableDecide() noexcept
 {
-  static const bool enabled = [] {
+  static const int decided = [] {
     const bool on = !TurnedOff();
     gpg::Logf("path: flat A* node table %s", on ? "on" : "off");
-    return on;
+    return on ? 1 : 2;
   }();
-  return enabled;
+  gAStarFlatNodeTableState.store(decided, std::memory_order_relaxed);
+  return decided;
 }

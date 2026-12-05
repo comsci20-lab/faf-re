@@ -55,7 +55,10 @@ namespace moho
     XACT_NOTIFICATION_CALLBACK fnNotificationCallback;
     PWSTR pRendererID;
   };
-  static_assert(sizeof(AudioRuntimeParams) == (sizeof(void*) == 4 ? 0x24 : 0x40), "AudioRuntimeParams size mismatch");
+  FAF_LAYOUT_ASSERT(
+    sizeof(AudioRuntimeParams) == (sizeof(void*) == 4 ? 0x24 : 0x40),
+    "AudioRuntimeParams size mismatch"
+  );
   static_assert(
     offsetof(AudioRuntimeParams, fnNotificationCallback) == offsetof(XACT_RUNTIME_PARAMETERS, fnNotificationCallback),
     "XACT runtime callback offset mismatch"
@@ -256,7 +259,7 @@ namespace moho
   // destroys through their own vtables before the storage is freed.
   using AudioPointerVectorStorage = fa::vector<void*>;
 
-  static_assert(sizeof(AudioPointerVectorStorage) == 0x10, "AudioPointerVectorStorage size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(AudioPointerVectorStorage) == 0x10, "AudioPointerVectorStorage size must be 0x10");
 
   struct Audio3DVector
   {
@@ -421,59 +424,65 @@ namespace moho
   static_assert(sizeof(IXACTCue) == sizeof(void*), "IXACTCue interface size must be pointer-sized");
   static_assert(sizeof(IXACTSoundBank) == sizeof(void*), "IXACTSoundBank interface size must be pointer-sized");
   static_assert(sizeof(IXACTEngine) == sizeof(void*), "IXACTEngine interface size must be pointer-sized");
-  static_assert(sizeof(AudioPointerVectorStorage) == 0x10, "AudioPointerVectorStorage size must be 0x10");
-  static_assert(sizeof(Audio3DVector) == 0x0C, "Audio3DVector size must be 0x0C");
-  static_assert(sizeof(Audio3DListener) == 0x34, "Audio3DListener size must be 0x34");
-  static_assert(sizeof(Audio3DDspSettings) == 0x30, "Audio3DDspSettings size must be 0x30");
-  static_assert(sizeof(Audio3DEmitter) == 0x64, "Audio3DEmitter size must be 0x64");
-  static_assert(offsetof(SoundConfiguration, mTime) == 0x00, "SoundConfiguration::mTime offset must be 0x00");
-  static_assert(offsetof(SoundConfiguration, mEngines) == 0x08, "SoundConfiguration::mEngines offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(AudioPointerVectorStorage) == 0x10, "AudioPointerVectorStorage size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(Audio3DVector) == 0x0C, "Audio3DVector size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(Audio3DListener) == 0x34, "Audio3DListener size must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(Audio3DDspSettings) == 0x30, "Audio3DDspSettings size must be 0x30");
+  FAF_LAYOUT_ASSERT(sizeof(Audio3DEmitter) == 0x64, "Audio3DEmitter size must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(SoundConfiguration, mTime) == 0x00, "SoundConfiguration::mTime offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SoundConfiguration, mEngines) == 0x08, "SoundConfiguration::mEngines offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundConfiguration, mGlobalSettingsBuffer) == 0x18,
     "SoundConfiguration::mGlobalSettingsBuffer offset must be 0x18"
   );
-  static_assert(offsetof(SoundConfiguration, mNoSound) == 0x28, "SoundConfiguration::mNoSound offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SoundConfiguration, mNoSound) == 0x28, "SoundConfiguration::mNoSound offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundConfiguration, mSpeakerConfiguration) == 0x2C,
     "SoundConfiguration::mSpeakerConfiguration offset must be 0x2C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundConfiguration, mAudioModule) == 0x30,
     "SoundConfiguration::mAudioModule offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundConfiguration, mRuntimeParams) == 0x34,
     "SoundConfiguration::mRuntimeParams offset must be 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundConfiguration, mRuntimeParams) + offsetof(AudioRuntimeParams, pGlobalSettingsBuffer) == 0x38,
     "SoundConfiguration global settings pointer offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundConfiguration, mRuntimeParams) + offsetof(AudioRuntimeParams, globalSettingsBufferSize) == 0x3C,
     "SoundConfiguration global settings size offset must be 0x3C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundConfiguration, mRuntimeParams) + offsetof(AudioRuntimeParams, fnNotificationCallback) == 0x50,
     "SoundConfiguration sound callback offset must be 0x50"
   );
-  static_assert(offsetof(SoundConfiguration, mAudition) == 0x58, "SoundConfiguration::mAudition offset must be 0x58");
-  static_assert(sizeof(SoundConfiguration) == 0x60, "SoundConfiguration size must be 0x60");
-  static_assert(offsetof(AudioEngineImpl, mBanks) == 0x08, "AudioEngineImpl::mBanks offset must be 0x08");
-  static_assert(offsetof(AudioEngineImpl, mInstance) == 0x34, "AudioEngineImpl::mInstance offset must be 0x34");
-  static_assert(offsetof(AudioEngineImpl, mListener) == 0x38, "AudioEngineImpl::mListener offset must be 0x38");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SoundConfiguration, mAudition) == 0x58,
+    "SoundConfiguration::mAudition offset must be 0x58"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(SoundConfiguration) == 0x60, "SoundConfiguration size must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(AudioEngineImpl, mBanks) == 0x08, "AudioEngineImpl::mBanks offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(AudioEngineImpl, mInstance) == 0x34, "AudioEngineImpl::mInstance offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(AudioEngineImpl, mListener) == 0x38, "AudioEngineImpl::mListener offset must be 0x38");
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioEngineImpl, mCategoryVolumes) == 0x6C,
     "AudioEngineImpl::mCategoryVolumes offset must be 0x6C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioEngineImpl, mGlobalCategoryVolume) == 0x78,
     "AudioEngineImpl::mGlobalCategoryVolume offset must be 0x78"
   );
-  static_assert(offsetof(AudioEngineImpl, mSettings) == 0x7C, "AudioEngineImpl::mSettings offset must be 0x7C");
-  static_assert(offsetof(AudioEngineImpl, mEmitter) == 0xAC, "AudioEngineImpl::mEmitter offset must be 0xAC");
-  static_assert(offsetof(AudioEngineImpl, mAudioHandle) == 0x110, "AudioEngineImpl::mAudioHandle offset must be 0x110");
-  static_assert(sizeof(AudioEngineImpl) == 0x124, "AudioEngineImpl size must be 0x124");
+  FAF_LAYOUT_ASSERT(offsetof(AudioEngineImpl, mSettings) == 0x7C, "AudioEngineImpl::mSettings offset must be 0x7C");
+  FAF_LAYOUT_ASSERT(offsetof(AudioEngineImpl, mEmitter) == 0xAC, "AudioEngineImpl::mEmitter offset must be 0xAC");
+  FAF_LAYOUT_ASSERT(
+    offsetof(AudioEngineImpl, mAudioHandle) == 0x110,
+    "AudioEngineImpl::mAudioHandle offset must be 0x110"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(AudioEngineImpl) == 0x124, "AudioEngineImpl size must be 0x124");
 
   /**
    * Recovered AudioEngine ABI surface used by CUserSoundManager and sound-bank paths.
@@ -787,6 +796,27 @@ namespace moho
    * back), for tests: muting twice for two reasons must not save the first one's zero.
    */
   [[nodiscard]] std::uint32_t SND_MuteTransitions();
+
+  /**
+   * Engine addition: minimum distance-attenuation gain in [0.0, 1.0] for 3D sounds.
+   * When > 0.0, 3D sounds outside the camera LOD cutoff remain audible (still gated
+   * by LOS/fog-of-war) with attenuation floored at this value; 0.0 restores retail culling.
+   */
+  extern float snd_DistantSounds;
+
+  /**
+   * Engine addition: computes the distance attenuation multiplier in [minGain, 1.0]
+   * used when `snd_DistantSounds` > 0.
+   */
+  [[nodiscard]] float SND_ComputeDistantSoundGain(float distance, float minGain);
+
+  /**
+   * Address: 0x004D82A0 (FUN_004D82A0, func_ApplySettingsToCue)
+   *
+   * Applies X3DAudio DSP settings to `cue`. Engine addition: when `distantSoundMinGain` > 0,
+   * the matrix is scaled by `SND_ComputeDistantSoundGain` and XACT `Distance` is set to 0.
+   */
+  int SND_Apply3DSettingsToCue(const Audio3DDspSettings* settings, IXACTCue* cue, float distantSoundMinGain);
 
   static_assert(sizeof(AudioEngine) == sizeof(void*), "AudioEngine size must be pointer-sized");
 } // namespace moho

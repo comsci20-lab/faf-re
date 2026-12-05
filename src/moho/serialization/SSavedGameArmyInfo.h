@@ -36,11 +36,11 @@ namespace moho
     fa::string mPlayerName; // +0x00
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSavedGameArmyInfo, mPlayerName) == 0x00,
     "SSavedGameArmyInfo::mPlayerName offset must be 0x00"
   );
-  static_assert(sizeof(SSavedGameArmyInfo) == 0x1C, "SSavedGameArmyInfo size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(SSavedGameArmyInfo) == 0x1C, "SSavedGameArmyInfo size must be 0x1C");
 
   /**
    * VFTABLE: 0x00E8C7D0 (FA)
@@ -59,6 +59,6 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SSavedGameArmyInfoTypeInfo) == 0x64, "SSavedGameArmyInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SSavedGameArmyInfoTypeInfo) == 0x64, "SSavedGameArmyInfoTypeInfo size must be 0x64");
 
 } // namespace moho

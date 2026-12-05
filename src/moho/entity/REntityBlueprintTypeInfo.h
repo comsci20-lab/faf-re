@@ -88,7 +88,7 @@ namespace moho
    */
   void register_RStringVectorTypeInfo();
 
-  static_assert(sizeof(REntityBlueprintTypeInfo) == 0x64, "REntityBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(REntityBlueprintTypeInfo) == 0x64, "REntityBlueprintTypeInfo size must be 0x64");
 } // namespace moho
 
 namespace gpg

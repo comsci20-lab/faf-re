@@ -46,24 +46,24 @@ namespace gpg::gal
     float parameter = 0.0f; // +0xB4 instance TEXCOORD6.y
   };
 
-  static_assert(offsetof(MeshVertex, meshColor) == 0x04, "MeshVertex::meshColor offset must be 0x04");
-  static_assert(offsetof(MeshVertex, color) == 0x08, "MeshVertex::color offset must be 0x08");
-  static_assert(offsetof(MeshVertex, shaderTime) == 0x0C, "MeshVertex::shaderTime offset must be 0x0C");
-  static_assert(offsetof(MeshVertex, transform) == 0x10, "MeshVertex::transform offset must be 0x10");
-  static_assert(offsetof(MeshVertex, bonePaletteBase) == 0x50, "MeshVertex::bonePaletteBase offset must be 0x50");
-  static_assert(offsetof(MeshVertex, boneIndices) == 0x51, "MeshVertex::boneIndices offset must be 0x51");
-  static_assert(offsetof(MeshVertex, position) == 0x58, "MeshVertex::position offset must be 0x58");
-  static_assert(offsetof(MeshVertex, position1) == 0x64, "MeshVertex::position1 offset must be 0x64");
-  static_assert(offsetof(MeshVertex, normal) == 0x70, "MeshVertex::normal offset must be 0x70");
-  static_assert(offsetof(MeshVertex, binormal) == 0x7C, "MeshVertex::binormal offset must be 0x7C");
-  static_assert(offsetof(MeshVertex, tangent) == 0x88, "MeshVertex::tangent offset must be 0x88");
-  static_assert(offsetof(MeshVertex, texCoord0) == 0x94, "MeshVertex::texCoord0 offset must be 0x94");
-  static_assert(offsetof(MeshVertex, texCoord1) == 0x9C, "MeshVertex::texCoord1 offset must be 0x9C");
-  static_assert(offsetof(MeshVertex, useSecondaryData) == 0xA4, "MeshVertex::useSecondaryData offset must be 0xA4");
-  static_assert(offsetof(MeshVertex, scroll) == 0xA8, "MeshVertex::scroll offset must be 0xA8");
-  static_assert(offsetof(MeshVertex, dissolve) == 0xB0, "MeshVertex::dissolve offset must be 0xB0");
-  static_assert(offsetof(MeshVertex, parameter) == 0xB4, "MeshVertex::parameter offset must be 0xB4");
-  static_assert(sizeof(MeshVertex) == 0xB8, "MeshVertex size must be 0xB8");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, meshColor) == 0x04, "MeshVertex::meshColor offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, color) == 0x08, "MeshVertex::color offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, shaderTime) == 0x0C, "MeshVertex::shaderTime offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, transform) == 0x10, "MeshVertex::transform offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, bonePaletteBase) == 0x50, "MeshVertex::bonePaletteBase offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, boneIndices) == 0x51, "MeshVertex::boneIndices offset must be 0x51");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, position) == 0x58, "MeshVertex::position offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, position1) == 0x64, "MeshVertex::position1 offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, normal) == 0x70, "MeshVertex::normal offset must be 0x70");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, binormal) == 0x7C, "MeshVertex::binormal offset must be 0x7C");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, tangent) == 0x88, "MeshVertex::tangent offset must be 0x88");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, texCoord0) == 0x94, "MeshVertex::texCoord0 offset must be 0x94");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, texCoord1) == 0x9C, "MeshVertex::texCoord1 offset must be 0x9C");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, useSecondaryData) == 0xA4, "MeshVertex::useSecondaryData offset must be 0xA4");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, scroll) == 0xA8, "MeshVertex::scroll offset must be 0xA8");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, dissolve) == 0xB0, "MeshVertex::dissolve offset must be 0xB0");
+  FAF_LAYOUT_ASSERT(offsetof(MeshVertex, parameter) == 0xB4, "MeshVertex::parameter offset must be 0xB4");
+  FAF_LAYOUT_ASSERT(sizeof(MeshVertex) == 0xB8, "MeshVertex size must be 0xB8");
 
   /**
    * Vertex format 14, stream 0: the full-precision geometry record the plain
@@ -79,12 +79,12 @@ namespace gpg::gal
     std::uint8_t boneIndices[4]; // +0x44 BLENDINDICES0-3
   };
 
-  static_assert(offsetof(HardwareVertex, normal) == 0x10, "HardwareVertex::normal offset must be 0x10");
-  static_assert(offsetof(HardwareVertex, tangent) == 0x1C, "HardwareVertex::tangent offset must be 0x1C");
-  static_assert(offsetof(HardwareVertex, binormal) == 0x28, "HardwareVertex::binormal offset must be 0x28");
-  static_assert(offsetof(HardwareVertex, texCoords) == 0x34, "HardwareVertex::texCoords offset must be 0x34");
-  static_assert(offsetof(HardwareVertex, boneIndices) == 0x44, "HardwareVertex::boneIndices offset must be 0x44");
-  static_assert(sizeof(HardwareVertex) == 0x48, "HardwareVertex size must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(HardwareVertex, normal) == 0x10, "HardwareVertex::normal offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(HardwareVertex, tangent) == 0x1C, "HardwareVertex::tangent offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(HardwareVertex, binormal) == 0x28, "HardwareVertex::binormal offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(HardwareVertex, texCoords) == 0x34, "HardwareVertex::texCoords offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(HardwareVertex, boneIndices) == 0x44, "HardwareVertex::boneIndices offset must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(HardwareVertex) == 0x48, "HardwareVertex size must be 0x48");
 
   /** Engine addition: the gal vertex format of `PackedHardwareVertex`. Stream 1 is format 14's. */
   inline constexpr std::uint32_t kPackedHardwareVertexFormat = 23U;
@@ -104,15 +104,15 @@ namespace gpg::gal
     std::uint8_t boneIndices[4]; // +0x20 BLENDINDICES0-3
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PackedHardwareVertex, texCoords) == 0x18,
     "PackedHardwareVertex::texCoords offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PackedHardwareVertex, boneIndices) == 0x20,
     "PackedHardwareVertex::boneIndices offset must be 0x20"
   );
-  static_assert(sizeof(PackedHardwareVertex) == 0x24, "PackedHardwareVertex size must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(PackedHardwareVertex) == 0x24, "PackedHardwareVertex size must be 0x24");
 
   /** Engine addition: the gal vertex format of `PackedWideUvHardwareVertex`. Stream 1 is format 14's. */
   inline constexpr std::uint32_t kPackedWideUvHardwareVertexFormat = 24U;
@@ -132,15 +132,15 @@ namespace gpg::gal
     std::uint8_t boneIndices[4]; // +0x28 BLENDINDICES0-3
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PackedWideUvHardwareVertex, texCoords) == 0x18,
     "PackedWideUvHardwareVertex::texCoords offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PackedWideUvHardwareVertex, boneIndices) == 0x28,
     "PackedWideUvHardwareVertex::boneIndices offset must be 0x28"
   );
-  static_assert(sizeof(PackedWideUvHardwareVertex) == 0x2C, "PackedWideUvHardwareVertex size must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(PackedWideUvHardwareVertex) == 0x2C, "PackedWideUvHardwareVertex size must be 0x2C");
 
   /**
    * Vertex format 14, stream 1: the full-precision per-instance record
@@ -160,21 +160,27 @@ namespace gpg::gal
     float meshColor;                // +0x48 TEXCOORD7
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HardwareVertexInstance, instanceIndex) == 0x30,
     "HardwareVertexInstance::instanceIndex offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HardwareVertexInstance, shaderTime) == 0x34,
     "HardwareVertexInstance::shaderTime offset must be 0x34"
   );
-  static_assert(offsetof(HardwareVertexInstance, scroll) == 0x3C, "HardwareVertexInstance::scroll offset must be 0x3C");
-  static_assert(offsetof(HardwareVertexInstance, color) == 0x44, "HardwareVertexInstance::color offset must be 0x44");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(HardwareVertexInstance, scroll) == 0x3C,
+    "HardwareVertexInstance::scroll offset must be 0x3C"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(HardwareVertexInstance, color) == 0x44,
+    "HardwareVertexInstance::color offset must be 0x44"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(HardwareVertexInstance, meshColor) == 0x48,
     "HardwareVertexInstance::meshColor offset must be 0x48"
   );
-  static_assert(sizeof(HardwareVertexInstance) == 0x4C, "HardwareVertexInstance size must be 0x4C");
+  FAF_LAYOUT_ASSERT(sizeof(HardwareVertexInstance) == 0x4C, "HardwareVertexInstance size must be 0x4C");
 
   /**
    * Vertex formats 15 and 16, stream 0: the half-precision geometry record
@@ -191,21 +197,27 @@ namespace gpg::gal
     std::uint8_t boneIndices[4]; // +0x28 BLENDINDICES0-3
   };
 
-  static_assert(offsetof(Float16HardwareVertex, normal) == 0x08, "Float16HardwareVertex::normal offset must be 0x08");
-  static_assert(offsetof(Float16HardwareVertex, tangent) == 0x10, "Float16HardwareVertex::tangent offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(Float16HardwareVertex, normal) == 0x08,
+    "Float16HardwareVertex::normal offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(Float16HardwareVertex, tangent) == 0x10,
+    "Float16HardwareVertex::tangent offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertex, binormal) == 0x18,
     "Float16HardwareVertex::binormal offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertex, texCoords) == 0x20,
     "Float16HardwareVertex::texCoords offset must be 0x20"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertex, boneIndices) == 0x28,
     "Float16HardwareVertex::boneIndices offset must be 0x28"
   );
-  static_assert(sizeof(Float16HardwareVertex) == 0x2C, "Float16HardwareVertex size must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(Float16HardwareVertex) == 0x2C, "Float16HardwareVertex size must be 0x2C");
 
   /**
    * Vertex formats 15 and 16, per-instance stream: the transform stays full
@@ -225,25 +237,25 @@ namespace gpg::gal
     float meshColor;                // +0x40 TEXCOORD7
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertexInstance, instanceIndex) == 0x30,
     "Float16HardwareVertexInstance::instanceIndex offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertexInstance, shaderTime) == 0x34,
     "Float16HardwareVertexInstance::shaderTime offset must be 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertexInstance, scroll) == 0x38,
     "Float16HardwareVertexInstance::scroll offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertexInstance, color) == 0x3C,
     "Float16HardwareVertexInstance::color offset must be 0x3C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Float16HardwareVertexInstance, meshColor) == 0x40,
     "Float16HardwareVertexInstance::meshColor offset must be 0x40"
   );
-  static_assert(sizeof(Float16HardwareVertexInstance) == 0x44, "Float16HardwareVertexInstance size must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(Float16HardwareVertexInstance) == 0x44, "Float16HardwareVertexInstance size must be 0x44");
 } // namespace gpg::gal

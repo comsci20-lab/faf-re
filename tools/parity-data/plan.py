@@ -200,7 +200,10 @@ def main():
     plan = {
         "settings": dict({k: getattr(args, k) for k in ("which", "sample", "seed", "slots", "budget_minutes", "fill",
                                                         "batch", "replays_of")},
-                         after=len(settled)),
+                         after=len(settled),
+                         # The FAF game version the corpus holds (corpus/<version>.tsv.gz): the release's
+                         # "tested on" line and release.json read it (tools/release/release_manifest.py).
+                         game_version=os.path.basename(args.corpus).split(".")[0]),
         "shards": [{"shard": n, "bucket": b, "load_s": round(x["load"]),
                     "replays": sorted(x["items"], key=lambda r: -r["est"])} for n, (b, x) in enumerate(shards)],
         "unsupported": unsupported,

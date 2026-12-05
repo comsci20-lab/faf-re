@@ -167,5 +167,5 @@ namespace gpg
     MemBuffer<char> mBuff{};
   };
 
-  static_assert(sizeof(FileStream) == 0x34, "FileStream size must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(FileStream) == 0x34, "FileStream size must be 0x34");
 } // namespace gpg

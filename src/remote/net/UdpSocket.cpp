@@ -17,6 +17,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -472,6 +473,116 @@ namespace faf::remote::net
     out.address = address;
     out.port = static_cast<std::uint16_t>(port);
     return true;
+  }
+
+  namespace
+  {
+    /** "name:port" split at its one colon, the name a DNS host name and the port 1-65535; false otherwise. */
+    [[nodiscard]] bool SplitNamedEndpoint(
+      const std::string_view text,
+      std::string_view& name,
+      std::uint16_t& port
+    ) noexcept
+    {
+      const std::size_t colon = text.find(':');
+      if (colon == std::string_view::npos || text.find(':', colon + 1u) != std::string_view::npos) {
+        return false;
+      }
+      name = text.substr(0, colon);
+      if (name.empty() || name.size() > 253u || name.front() == '.' || name.front() == '-') {
+        return false;
+      }
+      bool letter = false;
+      for (const char c : name) {
+        const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        letter = letter || alpha;
+        if (!alpha && !(c >= '0' && c <= '9') && c != '-' && c != '.') {
+          return false;
+        }
+      }
+      if (!letter) {
+        return false; // all digits and dots: a malformed IPv4 address, not a name
+      }
+      const std::string_view portText = text.substr(colon + 1u);
+      unsigned value = 0;
+      const auto parsed = std::from_chars(portText.data(), portText.data() + portText.size(), value);
+      if (
+        parsed.ec != std::errc{} || parsed.ptr != portText.data() + portText.size() || value == 0u || value > 65535u
+      ) {
+        return false;
+      }
+      port = static_cast<std::uint16_t>(value);
+      return true;
+    }
+  } // namespace
+
+  bool IsEndpointText(
+    const std::string_view text
+  )
+  {
+    SEndpoint parsed;
+    std::string_view name;
+    std::uint16_t port = 0;
+    return ParseEndpoint(text, parsed) || SplitNamedEndpoint(text, name, port);
+  }
+
+  std::expected<SEndpoint, std::string> ResolveEndpoint(
+    const std::string_view text
+  )
+  {
+    SEndpoint out;
+    if (ParseEndpoint(text, out)) {
+      return out;
+    }
+    std::string_view name;
+    std::uint16_t port = 0;
+    if (!SplitNamedEndpoint(text, name, port)) {
+      return std::unexpected("not an address and port, nor a host name and port: \"" + std::string(text) + "\"");
+    }
+    if (!StartSockets()) {
+      return std::unexpected(std::string("the socket library didn't start"));
+    }
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_DGRAM;
+    addrinfo* found = nullptr;
+    const std::string host(name);
+    if (const int failed = ::getaddrinfo(host.c_str(), nullptr, &hints, &found); failed != 0 || found == nullptr) {
+      return std::unexpected("the name " + host + " wasn't found");
+    }
+    bool haveV6 = false;
+    SEndpoint v6;
+    bool haveV4 = false;
+    for (const addrinfo* entry = found; entry != nullptr && !haveV4; entry = entry->ai_next) {
+      if (
+        entry->ai_addr == nullptr ||
+        entry->ai_addrlen > static_cast<decltype(entry->ai_addrlen)>(sizeof(sockaddr_storage))
+      ) {
+        continue;
+      }
+      sockaddr_storage storage{};
+      std::memcpy(&storage, entry->ai_addr, static_cast<std::size_t>(entry->ai_addrlen));
+      SEndpoint candidate;
+      if (!FromAddress(storage, candidate)) {
+        continue;
+      }
+      candidate.port = port;
+      if (candidate.IsIpv4()) {
+        out = candidate;
+        haveV4 = true;
+      } else if (!haveV6) {
+        v6 = candidate;
+        haveV6 = true;
+      }
+    }
+    ::freeaddrinfo(found);
+    if (haveV4) {
+      return out;
+    }
+    if (haveV6) {
+      return v6;
+    }
+    return std::unexpected("the name " + host + " has no IPv4 or IPv6 address");
   }
 
   CUdpSocket::~CUdpSocket()

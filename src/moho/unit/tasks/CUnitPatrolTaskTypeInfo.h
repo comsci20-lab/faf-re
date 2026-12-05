@@ -51,5 +51,5 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_CUnitPatrolTaskTypeInfo();
 
-  static_assert(sizeof(CUnitPatrolTaskTypeInfo) == 0x64, "CUnitPatrolTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitPatrolTaskTypeInfo) == 0x64, "CUnitPatrolTaskTypeInfo size must be 0x64");
 } // namespace moho

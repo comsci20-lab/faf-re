@@ -89,9 +89,9 @@ namespace moho
     float mDistanceSq = 0.0f; // +0x08
   };
 
-  static_assert(sizeof(SPickUpInfo) == 0x0C, "SPickUpInfo size must be 0x0C");
-  static_assert(offsetof(SPickUpInfo, mUnit) == 0x00, "SPickUpInfo::mUnit offset must be 0x00");
-  static_assert(offsetof(SPickUpInfo, mDistanceSq) == 0x08, "SPickUpInfo::mDistanceSq offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SPickUpInfo) == 0x0C, "SPickUpInfo size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SPickUpInfo, mUnit) == 0x00, "SPickUpInfo::mUnit offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SPickUpInfo, mDistanceSq) == 0x08, "SPickUpInfo::mDistanceSq offset must be 0x08");
 
 } // namespace moho
 

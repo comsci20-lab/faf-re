@@ -70,7 +70,7 @@ namespace moho
     SSavedGameHeader mHeader;  // +0x20
   };
 
-  static_assert(sizeof(CSavedGame) == 0x78, "CSavedGame size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(CSavedGame) == 0x78, "CSavedGame size must be 0x78");
 
   enum class EGpgNetOpenMode : int
   {

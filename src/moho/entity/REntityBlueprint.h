@@ -226,95 +226,101 @@ namespace moho
     [[nodiscard]] virtual const RUnitBlueprint* IsUnitBlueprint() const;
   };
 
-  static_assert(offsetof(REntityBlueprint, mCategories) == 0x60, "REntityBlueprint::mCategories offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(REntityBlueprint, mCategories) == 0x60,
+    "REntityBlueprint::mCategories offset must be 0x60"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mScriptModule) == 0x70,
     "REntityBlueprint::mScriptModule offset must be 0x70"
   );
-  static_assert(offsetof(REntityBlueprint, mScriptClass) == 0x8C, "REntityBlueprint::mScriptClass offset must be 0x8C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(REntityBlueprint, mScriptClass) == 0x8C,
+    "REntityBlueprint::mScriptClass offset must be 0x8C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mCollisionShape) == 0xA8,
     "REntityBlueprint::mCollisionShape offset must be 0xA8"
   );
-  static_assert(offsetof(REntityBlueprint, mSizeX) == 0xAC, "REntityBlueprint::mSizeX offset must be 0xAC");
-  static_assert(offsetof(REntityBlueprint, mSizeY) == 0xB0, "REntityBlueprint::mSizeY offset must be 0xB0");
-  static_assert(offsetof(REntityBlueprint, mSizeZ) == 0xB4, "REntityBlueprint::mSizeZ offset must be 0xB4");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeX) == 0xAC, "REntityBlueprint::mSizeX offset must be 0xAC");
+  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeY) == 0xB0, "REntityBlueprint::mSizeY offset must be 0xB0");
+  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeZ) == 0xB4, "REntityBlueprint::mSizeZ offset must be 0xB4");
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mCollisionOffsetX) == 0xC8,
     "REntityBlueprint::mCollisionOffsetX offset must be 0xC8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mDesiredShooterCap) == 0xD4,
     "REntityBlueprint::mDesiredShooterCap offset must be 0xD4"
   );
-  static_assert(offsetof(REntityBlueprint, mFootprint) == 0xD8, "REntityBlueprint::mFootprint offset must be 0xD8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mFootprint) == 0xD8, "REntityBlueprint::mFootprint offset must be 0xD8");
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mAltFootprint) == 0xE8,
     "REntityBlueprint::mAltFootprint offset must be 0xE8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarRender) == 0xF8,
     "REntityBlueprint::mLifeBarRender offset must be 0xF8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarOffset) == 0xFC,
     "REntityBlueprint::mLifeBarOffset offset must be 0xFC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarSize) == 0x100,
     "REntityBlueprint::mLifeBarSize offset must be 0x100"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarHeight) == 0x104,
     "REntityBlueprint::mLifeBarHeight offset must be 0x104"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionSizeX) == 0x108,
     "REntityBlueprint::mSelectionSizeX offset must be 0x108"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionCenterOffsetX) == 0x114,
     "REntityBlueprint::mSelectionCenterOffsetX offset must be 0x114"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionYOffset) == 0x120,
     "REntityBlueprint::mSelectionYOffset offset must be 0x120"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionMeshScaleX) == 0x124,
     "REntityBlueprint::mSelectionMeshScaleX offset must be 0x124"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionMeshUseTopAmount) == 0x130,
     "REntityBlueprint::mSelectionMeshUseTopAmount offset must be 0x130"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mUseOOBTestZoom) == 0x138,
     "REntityBlueprint::mUseOOBTestZoom offset must be 0x138"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconName) == 0x13C,
     "REntityBlueprint::mStrategicIconName offset must be 0x13C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconSortPriority) == 0x158,
     "REntityBlueprint::mStrategicIconSortPriority offset must be 0x158"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconRest) == 0x15C,
     "REntityBlueprint::mStrategicIconRest offset must be 0x15C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconSelected) == 0x164,
     "REntityBlueprint::mStrategicIconSelected offset must be 0x164"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconOver) == 0x16C,
     "REntityBlueprint::mStrategicIconOver offset must be 0x16C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconSelectedOver) == 0x174,
     "REntityBlueprint::mStrategicIconSelectedOver offset must be 0x174"
   );
-  static_assert(sizeof(REntityBlueprint) == 0x17C, "REntityBlueprint size must be 0x17C");
+  FAF_LAYOUT_ASSERT(sizeof(REntityBlueprint) == 0x17C, "REntityBlueprint size must be 0x17C");
 } // namespace moho

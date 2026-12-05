@@ -379,6 +379,19 @@ Unit::Unit(
       ENTITYTYPE_Unit
     )
 {
+  // Engine addition (sim_UnitParts): the intel manager, motion and command queue go to the block behind this unit.
+  // Only those three allocations open it: the scripts this constructor runs make objects other entities own.
+#if FAFRE_ARCH_64BIT
+  char* partNext = sim_UnitParts ? reinterpret_cast<char*>(this) + PartOffset() : nullptr;
+  char* const partEnd = reinterpret_cast<char*>(this) + sizeof(Unit) + kPartBytes;
+#define FAF_UNIT_PART(statement)                                                                                       \
+  {                                                                                                                    \
+    const CPartSlab::CScope partScope(partNext, partEnd);                                                              \
+    statement;                                                                                                         \
+  }
+#else
+#define FAF_UNIT_PART(statement) statement;
+#endif
   Sim* const sim = SimulationRef;
   const RUnitBlueprint& blueprint = *params.mBlueprint;
 
@@ -486,7 +499,7 @@ Unit::Unit(
   // --- intel manager -----------------------------------------------------
   // The slot was nulled by the Entity base a moment ago, so the binary's
   // release-the-previous-manager branch cannot be taken here.
-  mIntelManager = new CIntel(&blueprint.Intel, sim, ArmyRef->GetReconDB());
+  FAF_UNIT_PART(mIntelManager = new CIntel(&blueprint.Intel, sim, ArmyRef->GetReconDB()))
 
   // --- spawn transform ---------------------------------------------------
   VTransform spawnTransform = params.mTransform;
@@ -556,7 +569,7 @@ Unit::Unit(
   // between them gets a navigator, and only RULEUMT_Air gets the air one.
   const ERuleBPUnitMovementType motionType = blueprint.Physics.MotionType;
   if (motionType >= RULEUMT_Land && motionType <= RULEUMT_AmphibiousFloating) {
-    UnitMotion = new CUnitMotion(this);
+    FAF_UNIT_PART(UnitMotion = new CUnitMotion(this))
     AiNavigator = motionType == RULEUMT_Air ? AI_CreateAirNavigator(this) : AI_CreatePathingNavigator(this);
     AiSteering = AI_CreateSteering(this, UnitMotion, mVarDat.mLayerMask);
   } else {
@@ -605,7 +618,8 @@ Unit::Unit(
   }
 
   // --- command plumbing --------------------------------------------------
-  CommandQueue = new CUnitCommandQueue(this);
+  FAF_UNIT_PART(CommandQueue = new CUnitCommandQueue(this))
+#undef FAF_UNIT_PART
   AiCommandDispatch = static_cast<IAiCommandDispatchImpl*>(AI_CreateCommandDispatch(this));
 
   // --- publish into the army pool ----------------------------------------

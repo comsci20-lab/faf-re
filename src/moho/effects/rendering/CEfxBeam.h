@@ -148,11 +148,11 @@ namespace moho
     std::uint8_t mPad295[0x03]; // +0x295
   };
 
-  static_assert(offsetof(CEfxBeam, mBlendMode) == 0x190, "CEfxBeam::mBlendMode offset must be 0x190");
-  static_assert(offsetof(CEfxBeam, mVisible) == 0x194, "CEfxBeam::mVisible offset must be 0x194");
-  static_assert(offsetof(CEfxBeam, mLastUpdate) == 0x198, "CEfxBeam::mLastUpdate offset must be 0x198");
-  static_assert(offsetof(CEfxBeam, mEnd) == 0x19C, "CEfxBeam::mEnd offset must be 0x19C");
-  static_assert(offsetof(CEfxBeam, mBeam) == 0x1C8, "CEfxBeam::mBeam offset must be 0x1C8");
-  static_assert(offsetof(CEfxBeam, mIsNew) == 0x294, "CEfxBeam::mIsNew offset must be 0x294");
-  static_assert(sizeof(CEfxBeam) == 0x298, "CEfxBeam size must be 0x298");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxBeam, mBlendMode) == 0x190, "CEfxBeam::mBlendMode offset must be 0x190");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxBeam, mVisible) == 0x194, "CEfxBeam::mVisible offset must be 0x194");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxBeam, mLastUpdate) == 0x198, "CEfxBeam::mLastUpdate offset must be 0x198");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxBeam, mEnd) == 0x19C, "CEfxBeam::mEnd offset must be 0x19C");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxBeam, mBeam) == 0x1C8, "CEfxBeam::mBeam offset must be 0x1C8");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxBeam, mIsNew) == 0x294, "CEfxBeam::mIsNew offset must be 0x294");
+  FAF_LAYOUT_ASSERT(sizeof(CEfxBeam) == 0x298, "CEfxBeam size must be 0x298");
 } // namespace moho

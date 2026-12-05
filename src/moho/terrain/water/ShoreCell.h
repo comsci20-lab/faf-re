@@ -12,7 +12,7 @@ namespace moho
     float x; // +0x00
     float z; // +0x04
   };
-  static_assert(sizeof(ShoreCellPoint2) == 0x08, "ShoreCellPoint2 size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(ShoreCellPoint2) == 0x08, "ShoreCellPoint2 size must be 0x08");
 
   /**
    * Runtime shoreline cell generated from one 2x2 heightfield mask.
@@ -48,10 +48,10 @@ namespace moho
     Wm3::AxisAlignedBox3f mBounds;             // +0x40
   };
 
-  static_assert(offsetof(ShoreCell, mType) == 0x04, "ShoreCell::mType offset must be 0x04");
-  static_assert(offsetof(ShoreCell, mCenterX) == 0x08, "ShoreCell::mCenterX offset must be 0x08");
-  static_assert(offsetof(ShoreCell, mPoints) == 0x10, "ShoreCell::mPoints offset must be 0x10");
-  static_assert(offsetof(ShoreCell, mSpatialDbEntry) == 0x38, "ShoreCell::mSpatialDbEntry offset must be 0x38");
-  static_assert(offsetof(ShoreCell, mBounds) == 0x40, "ShoreCell::mBounds offset must be 0x40");
-  static_assert(sizeof(ShoreCell) == 0x58, "ShoreCell size must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mType) == 0x04, "ShoreCell::mType offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mCenterX) == 0x08, "ShoreCell::mCenterX offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mPoints) == 0x10, "ShoreCell::mPoints offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mSpatialDbEntry) == 0x38, "ShoreCell::mSpatialDbEntry offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mBounds) == 0x40, "ShoreCell::mBounds offset must be 0x40");
+  FAF_LAYOUT_ASSERT(sizeof(ShoreCell) == 0x58, "ShoreCell size must be 0x58");
 } // namespace moho

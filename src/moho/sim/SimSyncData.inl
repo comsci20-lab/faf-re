@@ -293,6 +293,74 @@ namespace moho
   );
 } // namespace moho
 
+namespace moho
+{
+  bool sim_ParallelBlipRefresh = true;
+  TConVar<bool> gTConVar_sim_ParallelBlipRefresh(
+    "sim_ParallelBlipRefresh",
+    "Recon blips are refreshed from their units on sim workers (when sim_Workers > 0); the result is the serial one.",
+    &sim_ParallelBlipRefresh
+  );
+} // namespace moho
+
+namespace
+{
+  /**
+   * Engine addition (`sim_ParallelBlipRefresh`): the walk of `Sim::RefreshBlips` on the sim workers. A refresh reads
+   * its source unit and writes its blip; the ones that reach further run here, in walk order. One that calls
+   * OnLayerChange runs alone, after everything ahead of it, and what is behind it is looked at afresh, as the script
+   * may have changed any unit.
+   */
+  void RefreshBlipsParallel(
+    const CEntityFlatList& flat,
+    std::vector<ReconBlip*>& walk
+  )
+  {
+    constexpr std::size_t kGrain = 64u;
+    using EReach = ReconBlip::ERefreshReach;
+    static std::vector<std::pair<std::uint32_t, Entity*>> sBlips;
+    static std::vector<EReach> sReach;
+
+    std::uint32_t behind = 0u;
+    for (;;) {
+      sBlips.clear();
+      flat.CollectAfter(behind, sBlips);
+      if (sBlips.empty()) {
+        return;
+      }
+      sReach.resize(sBlips.size());
+      CSimWorkerPool::Get().ParallelFor(sBlips.size(), kGrain, [](const std::size_t begin, const std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i) {
+          sReach[i] = static_cast<ReconBlip*>(sBlips[i].second)->RefreshReach();
+        }
+      });
+      const std::size_t script =
+        static_cast<std::size_t>(std::find(sReach.begin(), sReach.end(), EReach::Script) - sReach.begin());
+      CSimWorkerPool::Get().ParallelFor(script, kGrain, [](const std::size_t begin, const std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i) {
+          if (sReach[i] == EReach::Own) {
+            static_cast<ReconBlip*>(sBlips[i].second)->Refresh();
+          }
+        }
+      });
+      for (std::size_t i = 0u; i < script; ++i) {
+        ReconBlip* const blip = static_cast<ReconBlip*>(sBlips[i].second);
+        if (sReach[i] == EReach::Shared) {
+          blip->Refresh();
+        }
+        walk.push_back(blip);
+      }
+      if (script == sBlips.size()) {
+        return;
+      }
+      behind = sBlips[script].first;
+      ReconBlip* const blip = static_cast<ReconBlip*>(sBlips[script].second);
+      blip->Refresh();
+      walk.push_back(blip);
+    }
+  }
+} // namespace
+
 /**
  * Address: 0x005C3710 (FUN_005C3710, sub_5C3710)
  *
@@ -306,8 +374,25 @@ void Sim::RefreshBlips()
   // `CUnitIterAllArmies::Next`, refreshing each blip from its source unit.
   auto& entities = mEntityDB->mAllUnits;
   const auto blipsEnd = entities.lower_bound(kReconBlipFamilyEndId);
+  std::vector<ReconBlip*>& walk = CAiReconDBImpl::RefreshWalk(); // engine addition (sim_ReconRefreshByBlip)
+  walk.clear();
+  if (const CEntityFlatList* const flat = mEntityDB->FlatBlips(); flat != nullptr) {
+    if (sim_ParallelBlipRefresh && CSimWorkerPool::ParallelEnabled()) {
+      RefreshBlipsParallel(*flat, walk);
+      return;
+    }
+    flat->Walk([&walk](Entity* const entity) {
+      ReconBlip* const blip = static_cast<ReconBlip*>(entity);
+      blip->Refresh();
+      walk.push_back(blip);
+      return true;
+    });
+    return;
+  }
   for (auto it = entities.lower_bound(kReconBlipFamilyBeginId); it != blipsEnd; ++it) {
-    static_cast<ReconBlip*>(it->second)->Refresh();
+    ReconBlip* const blip = static_cast<ReconBlip*>(it->second);
+    blip->Refresh();
+    walk.push_back(blip);
   }
 }
 

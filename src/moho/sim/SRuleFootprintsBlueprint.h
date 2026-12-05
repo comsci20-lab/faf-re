@@ -32,11 +32,11 @@ namespace moho
     fa::list<SNamedFootprint> mFootprints; // +0x00
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SRuleFootprintsBlueprint, mFootprints) == 0x00,
     "SRuleFootprintsBlueprint::mFootprints offset must be 0x00"
   );
-  static_assert(sizeof(SRuleFootprintsBlueprint) == 0x0C, "SRuleFootprintsBlueprint size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SRuleFootprintsBlueprint) == 0x0C, "SRuleFootprintsBlueprint size must be 0x0C");
 
   /**
    * Address: 0x00513E70 (FUN_00513E70, preregister_SRuleFootprintsBlueprintTypeInfo)

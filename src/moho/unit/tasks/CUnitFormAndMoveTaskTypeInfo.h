@@ -123,5 +123,5 @@ namespace moho
    */
   void register_CUnitFormAndMoveTaskTypeInfo();
 
-  static_assert(sizeof(CUnitFormAndMoveTaskTypeInfo) == 0x64, "CUnitFormAndMoveTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitFormAndMoveTaskTypeInfo) == 0x64, "CUnitFormAndMoveTaskTypeInfo size must be 0x64");
 } // namespace moho

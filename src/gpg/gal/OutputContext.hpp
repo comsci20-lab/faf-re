@@ -93,9 +93,9 @@ namespace gpg::gal
   /** Destroys and frees what `NewOutputContexts(count)` returned, with the same `count`. Null does nothing. */
   void DeleteOutputContexts(OutputContext* contexts, std::uint32_t count) noexcept;
 
-  static_assert(offsetof(OutputContext, cubeTarget) == 0x04, "OutputContext::cubeTarget offset must be 0x04");
-  static_assert(offsetof(OutputContext, face) == 0x0C, "OutputContext::face offset must be 0x0C");
-  static_assert(offsetof(OutputContext, surface) == 0x10, "OutputContext::surface offset must be 0x10");
-  static_assert(offsetof(OutputContext, depthStencil) == 0x18, "OutputContext::depthStencil offset must be 0x18");
-  static_assert(sizeof(OutputContext) == 0x20, "OutputContext size must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(OutputContext, cubeTarget) == 0x04, "OutputContext::cubeTarget offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(OutputContext, face) == 0x0C, "OutputContext::face offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(OutputContext, surface) == 0x10, "OutputContext::surface offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(OutputContext, depthStencil) == 0x18, "OutputContext::depthStencil offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(OutputContext) == 0x20, "OutputContext size must be 0x20");
 } // namespace gpg::gal

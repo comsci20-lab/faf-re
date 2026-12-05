@@ -154,12 +154,21 @@ func TestAccessTokens(t *testing.T) {
 			t.Errorf("%s: %d %v", name, code, out)
 		}
 		if code == 200 {
-			if u := out["user"].(map[string]any); u["uid"] != float64(uidOrganiser) || u["via"] != "access_token" {
+			// The name is the provider's userinfo answer for the token, as FAF's users see it in a lobby.
+			if u := out["user"].(map[string]any); u["uid"] != float64(uidOrganiser) || u["via"] != "access_token" ||
+				u["name"] != "Org" {
 				t.Errorf("%s: %v", name, out)
 			}
 		}
 	}
-	code, out := e.do(nil, http.MethodGet, "/api/v1/me", nil, e.adminHdr())
+	// A user the provider's userinfo doesn't know keeps the id as a name.
+	stranger := oidcmock.User{ID: 987654, Name: "Unknown"}
+	code, out := e.do(nil, http.MethodGet, "/api/v1/me", nil,
+		map[string]string{"Authorization": "Bearer " + e.idp.AccessToken(stranger, []string{"openid", "lobby"}, time.Hour)})
+	if u, _ := out["user"].(map[string]any); code != 200 || u["name"] != "FAF user 987654" {
+		t.Fatalf("unknown to userinfo: %d %v", code, out)
+	}
+	code, out = e.do(nil, http.MethodGet, "/api/v1/me", nil, e.adminHdr())
 	if code != 200 || out["roles"].([]any)[0] != "admin" {
 		t.Fatalf("admin token: %d %v", code, out)
 	}

@@ -242,7 +242,7 @@ namespace moho
     virtual void DumpPreloadedTextures(gpg::Stream* stream) = 0;
   };
 
-  static_assert(sizeof(ID3DDeviceResources) == 0x04, "ID3DDeviceResources size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(ID3DDeviceResources) == 0x04, "ID3DDeviceResources size must be 0x04");
 
   /**
    * Engine addition (dedicated-server plan WPL.4): the device resources' texture

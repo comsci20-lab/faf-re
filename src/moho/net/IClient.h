@@ -150,5 +150,5 @@ namespace moho
     int mIndex{0};
     int32_t mOwnerId{0};
   };
-  static_assert(sizeof(IClient) == 0x28, "IClient size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(IClient) == 0x28, "IClient size must be 0x28");
 } // namespace moho

@@ -139,7 +139,7 @@ const char* moho::RWeakPtrType<moho::CTaskThread>::GetName() const
  */
 void moho::RWeakPtrType<moho::CTaskThread>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(moho::WeakPtr<moho::CTaskThread>) == 0x08, "moho::WeakPtr<moho::CTaskThread> is 0x08 bytes on x86"
   );
   size_ = sizeof(moho::WeakPtr<moho::CTaskThread>);

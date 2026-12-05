@@ -57,5 +57,5 @@ namespace moho
    */
   void register_CParticleTextureTypeInfo();
 
-  static_assert(sizeof(CParticleTextureTypeInfo) == 0x64, "CParticleTextureTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CParticleTextureTypeInfo) == 0x64, "CParticleTextureTypeInfo size must be 0x64");
 } // namespace moho

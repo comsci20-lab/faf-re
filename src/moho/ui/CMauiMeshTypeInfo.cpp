@@ -83,7 +83,7 @@ const char* CMauiMeshTypeInfo::GetName() const
  */
 void CMauiMeshTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CMauiMesh) == 0x140, "moho::CMauiMesh is 0x140 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiMesh) == 0x140, "moho::CMauiMesh is 0x140 bytes on x86");
   size_ = sizeof(moho::CMauiMesh);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

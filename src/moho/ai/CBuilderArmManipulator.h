@@ -178,52 +178,55 @@ namespace moho
     std::uint8_t mPadB1_B7[0x07]{};
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mGoalUnit) == 0x80,
     "CBuilderArmManipulator::mGoalUnit offset must be 0x80"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeading) == 0x88,
     "CBuilderArmManipulator::mHeading offset must be 0x88"
   );
-  static_assert(offsetof(CBuilderArmManipulator, mPitch) == 0x8C, "CBuilderArmManipulator::mPitch offset must be 0x8C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CBuilderArmManipulator, mPitch) == 0x8C,
+    "CBuilderArmManipulator::mPitch offset must be 0x8C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mReferenceBoneIdx) == 0x90,
     "CBuilderArmManipulator::mReferenceBoneIdx offset must be 0x90"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mTrackingScriptActive) == 0x94,
     "CBuilderArmManipulator::mTrackingScriptActive offset must be 0x94"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeadingCenter) == 0x98,
     "CBuilderArmManipulator::mHeadingCenter offset must be 0x98"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeadingHalfArc) == 0x9C,
     "CBuilderArmManipulator::mHeadingHalfArc offset must be 0x9C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeadingMaxSlew) == 0xA0,
     "CBuilderArmManipulator::mHeadingMaxSlew offset must be 0xA0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mPitchCenter) == 0xA4,
     "CBuilderArmManipulator::mPitchCenter offset must be 0xA4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mPitchHalfArc) == 0xA8,
     "CBuilderArmManipulator::mPitchHalfArc offset must be 0xA8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mPitchMaxSlew) == 0xAC,
     "CBuilderArmManipulator::mPitchMaxSlew offset must be 0xAC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mOnTarget) == 0xB0,
     "CBuilderArmManipulator::mOnTarget offset must be 0xB0"
   );
-  static_assert(sizeof(CBuilderArmManipulator) == 0xB8, "CBuilderArmManipulator size must be 0xB8");
+  FAF_LAYOUT_ASSERT(sizeof(CBuilderArmManipulator) == 0xB8, "CBuilderArmManipulator size must be 0xB8");
   /**
    * Metatable factory for `CBuilderArmManipulator`. Declared beside the type so every
    * translation unit naming `CScrLuaMetatableFactory<CBuilderArmManipulator>` uses this
@@ -243,7 +246,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CBuilderArmManipulator>) == 0x08,
     "CScrLuaMetatableFactory<CBuilderArmManipulator> size must be 0x8"
   );

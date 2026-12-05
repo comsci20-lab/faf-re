@@ -184,6 +184,9 @@ namespace faf::server
         for (const auto& [owner, slot] : facts.seats) {
           mLobbySlots[owner] = slot;
         }
+        for (const auto& [owner, country] : facts.countries) {
+          mCountries[owner] = country;
+        }
       }
       if (facts.ready) {
         // A player sets only their own slot (lobby.lua refuses the rest); the host sets any (everyone's Ready goes

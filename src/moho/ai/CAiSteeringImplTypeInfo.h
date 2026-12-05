@@ -79,5 +79,5 @@ namespace moho
    */
   void register_CAiSteeringImplTypeInfo();
 
-  static_assert(sizeof(CAiSteeringImplTypeInfo) == 0x64, "CAiSteeringImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiSteeringImplTypeInfo) == 0x64, "CAiSteeringImplTypeInfo size must be 0x64");
 } // namespace moho

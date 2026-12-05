@@ -215,37 +215,37 @@ namespace moho
    */
   [[nodiscard]] UserArmy* USER_ResolveArmyFromLuaState(LuaPlus::LuaState* state, const LuaPlus::LuaObject& armyObject);
 
-  static_assert(sizeof(std::shared_ptr<CIntelGrid>) == 0x08, "shared_ptr<CIntelGrid> size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(std::shared_ptr<CIntelGrid>) == 0x08, "shared_ptr<CIntelGrid> size must be 0x08");
   // The constant-data payload is the base subobject; its own field offsets are
   // asserted in SSTIArmyConstantData.h.
-  static_assert(sizeof(SSTIArmyConstantData) == 0x80, "UserArmy constant-data base must occupy 0x00..0x80");
-  static_assert(offsetof(UserArmy, mVarDat) == 0x80, "UserArmy::mVarDat offset must be 0x80");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SSTIArmyConstantData) == 0x80, "UserArmy constant-data base must occupy 0x00..0x80");
+  FAF_LAYOUT_ASSERT(offsetof(UserArmy, mVarDat) == 0x80, "UserArmy::mVarDat offset must be 0x80");
+  FAF_LAYOUT_ASSERT(
     offsetof(UserArmy, mVarDat) + offsetof(SSTIArmyVariableData, mAllies) == 0xE0,
     "UserArmy::mVarDat.mAllies offset must be 0xE0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserArmy, mVarDat) + offsetof(SSTIArmyVariableData, mAllies) + offsetof(BVIntSet, mReservedMetaWord) ==
       0xE4,
     "UserArmy::mVarDat.mAllies.mReservedMetaWord offset must be 0xE4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserArmy, mVarDat) + offsetof(SSTIArmyVariableData, mAllies) + offsetof(BVIntSet, mWords) +
         offsetof(decltype(BVIntSet::mWords), start_) ==
       0xE8,
     "UserArmy::mVarDat.mAllies word start offset must be 0xE8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserArmy, mVarDat) + offsetof(SSTIArmyVariableData, mAllies) + offsetof(BVIntSet, mWords) +
         offsetof(decltype(BVIntSet::mWords), end_) ==
       0xEC,
     "UserArmy::mVarDat.mAllies word end offset must be 0xEC"
   );
-  static_assert(offsetof(UserArmy, mWeakRefs) == 0x1E0, "UserArmy::mWeakRefs offset must be 0x1E0");
-  static_assert(offsetof(UserArmy, mSession) == 0x1E4, "UserArmy::mSession offset must be 0x1E4");
-  static_assert(offsetof(UserArmy, mAvatars) == 0x1E8, "UserArmy::mAvatars offset must be 0x1E8");
-  static_assert(offsetof(UserArmy, mEngineers) == 0x1F8, "UserArmy::mEngineers offset must be 0x1F8");
-  static_assert(offsetof(UserArmy, mFactories) == 0x204, "UserArmy::mFactories offset must be 0x204");
-  static_assert(sizeof(WeakSet<UserUnit>) == 0x0C, "WeakSet<UserUnit> size must be 0x0C");
-  static_assert(sizeof(UserArmy) == 0x210, "UserArmy size must be 0x210");
+  FAF_LAYOUT_ASSERT(offsetof(UserArmy, mWeakRefs) == 0x1E0, "UserArmy::mWeakRefs offset must be 0x1E0");
+  FAF_LAYOUT_ASSERT(offsetof(UserArmy, mSession) == 0x1E4, "UserArmy::mSession offset must be 0x1E4");
+  FAF_LAYOUT_ASSERT(offsetof(UserArmy, mAvatars) == 0x1E8, "UserArmy::mAvatars offset must be 0x1E8");
+  FAF_LAYOUT_ASSERT(offsetof(UserArmy, mEngineers) == 0x1F8, "UserArmy::mEngineers offset must be 0x1F8");
+  FAF_LAYOUT_ASSERT(offsetof(UserArmy, mFactories) == 0x204, "UserArmy::mFactories offset must be 0x204");
+  FAF_LAYOUT_ASSERT(sizeof(WeakSet<UserUnit>) == 0x0C, "WeakSet<UserUnit> size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(UserArmy) == 0x210, "UserArmy size must be 0x210");
 } // namespace moho

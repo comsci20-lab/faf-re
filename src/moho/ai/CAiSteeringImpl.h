@@ -206,49 +206,52 @@ namespace moho
     std::uint8_t mPadA1[3];                 // +0xA1
   };
 
-  static_assert(sizeof(CAiSteeringImpl) == 0xA4, "CAiSteeringImpl size must be 0xA4");
-  static_assert(offsetof(CAiSteeringImpl, mOwnerUnit) == 0x20, "CAiSteeringImpl::mOwnerUnit offset must be 0x20");
-  static_assert(offsetof(CAiSteeringImpl, mWaypoints) == 0x24, "CAiSteeringImpl::mWaypoints offset must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiSteeringImpl) == 0xA4, "CAiSteeringImpl size must be 0xA4");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSteeringImpl, mOwnerUnit) == 0x20, "CAiSteeringImpl::mOwnerUnit offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSteeringImpl, mWaypoints) == 0x24, "CAiSteeringImpl::mWaypoints offset must be 0x24");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mWaypointCount) == 0x54,
     "CAiSteeringImpl::mWaypointCount offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mCurrentWaypointIndex) == 0x58,
     "CAiSteeringImpl::mCurrentWaypointIndex offset must be 0x58"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mMovementLayer) == 0x5C,
     "CAiSteeringImpl::mMovementLayer offset must be 0x5C"
   );
-  static_assert(offsetof(CAiSteeringImpl, mUnitMotion) == 0x60, "CAiSteeringImpl::mUnitMotion offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiSteeringImpl, mUnitMotion) == 0x60, "CAiSteeringImpl::mUnitMotion offset must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mCollisionInfo) == 0x64,
     "CAiSteeringImpl::mCollisionInfo offset must be 0x64"
   );
-  static_assert(offsetof(CAiSteeringImpl, mPath) == 0x80, "CAiSteeringImpl::mPath offset must be 0x80");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiSteeringImpl, mPath) == 0x80, "CAiSteeringImpl::mPath offset must be 0x80");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mCollisionAvoidTarget) == 0x84,
     "CAiSteeringImpl::mCollisionAvoidTarget offset must be 0x84"
   );
-  static_assert(offsetof(CAiSteeringImpl, mDestination) == 0x90, "CAiSteeringImpl::mDestination offset must be 0x90");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiSteeringImpl, mDestination) == 0x90,
+    "CAiSteeringImpl::mDestination offset must be 0x90"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mNeedsWaypointRefresh) == 0x9C,
     "CAiSteeringImpl::mNeedsWaypointRefresh offset must be 0x9C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mTopSpeedFromCalc1) == 0x9D,
     "CAiSteeringImpl::mTopSpeedFromCalc1 offset must be 0x9D"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mTopSpeedFromCalc2) == 0x9E,
     "CAiSteeringImpl::mTopSpeedFromCalc2 offset must be 0x9E"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mForceTopSpeed) == 0x9F,
     "CAiSteeringImpl::mForceTopSpeed offset must be 0x9F"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSteeringImpl, mPausedForStateTransition) == 0xA0,
     "CAiSteeringImpl::mPausedForStateTransition offset must be 0xA0"
   );

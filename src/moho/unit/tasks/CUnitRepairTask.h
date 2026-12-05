@@ -151,21 +151,24 @@ namespace moho
     bool mInheritingWork;           // 0x9B
   };
 
-  static_assert(sizeof(CUnitRepairTask) == 0x9C, "CUnitRepairTask size must be 0x9C");
-  static_assert(offsetof(CUnitRepairTask, mBuildHelper) == 0x40, "CUnitRepairTask::mBuildHelper offset must be 0x40");
-  static_assert(offsetof(CUnitRepairTask, mCommand) == 0x84, "CUnitRepairTask::mCommand offset must be 0x84");
-  static_assert(offsetof(CUnitRepairTask, mTargetUnit) == 0x88, "CUnitRepairTask::mTargetUnit offset must be 0x88");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitRepairTask) == 0x9C, "CUnitRepairTask size must be 0x9C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitRepairTask, mBuildHelper) == 0x40,
+    "CUnitRepairTask::mBuildHelper offset must be 0x40"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CUnitRepairTask, mCommand) == 0x84, "CUnitRepairTask::mCommand offset must be 0x84");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitRepairTask, mTargetUnit) == 0x88, "CUnitRepairTask::mTargetUnit offset must be 0x88");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitRepairTask, mBuildTargetUnit) == 0x90,
     "CUnitRepairTask::mBuildTargetUnit offset must be 0x90"
   );
-  static_assert(offsetof(CUnitRepairTask, mInPosition) == 0x98, "CUnitRepairTask::mInPosition offset must be 0x98");
-  static_assert(offsetof(CUnitRepairTask, mIsSilo) == 0x99, "CUnitRepairTask::mIsSilo offset must be 0x99");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CUnitRepairTask, mInPosition) == 0x98, "CUnitRepairTask::mInPosition offset must be 0x98");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitRepairTask, mIsSilo) == 0x99, "CUnitRepairTask::mIsSilo offset must be 0x99");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitRepairTask, mGuardAssistMode) == 0x9A,
     "CUnitRepairTask::mGuardAssistMode offset must be 0x9A"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitRepairTask, mInheritingWork) == 0x9B,
     "CUnitRepairTask::mInheritingWork offset must be 0x9B"
   );

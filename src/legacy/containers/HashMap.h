@@ -762,5 +762,5 @@ namespace fa
   class hash_set : public detail::hash_table<Key, Key, Traits, detail::hash_set_key>
   {};
 
-  static_assert(sizeof(hash_set<unsigned int>) == 0x28, "fa::hash_set size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(hash_set<unsigned int>) == 0x28, "fa::hash_set size must be 0x28");
 } // namespace fa

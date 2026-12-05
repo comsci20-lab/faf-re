@@ -66,13 +66,13 @@ namespace moho
     std::shared_ptr<ID3DRenderTarget> mFrameTexture4;   // +0x40
   };
 
-  static_assert(offsetof(CRenFrame, mName) == 0x00, "CRenFrame::mName offset must be 0x00");
-  static_assert(offsetof(CRenFrame, mVertexSheet) == 0x1C, "CRenFrame::mVertexSheet offset must be 0x1C");
-  static_assert(offsetof(CRenFrame, mWidth) == 0x20, "CRenFrame::mWidth offset must be 0x20");
-  static_assert(offsetof(CRenFrame, mHeight) == 0x24, "CRenFrame::mHeight offset must be 0x24");
-  static_assert(offsetof(CRenFrame, mFrameTexture1) == 0x28, "CRenFrame::mFrameTexture1 offset must be 0x28");
-  static_assert(offsetof(CRenFrame, mFrameTexture2) == 0x30, "CRenFrame::mFrameTexture2 offset must be 0x30");
-  static_assert(offsetof(CRenFrame, mFrameTexture3) == 0x38, "CRenFrame::mFrameTexture3 offset must be 0x38");
-  static_assert(offsetof(CRenFrame, mFrameTexture4) == 0x40, "CRenFrame::mFrameTexture4 offset must be 0x40");
-  static_assert(sizeof(CRenFrame) == 0x48, "CRenFrame size must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mName) == 0x00, "CRenFrame::mName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mVertexSheet) == 0x1C, "CRenFrame::mVertexSheet offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mWidth) == 0x20, "CRenFrame::mWidth offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mHeight) == 0x24, "CRenFrame::mHeight offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mFrameTexture1) == 0x28, "CRenFrame::mFrameTexture1 offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mFrameTexture2) == 0x30, "CRenFrame::mFrameTexture2 offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mFrameTexture3) == 0x38, "CRenFrame::mFrameTexture3 offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CRenFrame, mFrameTexture4) == 0x40, "CRenFrame::mFrameTexture4 offset must be 0x40");
+  FAF_LAYOUT_ASSERT(sizeof(CRenFrame) == 0x48, "CRenFrame size must be 0x48");
 } // namespace moho

@@ -737,30 +737,36 @@ namespace gpg
       CursorD3D10 mCursor{};                        // +0x11C
     };
 
-    static_assert(offsetof(DeviceD3D10, mD3D10Module) == 0x24, "DeviceD3D10::mD3D10Module offset must be 0x24");
-    static_assert(
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mD3D10Module) == 0x24, "DeviceD3D10::mD3D10Module offset must be 0x24");
+    FAF_LAYOUT_ASSERT(
       offsetof(DeviceD3D10, mCreateDXGIFactory) == 0x48,
       "DeviceD3D10::mCreateDXGIFactory offset must be 0x48"
     );
-    static_assert(offsetof(DeviceD3D10, mCurThreadId) == 0x4C, "DeviceD3D10::mCurThreadId offset must be 0x4C");
-    static_assert(offsetof(DeviceD3D10, mLog) == 0x50, "DeviceD3D10::mLog offset must be 0x50");
-    static_assert(offsetof(DeviceD3D10, mDeviceContext) == 0x60, "DeviceD3D10::mDeviceContext offset must be 0x60");
-    static_assert(offsetof(DeviceD3D10, mAdapters) == 0x94, "DeviceD3D10::mAdapters offset must be 0x94");
-    static_assert(offsetof(DeviceD3D10, mSwapChains) == 0xA4, "DeviceD3D10::mSwapChains offset must be 0xA4");
-    static_assert(offsetof(DeviceD3D10, mPipelineState) == 0xB4, "DeviceD3D10::mPipelineState offset must be 0xB4");
-    static_assert(offsetof(DeviceD3D10, mDXGIFactory) == 0xBC, "DeviceD3D10::mDXGIFactory offset must be 0xBC");
-    static_assert(offsetof(DeviceD3D10, mDevice) == 0xC0, "DeviceD3D10::mDevice offset must be 0xC0");
-    static_assert(offsetof(DeviceD3D10, mSignatureEffect) == 0xC4, "DeviceD3D10::mSignatureEffect offset must be 0xC4");
-    static_assert(offsetof(DeviceD3D10, mRttInputLayout) == 0xD4, "DeviceD3D10::mRttInputLayout offset must be 0xD4");
-    static_assert(
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mCurThreadId) == 0x4C, "DeviceD3D10::mCurThreadId offset must be 0x4C");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mLog) == 0x50, "DeviceD3D10::mLog offset must be 0x50");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mDeviceContext) == 0x60, "DeviceD3D10::mDeviceContext offset must be 0x60");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mAdapters) == 0x94, "DeviceD3D10::mAdapters offset must be 0x94");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mSwapChains) == 0xA4, "DeviceD3D10::mSwapChains offset must be 0xA4");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mPipelineState) == 0xB4, "DeviceD3D10::mPipelineState offset must be 0xB4");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mDXGIFactory) == 0xBC, "DeviceD3D10::mDXGIFactory offset must be 0xBC");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mDevice) == 0xC0, "DeviceD3D10::mDevice offset must be 0xC0");
+    FAF_LAYOUT_ASSERT(
+      offsetof(DeviceD3D10, mSignatureEffect) == 0xC4,
+      "DeviceD3D10::mSignatureEffect offset must be 0xC4"
+    );
+    FAF_LAYOUT_ASSERT(
+      offsetof(DeviceD3D10, mRttInputLayout) == 0xD4,
+      "DeviceD3D10::mRttInputLayout offset must be 0xD4"
+    );
+    FAF_LAYOUT_ASSERT(
       offsetof(DeviceD3D10, mStreamFrequencies) == 0xD8,
       "DeviceD3D10::mStreamFrequencies offset must be 0xD8"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(DeviceD3D10, mHeadOutputContexts) == 0x118,
       "DeviceD3D10::mHeadOutputContexts offset must be 0x118"
     );
-    static_assert(offsetof(DeviceD3D10, mCursor) == 0x11C, "DeviceD3D10::mCursor offset must be 0x11C");
-    static_assert(sizeof(DeviceD3D10) == 0x128, "DeviceD3D10 size must be 0x128");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D10, mCursor) == 0x11C, "DeviceD3D10::mCursor offset must be 0x11C");
+    FAF_LAYOUT_ASSERT(sizeof(DeviceD3D10) == 0x128, "DeviceD3D10 size must be 0x128");
   } // namespace gal
 } // namespace gpg

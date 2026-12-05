@@ -61,14 +61,14 @@ namespace moho
     static void SetSize(const Wm3::Vector2f& maxSize, CStratumMaterial& material);
   };
 
-  static_assert(sizeof(CStratumMaterial) == 0x38, "CStratumMaterial size must be 0x38");
-  static_assert(offsetof(CStratumMaterial, mPath) == 0x00, "CStratumMaterial::mPath offset must be 0x00");
-  static_assert(offsetof(CStratumMaterial, mScaleX) == 0x1C, "CStratumMaterial::mScaleX offset must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CStratumMaterial) == 0x38, "CStratumMaterial size must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CStratumMaterial, mPath) == 0x00, "CStratumMaterial::mPath offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CStratumMaterial, mScaleX) == 0x1C, "CStratumMaterial::mScaleX offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CStratumMaterial, mTextureSheet) == 0x2C,
     "CStratumMaterial::mTextureSheet offset must be 0x2C"
   );
-  static_assert(offsetof(CStratumMaterial, mSize) == 0x34, "CStratumMaterial::mSize offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CStratumMaterial, mSize) == 0x34, "CStratumMaterial::mSize offset must be 0x34");
 
   /**
    * Terrain stratum material set used by CWldTerrainRes.
@@ -148,15 +148,21 @@ namespace moho
     CStratumMaterial mUpperNormalTexture{};                   // +0x460
   };
 
-  static_assert(sizeof(StratumMaterial) == 0x498, "StratumMaterial size must be 0x498");
-  static_assert(offsetof(StratumMaterial, mShaderName) == 0x04, "StratumMaterial::mShaderName offset must be 0x04");
-  static_assert(offsetof(StratumMaterial, mStratumMask0) == 0x28, "StratumMaterial::mStratumMask0 offset must be 0x28");
-  static_assert(offsetof(StratumMaterial, mStratumMask1) == 0x30, "StratumMaterial::mStratumMask1 offset must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(StratumMaterial) == 0x498, "StratumMaterial size must be 0x498");
+  FAF_LAYOUT_ASSERT(offsetof(StratumMaterial, mShaderName) == 0x04, "StratumMaterial::mShaderName offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
+    offsetof(StratumMaterial, mStratumMask0) == 0x28,
+    "StratumMaterial::mStratumMask0 offset must be 0x28"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(StratumMaterial, mStratumMask1) == 0x30,
+    "StratumMaterial::mStratumMask1 offset must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(StratumMaterial, mLowerAlbedoTexture) == 0x38,
     "StratumMaterial::mLowerAlbedoTexture offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(StratumMaterial, mUpperNormalTexture) == 0x460,
     "StratumMaterial::mUpperNormalTexture offset must be 0x460"
   );

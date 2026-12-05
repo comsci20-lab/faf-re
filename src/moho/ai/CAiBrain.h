@@ -72,7 +72,7 @@ namespace moho
    * 0x28 bytes, with the mapped `SBuildReserveInfo` at +0x14.
    */
   using SBuildStructurePositionMap = fa::map<Wm3::Vector2i, SBuildReserveInfo>;
-  static_assert(sizeof(SBuildStructurePositionMap) == 0x0C, "SBuildStructurePositionMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SBuildStructurePositionMap) == 0x0C, "SBuildStructurePositionMap size must be 0x0C");
 
   // `SAiAttackVectorDebug` (`{Wm3::Vector3f mOrigin@0x00, mDirection@0x0C}`,
   // 0x18) used to stand here too. It is `moho::SPointVector`
@@ -284,20 +284,32 @@ namespace moho
     std::uint32_t mTailWord;                       // +0xB4
   };
 
-  static_assert(sizeof(CAiBrain) == 0xB8, "CAiBrain size must be 0xB8");
-  static_assert(offsetof(CAiBrain, mArmy) == 0x34, "CAiBrain::mArmy offset must be 0x34");
-  static_assert(offsetof(CAiBrain, mCurrentEnemy) == 0x38, "CAiBrain::mCurrentEnemy offset must be 0x38");
-  static_assert(offsetof(CAiBrain, mPersonality) == 0x3C, "CAiBrain::mPersonality offset must be 0x3C");
-  static_assert(offsetof(CAiBrain, mCurrentPlan) == 0x40, "CAiBrain::mCurrentPlan offset must be 0x40");
-  static_assert(offsetof(CAiBrain, mAttackVectors) == 0x5C, "CAiBrain::mAttackVectors offset must be 0x5C");
-  static_assert(offsetof(CAiBrain, mAttackVectorMeta6C) == 0x6C, "CAiBrain::mAttackVectorMeta6C offset must be 0x6C");
-  static_assert(offsetof(CAiBrain, mBuildCategoryRange) == 0x70, "CAiBrain::mBuildCategoryRange offset must be 0x70");
-  static_assert(offsetof(CAiBrain, mBuildStructureMap) == 0x98, "CAiBrain::mBuildStructureMap offset must be 0x98");
-  static_assert(offsetof(CAiBrain, mSim) == 0xA4, "CAiBrain::mSim offset must be 0xA4");
-  static_assert(offsetof(CAiBrain, mAiThreadStage) == 0xA8, "CAiBrain::mAiThreadStage offset must be 0xA8");
-  static_assert(offsetof(CAiBrain, mAttackerThreadStage) == 0xAC, "CAiBrain::mAttackerThreadStage offset must be 0xAC");
-  static_assert(offsetof(CAiBrain, mReservedThreadStage) == 0xB0, "CAiBrain::mReservedThreadStage offset must be 0xB0");
-  static_assert(offsetof(CAiBrain, mTailWord) == 0xB4, "CAiBrain::mTailWord offset must be 0xB4");
+  FAF_LAYOUT_ASSERT(sizeof(CAiBrain) == 0xB8, "CAiBrain size must be 0xB8");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mArmy) == 0x34, "CAiBrain::mArmy offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mCurrentEnemy) == 0x38, "CAiBrain::mCurrentEnemy offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mPersonality) == 0x3C, "CAiBrain::mPersonality offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mCurrentPlan) == 0x40, "CAiBrain::mCurrentPlan offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mAttackVectors) == 0x5C, "CAiBrain::mAttackVectors offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiBrain, mAttackVectorMeta6C) == 0x6C,
+    "CAiBrain::mAttackVectorMeta6C offset must be 0x6C"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiBrain, mBuildCategoryRange) == 0x70,
+    "CAiBrain::mBuildCategoryRange offset must be 0x70"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mBuildStructureMap) == 0x98, "CAiBrain::mBuildStructureMap offset must be 0x98");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mSim) == 0xA4, "CAiBrain::mSim offset must be 0xA4");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mAiThreadStage) == 0xA8, "CAiBrain::mAiThreadStage offset must be 0xA8");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiBrain, mAttackerThreadStage) == 0xAC,
+    "CAiBrain::mAttackerThreadStage offset must be 0xAC"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiBrain, mReservedThreadStage) == 0xB0,
+    "CAiBrain::mReservedThreadStage offset must be 0xB0"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mTailWord) == 0xB4, "CAiBrain::mTailWord offset must be 0xB4");
 
   /**
    * Address: 0x00BCB4B0 (FUN_00BCB4B0, sub_BCB4B0)

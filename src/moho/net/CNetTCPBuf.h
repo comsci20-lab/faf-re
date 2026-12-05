@@ -169,5 +169,5 @@ namespace moho
     [[maybe_unused]] std::uint8_t mPad0x25{0};                    // +0x25
     char mBuffer[kBufferSize]{};                                  // +0x26
   };
-  static_assert(sizeof(CNetTCPBuf) == 0x1028, "CNetTCPBuf size must be 0x1028");
+  FAF_LAYOUT_ASSERT(sizeof(CNetTCPBuf) == 0x1028, "CNetTCPBuf size must be 0x1028");
 } // namespace moho

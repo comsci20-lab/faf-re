@@ -103,12 +103,12 @@ struct expdesc
   std::int32_t f;    // +0x10 patch list of `exit when false'
 };
 
-static_assert(offsetof(expdesc, k) == 0x00, "expdesc::k offset must be 0x00");
-static_assert(offsetof(expdesc, info) == 0x04, "expdesc::info offset must be 0x04");
-static_assert(offsetof(expdesc, aux) == 0x08, "expdesc::aux offset must be 0x08");
-static_assert(offsetof(expdesc, t) == 0x0C, "expdesc::t offset must be 0x0C");
-static_assert(offsetof(expdesc, f) == 0x10, "expdesc::f offset must be 0x10");
-static_assert(sizeof(expdesc) == 0x14, "expdesc size must be 0x14");
+FAF_LAYOUT_ASSERT(offsetof(expdesc, k) == 0x00, "expdesc::k offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(expdesc, info) == 0x04, "expdesc::info offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(expdesc, aux) == 0x08, "expdesc::aux offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(expdesc, t) == 0x0C, "expdesc::t offset must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(expdesc, f) == 0x10, "expdesc::f offset must be 0x10");
+FAF_LAYOUT_ASSERT(sizeof(expdesc) == 0x14, "expdesc size must be 0x14");
 
 /**
  * One lexical block (loop or `do` body) on the parser's block chain.
@@ -126,13 +126,13 @@ struct BlockCnt
   std::int32_t isbreakable;  // +0x14 block is a loop
 };
 
-static_assert(offsetof(BlockCnt, previous) == 0x00, "BlockCnt::previous offset must be 0x00");
-static_assert(offsetof(BlockCnt, breaklist) == 0x04, "BlockCnt::breaklist offset must be 0x04");
-static_assert(offsetof(BlockCnt, continuelist) == 0x08, "BlockCnt::continuelist offset must be 0x08");
-static_assert(offsetof(BlockCnt, nactvar) == 0x0C, "BlockCnt::nactvar offset must be 0x0C");
-static_assert(offsetof(BlockCnt, upval) == 0x10, "BlockCnt::upval offset must be 0x10");
-static_assert(offsetof(BlockCnt, isbreakable) == 0x14, "BlockCnt::isbreakable offset must be 0x14");
-static_assert(sizeof(BlockCnt) == 0x18, "BlockCnt size must be 0x18");
+FAF_LAYOUT_ASSERT(offsetof(BlockCnt, previous) == 0x00, "BlockCnt::previous offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(BlockCnt, breaklist) == 0x04, "BlockCnt::breaklist offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(BlockCnt, continuelist) == 0x08, "BlockCnt::continuelist offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(BlockCnt, nactvar) == 0x0C, "BlockCnt::nactvar offset must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(BlockCnt, upval) == 0x10, "BlockCnt::upval offset must be 0x10");
+FAF_LAYOUT_ASSERT(offsetof(BlockCnt, isbreakable) == 0x14, "BlockCnt::isbreakable offset must be 0x14");
+FAF_LAYOUT_ASSERT(sizeof(BlockCnt) == 0x18, "BlockCnt size must be 0x18");
 
 /// Semantic payload of a token: a number literal, or an interned string.
 union SemInfo
@@ -148,9 +148,9 @@ struct Token
   SemInfo seminfo;    // +0x04
 };
 
-static_assert(offsetof(Token, token) == 0x00, "Token::token offset must be 0x00");
-static_assert(offsetof(Token, seminfo) == 0x04, "Token::seminfo offset must be 0x04");
-static_assert(sizeof(Token) == 0x08, "Token size must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(Token, token) == 0x00, "Token::token offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(Token, seminfo) == 0x04, "Token::seminfo offset must be 0x04");
+FAF_LAYOUT_ASSERT(sizeof(Token) == 0x08, "Token size must be 0x08");
 
 /**
  * Lexer state: the character stream, the current and lookahead tokens, and
@@ -174,18 +174,18 @@ struct LexState
   std::int32_t nestlevel;  // +0x30 nested non-terminal depth
 };
 
-static_assert(offsetof(LexState, current) == 0x00, "LexState::current offset must be 0x00");
-static_assert(offsetof(LexState, linenumber) == 0x04, "LexState::linenumber offset must be 0x04");
-static_assert(offsetof(LexState, lastline) == 0x08, "LexState::lastline offset must be 0x08");
-static_assert(offsetof(LexState, t) == 0x0C, "LexState::t offset must be 0x0C");
-static_assert(offsetof(LexState, lookahead) == 0x14, "LexState::lookahead offset must be 0x14");
-static_assert(offsetof(LexState, fs) == 0x1C, "LexState::fs offset must be 0x1C");
-static_assert(offsetof(LexState, L) == 0x20, "LexState::L offset must be 0x20");
-static_assert(offsetof(LexState, z) == 0x24, "LexState::z offset must be 0x24");
-static_assert(offsetof(LexState, buff) == 0x28, "LexState::buff offset must be 0x28");
-static_assert(offsetof(LexState, source) == 0x2C, "LexState::source offset must be 0x2C");
-static_assert(offsetof(LexState, nestlevel) == 0x30, "LexState::nestlevel offset must be 0x30");
-static_assert(sizeof(LexState) == 0x34, "LexState size must be 0x34");
+FAF_LAYOUT_ASSERT(offsetof(LexState, current) == 0x00, "LexState::current offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(LexState, linenumber) == 0x04, "LexState::linenumber offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(LexState, lastline) == 0x08, "LexState::lastline offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(LexState, t) == 0x0C, "LexState::t offset must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(LexState, lookahead) == 0x14, "LexState::lookahead offset must be 0x14");
+FAF_LAYOUT_ASSERT(offsetof(LexState, fs) == 0x1C, "LexState::fs offset must be 0x1C");
+FAF_LAYOUT_ASSERT(offsetof(LexState, L) == 0x20, "LexState::L offset must be 0x20");
+FAF_LAYOUT_ASSERT(offsetof(LexState, z) == 0x24, "LexState::z offset must be 0x24");
+FAF_LAYOUT_ASSERT(offsetof(LexState, buff) == 0x28, "LexState::buff offset must be 0x28");
+FAF_LAYOUT_ASSERT(offsetof(LexState, source) == 0x2C, "LexState::source offset must be 0x2C");
+FAF_LAYOUT_ASSERT(offsetof(LexState, nestlevel) == 0x30, "LexState::nestlevel offset must be 0x30");
+FAF_LAYOUT_ASSERT(sizeof(LexState) == 0x34, "LexState size must be 0x34");
 
 /**
  * Everything needed to generate code for one function body.
@@ -216,20 +216,20 @@ struct FuncState
   std::int32_t actvar[MAXVARS];  // +0x2B8  declared-variable stack
 };
 
-static_assert(offsetof(FuncState, f) == 0x00, "FuncState::f offset must be 0x00");
-static_assert(offsetof(FuncState, h) == 0x04, "FuncState::h offset must be 0x04");
-static_assert(offsetof(FuncState, prev) == 0x08, "FuncState::prev offset must be 0x08");
-static_assert(offsetof(FuncState, ls) == 0x0C, "FuncState::ls offset must be 0x0C");
-static_assert(offsetof(FuncState, L) == 0x10, "FuncState::L offset must be 0x10");
-static_assert(offsetof(FuncState, bl) == 0x14, "FuncState::bl offset must be 0x14");
-static_assert(offsetof(FuncState, pc) == 0x18, "FuncState::pc offset must be 0x18");
-static_assert(offsetof(FuncState, lasttarget) == 0x1C, "FuncState::lasttarget offset must be 0x1C");
-static_assert(offsetof(FuncState, jpc) == 0x20, "FuncState::jpc offset must be 0x20");
-static_assert(offsetof(FuncState, freereg) == 0x24, "FuncState::freereg offset must be 0x24");
-static_assert(offsetof(FuncState, nk) == 0x28, "FuncState::nk offset must be 0x28");
-static_assert(offsetof(FuncState, np) == 0x2C, "FuncState::np offset must be 0x2C");
-static_assert(offsetof(FuncState, nlocvars) == 0x30, "FuncState::nlocvars offset must be 0x30");
-static_assert(offsetof(FuncState, nactvar) == 0x34, "FuncState::nactvar offset must be 0x34");
-static_assert(offsetof(FuncState, upvalues) == 0x38, "FuncState::upvalues offset must be 0x38");
-static_assert(offsetof(FuncState, actvar) == 0x2B8, "FuncState::actvar offset must be 0x2B8");
-static_assert(sizeof(FuncState) == 0x5D8, "FuncState size must be 0x5D8");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, f) == 0x00, "FuncState::f offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, h) == 0x04, "FuncState::h offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, prev) == 0x08, "FuncState::prev offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, ls) == 0x0C, "FuncState::ls offset must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, L) == 0x10, "FuncState::L offset must be 0x10");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, bl) == 0x14, "FuncState::bl offset must be 0x14");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, pc) == 0x18, "FuncState::pc offset must be 0x18");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, lasttarget) == 0x1C, "FuncState::lasttarget offset must be 0x1C");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, jpc) == 0x20, "FuncState::jpc offset must be 0x20");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, freereg) == 0x24, "FuncState::freereg offset must be 0x24");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, nk) == 0x28, "FuncState::nk offset must be 0x28");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, np) == 0x2C, "FuncState::np offset must be 0x2C");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, nlocvars) == 0x30, "FuncState::nlocvars offset must be 0x30");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, nactvar) == 0x34, "FuncState::nactvar offset must be 0x34");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, upvalues) == 0x38, "FuncState::upvalues offset must be 0x38");
+FAF_LAYOUT_ASSERT(offsetof(FuncState, actvar) == 0x2B8, "FuncState::actvar offset must be 0x2B8");
+FAF_LAYOUT_ASSERT(sizeof(FuncState) == 0x5D8, "FuncState size must be 0x5D8");

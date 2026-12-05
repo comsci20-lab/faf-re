@@ -15,6 +15,7 @@
 #include "moho/math/VMatrix4.h"
 #include "moho/render/AtmosphereShader.h"
 #include "moho/render/BoundDepthSupport.h"
+#include "moho/render/DynamicLights.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
@@ -30,6 +31,9 @@ namespace moho
   float ren_AtmosphereClear = 0.75f;
   float ren_AtmosphereReach = 600.0f;
   int ren_AtmosphereSteps = 16;
+  int ren_AtmosphereVolume = 0;
+  float ren_AtmosphereDrift = 0.5f;
+  float ren_AtmosphereLightGlow = 1.0f;
 
   namespace
   {
@@ -77,6 +81,30 @@ namespace moho
       &ren_AtmosphereSteps
     );
 
+    TConVar<int> gTConVar_ren_AtmosphereVolume(
+      "ren_AtmosphereVolume",
+      "ren_Atmosphere: 1 fills a fog volume aligned with the view (128x72 cells, 48 deep) and lights it with the sun, "
+      "the hills' shadows and the dynamic lights near the camera (explosions and weapons glow in the fog), with a slow "
+      "drifting density; 0 (default) marches each pixel as before.",
+      &ren_AtmosphereVolume
+    );
+    TConVar<float> gTConVar_ren_AtmosphereDrift(
+      "ren_AtmosphereDrift",
+      "ren_AtmosphereVolume: how much the fog's density varies as it drifts, 0 (even) to 1 (0.5 the default).",
+      &ren_AtmosphereDrift
+    );
+    TConVar<float> gTConVar_ren_AtmosphereLightGlow(
+      "ren_AtmosphereLightGlow",
+      "ren_AtmosphereVolume: how brightly the dynamic lights glow in the fog, 0 to 4 (1 the default).",
+      &ren_AtmosphereLightGlow
+    );
+
+    /** The fog volume's cells across, down and deep, and the lights it takes. */
+    constexpr std::uint32_t kVolumeWidth = 128U;
+    constexpr std::uint32_t kVolumeHeight = 72U;
+    constexpr std::uint32_t kVolumeDepth = 48U;
+    constexpr std::size_t kVolumeLights = 32U;
+
     struct AtmosphereConstants
     {
       VMatrix4 inverseViewProjection;
@@ -90,8 +118,14 @@ namespace moho
       float grid[4];
       float gridSize[4];
       float range[4];
+      float volume[4];
+      float lights[kVolumeLights * 2][4];
     };
-    static_assert(sizeof(AtmosphereConstants) == 224, "AtmosphereConstants matches the shader's cbuffer");
+    static_assert(
+      sizeof(AtmosphereConstants) == 224 + 16 + kVolumeLights * 2 * 16,
+      "AtmosphereConstants matches the shader's cbuffer"
+    );
+    static_assert(sizeof(AtmosphereConstants) <= gpg::gal::kGpuMaxConstantBytes, "AtmosphereConstants fits");
 
     /** Sun-height cells across the larger side of the map at most. */
     constexpr std::int32_t kSunHeightCells = 1024;
@@ -103,6 +137,8 @@ namespace moho
 
   // Defined in moho/app/WxRuntimeTypes.cpp (0x007FA170).
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
+  [[nodiscard]] int REN_GetGameTick();
+  [[nodiscard]] float REN_GetSimDeltaSeconds();
 
   Atmosphere& Atmosphere::Get()
   {
@@ -148,6 +184,30 @@ namespace moho
         composite.depthWrite = false;
         composite.cullBackFaces = false;
         mComposite = device->CreateGpuProgram(composite);
+
+        gpg::gal::GpuProgramDesc volume = compute;
+        volume.name = "AtmosphereFroxels";
+        volume.computeEntry = "FroxelCS";
+        mFroxels = device->CreateGpuProgram(volume);
+        volume.name = "AtmosphereFroxelSum";
+        volume.computeEntry = "FroxelIntegrateCS";
+        mFroxelSum = device->CreateGpuProgram(volume);
+        volume.name = "AtmosphereFroxelApply";
+        volume.computeEntry = "FroxelApplyCS";
+        mFroxelApply = device->CreateGpuProgram(volume);
+        gpg::gal::GpuProgramDesc glow = composite;
+        glow.name = "AtmosphereGlow";
+        glow.pixelEntry = "AtmosphereGlowPS";
+        glow.blend = gpg::gal::GpuBlend::Additive;
+        mGlow = device->CreateGpuProgram(glow);
+        gpg::gal::GpuBufferDesc cells{};
+        cells.name = "AtmosphereVolume";
+        cells.stride = 4U * sizeof(float);
+        cells.capacity = kVolumeWidth * kVolumeHeight * kVolumeDepth;
+        cells.shaderWrite = true;
+        mVolume = device->CreateGpuBuffer(cells);
+        cells.name = "AtmosphereVolumeSum";
+        mVolumeSum = device->CreateGpuBuffer(cells);
       }
       mSupported = mCompute != nullptr && mBake != nullptr && mComposite != nullptr;
       if (mSupported) {
@@ -171,7 +231,7 @@ namespace moho
     }
     // The revision moves on every terrain change and map load (RayScene.cpp uses it the same way): a building's
     // flattened ground synced into the view (CWldTerrainRes::SyncTerrain), the map editor's brush.
-    const std::uint64_t revision = HeightFieldRevision();
+    const std::uint64_t revision = HeightFieldRevision(field);
     const bool sameShape =
       field == mBakedField && field->Width() == mFieldWidth && field->Height() == mFieldHeight && mHeights != nullptr;
     const bool sunMoved = sun[0] != mBakedSun[0] || sun[1] != mBakedSun[1] || sun[2] != mBakedSun[2];
@@ -411,11 +471,65 @@ namespace moho
     constants.range[0] = std::max(focus, 1.0f) * std::max(ren_AtmosphereClear, 0.0f);
     constants.range[1] = std::max(focus, 1.0f);
 
+    const bool useVolume = ren_AtmosphereVolume > 0 && mFroxels != nullptr && mFroxelSum != nullptr &&
+      mFroxelApply != nullptr && mVolume != nullptr && mVolumeSum != nullptr;
+    if (useVolume) {
+      // Game time moves the drift, so a paused game holds still.
+      const float now = (static_cast<float>(REN_GetGameTick()) + REN_GetSimDeltaSeconds()) * 0.1f;
+      constants.range[2] = std::fmod(std::max(now, 0.0f), 100000.0f);
+      constants.range[3] = std::clamp(ren_AtmosphereDrift, 0.0f, 1.0f);
+      constants.volume[0] = static_cast<float>(kVolumeWidth);
+      constants.volume[1] = static_cast<float>(kVolumeHeight);
+      constants.volume[2] = static_cast<float>(kVolumeDepth);
+      std::vector<DynamicLights::LitLight> lit;
+      DynamicLights::Get().Collect(camera, kVolumeLights, lit);
+      const float glow = std::clamp(ren_AtmosphereLightGlow, 0.0f, 4.0f) * kLightScale;
+      for (std::size_t index = 0U; index < lit.size(); ++index) {
+        float* const position = constants.lights[index * 2U];
+        float* const color = constants.lights[index * 2U + 1U];
+        position[0] = lit[index].position[0];
+        position[1] = lit[index].position[1];
+        position[2] = lit[index].position[2];
+        position[3] = lit[index].radius * 1.5f; // the glow reaches a little past the ground's light
+        color[0] = lit[index].color[0] * glow;
+        color[1] = lit[index].color[1] * glow;
+        color[2] = lit[index].color[2] * glow;
+      }
+      constants.volume[3] = static_cast<float>(lit.size());
+      static bool sLoggedLights = false; // the first lights to reach the fog, once per process
+      if (!sLoggedLights && !lit.empty()) {
+        sLoggedLights = true;
+        gpg::Logf("Atmosphere: %zu dynamic lights glow in the fog volume (ren_AtmosphereVolume)", lit.size());
+      }
+
+      gpg::gal::GpuDispatch cells{};
+      cells.program = mFroxels.get();
+      cells.bindings.constants = &constants;
+      cells.bindings.constantBytes = sizeof(constants);
+      cells.bindings.writeBuffers[0] = mVolume.get();
+      cells.bindings.readBuffers[2] = mSunHeights.get();
+      cells.groupsX = (kVolumeWidth + 7U) / 8U;
+      cells.groupsY = (kVolumeHeight + 7U) / 8U;
+      cells.groupsZ = kVolumeDepth;
+      mDevice->DispatchGpuProgram(cells);
+
+      gpg::gal::GpuDispatch sum{};
+      sum.program = mFroxelSum.get();
+      sum.bindings.constants = &constants;
+      sum.bindings.constantBytes = sizeof(constants);
+      sum.bindings.readBuffers[0] = mVolume.get();
+      sum.bindings.writeBuffers[0] = mVolumeSum.get();
+      sum.groupsX = (kVolumeWidth + 7U) / 8U;
+      sum.groupsY = (kVolumeHeight + 7U) / 8U;
+      mDevice->DispatchGpuProgram(sum);
+    }
+
     gpg::gal::GpuDispatch dispatch{};
-    dispatch.program = mCompute.get();
+    dispatch.program = useVolume ? mFroxelApply.get() : mCompute.get();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.writeBuffers[0] = mTerms.get();
+    dispatch.bindings.readBuffers[0] = useVolume ? mVolumeSum.get() : nullptr;
     dispatch.bindings.readBuffers[1] = mHeights.get();
     dispatch.bindings.readBuffers[2] = mSunHeights.get();
     dispatch.bindings.readBoundDepth = true;
@@ -431,5 +545,9 @@ namespace moho
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);
+    if (useVolume && constants.volume[3] > 0.0f && mGlow != nullptr) {
+      draw.program = mGlow.get();
+      mDevice->DrawGpuProgram(draw);
+    }
   }
 } // namespace moho

@@ -5,6 +5,8 @@
 #include <atomic>
 #include <chrono>
 #include <exception>
+#include <expected>
+#include <optional>
 #include <cstdlib>
 #include <memory>
 #include <mutex>
@@ -23,6 +25,7 @@
 #include "lua/LuaTableIterator.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "remote/ContentCheck.h"
+#include "remote/client/NetworkSimDriver.h"
 #include "remote/client/ServerRelayConnector.h"
 #include "remote/net/GameLinks.h"
 #include "remote/net/Datagram.h"
@@ -122,13 +125,13 @@ namespace faf::remote
     SServerConnectRequest& request
   )
   {
-    // The session's channel takes an IPv4 or IPv6 address and port (`StartServerSession`); a name isn't looked up.
+    // The session's channel takes an IPv4 or IPv6 address and port, or a host name and port that `StartServerSession`
+    // looks up when it opens the channel; here only the text is checked.
     const std::string endpointText(endpoint);
-    net::SEndpoint parsed;
-    if (!net::ParseEndpoint(endpointText, parsed)) {
+    if (!net::IsEndpointText(endpointText)) {
       return std::unexpected(
-        "The game server's address must be an IPv4 address and port (a.b.c.d:port) or an IPv6 address in "
-        "brackets and port ([address]:port): \"" +
+        "The game server's address must be an IPv4 address and port (a.b.c.d:port), an IPv6 address in brackets "
+        "and port ([address]:port) or a host name and port (name:port): \"" +
         endpointText + "\"."
       );
     }
@@ -142,8 +145,15 @@ namespace faf::remote
       return std::unexpected("The player's id for the game server must be above 0, not " + std::to_string(uid) + ".");
     }
     request.endpoint = endpointText;
-    request.address = parsed.address;
-    request.port = parsed.port;
+    // A host name leaves the address empty until the channel opens; its port is the text's.
+    net::SEndpoint parsed;
+    if (net::ParseEndpoint(endpointText, parsed)) {
+      request.address = parsed.address;
+      request.port = parsed.port;
+    } else {
+      request.address = {};
+      request.port = static_cast<std::uint16_t>(std::atoi(endpointText.c_str() + endpointText.rfind(':') + 1u));
+    }
     request.token.assign(token);
     request.uid = uid;
     return {};
@@ -394,6 +404,90 @@ namespace faf::remote
 
     // How long startup waits for the server's answer before telling the player.
     constexpr double kConnectSeconds = 15.0;
+
+    /**
+     * A host name's lookup on a thread of its own (the system's resolver blocks, for as long as DNS takes). The thread
+     * owns a share of this, so a start given up meanwhile only drops its own share.
+     */
+    struct SNameLookup
+    {
+      std::mutex lock;
+      bool done = false;
+      std::expected<net::SEndpoint, std::string> result = std::unexpected(std::string("not looked up yet"));
+    };
+
+    // Engine addition (in-game launcher): the stepped start's request, when it began, and its name lookup until done.
+    SServerConnectRequest sConnectRequest;
+    std::chrono::steady_clock::time_point sConnectStart;
+    bool sConnecting = false;
+    std::shared_ptr<SNameLookup> sLookup;
+
+    /** The endpoint `request` names, or why not; logs the address a host name stands for. */
+    std::expected<net::SEndpoint, std::string> FindServer(
+      const SServerConnectRequest& request,
+      const std::expected<net::SEndpoint, std::string>& server
+    )
+    {
+      if (!server) {
+        return std::unexpected("Can't find the game server " + request.endpoint + ": " + server.error() + ".");
+      }
+      if (server->Text() != request.endpoint) {
+        gpg::Logf("server session: %s is %s", request.endpoint.c_str(), server->Text().c_str());
+      }
+      return *server;
+    }
+
+    /** Opens the channel to `request`'s server at `server`; why not, or empty. */
+    std::string OpenSession(
+      const SServerConnectRequest& request,
+      const net::SEndpoint& server
+    )
+    {
+      sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), server);
+      // FAF_SERVER_LOCAL_ADDRESS (a test hook, unset for players): the client's socket on that one address (IPv4, or
+      // IPv6 in brackets) instead of every address, for a test machine that drops what any-address sockets send.
+      net::SEndpoint local;
+      if (const char* const address = std::getenv("FAF_SERVER_LOCAL_ADDRESS"); address != nullptr && *address != 0) {
+        if (!net::ParseEndpoint(std::string(address) + ":1", local)) { // the parser wants a port; the system picks one
+          return std::string("FAF_SERVER_LOCAL_ADDRESS isn't an address: ") + address;
+        }
+        local.port = 0;
+      }
+      if (auto opened = sSession->link.Open(local); !opened) {
+        return "Can't reach the game server: " + opened.error();
+      }
+      return {};
+    }
+
+    /** With the server's answer in: why it refused, or empty and the session's lobby UI started. */
+    std::string FinishSessionStart(
+      const std::string& endpoint,
+      bool (*const startLobbyUi)()
+    )
+    {
+      if (sSession->link.State() != net::CClientLink::EState::Connected) {
+        const auto refusal = sSession->link.Refusal();
+        if (refusal == net::EHandshakeRefusal::Version) {
+          return "The game server runs another version of the game's network protocol: this game can't play there.";
+        }
+        if (refusal == net::EHandshakeRefusal::NotAdmitted) {
+          return "The game server doesn't admit this player: no seat in its match, or the time to join is over.";
+        }
+        return "The game server refused this player" +
+          (refusal ? " (reason " + std::to_string(static_cast<int>(*refusal)) + ")" : std::string()) + ".";
+      }
+      gpg::Logf("Server session: connected to %s", endpoint.c_str());
+      sSession->channel.KeepAlive(); // the stall cover counts from the game thread's last pump
+      sSession->StartStallCover();
+
+      // The front end waits for the server's lobby signals (plan WP2.12): a task the UI side runs takes them and makes
+      // the lobby as GPGNet's commands would (moho/app/ServerLobbyUi.h); `InternalCreateLobby` takes
+      // `TakeServerLobbyConnector`.
+      if (startLobbyUi == nullptr || !startLobbyUi()) {
+        return "Unable to start the lobby.";
+      }
+      return {};
+    }
   } // namespace
 
   moho::INetConnector* TakeServerLobbyConnector()
@@ -555,6 +649,27 @@ namespace faf::remote
     return sSession != nullptr;
   }
 
+  void EndServerSession(
+    const int flushMs
+  )
+  {
+    sConnecting = false; // a stepped start still looking up its server's name is given up
+    sLookup.reset();
+    if (sSession == nullptr) {
+      client::ClearServerLaunch();
+      return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    while (sSession->channel.Up() &&
+           std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() < flushMs) {
+      sSession->channel.KeepAlive(); // pumps the link: the reliable messages left go out
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    sSession.reset(); // the stall cover stops with it
+    client::ClearServerLaunch();
+    gpg::Logf("Server session: ended; the next session is a lockstep one.");
+  }
+
   EServerSessionStart StartServerSession(
     const SServerConnectRequest& request,
     bool (*const startLobbyUi)(),
@@ -573,18 +688,14 @@ namespace faf::remote
       return EServerSessionStart::Failed;
     };
 
-    // Plan WP12.1: the channel first (one handshake, the token), then the lobby over it.
-    net::SEndpoint server;
-    if (!net::ParseEndpoint(request.endpoint, server)) {
-      return fail(
-        "The game server's address must be an IPv4 address and port (a.b.c.d:port) or an IPv6 address in brackets and "
-        "port ([address]:port): \"" +
-        request.endpoint + "\"."
-      );
+    // Plan WP12.1: the channel first (one handshake, the token), then the lobby over it. This start waits for the
+    // server's answer anyway, so a host name is looked up here, waiting too.
+    const auto server = FindServer(request, net::ResolveEndpoint(request.endpoint));
+    if (!server) {
+      return fail(server.error());
     }
-    sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), server);
-    if (auto opened = sSession->link.Open(); !opened) {
-      return fail("Can't reach the game server: " + opened.error());
+    if (std::string why = OpenSession(request, *server); !why.empty()) {
+      return fail(std::move(why));
     }
     const auto start = std::chrono::steady_clock::now();
     while (sSession->link.State() == net::CClientLink::EState::Connecting) {
@@ -594,22 +705,95 @@ namespace faf::remote
       sSession->link.Pump(NowUs());
       sSession->link.Wait(20);
     }
-    if (sSession->link.State() != net::CClientLink::EState::Connected) {
-      const auto refusal = sSession->link.Refusal();
-      return fail(
-        "The game server refused this player" +
-        (refusal ? " (reason " + std::to_string(static_cast<int>(*refusal)) + ")" : std::string()) + "."
-      );
+    if (std::string why = FinishSessionStart(request.endpoint, startLobbyUi); !why.empty()) {
+      return fail(std::move(why));
     }
-    gpg::Logf("Server session: connected to %s", request.endpoint.c_str());
-    sSession->channel.KeepAlive(); // the stall cover counts from the game thread's last pump
-    sSession->StartStallCover();
+    return EServerSessionStart::Started;
+  }
 
-    // The front end waits for the server's lobby signals (plan WP2.12): a task the UI side runs takes them and makes
-    // the lobby as GPGNet's commands would (moho/app/ServerLobbyUi.h); `InternalCreateLobby` takes
-    // `TakeServerLobbyConnector`.
-    if (startLobbyUi == nullptr || !startLobbyUi()) {
-      return fail("Unable to start the lobby.");
+  bool BeginServerSession(
+    const SServerConnectRequest& request,
+    std::string& error
+  )
+  {
+    if (sSession != nullptr || sConnecting) {
+      error = "a server session is already running";
+      return false;
+    }
+    gpg::Logf("Server session requested: %s as player %d", request.endpoint.c_str(), request.uid);
+    sConnectRequest = request;
+    sConnectStart = std::chrono::steady_clock::now();
+    sConnecting = true;
+    // The name is looked up on a thread of its own, so the game's frames go on meanwhile; PollServerSession opens the
+    // channel once it is done. An address (no name) is read at once.
+    auto lookup = std::make_shared<SNameLookup>();
+    sLookup = lookup;
+    std::thread([lookup, endpoint = request.endpoint] {
+      auto result = net::ResolveEndpoint(endpoint);
+      const std::lock_guard<std::mutex> lock(lookup->lock);
+      lookup->result = std::move(result);
+      lookup->done = true;
+    }).detach();
+    return true;
+  }
+
+  EServerSessionStart PollServerSession(
+    bool (*const startLobbyUi)(),
+    std::string& error
+  )
+  {
+    if (!sConnecting || (sSession == nullptr && sLookup == nullptr)) {
+      sConnecting = false;
+      error = "no server session is starting";
+      return EServerSessionStart::Failed;
+    }
+    const auto fail = [&](std::string text) {
+      gpg::Logf("Server session: %s", text.c_str());
+      error = std::move(text);
+      sSession.reset();
+      sLookup.reset();
+      sConnecting = false;
+      return EServerSessionStart::Failed;
+    };
+    const bool late =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - sConnectStart).count() > kConnectSeconds;
+    if (sLookup != nullptr) {
+      std::optional<std::expected<net::SEndpoint, std::string>> looked;
+      {
+        const std::lock_guard<std::mutex> lock(sLookup->lock);
+        if (sLookup->done) {
+          looked = sLookup->result;
+        }
+      }
+      if (!looked) {
+        if (late) {
+          return fail("Can't find the game server " + sConnectRequest.endpoint + ": the name lookup takes too long.");
+        }
+        return EServerSessionStart::NotRequested; // still looking up
+      }
+      sLookup.reset();
+      const auto server = FindServer(sConnectRequest, *looked);
+      if (!server) {
+        return fail(server.error());
+      }
+      if (std::string why = OpenSession(sConnectRequest, *server); !why.empty()) {
+        return fail(std::move(why));
+      }
+      sConnectStart = std::chrono::steady_clock::now(); // the server's answer gets its own time from here
+      return EServerSessionStart::NotRequested;
+    }
+    if (sSession->link.State() == net::CClientLink::EState::Connecting) {
+      if (late) {
+        return fail("The game server at " + sConnectRequest.endpoint + " doesn't answer.");
+      }
+      sSession->link.Pump(NowUs());
+      if (sSession->link.State() == net::CClientLink::EState::Connecting) {
+        return EServerSessionStart::NotRequested; // still waiting
+      }
+    }
+    sConnecting = false;
+    if (std::string why = FinishSessionStart(sConnectRequest.endpoint, startLobbyUi); !why.empty()) {
+      return fail(std::move(why));
     }
     return EServerSessionStart::Started;
   }

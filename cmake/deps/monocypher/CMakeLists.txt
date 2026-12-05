@@ -10,8 +10,10 @@ if(NOT EXISTS "${_monocypher_src}/monocypher.c")
   return()
 endif()
 
-add_library(faf_monocypher STATIC "${_monocypher_src}/monocypher.c")
-target_include_directories(faf_monocypher SYSTEM PUBLIC "${_monocypher_src}")
+# The optional Ed25519 (SHA-512) signatures too: the game checks a release's signed release.json
+# with them before it installs the release (moho/app/ReleaseSigning.h).
+add_library(faf_monocypher STATIC "${_monocypher_src}/monocypher.c" "${_monocypher_src}/optional/monocypher-ed25519.c")
+target_include_directories(faf_monocypher SYSTEM PUBLIC "${_monocypher_src}" "${_monocypher_src}/optional")
 if(FAFRE_PLATFORM_POSIX)
   target_compile_options(faf_monocypher PRIVATE -w)
 else()

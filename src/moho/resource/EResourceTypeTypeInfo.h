@@ -15,7 +15,7 @@ namespace moho
     RESTYPE_Max = 3,
   };
 
-  static_assert(sizeof(EResourceType) == 0x4, "EResourceType size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(EResourceType) == 0x4, "EResourceType size must be 0x4");
 
   class EResourceTypeTypeInfo final : public gpg::REnumType
   {
@@ -51,7 +51,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EResourceTypeTypeInfo) == 0x78, "EResourceTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EResourceTypeTypeInfo) == 0x78, "EResourceTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BC95F0 (FUN_00BC95F0, register_EResourceTypeTypeInfo)

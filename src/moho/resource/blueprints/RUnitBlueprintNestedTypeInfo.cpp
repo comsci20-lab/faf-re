@@ -308,7 +308,7 @@ namespace
     storage.reserve(requiredCount);
   }
 
-  static_assert(sizeof(VectorFloatReflectionType) == 0x68, "VectorFloatReflectionType size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(VectorFloatReflectionType) == 0x68, "VectorFloatReflectionType size must be 0x68");
 
   /**
    * Address: 0x00BF32C0 (FUN_00BF32C0, atexit destructor of the RUnitBlueprintGeneralTypeInfo object)

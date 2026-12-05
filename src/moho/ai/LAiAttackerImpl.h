@@ -68,6 +68,6 @@ namespace moho
     CAiAttackerImpl* cImpl;    // +0x1C
   };
 
-  static_assert(offsetof(LAiAttackerImpl, cImpl) == 0x1C, "LAiAttackerImpl::cImpl offset must be 0x1C");
-  static_assert(sizeof(LAiAttackerImpl) == 0x20, "LAiAttackerImpl size must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(LAiAttackerImpl, cImpl) == 0x1C, "LAiAttackerImpl::cImpl offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(LAiAttackerImpl) == 0x20, "LAiAttackerImpl size must be 0x20");
 } // namespace moho

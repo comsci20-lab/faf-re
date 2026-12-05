@@ -621,6 +621,14 @@ namespace LuaPlus
     LuaObject GetByName(const char* name) const;
 
     /**
+     * Engine addition (lua_FastBindings): the slot `GetByName` reads, without building a LuaObject
+     * (no link into the state's object list). The same interned-key search and raw table read;
+     * nullptr where `GetByName` answers nil because no such string exists. The pointer is good until
+     * the table changes or the collector runs.
+     */
+    [[nodiscard]] const TObject* RawSlotByName(const char* name) const;
+
+    /**
      * Address: 0x00908F60 (FUN_00908F60, LuaPlus::LuaObject::operator[])
      *
      * What it does:
@@ -951,7 +959,7 @@ namespace LuaPlus
     LuaState* m_state;  // Owning root LuaState wrapper.
     TObject m_object;   // Cached tagged Lua value payload.
   };
-  static_assert(sizeof(LuaObject) == 0x14, "LuaObject must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(LuaObject) == 0x14, "LuaObject must be 0x14");
 
   class LuaStackObject
   {
@@ -1049,7 +1057,7 @@ namespace LuaPlus
     LuaState* m_state;    // Wrapper state that owns the stack view.
     int32_t m_stackIndex; // Lua stack index captured by this view.
   };
-  static_assert(sizeof(LuaStackObject) == 0x08, "LuaStackObject must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(LuaStackObject) == 0x08, "LuaStackObject must be 0x08");
 
   class LuaState
   {
@@ -1277,7 +1285,7 @@ namespace LuaPlus
     LuaObject::MiniLuaObject m_headObject; // Sentinel head for live LuaObject intrusive list.
     LuaObject::MiniLuaObject m_tailObject; // Sentinel tail for live LuaObject intrusive list.
   };
-  static_assert(sizeof(LuaState) == 0x34, "LuaState must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(LuaState) == 0x34, "LuaState must be 0x34");
 
   /**
    * Address: 0x00456AE0 (FUN_00456AE0, sub_456AE0)
@@ -1513,7 +1521,7 @@ namespace LuaPlus
     lua_State* m_state; // +0x00
     int m_stackTop;     // +0x04
   };
-  static_assert(sizeof(LuaAutoBlock) == 0x08, "LuaAutoBlock size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(LuaAutoBlock) == 0x08, "LuaAutoBlock size must be 0x08");
 
   template <class Ret = void>
   class LuaFunction : public LuaObject

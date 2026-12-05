@@ -67,9 +67,23 @@ namespace
  * The task dispatcher reaches Entity::TaskTick (0x00679C40), whose final
  * virtual call dispatches here through the Entity subobject's slot 20.
  */
+bool sim_PoseLoadEarly = true;
+moho::TConVar<bool> gTConVar_sim_PoseLoadEarly(
+  "sim_PoseLoadEarly",
+  "A unit asks for its animation data early in its tick, so it arrives while the unit moves (same results).",
+  &sim_PoseLoadEarly
+);
+
 int Unit::MotionTick()
 {
   SimulationRef->Logf("0x%08x's motion tick.\n", id_);
+
+  // Engine addition (sim_PoseLoadEarly): the manipulator update below reads the actor, its pose and its manipulators;
+  // asked for now, a part at a time, they arrive while the unit moves.
+  const bool loadPoseEarly = sim_PoseLoadEarly && AniActor != nullptr;
+  if (loadPoseEarly) {
+    AniActor->LoadForUpdate(0);
+  }
 
   {
     FAF_PROFILE_ZONE_NAMED("Unit::PreMotion");
@@ -85,12 +99,20 @@ int Unit::MotionTick()
     --mUnitVarDat.mStunTicks;
   }
 
+  if (loadPoseEarly) {
+    AniActor->LoadForUpdate(1);
+  }
+
   int motionResult = static_cast<int>(TASKSTATUS_Wait);
   {
     FAF_PROFILE_ZONE_NAMED("Unit::Motion");
     if (UnitMotion != nullptr) {
       motionResult = static_cast<int>(UnitMotion->MotionTick());
     }
+  }
+
+  if (loadPoseEarly) {
+    AniActor->LoadForUpdate(2);
   }
 
   {
@@ -443,4 +465,82 @@ bool Unit::PrepareMove(
   inOutPos->y = bestCandidatePos.y;
   inOutPos->z = bestCandidatePos.z;
   return true;
+}
+
+/**
+ * Engine addition (Unit.h): rings around the target's centre from the outside in. Land builders only, so the
+ * footprint is the unit's own (`PrepareMove` widens an air unit's). Only products and sums of floats are compared, so
+ * every platform picks the same spot.
+ */
+bool Unit::PrepareMoveWithinReach(
+  Wm3::Vector3f* const inOutPos,
+  const gpg::Rect2f& skirtRect,
+  const float reach,
+  const bool useWholeMap
+)
+{
+  if (inOutPos == nullptr || !(reach > 0.0f)) {
+    return false;
+  }
+  Sim* const sim = SimulationRef;
+  if (sim == nullptr || sim->mMapData == nullptr || sim->mOGrid == nullptr) {
+    return false;
+  }
+
+  const SFootprint& footprint = GetFootprint();
+  const ELayer moveLayer = mVarDat.mLayerMask;
+  const float halfSizeX = static_cast<float>(footprint.mSizeX) * 0.5f;
+  const float halfSizeZ = static_cast<float>(footprint.mSizeZ) * 0.5f;
+  const int centreX = fa::RoundToInt(inOutPos->x - halfSizeX);
+  const int centreZ = fa::RoundToInt(inOutPos->z - halfSizeZ);
+  const float centreWorldX = inOutPos->x;
+  const float centreWorldZ = inOutPos->z;
+  // Half a cell inside the reach: the spot's centre may sit anywhere in its cell once the unit stands there.
+  const float limit = reach - 0.75f;
+  if (!(limit > 0.0f)) {
+    return false;
+  }
+  const float limitSq = limit * limit;
+
+  const Wm3::Vector3f unitPosition = GetPosition();
+  constexpr int kMaxRing = 64;
+  const int outerRing = std::min(kMaxRing, static_cast<int>(limit) + 1);
+  for (int ring = outerRing; ring >= 1; --ring) {
+    bool found = false;
+    float bestDistanceSq = gpg::pInf;
+    Wm3::Vector3f bestPos{};
+    for (int dx = -ring; dx <= ring; ++dx) {
+      const int stepZ = (dx == -ring || dx == ring) ? 1 : (2 * ring);
+      for (int dz = -ring; dz <= ring; dz += stepZ) {
+        const SOCellPos cell{static_cast<std::int16_t>(centreX + dx), static_cast<std::int16_t>(centreZ + dz)};
+        const Wm3::Vector3f worldPos{
+          static_cast<float>(cell.x) + halfSizeX,
+          0.0f,
+          static_cast<float>(cell.z) + halfSizeZ,
+        };
+        const float offX = worldPos.x - centreWorldX;
+        const float offZ = worldPos.z - centreWorldZ;
+        if ((offX * offX) + (offZ * offZ) > limitSq) {
+          continue;
+        }
+        if (!IsPrepareMoveCandidateValid(*this, footprint, moveLayer, cell, worldPos, skirtRect, useWholeMap)) {
+          continue;
+        }
+        const float ux = worldPos.x - unitPosition.x;
+        const float uz = worldPos.z - unitPosition.z;
+        const float distanceSq = (ux * ux) + (uz * uz);
+        if (distanceSq < bestDistanceSq) {
+          bestDistanceSq = distanceSq;
+          bestPos = worldPos;
+          found = true;
+        }
+      }
+    }
+    if (found) {
+      inOutPos->x = bestPos.x;
+      inOutPos->z = bestPos.z;
+      return true;
+    }
+  }
+  return false;
 }

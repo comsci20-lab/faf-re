@@ -82,15 +82,18 @@ namespace moho
     CD3DVertexSheet* CreateVertexSheet();
   };
 
-  static_assert(offsetof(BeamDrawContext, sheet) == 0x00, "BeamDrawContext::sheet offset must be 0x00");
-  static_assert(offsetof(BeamDrawContext, maxQuadCount) == 0x04, "BeamDrawContext::maxQuadCount offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(BeamDrawContext, sheet) == 0x00, "BeamDrawContext::sheet offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
+    offsetof(BeamDrawContext, maxQuadCount) == 0x04,
+    "BeamDrawContext::maxQuadCount offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(BeamDrawContext, maxVertexCount) == 0x08,
     "BeamDrawContext::maxVertexCount offset must be 0x08"
   );
-  static_assert(offsetof(BeamDrawContext, quadCount) == 0x0C, "BeamDrawContext::quadCount offset must be 0x0C");
-  static_assert(offsetof(BeamDrawContext, writeCursor) == 0x10, "BeamDrawContext::writeCursor offset must be 0x10");
-  static_assert(sizeof(BeamDrawContext) == 0x14, "BeamDrawContext size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(BeamDrawContext, quadCount) == 0x0C, "BeamDrawContext::quadCount offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(BeamDrawContext, writeCursor) == 0x10, "BeamDrawContext::writeCursor offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(BeamDrawContext) == 0x14, "BeamDrawContext size must be 0x14");
 
   using TextureSheetHandle = std::shared_ptr<ID3DTextureSheet>;
 
@@ -110,10 +113,10 @@ namespace moho
     std::int32_t blendMode = 0;  // +0x10
   };
 
-  static_assert(offsetof(SBeamBucketKey, texture0) == 0x00, "SBeamBucketKey::texture0 offset must be 0x00");
-  static_assert(offsetof(SBeamBucketKey, texture1) == 0x08, "SBeamBucketKey::texture1 offset must be 0x08");
-  static_assert(offsetof(SBeamBucketKey, blendMode) == 0x10, "SBeamBucketKey::blendMode offset must be 0x10");
-  static_assert(sizeof(SBeamBucketKey) == 0x14, "SBeamBucketKey size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamBucketKey, texture0) == 0x00, "SBeamBucketKey::texture0 offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamBucketKey, texture1) == 0x08, "SBeamBucketKey::texture1 offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamBucketKey, blendMode) == 0x10, "SBeamBucketKey::blendMode offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SBeamBucketKey) == 0x14, "SBeamBucketKey size must be 0x14");
 
   /**
    * What it does:
@@ -163,15 +166,15 @@ namespace moho
     float vShift;                      // +0x38
   };
 
-  static_assert(offsetof(SBeamVertex, worldPosition) == 0x00, "SBeamVertex::worldPosition offset must be 0x00");
-  static_assert(offsetof(SBeamVertex, axis) == 0x0C, "SBeamVertex::axis offset must be 0x0C");
-  static_assert(offsetof(SBeamVertex, width) == 0x18, "SBeamVertex::width offset must be 0x18");
-  static_assert(offsetof(SBeamVertex, color) == 0x1C, "SBeamVertex::color offset must be 0x1C");
-  static_assert(offsetof(SBeamVertex, sideSign) == 0x2C, "SBeamVertex::sideSign offset must be 0x2C");
-  static_assert(offsetof(SBeamVertex, repeatCoord) == 0x30, "SBeamVertex::repeatCoord offset must be 0x30");
-  static_assert(offsetof(SBeamVertex, uShift) == 0x34, "SBeamVertex::uShift offset must be 0x34");
-  static_assert(offsetof(SBeamVertex, vShift) == 0x38, "SBeamVertex::vShift offset must be 0x38");
-  static_assert(sizeof(SBeamVertex) == 0x3C, "SBeamVertex size must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, worldPosition) == 0x00, "SBeamVertex::worldPosition offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, axis) == 0x0C, "SBeamVertex::axis offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, width) == 0x18, "SBeamVertex::width offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, color) == 0x1C, "SBeamVertex::color offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, sideSign) == 0x2C, "SBeamVertex::sideSign offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, repeatCoord) == 0x30, "SBeamVertex::repeatCoord offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, uShift) == 0x34, "SBeamVertex::uShift offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(SBeamVertex, vShift) == 0x38, "SBeamVertex::vShift offset must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(SBeamVertex) == 0x3C, "SBeamVertex size must be 0x3C");
 
   using BeamVertexArray = fa::vector<SBeamVertex>;
 
@@ -201,17 +204,23 @@ namespace moho
     std::int32_t zMode = 0;            // +0x38
   };
 
-  static_assert(offsetof(SParticleBucketKey, sortScalar) == 0x00, "SParticleBucketKey::sortScalar offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SParticleBucketKey, sortScalar) == 0x00,
+    "SParticleBucketKey::sortScalar offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SParticleBucketKey, dragEnabled) == 0x04,
     "SParticleBucketKey::dragEnabled offset must be 0x04"
   );
-  static_assert(offsetof(SParticleBucketKey, texture0) == 0x08, "SParticleBucketKey::texture0 offset must be 0x08");
-  static_assert(offsetof(SParticleBucketKey, texture1) == 0x10, "SParticleBucketKey::texture1 offset must be 0x10");
-  static_assert(offsetof(SParticleBucketKey, tag) == 0x18, "SParticleBucketKey::tag offset must be 0x18");
-  static_assert(offsetof(SParticleBucketKey, blendMode) == 0x34, "SParticleBucketKey::blendMode offset must be 0x34");
-  static_assert(offsetof(SParticleBucketKey, zMode) == 0x38, "SParticleBucketKey::zMode offset must be 0x38");
-  static_assert(sizeof(SParticleBucketKey) == 0x3C, "SParticleBucketKey size must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(SParticleBucketKey, texture0) == 0x08, "SParticleBucketKey::texture0 offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SParticleBucketKey, texture1) == 0x10, "SParticleBucketKey::texture1 offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SParticleBucketKey, tag) == 0x18, "SParticleBucketKey::tag offset must be 0x18");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SParticleBucketKey, blendMode) == 0x34,
+    "SParticleBucketKey::blendMode offset must be 0x34"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SParticleBucketKey, zMode) == 0x38, "SParticleBucketKey::zMode offset must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(SParticleBucketKey) == 0x3C, "SParticleBucketKey size must be 0x3C");
 
   /**
    * What it does:
@@ -241,12 +250,12 @@ namespace moho
     std::int32_t blendMode = 0; // +0x30
   };
 
-  static_assert(offsetof(STrailBucketKey, sortScalar) == 0x00, "STrailBucketKey::sortScalar offset must be 0x00");
-  static_assert(offsetof(STrailBucketKey, texture0) == 0x04, "STrailBucketKey::texture0 offset must be 0x04");
-  static_assert(offsetof(STrailBucketKey, texture1) == 0x0C, "STrailBucketKey::texture1 offset must be 0x0C");
-  static_assert(offsetof(STrailBucketKey, tag) == 0x14, "STrailBucketKey::tag offset must be 0x14");
-  static_assert(offsetof(STrailBucketKey, blendMode) == 0x30, "STrailBucketKey::blendMode offset must be 0x30");
-  static_assert(sizeof(STrailBucketKey) == 0x34, "STrailBucketKey size must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(STrailBucketKey, sortScalar) == 0x00, "STrailBucketKey::sortScalar offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(STrailBucketKey, texture0) == 0x04, "STrailBucketKey::texture0 offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(STrailBucketKey, texture1) == 0x0C, "STrailBucketKey::texture1 offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(STrailBucketKey, tag) == 0x14, "STrailBucketKey::tag offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(STrailBucketKey, blendMode) == 0x30, "STrailBucketKey::blendMode offset must be 0x30");
+  FAF_LAYOUT_ASSERT(sizeof(STrailBucketKey) == 0x34, "STrailBucketKey size must be 0x34");
 
   // The two `ParticleTechniqueSelection*Runtime` structs that used to sit here
   // were not types. They duplicated, field for field, the leading 0x30 / 0x34

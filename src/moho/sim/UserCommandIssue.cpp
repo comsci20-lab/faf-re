@@ -10,6 +10,8 @@
 #include "moho/sim/CSimConCommand.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/command/ClientOnlyIds.h"
+#include "moho/sim/PlannedFactoryProxy.h"
 
 #include <algorithm>
 #include <array>
@@ -423,6 +425,9 @@ namespace moho
   )
   {
     CWldSession* const session = WLD_GetActiveSession();
+    if (session == nullptr) {
+      return;
+    }
     auto* const playableMap = session->mWldMap->mTerrainRes->mMap;
 
     bool shouldRetarget = (target.targetType == UserTargetType::None);
@@ -497,6 +502,29 @@ namespace moho
     // which is the same shape `ISSUE_DecreaseCommandCount` already uses for
     // its own `resultCookie`. Passing the command id instead put a command id
     // where the drain expects a beat.
+    // Engine addition (`ui_FactoryPreOrders`): a planned factory's rally line keeps its order here; the
+    // driver call below is dropped before the stream (ClientOnlyIds.h), the local event still moves the line.
+    if (IsClientOnlyCommand(static_cast<std::int32_t>(helper->mConstantData.cmd))) {
+      const Wm3::Vector3<float> position = ResolvePositionFromTarget(target);
+      const SSTITarget newTarget = ConvertUserCommandTargetToSSTITarget(target);
+      PlannedFactoryManager::Get().OnRallyHelperRetargeted(
+        static_cast<std::int32_t>(helper->mConstantData.cmd), newTarget, Vector3f{position.x, position.y, position.z}
+      );
+      // The line is drawn from the helper's data. No sim answer comes to settle it, so it is set here, and
+      // the local event below finds it already there.
+      helper->mVariableData.mTarget1 = newTarget;
+      helper->mVariableDataDirty = 1u;
+    } else if (
+      IsFactoryPreOrdersEnabled() && target.targetType == UserTargetType::Position &&
+      ResolveCommandIssueHelperCommandType(*helper) == EUnitCommandType::UNITCOMMAND_BuildMobile
+    ) {
+      // Engine addition (`ui_FactoryPreOrders`): a planned factory follows its engineer's build order.
+      const Wm3::Vector3<float> position = ResolvePositionFromTarget(target);
+      PlannedFactoryManager::Get().OnBuildOrderMoved(
+        *session, static_cast<std::int32_t>(helper->mConstantData.cmd), Vector3f{position.x, position.y, position.z}
+      );
+    }
+
     CmdId resultCookie = helper->mConstantData.cmd;
     if (ISTIDriver* const simDriver = WLD_GetDriver()) {
       resultCookie =
@@ -741,10 +769,42 @@ namespace moho
   void ISSUE_Command(
     const gpg::fastvector<UserUnit*>& units,
     SSTICommandIssueData data,
-    const bool clearQueue
+    const bool clearQueue,
+    const bool notifyUi
   )
   {
     CWldSession* const session = WLD_GetActiveSession();
+    if (session == nullptr) {
+      return;
+    }
+
+    // Engine addition (`ui_FactoryPreOrders`): a planned factory is a client-only unit. Its part of the
+    // order waits on it for the real factory, and the rest of the selection gets the order without it.
+    if (PlannedFactoryManager::AnyPlannedProxyUnit(units)) {
+      gpg::fastvector<UserUnit*> proxyUnits{};
+      gpg::fastvector<UserUnit*> realUnits{};
+      for (UserUnit* const unit : units) {
+        (PlannedFactoryManager::IsPlannedProxyUnit(unit) ? proxyUnits : realUnits).push_back(unit);
+      }
+      (void)PlannedFactoryManager::Get().OnProxyCommand(*session, proxyUnits, data, clearQueue);
+      if (!realUnits.empty()) {
+        ISSUE_Command(realUnits, data, clearQueue);
+      } else {
+        UI_OnCommandIssued(units, data, clearQueue);
+        session->DirtyCommandGraph();
+      }
+      return;
+    }
+
+    // Engine addition (`ui_FactoryPreOrders`): an order aimed at a planned factory. An assist goes to an
+    // engineer that will build it, a move to its spot; anything else has nothing to aim at.
+    if (
+      data.mTarget.mType == EAiTargetType::AITARGET_Entity &&
+      IsClientOnlyUnitId(static_cast<std::uint32_t>(data.mTarget.mEnt)) &&
+      !PlannedFactoryManager::Get().RetargetFromPlannedFactory(*session, data)
+    ) {
+      return;
+    }
 
     // mManager == sWldSession->mSessionRes1 in the binary (0x008B01AD/+0x3FC).
     CommandManager* const commandManager = session->mCommandManager;
@@ -803,11 +863,74 @@ namespace moho
       return; // No-rush rejection; the by-value `data` destructs on return.
     }
 
+    // A replay viewer can focus an army and select its units, but issues nothing: no pre-orders there.
+    const bool routePreOrders = (ui_TransportPreOrders != 0) && !session->IsReplay &&
+      (data.mCommandType != EUnitCommandType::UNITCOMMAND_TransportUnloadSpecificUnits) &&
+      (data.mCommandType != EUnitCommandType::UNITCOMMAND_DetachFromTransport);
+
+    gpg::fastvector<UserUnit*> simUnits{};
+    const gpg::fastvector<UserUnit*>* commandUnits = &units;
+
+    if (routePreOrders) {
+      // Engine addition: If any units are currently attached to a transport (and not PODs/Carriers),
+      // in vanilla SupCom lockstep sim (SimPrivate.h) carried units cannot receive commands.
+      // We route transport passengers into client-side pre-orders that dispatch on disembark.
+      gpg::fastvector<UserUnit*> attachedUnits{};
+      static const fa::string kTransportCategory("TRANSPORTATION");
+      static const fa::string kCarrierCategory("CARRIER");
+      static const fa::string kPodCategory("POD");
+
+      for (UserUnit* const unit : units) {
+        if (unit == nullptr) {
+          continue;
+        }
+        UserEntity* const parent = unit->GetAttachmentParent();
+        if (
+          parent != nullptr && parent->IsInCategory(kTransportCategory) && !parent->IsInCategory(kCarrierCategory) &&
+          !unit->IsInCategory(kPodCategory)
+        ) {
+          attachedUnits.push_back(unit);
+        } else {
+          simUnits.push_back(unit);
+        }
+      }
+
+      if (!attachedUnits.empty()) {
+        gpg::Logf(
+          "[TransportPreOrders] Queuing cmd=%d for %zu attached unit(s) at (%.1f, %.1f, %.1f) clear=%d",
+          static_cast<int>(data.mCommandType),
+          attachedUnits.size(),
+          data.mTarget.mPos.x,
+          data.mTarget.mPos.y,
+          data.mTarget.mPos.z,
+          clearQueue ? 1 : 0
+        );
+        // When units on the ground share the order, the cargo part gets an id of its own: with the
+        // shared id, deleting or dragging it would find the ground units' command first and never
+        // reach the pre-order.
+        SSTICommandIssueData preOrder = data;
+        if (!simUnits.empty()) {
+          preOrder.nextCommandId = 0;
+        }
+        UserUnit::QueueTransportPreOrders(attachedUnits, preOrder, clearQueue);
+      }
+
+      if (!attachedUnits.empty() && simUnits.empty()) {
+        if (notifyUi) {
+          UI_OnCommandIssued(units, data, clearQueue);
+        }
+        session->DirtyCommandGraph();
+        return;
+      }
+
+      commandUnits = &simUnits;
+    }
+
     // The driver returns the beat that acknowledges this issue. Queue edits
     // and the helper's retirement use that beat (0x008B0405/0x008B0451),
     // while the published command keeps its packed source/id identity.
     BVSet<EntId, EntIdUniverse> issuedEntitySet{};
-    func_DecodeEntIdSet(issuedEntitySet, units);
+    func_DecodeEntIdSet(issuedEntitySet, *commandUnits);
 
     const CmdId issueBeat = WLD_GetDriver()->IssueCommand(issuedEntitySet, data, clearQueue);
 
@@ -853,7 +976,7 @@ namespace moho
     // construction panel - even though this call already had the right
     // answer: the run's own log shows twenty `BuildMobile` orders issued with
     // `clear=0` while the notification said otherwise.
-    for (UserUnit* const unit : units) {
+    for (UserUnit* const unit : *commandUnits) {
       UserCommandQueue* const unitManager = unit->GetCommandQueue();
       if (unitManager == nullptr) {
         continue;
@@ -872,7 +995,20 @@ namespace moho
       UserUnitManagerAdd(unitManager, commandHelper, issueBeat, data.mIndex);
     }
 
-    UI_OnCommandIssued(units, data, clearQueue);
+    // Engine addition (`ui_FactoryPreOrders`): an engineer's factory order makes a planned factory.
+    if (data.mCommandType == EUnitCommandType::UNITCOMMAND_BuildMobile && IsFactoryPreOrdersEnabled()) {
+      PlannedFactoryManager::Get().OnBuildOrderIssued(
+        *session,
+        *commandUnits,
+        static_cast<std::int32_t>(commandConstantData.cmd),
+        data.mBlueprint,
+        Vector3f{data.mTarget.mPos.x, data.mTarget.mPos.y, data.mTarget.mPos.z}
+      );
+    }
+
+    if (notifyUi) {
+      UI_OnCommandIssued(units, data, clearQueue);
+    }
     session->DirtyCommandGraph();
   }
 } // namespace moho

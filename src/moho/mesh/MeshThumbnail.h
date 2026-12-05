@@ -89,12 +89,12 @@ namespace moho
     std::shared_ptr<ID3DTextureSheet> outputSheet;   // +0x300
   };
 
-  static_assert(offsetof(MeshThumbnail, requestId) == 0x08, "MeshThumbnail::requestId offset must be 0x08");
-  static_assert(offsetof(MeshThumbnail, camera) == 0x10, "MeshThumbnail::camera offset must be 0x10");
-  static_assert(offsetof(MeshThumbnail, meshInstance) == 0x2D8, "MeshThumbnail::meshInstance offset must be 0x2D8");
-  static_assert(offsetof(MeshThumbnail, orientation) == 0x2DC, "MeshThumbnail::orientation offset must be 0x2DC");
-  static_assert(offsetof(MeshThumbnail, color) == 0x2EC, "MeshThumbnail::color offset must be 0x2EC");
-  static_assert(offsetof(MeshThumbnail, outputRect) == 0x2F0, "MeshThumbnail::outputRect offset must be 0x2F0");
-  static_assert(offsetof(MeshThumbnail, outputSheet) == 0x300, "MeshThumbnail::outputSheet offset must be 0x300");
-  static_assert(sizeof(MeshThumbnail) == 0x308, "MeshThumbnail size must be 0x308");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, requestId) == 0x08, "MeshThumbnail::requestId offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, camera) == 0x10, "MeshThumbnail::camera offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, meshInstance) == 0x2D8, "MeshThumbnail::meshInstance offset must be 0x2D8");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, orientation) == 0x2DC, "MeshThumbnail::orientation offset must be 0x2DC");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, color) == 0x2EC, "MeshThumbnail::color offset must be 0x2EC");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, outputRect) == 0x2F0, "MeshThumbnail::outputRect offset must be 0x2F0");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, outputSheet) == 0x300, "MeshThumbnail::outputSheet offset must be 0x300");
+  FAF_LAYOUT_ASSERT(sizeof(MeshThumbnail) == 0x308, "MeshThumbnail size must be 0x308");
 } // namespace moho

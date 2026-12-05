@@ -998,6 +998,7 @@ namespace moho
         watchedBone != nullptr
       ) {
         watchedBone->mSkipNextInterp = 1;
+        mOwnerActor->mPose->NoteBoneWritten();
       }
     }
   }

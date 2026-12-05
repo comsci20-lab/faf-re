@@ -29,14 +29,14 @@ namespace moho
     float b; // +0x08
     float a; // +0x0C
   };
-  static_assert(sizeof(RangeRingColor) == 0x10, "RangeRingColor size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(RangeRingColor) == 0x10, "RangeRingColor size must be 0x10");
 
   struct RangeRingRadiusParams
   {
     float radius;          // +0x00
     float thicknessScalar; // +0x04
   };
-  static_assert(sizeof(RangeRingRadiusParams) == 0x08, "RangeRingRadiusParams size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(RangeRingRadiusParams) == 0x08, "RangeRingRadiusParams size must be 0x08");
 
   /**
    * Profile payload consumed by the three ring-render passes
@@ -70,17 +70,20 @@ namespace moho
     RangeRingRadiusParams mOuterRingParams; // +0x80
   };
 
-  static_assert(offsetof(SRangeRenderProfile, mExtractorName) == 0x00, "SRangeRenderProfile::mExtractorName");
-  static_assert(offsetof(SRangeRenderProfile, mCategoryFilter) == 0x20, "SRangeRenderProfile::mCategoryFilter");
-  static_assert(offsetof(SRangeRenderProfile, mBuildRingColor) == 0x48, "SRangeRenderProfile::mBuildRingColor");
-  static_assert(offsetof(SRangeRenderProfile, mSelectedRingColor) == 0x58, "SRangeRenderProfile::mSelectedRingColor");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mExtractorName) == 0x00, "SRangeRenderProfile::mExtractorName");
+  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mCategoryFilter) == 0x20, "SRangeRenderProfile::mCategoryFilter");
+  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mBuildRingColor) == 0x48, "SRangeRenderProfile::mBuildRingColor");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SRangeRenderProfile, mSelectedRingColor) == 0x58,
+    "SRangeRenderProfile::mSelectedRingColor"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SRangeRenderProfile, mHighlightedRingColor) == 0x68,
     "SRangeRenderProfile::mHighlightedRingColor"
   );
-  static_assert(offsetof(SRangeRenderProfile, mInnerRingParams) == 0x78, "SRangeRenderProfile::mInnerRingParams");
-  static_assert(offsetof(SRangeRenderProfile, mOuterRingParams) == 0x80, "SRangeRenderProfile::mOuterRingParams");
-  static_assert(sizeof(SRangeRenderProfile) == 0x88, "SRangeRenderProfile size must be 0x88");
+  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mInnerRingParams) == 0x78, "SRangeRenderProfile::mInnerRingParams");
+  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mOuterRingParams) == 0x80, "SRangeRenderProfile::mOuterRingParams");
+  FAF_LAYOUT_ASSERT(sizeof(SRangeRenderProfile) == 0x88, "SRangeRenderProfile size must be 0x88");
 
   /**
    * The registry of range profiles, keyed on the extractor name the profile
@@ -95,8 +98,8 @@ namespace moho
    * `SRangeRenderProfile` is 8-aligned, because `EntityCategorySet` is.
    */
   using SRangeRenderProfileMap = fa::map<fa::string, SRangeRenderProfile>;
-  static_assert(sizeof(SRangeRenderProfileMap) == 0x0C, "SRangeRenderProfileMap size must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SRangeRenderProfileMap) == 0x0C, "SRangeRenderProfileMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     sizeof(SRangeRenderProfileMap::value_type) == 0xA8,
     "SRangeRenderProfileMap::value_type size must be 0xA8"
   );
@@ -190,15 +193,15 @@ namespace moho
     CRenFrame mFrame;                                               // +0x4C
   };
 
-  static_assert(offsetof(RangeRenderer, mRangeProfiles) == 0x04, "RangeRenderer::mRangeProfiles");
-  static_assert(offsetof(RangeRenderer, mVisibleProfiles) == 0x10, "RangeRenderer::mVisibleProfiles");
-  static_assert(offsetof(RangeRenderer, mIndexCount) == 0x20, "RangeRenderer::mIndexCount");
-  static_assert(offsetof(RangeRenderer, mVertexCount) == 0x24, "RangeRenderer::mVertexCount");
-  static_assert(offsetof(RangeRenderer, mGeometry) == 0x28, "RangeRenderer::mGeometry");
-  static_assert(offsetof(RangeRenderer, mDynamicRingVertexCount) == 0x40, "RangeRenderer::mDynamicRingVertexCount");
-  static_assert(offsetof(RangeRenderer, mDynamicVertexBuffer) == 0x44, "RangeRenderer::mDynamicVertexBuffer");
-  static_assert(offsetof(RangeRenderer, mFrame) == 0x4C, "RangeRenderer::mFrame");
-  static_assert(sizeof(RangeRenderer) == 0x94, "RangeRenderer size must be 0x94");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mRangeProfiles) == 0x04, "RangeRenderer::mRangeProfiles");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mVisibleProfiles) == 0x10, "RangeRenderer::mVisibleProfiles");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mIndexCount) == 0x20, "RangeRenderer::mIndexCount");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mVertexCount) == 0x24, "RangeRenderer::mVertexCount");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mGeometry) == 0x28, "RangeRenderer::mGeometry");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mDynamicRingVertexCount) == 0x40, "RangeRenderer::mDynamicRingVertexCount");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mDynamicVertexBuffer) == 0x44, "RangeRenderer::mDynamicVertexBuffer");
+  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mFrame) == 0x4C, "RangeRenderer::mFrame");
+  FAF_LAYOUT_ASSERT(sizeof(RangeRenderer) == 0x94, "RangeRenderer size must be 0x94");
 
   /**
    * Address: 0x007EE5A0 (FUN_007EE5A0, sub_7EE5A0)

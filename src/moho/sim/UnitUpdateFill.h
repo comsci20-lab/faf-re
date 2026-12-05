@@ -23,8 +23,31 @@ namespace moho
   /// the allocations land on worker threads (the engine allocator is thread-safe) and in a
   /// different order, and every byte the client reads is the serial one.
   extern bool sim_SyncInPlace;
+  extern bool sim_SyncBuildOnce;
   extern bool sim_ParallelSyncHeap;
   extern bool sim_ParallelEntitySync;
+  extern bool sim_ParallelSyncWalk;
+
+  /// Engine addition (`sim_ParallelSyncWalk`): what a worker found out about one entity of the sync walk.
+  struct SSyncWalkResult
+  {
+    enum class EKind : std::uint8_t
+    {
+      Serial,  // the sim thread calls `Entity::Sync`
+      Nothing, // `Entity::Sync` would publish nothing; its other effects are done
+      Records, // `Entity::Sync` would publish the two records below; its other effects are done
+    };
+    EKind mKind = EKind::Serial;
+    std::uint8_t mRequestRefreshUI = 0;
+    EntId mEntityId = 0;
+    const SSTIUnitVariableData* mUnitData = nullptr;
+    const SSTIEntityVariableData* mEntityData = nullptr;
+  };
+
+  /// Appends the two records of a `Records` result, their copies left to `CUnitUpdateFills::Finish`. False
+  /// when records are not being deferred (nothing was appended). The caller reserved room for every record of the walk,
+  /// as a vector holding a record that isn't constructed yet must not grow.
+  [[nodiscard]] bool QueueSyncWalkRecords(SSyncData* syncData, const SSyncWalkResult& result);
 
   /**
    * Engine addition, not in the binary: what `ReconBlip::SyncInterface` writes over a unit-update

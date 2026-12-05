@@ -21,8 +21,8 @@ namespace gpg
     [[nodiscard]] bool ContainsRect(int x, int z, int w, int h) const;
   };
 
-  static_assert(offsetof(Array2D, mData) == 0x00, "Array2D::mData offset must be 0x00");
-  static_assert(offsetof(Array2D, mSizeX) == 0x04, "Array2D::mSizeX offset must be 0x04");
-  static_assert(offsetof(Array2D, mSizeY) == 0x08, "Array2D::mSizeY offset must be 0x08");
-  static_assert(sizeof(Array2D) == 0x0C, "Array2D size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(Array2D, mData) == 0x00, "Array2D::mData offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(Array2D, mSizeX) == 0x04, "Array2D::mSizeX offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Array2D, mSizeY) == 0x08, "Array2D::mSizeY offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(Array2D) == 0x0C, "Array2D size must be 0x0C");
 } // namespace gpg

@@ -1,19 +1,26 @@
+#include "moho/ai/NavRangeStop.h"
 #include "moho/sim/FafGameVersion.h"
 
 #include <array>
+#include <memory>
 #include <charconv>
 #include <cstddef>
 #include <string>
 #include <system_error>
 
 #include "gpg/core/utils/Logging.h"
+#include "lua/LuaObject.h"
+#include "moho/lua/SCR_String.h"
+#include "moho/misc/LaunchInfoBase.h"
+#include "moho/sim/WldSessionInfo.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/sim/CVFSImpl.h"
 
 namespace moho
 {
-  std::uint32_t gFafSessionSimFixes = ~0u;
+  // Flow-field pathing is never on before a session says so (it is not a fix every game had).
+  std::uint32_t gFafSessionSimFixes = ~(1u << static_cast<std::uint32_t>(EFafSimFix::FlowFieldPathing));
 
   namespace
   {
@@ -41,6 +48,15 @@ namespace moho
     int sim_FixShieldRepair = -1;
     int sim_FixProjectileMapEdgeCollision = -1;
     int sim_FixWaterBodies = -1;
+    int sim_FixFlowFieldPathing = -1;
+    int sim_FixRivers = -1;
+
+    /**
+     * Engine addition (experimental flow-field pathing): the player's choice for the next game they set up. Read
+     * when a lobby or a single-player game starts; the lobby announces it (docs/PEER_FEATURES.md) and refuses to
+     * start a game with players who chose otherwise. Local, never read by the sim: the launch carries the choice.
+     */
+    int path_FlowField = 0;
 
     TConVar<int> gTConVar_sim_FixAimLeadOncePerTick(
       "sim_FixAimLeadOncePerTick",
@@ -76,11 +92,30 @@ namespace moho
       "nearest map edge, instead of #154's impact below height 0 (-1 game version, from 3841; 0 off, 1 on).",
       &sim_FixProjectileMapEdgeCollision
     );
+    TConVar<int> gTConVar_path_FlowField(
+      "path_FlowField",
+      "Experimental flow-field pathing for the next game you host, join or start (0 off, 1 on). Every player of a "
+      "game must have the same value: the lobby will not start a game otherwise.",
+      &path_FlowField
+    );
+    TConVar<int> gTConVar_sim_FixFlowFieldPathing(
+      "sim_FixFlowFieldPathing",
+      "Flow-field pathing for the next session, for tests (-1 as the game's launch says, 0 off, 1 on). A replay "
+      "played with another value than it was recorded with desyncs.",
+      &sim_FixFlowFieldPathing
+    );
     TConVar<int> gTConVar_sim_FixWaterBodies(
       "sim_FixWaterBodies",
       "Water bodies: a map's ScenarioInfo.WaterBodies add water levels besides its sea (-1 game version: no release "
       "has it yet, 0 off, 1 on). Every player of a game must use the same value.",
       &sim_FixWaterBodies
+    );
+    TConVar<int> gTConVar_sim_FixRivers(
+      "sim_FixRivers",
+      "Rivers: a water body with a River key has a sloped surface along its centreline and falls that block "
+      "movement (-1 game version: no release has it yet, 0 off: a flat lake, 1 on). Needs sim_FixWaterBodies. "
+      "Every player of a game must use the same value.",
+      &sim_FixRivers
     );
 
     struct SFafSimFixInfo
@@ -106,11 +141,19 @@ namespace moho
       {"sim_FixShieldRepair", 3840, &sim_FixShieldRepair},
       {"sim_FixProjectileMapEdgeCollision", 3841, &sim_FixProjectileMapEdgeCollision},
       {"sim_FixWaterBodies", kFafGameVersionUnreleased, &sim_FixWaterBodies},
+      // On by the launch's stamp, below, never by a game version.
+      {"sim_FixFlowFieldPathing", kFafGameVersionUnreleased, &sim_FixFlowFieldPathing},
+      {"sim_FixRivers", kFafGameVersionUnreleased, &sim_FixRivers},
     }};
 
     int sSessionGameVersion = kFafGameVersionLatest;
     int sReplayGameVersion = 0;
   } // namespace
+
+  bool FAF_FlowFieldTestSwitches() noexcept
+  {
+    return sim_FixFlowFieldPathing >= 0;
+  }
 
   int FAF_GetSessionGameVersion() noexcept
   {
@@ -175,8 +218,52 @@ namespace moho
     return kFafGameVersionOldestSupported;
   }
 
+  bool FAF_FlowFieldWanted() noexcept
+  {
+    return FAF_FlowFieldBuilt() && path_FlowField != 0;
+  }
+
+  bool FAF_LaunchHasFlowField(
+    const std::string_view scenarioInfoText
+  ) noexcept
+  {
+    // The text is a Lua byte stream (`SCR_ToString`); its strings are stored as they are. Without the key's bytes
+    // there is nothing to decode, so a game without the option never makes a Lua state here.
+    if (scenarioInfoText.find(kFafFlowFieldOption) == std::string_view::npos) {
+      return false;
+    }
+    try {
+      const std::unique_ptr<LuaPlus::LuaState> state(new LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE));
+      LuaPlus::LuaObject scenario;
+      (void)SCR_FromString(&scenario, fa::string(scenarioInfoText.data(), scenarioInfoText.size()), state.get());
+      if (!scenario.IsTable()) {
+        return false;
+      }
+      const LuaPlus::LuaObject options = scenario["Options"];
+      if (!options.IsTable()) {
+        return false;
+      }
+      const LuaPlus::LuaObject value = options[kFafFlowFieldOption];
+      return value.IsBoolean() && value.GetBoolean();
+    } catch (...) {
+      return false;
+    }
+  }
+
+  std::string_view FAF_SessionScenarioText(
+    const SWldSessionInfo& sessionInfo
+  ) noexcept
+  {
+    const LaunchInfoBase* const launchInfo = sessionInfo.mLaunchInfo.get();
+    if (launchInfo == nullptr) {
+      return {};
+    }
+    return std::string_view(launchInfo->mScenarioInfo.data(), launchInfo->mScenarioInfo.size());
+  }
+
   void FAF_BeginSession(
-    const bool isReplay
+    const bool isReplay,
+    const std::string_view scenarioInfoText
   )
   {
     int gameVersion = 0;
@@ -204,20 +291,32 @@ namespace moho
 
     std::uint32_t fixes = 0u;
     std::string forced;
+    const bool launchFlowField = FAF_LaunchHasFlowField(scenarioInfoText);
+    if (launchFlowField && !FAF_FlowFieldBuilt()) {
+      gpg::Warnf("This game plays with flow-field pathing, which this build doesn't have: it will desync.");
+    }
     for (std::size_t index = 0; index < kFafSimFixes.size(); ++index) {
       const SFafSimFixInfo& fix = kFafSimFixes[index];
       bool active = gameVersion >= fix.mFirstGameVersion;
+      if (index == static_cast<std::size_t>(EFafSimFix::FlowFieldPathing)) {
+        active = launchFlowField && FAF_FlowFieldBuilt();
+      }
       if (*fix.mSwitch >= 0) {
         active = *fix.mSwitch != 0;
         forced += ' ';
         forced += fix.mName;
         forced += active ? "=1" : "=0";
       }
+      if (index == static_cast<std::size_t>(EFafSimFix::FlowFieldPathing) && !FAF_FlowFieldBuilt()) {
+        active = false;
+      }
       if (active) {
         fixes |= 1u << index;
       }
     }
     gFafSessionSimFixes = fixes;
+    // Engine addition (flow-field pathing): the crowd rules' records belong to one game.
+    NAV_ResetSession();
 
     gpg::Logf(
       "FAF game version %d (%s), sim fixes 0x%02X%s%s",

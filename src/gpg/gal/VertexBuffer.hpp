@@ -73,5 +73,5 @@ namespace gpg::gal
     virtual void Unlock() = 0;
   };
 
-  static_assert(sizeof(VertexBuffer) == 0x04, "VertexBuffer size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(VertexBuffer) == 0x04, "VertexBuffer size must be 0x04");
 } // namespace gpg::gal

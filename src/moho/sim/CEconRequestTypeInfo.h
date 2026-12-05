@@ -30,7 +30,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CEconRequestTypeInfo) == 0x64, "CEconRequestTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CEconRequestTypeInfo) == 0x64, "CEconRequestTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDD1F0 (FUN_00BDD1F0, register_CEconRequestTypeInfo)

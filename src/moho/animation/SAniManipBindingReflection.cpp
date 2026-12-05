@@ -24,7 +24,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SAniManipBindingTypeInfo) == 0x64, "SAniManipBindingTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SAniManipBindingTypeInfo) == 0x64, "SAniManipBindingTypeInfo size must be 0x64");
   /**
    * Address: 0x0063B270 (FUN_0063B270, preregister_SAniManipBindingTypeInfo)
    *
@@ -96,7 +96,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::SAniManipBinding>) == 0x68,
     "RFastVectorType<SAniManipBinding> size must be 0x68"
   );
@@ -132,7 +132,7 @@ namespace
     moho::SAniManipBinding* capacityEnd = nullptr;
     moho::SAniManipBinding* inlineStorage = nullptr;
   };
-  static_assert(sizeof(SAniManipBindingInline) == 0x10, "SAniManipBindingInline size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SAniManipBindingInline) == 0x10, "SAniManipBindingInline size must be 0x10");
 
   /**
    * Address: 0x0063C7A0 (FUN_0063C7A0, gpg::RFastVectorType_SAniManipBinding::SerLoad)
@@ -285,7 +285,7 @@ namespace gpg
    */
   void RFastVectorType<moho::SAniManipBinding>::Init()
   {
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       sizeof(gpg::core::FastVectorInline<moho::SAniManipBinding>) == 0x10,
       "gpg::core::FastVectorInline<moho::SAniManipBinding> is 0x10 bytes on x86"
     );

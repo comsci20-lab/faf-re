@@ -53,5 +53,5 @@ namespace moho
    */
   void register_ID3DTextureSheetTypeInfo();
 
-  static_assert(sizeof(ID3DTextureSheetTypeInfo) == 0x64, "ID3DTextureSheetTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(ID3DTextureSheetTypeInfo) == 0x64, "ID3DTextureSheetTypeInfo size must be 0x64");
 } // namespace moho

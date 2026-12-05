@@ -190,45 +190,48 @@ namespace moho
     gpg::Rect2f mBuildSkirt;             // 0xD8
   };
 
-  static_assert(sizeof(CUnitMobileBuildTask) == 0xE8, "CUnitMobileBuildTask size must be 0xE8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitMobileBuildTask) == 0xE8, "CUnitMobileBuildTask size must be 0xE8");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBuildHelper) == 0x40,
     "CUnitMobileBuildTask::mBuildHelper offset must be 0x40"
   );
-  static_assert(offsetof(CUnitMobileBuildTask, mCommand) == 0x84, "CUnitMobileBuildTask::mCommand offset must be 0x84");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitMobileBuildTask, mCommand) == 0x84,
+    "CUnitMobileBuildTask::mCommand offset must be 0x84"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBlueprint) == 0x88,
     "CUnitMobileBuildTask::mBlueprint offset must be 0x88"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBuildPosition) == 0x8C,
     "CUnitMobileBuildTask::mBuildPosition offset must be 0x8C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBuildOrientation) == 0x98,
     "CUnitMobileBuildTask::mBuildOrientation offset must be 0x98"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBuildDirection) == 0xA8,
     "CUnitMobileBuildTask::mBuildDirection offset must be 0xA8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mPlacementRetryCount) == 0xB4,
     "CUnitMobileBuildTask::mPlacementRetryCount offset must be 0xB4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBuildUnit) == 0xB8,
     "CUnitMobileBuildTask::mBuildUnit offset must be 0xB8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mPendingBuildEntity) == 0xC0,
     "CUnitMobileBuildTask::mPendingBuildEntity offset must be 0xC0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBuildRect) == 0xC8,
     "CUnitMobileBuildTask::mBuildRect offset must be 0xC8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMobileBuildTask, mBuildSkirt) == 0xD8,
     "CUnitMobileBuildTask::mBuildSkirt offset must be 0xD8"
   );

@@ -11,7 +11,8 @@
     <OutDir>\<version>\SHA256SUMS.txt                   checksums of every archive
 
   A package holds the exe (main_x64.exe / main.exe), its .pdb, the DXC runtime
-  (dxcompiler.dll, dxil.dll), the fafengine\ hook folder and an INSTALL.txt for that
+  (dxcompiler.dll, dxil.dll), the fafengine\ hook folder, faf-re-lua.nx2 (FAF UI Lua faf-re
+  ships until FAF releases it) and an INSTALL.txt for that
   architecture. FFmpeg is linked into the exe, so no FFmpeg DLLs ship.
 
   The version defaults to `git describe --tags --always --dirty` (e.g. v1.1.1-43-ge4cc5d8b0).
@@ -96,18 +97,17 @@ function Get-InstallText([string]$a, [hashtable]$t) {
     '  dxcompiler.dll, dxil.dll  shader compiler for Direct3D 12 and Vulkan',
     '  fafengine\lua\...         the engine''s own Lua hook files; must sit in a folder named fafengine',
     '                            next to the exe (the engine mounts it at /fafengine)',
+    '  faf-re-lua.nx2            fixes to FAF''s interface Lua that FAF hasn''t released yet; the engine',
+    '                            uses each file only while FAF''s own file is the one it was made for',
     '',
     'Install'
   )
   if ($a -eq 'x64') {
     $lines += @(
-      '  1. Create C:\ProgramData\FAForever\bin_x64 (it must be next to FAF''s bin folder:',
-      '     init_faf.lua finds fa_path.lua one folder up).',
-      '  2. Copy these from C:\ProgramData\FAForever\bin into bin_x64:',
-      '     init_faf.lua, SupComDataPath.lua, SupComDataPathFAF.lua, tahoma.ttf, tahomabd.ttf',
-      '     An /init file that is not in bin_x64 is read from bin, so featured-mod init files',
-      '     (init_nomads.lua, init_coop.lua, ...) that the client writes there need no copy.',
-      '  3. Unzip this package into bin_x64, keeping the fafengine folder as is.'
+      '  1. Unzip this package into C:\ProgramData\FAForever\bin_x64 (create the folder; it must',
+      '     be next to FAF''s bin folder), keeping the fafengine folder as is. Nothing needs copying:',
+      '     an /init file that is not in bin_x64 (init_faf.lua, init_coop.lua, ...) is read from bin,',
+      '     and the fonts come from Forged Alliance''s own folder.'
     )
   }
   else {
@@ -184,7 +184,7 @@ foreach ($a in $archs) {
   $pdb = Join-Path $buildDir "$($t.Exe).pdb"
   if (-not (Test-Path $pdb)) { throw "$pdb not found." }
   Copy-Item $exe, $pdb $stage
-  foreach ($dll in 'dxcompiler.dll', 'dxil.dll') {
+  foreach ($dll in 'dxcompiler.dll', 'dxil.dll', 'faf-re-lua.nx2') {
     $path = Join-Path $buildDir $dll
     if (-not (Test-Path $path)) { throw "$path not found; the build stages it next to the exe." }
     Copy-Item $path $stage

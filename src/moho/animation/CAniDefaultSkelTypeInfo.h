@@ -38,7 +38,7 @@ namespace moho
     static void AddBase_CAniSkel(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CAniDefaultSkelTypeInfo) == 0x64, "CAniDefaultSkelTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAniDefaultSkelTypeInfo) == 0x64, "CAniDefaultSkelTypeInfo size must be 0x64");
 
   /**
    * Address: 0x0054A930 (FUN_0054A930, preregister_CAniDefaultSkelTypeInfo)

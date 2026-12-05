@@ -57,7 +57,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<ScriptedDecal>) == 0x08,
     "CScrLuaMetatableFactory<ScriptedDecal> size must be 0x08"
   );

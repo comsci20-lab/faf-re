@@ -39,7 +39,7 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(sizeof(SMassInfo) == 0x0C, "SMassInfo size must be 0x0C");
-  static_assert(offsetof(SMassInfo, mPosition) == 0x00, "SMassInfo::mPosition offset must be 0x00");
-  static_assert(offsetof(SMassInfo, mVal) == 0x08, "SMassInfo::mVal offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SMassInfo) == 0x0C, "SMassInfo size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SMassInfo, mPosition) == 0x00, "SMassInfo::mPosition offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SMassInfo, mVal) == 0x08, "SMassInfo::mVal offset must be 0x08");
 } // namespace moho

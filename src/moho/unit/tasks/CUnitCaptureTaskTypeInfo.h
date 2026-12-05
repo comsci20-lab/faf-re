@@ -85,5 +85,5 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_CUnitCaptureTaskTypeInfo();
 
-  static_assert(sizeof(CUnitCaptureTaskTypeInfo) == 0x64, "CUnitCaptureTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCaptureTaskTypeInfo) == 0x64, "CUnitCaptureTaskTypeInfo size must be 0x64");
 } // namespace moho

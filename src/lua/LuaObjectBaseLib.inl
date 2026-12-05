@@ -988,11 +988,11 @@ struct LuaCall
   int m_numArgs = 0;           // +0x18 arguments pushed so far
   int m_startResults = 0;      // +0x1C stack index the first result lands at
 };
-static_assert(offsetof(LuaCall, m_state) == 0x00, "LuaCall::m_state offset must be 0x00");
-static_assert(offsetof(LuaCall, m_functionObj) == 0x04, "LuaCall::m_functionObj offset must be 0x04");
-static_assert(offsetof(LuaCall, m_numArgs) == 0x18, "LuaCall::m_numArgs offset must be 0x18");
-static_assert(offsetof(LuaCall, m_startResults) == 0x1C, "LuaCall::m_startResults offset must be 0x1C");
-static_assert(sizeof(LuaCall) == 0x20, "LuaCall size must be 0x20");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_state) == 0x00, "LuaCall::m_state offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_functionObj) == 0x04, "LuaCall::m_functionObj offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_numArgs) == 0x18, "LuaCall::m_numArgs offset must be 0x18");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_startResults) == 0x1C, "LuaCall::m_startResults offset must be 0x1C");
+FAF_LAYOUT_ASSERT(sizeof(LuaCall) == 0x20, "LuaCall size must be 0x20");
 
 /**
  * Address: 0x00909A00 (FUN_00909A00)
@@ -1640,6 +1640,30 @@ namespace moho
    * stay on the sim thread, in list order. On by default; it only acts while `sim_Workers` > 0.
    */
   bool lua_ParallelSweep = true;
+
+  /**
+   * Engine addition: `lua_GcPrefetch`, see LuaIncrementalGc.h. Live.
+   */
+  bool lua_GcPrefetch = true;
+
+  TConVar<bool> gTConVar_lua_GcPrefetch(
+    "lua_GcPrefetch",
+    "Ask for the next Lua objects ahead while a collection walks a table or sweeps a list (same results).",
+    &lua_GcPrefetch
+  );
+
+  TConVar<bool> gTConVar_lua_ArenaPrefetch(
+    "lua_ArenaPrefetch",
+    "Ask for the next free Lua block of a size whenever one is taken (x64; same blocks, same order).",
+    &lua::gArenaPrefetch
+  );
+
+  TConVar<bool> gTConVar_lua_ArenaHugePages(
+    "lua_ArenaHugePages",
+    "Linux x64: commit the Lua heap in 2 MB steps advised for transparent huge pages (next commits; "
+    "FAF_LUA_HUGEPAGES=0 at start).",
+    &lua::gArenaHugePages
+  );
 
   TConVar<bool> gTConVar_lua_ParallelSweep(
     "lua_ParallelSweep",

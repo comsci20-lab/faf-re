@@ -12,7 +12,7 @@
 
 namespace moho
 {
-  static_assert(sizeof(PauseListener) == 0x10, "PauseListener complete-object size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(PauseListener) == 0x10, "PauseListener complete-object size must be 0x10");
 
   /**
    * Address: 0x00869700 (FUN_00869700)

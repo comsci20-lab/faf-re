@@ -128,9 +128,9 @@ namespace moho
     std::int32_t mShorelineTris;                     // +0xAC
   };
 
-  static_assert(offsetof(Shoreline, mSpatialDb) == 0x04, "Shoreline::mSpatialDb offset must be 0x04");
-  static_assert(offsetof(Shoreline, mCells) == 0x94, "Shoreline::mCells offset must be 0x94");
-  static_assert(offsetof(Shoreline, mVertexSheet) == 0xA4, "Shoreline::mVertexSheet offset must be 0xA4");
-  static_assert(offsetof(Shoreline, mShorelineTris) == 0xAC, "Shoreline::mShorelineTris offset must be 0xAC");
-  static_assert(sizeof(Shoreline) == 0xB0, "Shoreline size must be 0xB0");
+  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mSpatialDb) == 0x04, "Shoreline::mSpatialDb offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mCells) == 0x94, "Shoreline::mCells offset must be 0x94");
+  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mVertexSheet) == 0xA4, "Shoreline::mVertexSheet offset must be 0xA4");
+  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mShorelineTris) == 0xAC, "Shoreline::mShorelineTris offset must be 0xAC");
+  FAF_LAYOUT_ASSERT(sizeof(Shoreline) == 0xB0, "Shoreline size must be 0xB0");
 } // namespace moho

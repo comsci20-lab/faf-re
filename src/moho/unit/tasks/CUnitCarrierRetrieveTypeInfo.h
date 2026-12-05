@@ -69,5 +69,5 @@ namespace moho
    */
   void register_CUnitCarrierRetrieveTypeInfo();
 
-  static_assert(sizeof(CUnitCarrierRetrieveTypeInfo) == 0x64, "CUnitCarrierRetrieveTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCarrierRetrieveTypeInfo) == 0x64, "CUnitCarrierRetrieveTypeInfo size must be 0x64");
 } // namespace moho

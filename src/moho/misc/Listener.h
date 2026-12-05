@@ -73,7 +73,7 @@ namespace moho
     virtual void OnEvent(TEvent event) = 0;
   };
 
-  static_assert(sizeof(Listener<std::int32_t>) == 0x0C, "Listener<T> size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(Listener<std::int32_t>) == 0x0C, "Listener<T> size must be 0x0C");
 
   using Listener_EFormationdStatus = Listener<EFormationdStatus>;
 } // namespace moho

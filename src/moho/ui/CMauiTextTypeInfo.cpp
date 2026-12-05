@@ -83,7 +83,7 @@ const char* CMauiTextTypeInfo::GetName() const
  */
 void CMauiTextTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CMauiText) == 0x194, "moho::CMauiText is 0x194 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiText) == 0x194, "moho::CMauiText is 0x194 bytes on x86");
   size_ = sizeof(moho::CMauiText);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

@@ -25,8 +25,8 @@ namespace fa
   template <class T, class Alloc = std::allocator<T>>
   class deque
   {
-    static_assert(sizeof(void*) == 4, "This layout targets 32-bit x86.");
-    static_assert(sizeof(std::size_t) == 4, "This layout targets 32-bit x86.");
+    FAF_LAYOUT_ASSERT(sizeof(void*) == 4, "This layout targets 32-bit x86.");
+    FAF_LAYOUT_ASSERT(sizeof(std::size_t) == 4, "This layout targets 32-bit x86.");
 
   public:
     using value_type = T;
@@ -762,6 +762,6 @@ namespace fa
     }
   };
 
-  static_assert(sizeof(deque<int>) == 0x14, "fa::deque must be 20 bytes on x86.");
-  static_assert(sizeof(deque<void*>) == 0x14, "fa::deque must be 20 bytes on x86.");
+  FAF_LAYOUT_ASSERT(sizeof(deque<int>) == 0x14, "fa::deque must be 20 bytes on x86.");
+  FAF_LAYOUT_ASSERT(sizeof(deque<void*>) == 0x14, "fa::deque must be 20 bytes on x86.");
 } // namespace fa

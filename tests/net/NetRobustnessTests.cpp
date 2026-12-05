@@ -33,6 +33,7 @@
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/sim/CVFSImpl.h"
 #include "moho/sim/FafGameVersion.h"
+#include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/command/ICommandSink.h"
 #include "moho/command/SSTITarget.h"
 #include "moho/misc/CDecoder.h"
@@ -1929,6 +1930,39 @@ namespace
     EXPECT_EQ(FAF_GetGameDataVersion(), 3835);
   }
 
+  // Engine addition (experimental flow-field pathing): a launch's serialized ScenarioInfo says whether the game
+  // plays with flow fields, in Options.FafFlowFieldPathing, and only `true` there turns it on.
+  void TestFlowFieldLaunchStamp()
+  {
+    LuaPlus::LuaState& state = TestLuaState();
+    const auto scenarioText = [&state](const int stamp) {
+      LuaPlus::LuaObject scenario;
+      scenario.AssignNewTable(&state, 0, 0);
+      LuaPlus::LuaObject options;
+      options.AssignNewTable(&state, 0, 0);
+      options.SetString("Victory", "demoralization");
+      if (stamp == 1) {
+        options.SetBoolean(kFafFlowFieldOption, true);
+      } else if (stamp == 2) {
+        options.SetBoolean(kFafFlowFieldOption, false);
+      } else if (stamp == 3) {
+        options.SetString(kFafFlowFieldOption, "true");
+      }
+      scenario.SetObject("Options", options);
+      scenario.SetString("name", "Flow field test");
+      const fa::string text = SCR_ToString(scenario);
+      return std::string(text.c_str(), text.size());
+    };
+
+    EXPECT_FALSE(FAF_LaunchHasFlowField(scenarioText(0)));
+    EXPECT_TRUE(FAF_LaunchHasFlowField(scenarioText(1)));
+    EXPECT_FALSE(FAF_LaunchHasFlowField(scenarioText(2)));
+    EXPECT_FALSE(FAF_LaunchHasFlowField(scenarioText(3)));
+    EXPECT_FALSE(FAF_LaunchHasFlowField(""));
+    // The key's bytes outside Options (a map named after it) turn nothing on.
+    EXPECT_FALSE(FAF_LaunchHasFlowField(std::string("garbage ") + kFafFlowFieldOption + " garbage"));
+  }
+
   void TestLuaCompiledChunksRefused()
   {
     LuaPlus::LuaState& state = TestLuaState();
@@ -2056,6 +2090,13 @@ TEST(
 )
 {
   TestGameDataVersion();
+}
+TEST(
+  Existing_NetRobustness,
+  FlowFieldLaunchStamp
+)
+{
+  TestFlowFieldLaunchStamp();
 }
 TEST(
   Existing_NetRobustness,

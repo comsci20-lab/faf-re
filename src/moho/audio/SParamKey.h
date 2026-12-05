@@ -45,15 +45,15 @@ namespace moho
     fa::string mRpcLoopVariableName;   // +0x54
   };
 
-  static_assert(offsetof(SParamKey, mCueName) == 0x00, "SParamKey::mCueName offset must be 0x00");
-  static_assert(offsetof(SParamKey, mBankName) == 0x1C, "SParamKey::mBankName offset must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SParamKey, mCueName) == 0x00, "SParamKey::mCueName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SParamKey, mBankName) == 0x1C, "SParamKey::mBankName offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(
     offsetof(SParamKey, mLodCutoffVariableName) == 0x38,
     "SParamKey::mLodCutoffVariableName offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SParamKey, mRpcLoopVariableName) == 0x54,
     "SParamKey::mRpcLoopVariableName offset must be 0x54"
   );
-  static_assert(sizeof(SParamKey) == 0x70, "SParamKey size must be 0x70");
+  FAF_LAYOUT_ASSERT(sizeof(SParamKey) == 0x70, "SParamKey size must be 0x70");
 } // namespace moho

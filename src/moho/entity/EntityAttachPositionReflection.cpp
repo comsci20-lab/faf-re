@@ -54,7 +54,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SEntAttachInfoTypeInfo) == 0x64, "SEntAttachInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SEntAttachInfoTypeInfo) == 0x64, "SEntAttachInfoTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E27694
@@ -90,7 +90,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(PositionHistoryTypeInfo) == 0x64, "PositionHistoryTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(PositionHistoryTypeInfo) == 0x64, "PositionHistoryTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E2759C
@@ -130,7 +130,7 @@ namespace moho
     static void AddBase_CTaskVariant1(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(EntityTypeInfo) == 0x64, "EntityTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EntityTypeInfo) == 0x64, "EntityTypeInfo size must be 0x64");
 
   /**
    * `gpg::SerSaveConstructHelper<Entity>`, vtable 0x00E276D4.
@@ -175,9 +175,12 @@ namespace
     float scale;             // +0x18
   };
 
-  static_assert(sizeof(ScaledDirectionLane) == 0x1C, "ScaledDirectionLane size must be 0x1C");
-  static_assert(offsetof(ScaledDirectionLane, direction) == 0x0C, "ScaledDirectionLane::direction offset must be 0x0C");
-  static_assert(offsetof(ScaledDirectionLane, scale) == 0x18, "ScaledDirectionLane::scale offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(ScaledDirectionLane) == 0x1C, "ScaledDirectionLane size must be 0x1C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ScaledDirectionLane, direction) == 0x0C,
+    "ScaledDirectionLane::direction offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(ScaledDirectionLane, scale) == 0x18, "ScaledDirectionLane::scale offset must be 0x18");
 
   struct ByteLaneFlagAt18
   {
@@ -185,14 +188,14 @@ namespace
     std::uint8_t flagValue; // +0x18
   };
 
-  static_assert(offsetof(ByteLaneFlagAt18, flagValue) == 0x18, "ByteLaneFlagAt18::flagValue offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(ByteLaneFlagAt18, flagValue) == 0x18, "ByteLaneFlagAt18::flagValue offset must be 0x18");
 
   struct PackedHistoryIndexWord
   {
     std::uint32_t packedWord;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PackedHistoryIndexWord, packedWord) == 0x00,
     "PackedHistoryIndexWord::packedWord offset must be 0x00"
   );

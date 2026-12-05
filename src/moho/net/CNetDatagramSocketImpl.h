@@ -146,5 +146,5 @@ namespace moho
     platform::net::Socket mSocket{platform::net::kInvalidSocket}; // +0x08
     HANDLE mEvent{nullptr};                                       // +0x0C
   };
-  static_assert(sizeof(CNetDatagramSocketImpl) == 0x10, "CNetDatagramSocketImpl must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(CNetDatagramSocketImpl) == 0x10, "CNetDatagramSocketImpl must be 0x10");
 } // namespace moho

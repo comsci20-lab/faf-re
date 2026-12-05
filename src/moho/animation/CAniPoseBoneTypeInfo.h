@@ -28,7 +28,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CAniPoseBoneTypeInfo) == 0x64, "CAniPoseBoneTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAniPoseBoneTypeInfo) == 0x64, "CAniPoseBoneTypeInfo size must be 0x64");
 
   /**
    * Address: 0x0054BAC0 (FUN_0054BAC0, preregister_CAniPoseBoneTypeInfo)
@@ -117,5 +117,8 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RFastVectorType<moho::CAniPoseBone>) == 0x68, "RFastVectorType<CAniPoseBone> size must be 0x68");
+  FAF_LAYOUT_ASSERT(
+    sizeof(RFastVectorType<moho::CAniPoseBone>) == 0x68,
+    "RFastVectorType<CAniPoseBone> size must be 0x68"
+  );
 } // namespace gpg

@@ -47,5 +47,5 @@ namespace moho
     virtual SurfaceHandle& GetSurface(SurfaceHandle& outSurface) = 0;
   };
 
-  static_assert(sizeof(ID3DRenderTarget) == 0x04, "ID3DRenderTarget size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(ID3DRenderTarget) == 0x04, "ID3DRenderTarget size must be 0x04");
 } // namespace moho

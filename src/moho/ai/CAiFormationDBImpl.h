@@ -96,10 +96,10 @@ namespace moho
     gpg::fastvector_n<CAiFormationInstance*, 10> mFormInstances; // +0x08
   };
 
-  static_assert(offsetof(CAiFormationDBImpl, mSim) == 0x04, "CAiFormationDBImpl::mSim offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiFormationDBImpl, mSim) == 0x04, "CAiFormationDBImpl::mSim offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationDBImpl, mFormInstances) == 0x08,
     "CAiFormationDBImpl::mFormInstances offset must be 0x08"
   );
-  static_assert(sizeof(CAiFormationDBImpl) == 0x40, "CAiFormationDBImpl size must be 0x40");
+  FAF_LAYOUT_ASSERT(sizeof(CAiFormationDBImpl) == 0x40, "CAiFormationDBImpl size must be 0x40");
 } // namespace moho

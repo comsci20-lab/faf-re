@@ -95,59 +95,65 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(offsetof(UnitAttributes, blueprint) == 0x00, "UnitAttributes::blueprint offset must be 0x00");
-  static_assert(offsetof(UnitAttributes, unknown_0004) == 0x04, "UnitAttributes::unknown_0004 offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, blueprint) == 0x00, "UnitAttributes::blueprint offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_0004) == 0x04, "UnitAttributes::unknown_0004 offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, restrictionCategory) == 0x08,
     "UnitAttributes::restrictionCategory offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, spawnElevationOffset) == 0x30,
     "UnitAttributes::spawnElevationOffset offset must be 0x30"
   );
-  static_assert(offsetof(UnitAttributes, moveSpeedMult) == 0x34, "UnitAttributes::moveSpeedMult offset must be 0x34");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(UnitAttributes, moveSpeedMult) == 0x34,
+    "UnitAttributes::moveSpeedMult offset must be 0x34"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, accelerationMult) == 0x38,
     "UnitAttributes::accelerationMult offset must be 0x38"
   );
-  static_assert(offsetof(UnitAttributes, turnMult) == 0x3C, "UnitAttributes::turnMult offset must be 0x3C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, turnMult) == 0x3C, "UnitAttributes::turnMult offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, breakOffTriggerMult) == 0x40,
     "UnitAttributes::breakOffTriggerMult offset must be 0x40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, breakOffDistanceMult) == 0x44,
     "UnitAttributes::breakOffDistanceMult offset must be 0x44"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, consumptionPerSecondEnergy) == 0x48,
     "UnitAttributes::consumptionPerSecondEnergy offset must be 0x48"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, consumptionPerSecondMass) == 0x4C,
     "UnitAttributes::consumptionPerSecondMass offset must be 0x4C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, productionPerSecondEnergy) == 0x50,
     "UnitAttributes::productionPerSecondEnergy offset must be 0x50"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, productionPerSecondMass) == 0x54,
     "UnitAttributes::productionPerSecondMass offset must be 0x54"
   );
-  static_assert(offsetof(UnitAttributes, buildRate) == 0x58, "UnitAttributes::buildRate offset must be 0x58");
-  static_assert(offsetof(UnitAttributes, regenRate) == 0x5C, "UnitAttributes::regenRate offset must be 0x5C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, buildRate) == 0x58, "UnitAttributes::buildRate offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, regenRate) == 0x5C, "UnitAttributes::regenRate offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitAttributes, commandCapsMask) == 0x60,
     "UnitAttributes::commandCapsMask offset must be 0x60"
   );
-  static_assert(offsetof(UnitAttributes, toggleCapsMask) == 0x64, "UnitAttributes::toggleCapsMask offset must be 0x64");
-  static_assert(offsetof(UnitAttributes, mReclaimable) == 0x68, "UnitAttributes::mReclaimable offset must be 0x68");
-  static_assert(offsetof(UnitAttributes, mCapturable) == 0x69, "UnitAttributes::mCapturable offset must be 0x69");
-  static_assert(offsetof(UnitAttributes, unknown_006A) == 0x6A, "UnitAttributes::unknown_006A offset must be 0x6A");
-  static_assert(offsetof(UnitAttributes, unknown_006B) == 0x6B, "UnitAttributes::unknown_006B offset must be 0x6B");
-  static_assert(offsetof(UnitAttributes, unknown_006C) == 0x6C, "UnitAttributes::unknown_006C offset must be 0x6C");
-  static_assert(sizeof(UnitAttributes) == 0x70, "UnitAttributes size must be 0x70");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UnitAttributes, toggleCapsMask) == 0x64,
+    "UnitAttributes::toggleCapsMask offset must be 0x64"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, mReclaimable) == 0x68, "UnitAttributes::mReclaimable offset must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, mCapturable) == 0x69, "UnitAttributes::mCapturable offset must be 0x69");
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_006A) == 0x6A, "UnitAttributes::unknown_006A offset must be 0x6A");
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_006B) == 0x6B, "UnitAttributes::unknown_006B offset must be 0x6B");
+  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_006C) == 0x6C, "UnitAttributes::unknown_006C offset must be 0x6C");
+  FAF_LAYOUT_ASSERT(sizeof(UnitAttributes) == 0x70, "UnitAttributes size must be 0x70");
 
   /**
    * Address: 0x0055C210 (FUN_0055C210, preregister_UnitAttributesTypeInfo)

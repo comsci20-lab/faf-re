@@ -629,7 +629,7 @@ namespace moho
    */
   class CEfxTrailEmitterSerializer : public gpg::SerSaveLoadHelper<CEfxTrailEmitter>
   {};
-  static_assert(sizeof(CEfxTrailEmitterSerializer) == 0x14, "CEfxTrailEmitterSerializer size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(CEfxTrailEmitterSerializer) == 0x14, "CEfxTrailEmitterSerializer size must be 0x14");
 } // namespace moho
 
 namespace

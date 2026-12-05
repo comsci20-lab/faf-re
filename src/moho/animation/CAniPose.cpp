@@ -1,5 +1,7 @@
 #include "CAniPose.h"
 
+#include <cstring>
+#include <bit>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -28,6 +30,13 @@ namespace
     "sim_FastBoneUpdates",
     "Bypasses redundant GetBone lookups and pose hierarchy rebuilds when skeleton matches.",
     &sim_FastBoneUpdates
+  );
+
+  bool sim_PoseRestStart = true;
+  moho::TConVar<bool> gTConVar_sim_PoseRestStart(
+    "sim_PoseRestStart",
+    "A unit's new pose starts from the rest pose without copying the bones that overwrites (same results)",
+    &sim_PoseRestStart
   );
 
   // Address: 0x00BC9960 (FUN_00BC9960, register_CAniPoseSerializer) -- MSVC's
@@ -119,7 +128,7 @@ namespace
     float lane38;
     float lane3C;
   };
-  static_assert(sizeof(PoseDualTransformTailLane) == 0x40, "PoseDualTransformTailLane size must be 0x40");
+  FAF_LAYOUT_ASSERT(sizeof(PoseDualTransformTailLane) == 0x40, "PoseDualTransformTailLane size must be 0x40");
 
   /**
    * Address: 0x0054C210 (FUN_0054C210)
@@ -409,6 +418,9 @@ namespace moho
     }
 
     mVisible = visible ? 1u : 0u;
+    if (!visible && mPose != nullptr) {
+      mPose->NoteBoneHidden();
+    }
     return boneCount;
   }
 
@@ -440,6 +452,9 @@ namespace moho
   )
   {
     mCompositeDirty = 1u;
+    if (mPose != nullptr) {
+      mPose->ForgetKnownState();
+    }
 
     bool compositeIsLocal = false;
     archive->ReadBool(&compositeIsLocal);
@@ -499,9 +514,11 @@ namespace moho
       return;
     }
 
+    mKnownState = kBonesAtRest | kAllBonesVisible;
     for (std::uint32_t index = 0; index < boneCount; ++index) {
       const SAniSkelBone* const skeletonBone = mSkeleton->GetBone(index);
       if (skeletonBone == nullptr) {
+        mKnownState = 0u;
         // Ground truth dereferences the skeleton bone unconditionally here; the
         // resize above sized this loop from the same array, so the lookup only
         // fails if the skeleton mutates underneath us.
@@ -603,6 +620,7 @@ namespace moho
     mScale = copy.mScale;
     mLocalTransform = copy.mLocalTransform;
     mMaxOffset = copy.mMaxOffset;
+    mKnownState = copy.mKnownState;
 
     CAniPoseBone fillBone{};
     fillBone.mCompositeTransform = MakeIdentityPoseTransform();
@@ -700,6 +718,11 @@ namespace moho
 
     const std::int32_t destinationBoneCount = static_cast<std::int32_t>(destinationEnd - destinationBegin);
     const float scale = mScale;
+    if (destinationBoneCount <= static_cast<std::int32_t>(skeleton->mBones.size())) {
+      mKnownState |= kBonesAtRest;
+    } else {
+      NoteBoneWritten();
+    }
 
     if (sim_FastBoneUpdates) {
       const SAniSkelBone* const skeletonBegin = skeleton->mBones.begin();
@@ -758,6 +781,52 @@ namespace moho
     }
   }
 
+  bool CAniPose::StartFromRest(
+    const CAniPose& previous,
+    const VTransform& worldTransform
+  )
+  {
+    const CAniSkel* const skeleton = previous.mSkeleton.get();
+    const std::size_t boneCount = previous.mBones.size();
+    CAniPoseBone* const bones = mBones.begin();
+    const CAniPoseBone* const previousBones = previous.mBones.begin();
+    if (
+      !sim_PoseRestStart || !sim_FastBoneUpdates || skeleton == nullptr || skeleton != mSkeleton.get() ||
+      mBones.size() != boneCount || boneCount == 0u || boneCount > skeleton->mBones.size() || bones == nullptr ||
+      previousBones == nullptr
+    ) {
+      return false;
+    }
+
+    // What `SetWorldTransform` leaves after `OverwritePose` gave this pose the previous one's transform.
+    const VTransform world =
+      PoseTransformDiffers(previous.mLocalTransform, worldTransform) ? worldTransform : previous.mLocalTransform;
+
+    if ((mKnownState & previous.mKnownState & kAllBonesVisible) == 0u) {
+      for (std::size_t index = 0; index < boneCount; ++index) {
+        bones[index].mVisible = previousBones[index].mVisible;
+      }
+      mKnownState =
+        static_cast<std::uint8_t>((mKnownState & ~kAllBonesVisible) | (previous.mKnownState & kAllBonesVisible));
+    }
+
+    const bool atRest = (mKnownState & kBonesAtRest) != 0u &&
+      std::bit_cast<std::uint32_t>(mScale) == std::bit_cast<std::uint32_t>(previous.mScale);
+    const bool sameWorld = std::memcmp(&mLocalTransform, &world, sizeof(world)) == 0;
+    mScale = previous.mScale;
+    mMaxOffset = previous.mMaxOffset;
+    mLocalTransform = world;
+
+    if (!atRest) {
+      UpdateBones();
+    } else if (!sameWorld) {
+      for (std::size_t index = 0; index < boneCount; ++index) {
+        bones[index].mCompositeDirty = kCompositeDirty;
+      }
+    }
+    return true;
+  }
+
   /**
    * Address: 0x0054B6D0 (FUN_0054B6D0, ?CopyPose@CAniPose@Moho@@QAEXPBV12@_N@Z)
    * Mangled: ?CopyPose@CAniPose@Moho@@QAEXPBV12@_N@Z
@@ -777,6 +846,7 @@ namespace moho
     }
 
     mLocalTransform = sourcePose->mLocalTransform;
+    ForgetKnownState();
 
     const CAniPoseBone* const sourceBegin = sourcePose->mBones.begin();
     const CAniPoseBone* const sourceEnd = sourcePose->mBones.end();
@@ -870,6 +940,7 @@ namespace moho
     const int bones
   )
   {
+    ForgetKnownState();
     const float sourcePosX = sourcePose->mLocalTransform.pos_.x;
     const float sourcePosY = sourcePose->mLocalTransform.pos_.y;
     const float sourcePosZ = sourcePose->mLocalTransform.pos_.z;
@@ -967,6 +1038,8 @@ namespace moho
     const int idx
   )
   {
+    NoteBoneWritten(); // engine addition (sim_PoseRestStart): every write of a bone's transform comes here
+
     CAniPoseBone* const bonesBegin = mBones.begin();
     CAniPoseBone* const bonesEnd = mBones.end();
     if (bonesBegin == nullptr || bonesEnd == nullptr || bonesEnd < bonesBegin || idx < 0) {
@@ -1037,6 +1110,7 @@ namespace moho
     }
 
     archive->ReadFloat(&mMaxOffset);
+    ForgetKnownState();
 
     // Engine addition (replay keyframes): see SIM_NoteKeyframeBlock.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {

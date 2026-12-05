@@ -26,8 +26,11 @@ namespace moho
     bool useSuggestedName = false;
     fa::string saveName;
   };
-  static_assert(offsetof(SSaveGameDispatchData, saveName) == 0x4, "SSaveGameDispatchData::saveName offset must be 0x4");
-  static_assert(sizeof(SSaveGameDispatchData) == 0x20, "SSaveGameDispatchData size must be 0x20");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SSaveGameDispatchData, saveName) == 0x4,
+    "SSaveGameDispatchData::saveName offset must be 0x4"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(SSaveGameDispatchData) == 0x20, "SSaveGameDispatchData size must be 0x20");
 
   /**
    * Address context:
@@ -62,5 +65,5 @@ namespace moho
     ~ISaveRequest() = default;
   };
 
-  static_assert(sizeof(ISaveRequest) == 0x4, "ISaveRequest size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(ISaveRequest) == 0x4, "ISaveRequest size must be 0x4");
 } // namespace moho

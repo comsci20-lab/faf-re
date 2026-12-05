@@ -38,7 +38,7 @@ namespace moho
      */
     HANDLE* AppendHandle(HANDLE* pos, unsigned count, const HANDLE* value);
   };
-  static_assert(sizeof(CWaitHandle) == 0x0C, "CWaitHandle size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CWaitHandle) == 0x0C, "CWaitHandle size must be 0x0C");
 
   class CWaitHandleSet
   {
@@ -96,11 +96,17 @@ namespace moho
   };
 
 #if defined(MOHO_ABI_MSVC8_COMPAT)
-  static_assert(offsetof(CWaitHandleSet, handleSet) == 0x0C, "CWaitHandleSet::handleSet offset must be 0x0C");
-  static_assert(offsetof(CWaitHandleSet, activeWaiters) == 0x18, "CWaitHandleSet::activeWaiters offset must be 0x18");
-  static_assert(offsetof(CWaitHandleSet, objectSender) == 0x1C, "CWaitHandleSet::objectSender offset must be 0x1C");
-  static_assert(offsetof(CWaitHandleSet, mutatorCount) == 0x34, "CWaitHandleSet::mutatorCount offset must be 0x34");
-  static_assert(offsetof(CWaitHandleSet, objectReceiver) == 0x38, "CWaitHandleSet::objectReceiver offset must be 0x38");
-  static_assert(sizeof(CWaitHandleSet) == 0x50, "CWaitHandleSet size must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(CWaitHandleSet, handleSet) == 0x0C, "CWaitHandleSet::handleSet offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWaitHandleSet, activeWaiters) == 0x18,
+    "CWaitHandleSet::activeWaiters offset must be 0x18"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CWaitHandleSet, objectSender) == 0x1C, "CWaitHandleSet::objectSender offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CWaitHandleSet, mutatorCount) == 0x34, "CWaitHandleSet::mutatorCount offset must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWaitHandleSet, objectReceiver) == 0x38,
+    "CWaitHandleSet::objectReceiver offset must be 0x38"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CWaitHandleSet) == 0x50, "CWaitHandleSet size must be 0x50");
 #endif
 } // namespace moho

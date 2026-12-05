@@ -80,7 +80,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RFastVectorType<moho::EntId>) == 0x68, "RFastVectorType<Moho::EntId> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RFastVectorType<moho::EntId>) == 0x68, "RFastVectorType<Moho::EntId> size must be 0x68");
 
   /**
    * Address: 0x00BC9D40 (FUN_00BC9D40, register_RFastVectorType_EntId)

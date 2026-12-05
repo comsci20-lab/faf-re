@@ -371,7 +371,7 @@ namespace
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(FastVectorCPathPointTypeInfo) == 0x68, "FastVectorCPathPointTypeInfo size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(FastVectorCPathPointTypeInfo) == 0x68, "FastVectorCPathPointTypeInfo size must be 0x68");
 
 } // namespace
 
@@ -1755,7 +1755,7 @@ const gpg::RIndexed* FastVectorCPathPointTypeInfo::IsIndexed() const
  */
 void FastVectorCPathPointTypeInfo::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::CPathPoint>) == 0x10,
     "gpg::core::FastVectorInline<moho::CPathPoint> is 0x10 bytes on x86"
   );

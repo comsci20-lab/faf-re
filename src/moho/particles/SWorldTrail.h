@@ -124,21 +124,21 @@ namespace moho
     std::int32_t mBlendMode = 0; // +0x5C
   };
 
-  static_assert(offsetof(SWorldTrail, mStartPos) == 0x00, "SWorldTrail::mStartPos offset must be 0x00");
-  static_assert(offsetof(SWorldTrail, mEndPos) == 0x0C, "SWorldTrail::mEndPos offset must be 0x0C");
-  static_assert(offsetof(SWorldTrail, mStartTangent) == 0x18, "SWorldTrail::mStartTangent offset must be 0x18");
-  static_assert(offsetof(SWorldTrail, mEndTangent) == 0x24, "SWorldTrail::mEndTangent offset must be 0x24");
-  static_assert(offsetof(SWorldTrail, mStartAge) == 0x30, "SWorldTrail::mStartAge offset must be 0x30");
-  static_assert(offsetof(SWorldTrail, mEndAge) == 0x34, "SWorldTrail::mEndAge offset must be 0x34");
-  static_assert(offsetof(SWorldTrail, mLifetime) == 0x38, "SWorldTrail::mLifetime offset must be 0x38");
-  static_assert(offsetof(SWorldTrail, mEmitterAge) == 0x3C, "SWorldTrail::mEmitterAge offset must be 0x3C");
-  static_assert(offsetof(SWorldTrail, mTexCoordStart) == 0x40, "SWorldTrail::mTexCoordStart offset must be 0x40");
-  static_assert(offsetof(SWorldTrail, mTexCoordEnd) == 0x44, "SWorldTrail::mTexCoordEnd offset must be 0x44");
-  static_assert(offsetof(SWorldTrail, mSortOrder) == 0x48, "SWorldTrail::mSortOrder offset must be 0x48");
-  static_assert(offsetof(SWorldTrail, mSize) == 0x4C, "SWorldTrail::mSize offset must be 0x4C");
-  static_assert(offsetof(SWorldTrail, mTexture) == 0x50, "SWorldTrail::mTexture offset must be 0x50");
-  static_assert(offsetof(SWorldTrail, mRampTexture) == 0x54, "SWorldTrail::mRampTexture offset must be 0x54");
-  static_assert(offsetof(SWorldTrail, mTypeTag) == 0x58, "SWorldTrail::mTypeTag offset must be 0x58");
-  static_assert(offsetof(SWorldTrail, mBlendMode) == 0x5C, "SWorldTrail::mBlendMode offset must be 0x5C");
-  static_assert(sizeof(SWorldTrail) == 0x60, "SWorldTrail size must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mStartPos) == 0x00, "SWorldTrail::mStartPos offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mEndPos) == 0x0C, "SWorldTrail::mEndPos offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mStartTangent) == 0x18, "SWorldTrail::mStartTangent offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mEndTangent) == 0x24, "SWorldTrail::mEndTangent offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mStartAge) == 0x30, "SWorldTrail::mStartAge offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mEndAge) == 0x34, "SWorldTrail::mEndAge offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mLifetime) == 0x38, "SWorldTrail::mLifetime offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mEmitterAge) == 0x3C, "SWorldTrail::mEmitterAge offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mTexCoordStart) == 0x40, "SWorldTrail::mTexCoordStart offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mTexCoordEnd) == 0x44, "SWorldTrail::mTexCoordEnd offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mSortOrder) == 0x48, "SWorldTrail::mSortOrder offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mSize) == 0x4C, "SWorldTrail::mSize offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mTexture) == 0x50, "SWorldTrail::mTexture offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mRampTexture) == 0x54, "SWorldTrail::mRampTexture offset must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mTypeTag) == 0x58, "SWorldTrail::mTypeTag offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldTrail, mBlendMode) == 0x5C, "SWorldTrail::mBlendMode offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(sizeof(SWorldTrail) == 0x60, "SWorldTrail size must be 0x60");
 } // namespace moho

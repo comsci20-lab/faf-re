@@ -52,23 +52,23 @@ namespace moho
     ~SWldSessionInfo();
   };
 
-  static_assert(sizeof(SWldSessionInfo) == 0x30, "SWldSessionInfo size must be 0x30");
-  static_assert(offsetof(SWldSessionInfo, mMapName) == 0x00, "SWldSessionInfo::mMapName offset must be 0x00");
-  static_assert(offsetof(SWldSessionInfo, mLaunchInfo) == 0x1C, "SWldSessionInfo::mLaunchInfo offset must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SWldSessionInfo) == 0x30, "SWldSessionInfo size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SWldSessionInfo, mMapName) == 0x00, "SWldSessionInfo::mMapName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SWldSessionInfo, mLaunchInfo) == 0x1C, "SWldSessionInfo::mLaunchInfo offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldSessionInfo, mIsBeingRecorded) == 0x24,
     "SWldSessionInfo::mIsBeingRecorded offset must be 0x24"
   );
-  static_assert(offsetof(SWldSessionInfo, mIsReplay) == 0x25, "SWldSessionInfo::mIsReplay offset must be 0x25");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SWldSessionInfo, mIsReplay) == 0x25, "SWldSessionInfo::mIsReplay offset must be 0x25");
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldSessionInfo, mIsMultiplayer) == 0x26,
     "SWldSessionInfo::mIsMultiplayer offset must be 0x26"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldSessionInfo, mClientManager) == 0x28,
     "SWldSessionInfo::mClientManager offset must be 0x28"
   );
-  static_assert(offsetof(SWldSessionInfo, mSourceId) == 0x2C, "SWldSessionInfo::mSourceId offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(SWldSessionInfo, mSourceId) == 0x2C, "SWldSessionInfo::mSourceId offset must be 0x2C");
 
   /**
    * Address evidence:
@@ -84,10 +84,10 @@ namespace moho
     CWldMap* mWldMap;           // 0x08
   };
 
-  static_assert(sizeof(SWldGameData) == 0x0C, "SWldGameData size must be 0x0C");
-  static_assert(offsetof(SWldGameData, mState) == 0x00, "SWldGameData::mState offset must be 0x00");
-  static_assert(offsetof(SWldGameData, mGameRules) == 0x04, "SWldGameData::mGameRules offset must be 0x04");
-  static_assert(offsetof(SWldGameData, mWldMap) == 0x08, "SWldGameData::mWldMap offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SWldGameData) == 0x0C, "SWldGameData size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SWldGameData, mState) == 0x00, "SWldGameData::mState offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SWldGameData, mGameRules) == 0x04, "SWldGameData::mGameRules offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SWldGameData, mWldMap) == 0x08, "SWldGameData::mWldMap offset must be 0x08");
 
   /**
    * Address: 0x00885A20 (FUN_00885A20)
@@ -165,16 +165,16 @@ namespace moho
     void WaitOne() const;
   };
 
-  static_assert(sizeof(SWldScenarioLoadWakeSet) == 0x18, "SWldScenarioLoadWakeSet size must be 0x18");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SWldScenarioLoadWakeSet) == 0x18, "SWldScenarioLoadWakeSet size must be 0x18");
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadWakeSet, mWakeEvent) == 0x00,
     "SWldScenarioLoadWakeSet::mWakeEvent offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadWakeSet, mQueueSemaphore) == 0x04,
     "SWldScenarioLoadWakeSet::mQueueSemaphore offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadWakeSet, mCountersMutex) == 0x08,
     "SWldScenarioLoadWakeSet::mCountersMutex offset must be 0x08"
   );
@@ -207,12 +207,15 @@ namespace moho
     void Invoke(CBackgroundTaskControl* loadControl) const;
   };
 
-  static_assert(sizeof(SWldScenarioLoadCallbackStorage) == 0x24, "SWldScenarioLoadCallbackStorage size must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    sizeof(SWldScenarioLoadCallbackStorage) == 0x24,
+    "SWldScenarioLoadCallbackStorage size must be 0x24"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadCallbackStorage, mEntryPoint) == 0x08,
     "SWldScenarioLoadCallbackStorage::mEntryPoint offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadCallbackStorage, mScenario) == 0x0C,
     "SWldScenarioLoadCallbackStorage::mScenario offset must be 0x0C"
   );
@@ -282,24 +285,24 @@ namespace moho
     void UpdateLoadingProgress();
   };
 
-  static_assert(sizeof(SWldScenarioLoadControl) == 0x70, "SWldScenarioLoadControl size must be 0x70");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SWldScenarioLoadControl) == 0x70, "SWldScenarioLoadControl size must be 0x70");
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadControl, mThreadName) == 0x08,
     "SWldScenarioLoadControl::mThreadName offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadControl, mCallback) == 0x24,
     "SWldScenarioLoadControl::mCallback offset must be 0x24"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadControl, mState) == 0x48,
     "SWldScenarioLoadControl::mState offset must be 0x48"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadControl, mWakeSet) == 0x54,
     "SWldScenarioLoadControl::mWakeSet offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadControl, mDisposeAfterWorkerExit) == 0x6C,
     "SWldScenarioLoadControl::mDisposeAfterWorkerExit offset must be 0x6C"
   );
@@ -334,9 +337,12 @@ namespace moho
     void ReleaseOwnedResources();
   };
 
-  static_assert(sizeof(SWldScenarioLoadTask) == 0x08, "SWldScenarioLoadTask size must be 0x08");
-  static_assert(offsetof(SWldScenarioLoadTask, mControl) == 0x00, "SWldScenarioLoadTask::mControl offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SWldScenarioLoadTask) == 0x08, "SWldScenarioLoadTask size must be 0x08");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SWldScenarioLoadTask, mControl) == 0x00,
+    "SWldScenarioLoadTask::mControl offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioLoadTask, mWorkerThread) == 0x04,
     "SWldScenarioLoadTask::mWorkerThread offset must be 0x04"
   );
@@ -382,18 +388,18 @@ namespace moho
     void ResetAndUnlink();
   };
 
-  static_assert(sizeof(SWldScenarioInfo) == 0x54, "SWldScenarioInfo size must be 0x54");
-  static_assert(offsetof(SWldScenarioInfo, mMapName) == 0x08, "SWldScenarioInfo::mMapName offset must be 0x08");
-  static_assert(offsetof(SWldScenarioInfo, mGameMods) == 0x24, "SWldScenarioInfo::mGameMods offset must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SWldScenarioInfo) == 0x54, "SWldScenarioInfo size must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(SWldScenarioInfo, mMapName) == 0x08, "SWldScenarioInfo::mMapName offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SWldScenarioInfo, mGameMods) == 0x24, "SWldScenarioInfo::mGameMods offset must be 0x24");
+  FAF_LAYOUT_ASSERT(
     offsetof(SWldScenarioInfo, mUnloadRequested) == 0x40,
     "SWldScenarioInfo::mUnloadRequested offset must be 0x40"
   );
-  static_assert(offsetof(SWldScenarioInfo, mLoaded) == 0x41, "SWldScenarioInfo::mLoaded offset must be 0x41");
-  static_assert(offsetof(SWldScenarioInfo, mLoadTask) == 0x44, "SWldScenarioInfo::mLoadTask offset must be 0x44");
-  static_assert(offsetof(SWldScenarioInfo, mWldMap) == 0x48, "SWldScenarioInfo::mWldMap offset must be 0x48");
-  static_assert(offsetof(SWldScenarioInfo, mState) == 0x4C, "SWldScenarioInfo::mState offset must be 0x4C");
-  static_assert(offsetof(SWldScenarioInfo, mGameRules) == 0x50, "SWldScenarioInfo::mGameRules offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(SWldScenarioInfo, mLoaded) == 0x41, "SWldScenarioInfo::mLoaded offset must be 0x41");
+  FAF_LAYOUT_ASSERT(offsetof(SWldScenarioInfo, mLoadTask) == 0x44, "SWldScenarioInfo::mLoadTask offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(SWldScenarioInfo, mWldMap) == 0x48, "SWldScenarioInfo::mWldMap offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(SWldScenarioInfo, mState) == 0x4C, "SWldScenarioInfo::mState offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(SWldScenarioInfo, mGameRules) == 0x50, "SWldScenarioInfo::mGameRules offset must be 0x50");
 
   // Compatibility aliases while names stabilize across recovery passes.
   using SGameData = SWldGameData;

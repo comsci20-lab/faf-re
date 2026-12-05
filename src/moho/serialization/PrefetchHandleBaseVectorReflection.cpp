@@ -162,7 +162,7 @@ const gpg::RIndexed* gpg::RVectorType<moho::PrefetchHandleBase>::IsIndexed() con
  */
 void gpg::RVectorType<moho::PrefetchHandleBase>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::PrefetchHandleBase>) == 0x10, "fa::vector<moho::PrefetchHandleBase> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::PrefetchHandleBase>);

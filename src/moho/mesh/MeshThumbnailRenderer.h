@@ -158,53 +158,53 @@ namespace moho
     const gpg::Rect2f& outputRect
   );
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(std::shared_ptr<gpg::gal::Texture>) == 0x08,
     "boost::shared_ptr<gpg::gal::Texture> size must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(std::shared_ptr<ID3DRenderTarget>) == 0x08,
     "boost::shared_ptr<ID3DRenderTarget> size must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(std::shared_ptr<ID3DDepthStencil>) == 0x08,
     "boost::shared_ptr<ID3DDepthStencil> size must be 0x08"
   );
-  static_assert(offsetof(MeshThumbnailNode, next) == 0x00, "MeshThumbnailNode::next offset must be 0x00");
-  static_assert(offsetof(MeshThumbnailNode, prev) == 0x04, "MeshThumbnailNode::prev offset must be 0x04");
-  static_assert(offsetof(MeshThumbnailNode, value) == 0x08, "MeshThumbnailNode::value offset must be 0x08");
-  static_assert(sizeof(MeshThumbnailNode) == 0x310, "MeshThumbnailNode size must be 0x310");
-  static_assert(offsetof(MeshThumbnailQueue, proxy) == 0x00, "MeshThumbnailQueue::proxy offset must be 0x00");
-  static_assert(offsetof(MeshThumbnailQueue, head) == 0x04, "MeshThumbnailQueue::head offset must be 0x04");
-  static_assert(offsetof(MeshThumbnailQueue, size) == 0x08, "MeshThumbnailQueue::size offset must be 0x08");
-  static_assert(sizeof(MeshThumbnailQueue) == 0x0C, "MeshThumbnailQueue size must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnailNode, next) == 0x00, "MeshThumbnailNode::next offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnailNode, prev) == 0x04, "MeshThumbnailNode::prev offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnailNode, value) == 0x08, "MeshThumbnailNode::value offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(MeshThumbnailNode) == 0x310, "MeshThumbnailNode size must be 0x310");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnailQueue, proxy) == 0x00, "MeshThumbnailQueue::proxy offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnailQueue, head) == 0x04, "MeshThumbnailQueue::head offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnailQueue, size) == 0x08, "MeshThumbnailQueue::size offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(MeshThumbnailQueue) == 0x0C, "MeshThumbnailQueue size must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshThumbnailRenderer, mRenderResourcesInitialized) == 0x04,
     "MeshThumbnailRenderer::mRenderResourcesInitialized offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshThumbnailRenderer, mThumbnailTexture) == 0x08,
     "MeshThumbnailRenderer::mThumbnailTexture offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshThumbnailRenderer, mColorTarget) == 0x10,
     "MeshThumbnailRenderer::mColorTarget offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshThumbnailRenderer, mDepthStencil) == 0x18,
     "MeshThumbnailRenderer::mDepthStencil offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshThumbnailRenderer, mNextRequestId) == 0x20,
     "MeshThumbnailRenderer::mNextRequestId offset must be 0x20"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshThumbnailRenderer, mPendingRequests) == 0x24,
     "MeshThumbnailRenderer::mPendingRequests offset must be 0x24"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshThumbnailRenderer, mCompletedRequests) == 0x30,
     "MeshThumbnailRenderer::mCompletedRequests offset must be 0x30"
   );
-  static_assert(sizeof(MeshThumbnailRenderer) == 0x3C, "MeshThumbnailRenderer size must be 0x3C");
+  FAF_LAYOUT_ASSERT(sizeof(MeshThumbnailRenderer) == 0x3C, "MeshThumbnailRenderer size must be 0x3C");
 } // namespace moho

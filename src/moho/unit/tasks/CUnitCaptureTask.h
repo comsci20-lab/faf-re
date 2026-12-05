@@ -118,21 +118,30 @@ namespace moho
     SEconValue mCaptureRate;        // +0x5C
   };
 
-  static_assert(sizeof(CUnitCaptureTask) == 0x64, "CUnitCaptureTask size must be 0x64");
-  static_assert(offsetof(CUnitCaptureTask, mCommand) == 0x40, "CUnitCaptureTask::mCommand offset must be 0x40");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCaptureTask) == 0x64, "CUnitCaptureTask size must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitCaptureTask, mCommand) == 0x40, "CUnitCaptureTask::mCommand offset must be 0x40");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mTargetEntity) == 0x44,
     "CUnitCaptureTask::mTargetEntity offset must be 0x44"
   );
-  static_assert(offsetof(CUnitCaptureTask, mHasStarted) == 0x4C, "CUnitCaptureTask::mHasStarted offset must be 0x4C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitCaptureTask, mHasStarted) == 0x4C,
+    "CUnitCaptureTask::mHasStarted offset must be 0x4C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mCaptureProgress) == 0x50,
     "CUnitCaptureTask::mCaptureProgress offset must be 0x50"
   );
-  static_assert(offsetof(CUnitCaptureTask, mCaptureTime) == 0x54, "CUnitCaptureTask::mCaptureTime offset must be 0x54");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitCaptureTask, mCaptureTime) == 0x54,
+    "CUnitCaptureTask::mCaptureTime offset must be 0x54"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mConsumptionData) == 0x58,
     "CUnitCaptureTask::mConsumptionData offset must be 0x58"
   );
-  static_assert(offsetof(CUnitCaptureTask, mCaptureRate) == 0x5C, "CUnitCaptureTask::mCaptureRate offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitCaptureTask, mCaptureRate) == 0x5C,
+    "CUnitCaptureTask::mCaptureRate offset must be 0x5C"
+  );
 } // namespace moho

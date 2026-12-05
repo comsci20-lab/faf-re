@@ -43,10 +43,10 @@ namespace moho
     Wm3::Vec3f mPos; // +0x08
   };
 
-  static_assert(offsetof(SSTITarget, mType) == 0x00, "SSTITarget::mType offset must be 0x00");
-  static_assert(offsetof(SSTITarget, mEntityId) == 0x04, "SSTITarget::mEntityId offset must be 0x04");
-  static_assert(offsetof(SSTITarget, mPos) == 0x08, "SSTITarget::mPos offset must be 0x08");
-  static_assert(sizeof(SSTITarget) == 0x14, "SSTITarget size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SSTITarget, mType) == 0x00, "SSTITarget::mType offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SSTITarget, mEntityId) == 0x04, "SSTITarget::mEntityId offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SSTITarget, mPos) == 0x08, "SSTITarget::mPos offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SSTITarget) == 0x14, "SSTITarget size must be 0x14");
 
   /**
    * The binary's `class Moho::EntId`, kept here purely as the distinct RTTI key
@@ -83,7 +83,7 @@ namespace moho
     std::int32_t mValue = 0; // +0x00
   };
 
-  static_assert(sizeof(EntIdValue) == 0x04, "moho::EntIdValue size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EntIdValue) == 0x04, "moho::EntIdValue size must be 0x04");
 
   /**
    * Address: 0x00557DB0 (FUN_00557DB0, preregister_EntIdTypeInfo)

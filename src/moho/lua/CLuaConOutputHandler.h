@@ -262,14 +262,14 @@ namespace moho
    */
   int cfunc_RemoveConsoleOutputRecieverL(LuaPlus::LuaState* state);
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CLuaConOutputHandler, mCallback) == 0x10,
     "CLuaConOutputHandler::mCallback offset must be 0x10"
   );
-  static_assert(sizeof(CLuaConOutputHandler) == 0x24, "CLuaConOutputHandler size must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CLuaConOutputHandler) == 0x24, "CLuaConOutputHandler size must be 0x24");
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CLuaConOutputHandler*>) == 0x08,
     "CScrLuaMetatableFactory<CLuaConOutputHandler*> size must be 0x08"
   );
-  static_assert(sizeof(CLuaConOutputHandlerTypeInfo) == 0x64, "CLuaConOutputHandlerTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CLuaConOutputHandlerTypeInfo) == 0x64, "CLuaConOutputHandlerTypeInfo size must be 0x64");
 } // namespace moho

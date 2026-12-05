@@ -116,5 +116,5 @@ namespace moho
     void RebindToPayloadUnchecked(std::ptrdiff_t readOff, std::ptrdiff_t writeOffPlus) noexcept;
   };
 
-  static_assert(sizeof(CMessageStream) == 0x20, "CMessageStream size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CMessageStream) == 0x20, "CMessageStream size must be 0x20");
 } // namespace moho

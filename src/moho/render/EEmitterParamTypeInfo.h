@@ -47,7 +47,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EEmitterParamTypeInfo) == 0x78, "EEmitterParamTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EEmitterParamTypeInfo) == 0x78, "EEmitterParamTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00770790 (FUN_00770790, static-init lane)

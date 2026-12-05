@@ -35,7 +35,10 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SWorldParticle_BlendModeTypeInfo) == 0x78, "SWorldParticle_BlendModeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(
+    sizeof(SWorldParticle_BlendModeTypeInfo) == 0x78,
+    "SWorldParticle_BlendModeTypeInfo size must be 0x78"
+  );
 
   /**
    * Address: 0x00BC53A0 (FUN_00BC53A0, register_SWorldParticle_BlendModeTypeInfo)
@@ -75,7 +78,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SWorldParticle_ZModeTypeInfo) == 0x78, "SWorldParticle_ZModeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(SWorldParticle_ZModeTypeInfo) == 0x78, "SWorldParticle_ZModeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BC5400 (FUN_00BC5400, register_SWorldParticle_ZModeTypeInfo)
@@ -115,7 +118,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SWorldParticleTypeInfo) == 0x64, "SWorldParticleTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SWorldParticleTypeInfo) == 0x64, "SWorldParticleTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC5460 (FUN_00BC5460, register_SWorldParticleTypeInfo)

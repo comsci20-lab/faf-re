@@ -27,10 +27,20 @@ endif()
 # still fail the build, but no object is written, so nothing can link. For the Layout check workflow.
 option(FAF_SYNTAX_ONLY "Check faf_engine's sources without generating code" OFF)
 
+# Experimental flow-field pathing (docs/PEER_FEATURES.md, `FlowFieldPathing`): one shared search per move goal instead
+# of one per unit. Compiled in by default and off at run time (`path_FlowField`); a game with it on plays only with
+# players who have it on too. Off, the build has none of it and never announces it.
+# Set before the Linux and macOS block below, which returns early.
+option(FAF_FLOWFIELD_PATHING "Build the experimental flow-field pathing" ON)
+if(FAF_FLOWFIELD_PATHING)
+  add_compile_definitions(FAF_FLOWFIELD_PATHING=1)
+endif()
+
 # Engine addition (dedicated-server plan WPL.2): the Linux and macOS builds, chosen by their
 # toolchain files (cmake/toolchains/linux-clang-*.cmake, macos-clang-*.cmake, read by project())
-# and described in cmake/FafPosix.cmake. Nothing below this block runs for them.
-if(CMAKE_TOOLCHAIN_FILE MATCHES "/(linux|macos)-clang-[^/]*\\.cmake$")
+# and described in cmake/FafPosix.cmake. The Android toolchains (cmake/toolchains/android-*.cmake)
+# build the Linux project against bionic. Nothing below this block runs for them.
+if(CMAKE_TOOLCHAIN_FILE MATCHES "/((linux|macos)-clang|android)-[^/]*\\.cmake$")
   project(faf_engine LANGUAGES C CXX)
   include(cmake/FafPlatform.cmake)
   include(cmake/FafPosix.cmake)
@@ -118,9 +128,10 @@ include(FafPgoWindows)
 include(FafCoverage)
 include(FafCodegen)
 
-# Server-authoritative sessions (docs/SWITCHES.md, "Server mode"): the client's
-# `/connectserver` path. Off, the build contains none of it.
-option(FAF_SERVER_MODE "Build the client side of server-authoritative sessions (/connectserver)" OFF)
+# Server-authoritative sessions (docs/SWITCHES.md, "Server mode"): the client's side of games
+# on our servers (the launcher's, `/connectserver`). On by default: it runs only in such a game,
+# and every other game is the same lockstep game. Off, the build contains none of it.
+option(FAF_SERVER_MODE "Build the client side of server-authoritative sessions (games on our servers)" ON)
 
 # --- Dependencies (built here, /MT, read-only sources) ----------------------------------
 add_subdirectory(cmake/deps/wildmagic)
@@ -161,6 +172,8 @@ endif()
 # --- Peer links (issue #229) and the adapter replacement --------------------------------
 add_subdirectory(src/netlink)
 add_subdirectory(src/netbridge)
+# FAF sign-in, HTTP and WebSocket for the map editor and the in-game launcher (.plans/ingame-launcher).
+add_subdirectory(src/online)
 
 # --- Engine -----------------------------------------------------------------------------
 add_subdirectory(src)

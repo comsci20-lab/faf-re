@@ -183,11 +183,14 @@ namespace moho
    */
   void register_RBlueprintTypeInfo();
 
-  static_assert(offsetof(RBlueprint, mOwner) == 0x04, "RBlueprint::mOwner offset must be 0x04");
-  static_assert(offsetof(RBlueprint, mBlueprintId) == 0x08, "RBlueprint::mBlueprintId offset must be 0x08");
-  static_assert(offsetof(RBlueprint, mDescription) == 0x24, "RBlueprint::mDescription offset must be 0x24");
-  static_assert(offsetof(RBlueprint, mSource) == 0x40, "RBlueprint::mSource offset must be 0x40");
-  static_assert(offsetof(RBlueprint, mBlueprintOrdinal) == 0x5C, "RBlueprint::mBlueprintOrdinal offset must be 0x5C");
-  static_assert(sizeof(RBlueprint) == 0x60, "RBlueprint size must be 0x60");
-  static_assert(sizeof(RBlueprintTypeInfo) == 0x64, "RBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mOwner) == 0x04, "RBlueprint::mOwner offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mBlueprintId) == 0x08, "RBlueprint::mBlueprintId offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mDescription) == 0x24, "RBlueprint::mDescription offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mSource) == 0x40, "RBlueprint::mSource offset must be 0x40");
+  FAF_LAYOUT_ASSERT(
+    offsetof(RBlueprint, mBlueprintOrdinal) == 0x5C,
+    "RBlueprint::mBlueprintOrdinal offset must be 0x5C"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(RBlueprint) == 0x60, "RBlueprint size must be 0x60");
+  FAF_LAYOUT_ASSERT(sizeof(RBlueprintTypeInfo) == 0x64, "RBlueprintTypeInfo size must be 0x64");
 } // namespace moho

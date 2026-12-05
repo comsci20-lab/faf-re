@@ -59,5 +59,5 @@ namespace moho
     void Tick(Sim* sim) override;
   };
 
-  static_assert(sizeof(RDebugNavSteering) == 0x0C, "RDebugNavSteering size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(RDebugNavSteering) == 0x0C, "RDebugNavSteering size must be 0x0C");
 } // namespace moho

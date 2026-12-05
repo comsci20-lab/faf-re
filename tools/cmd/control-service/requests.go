@@ -28,6 +28,10 @@ type playerRequest struct {
 
 const requestTTL = 7 * 24 * time.Hour
 
+// minRequestPlayers is the human players a player's game needs (the hosts check it too, and their servers start the
+// game only with that many in its lobby).
+const minRequestPlayers = 2
+
 type requestBody struct {
 	Host      string         `json:"host"`
 	Region    string         `json:"region"`
@@ -61,10 +65,21 @@ func (s *server) submitRequest(w http.ResponseWriter, r *http.Request, cfg *Conf
 	}
 	seats := b.Seats
 	if len(seats) == 0 {
-		seats = []seatIn{{Kind: "human"}}
+		seats = []seatIn{{Kind: "human"}, {Kind: "human"}} // the player and one open seat
 	}
 	if seats[0].Kind != "human" {
 		fail(w, http.StatusBadRequest, errors.New("seat 1 is the requesting player's"))
+		return
+	}
+	// Our servers host players against players (AI seats may fill the rest), not one player against the AI.
+	humans := 0
+	for _, seat := range seats {
+		if seat.Kind == "human" {
+			humans++
+		}
+	}
+	if humans < minRequestPlayers {
+		fail(w, http.StatusBadRequest, fmt.Errorf("a game on our servers is for %d or more players (AI seats may fill the rest); this one has %d", minRequestPlayers, humans))
 		return
 	}
 	seats[0].UID, seats[0].Name = who.UID, who.Name

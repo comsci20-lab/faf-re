@@ -33,6 +33,7 @@ namespace LuaPlus
 
 namespace moho
 {
+  class CHeightField;
   class CMovieManager;
   class CScrLuaInitForm;
   class CScrLuaInitFormSet;
@@ -98,6 +99,13 @@ namespace moho
    */
   using SimCreatedRenderHook = void (*)(Sim& sim);
   extern SimCreatedRenderHook sSimCreatedRenderHook;
+  /**
+   * Engine addition, server mode: the same for a session with no sim of its own (a game on our server), from the
+   * session's map heights. Without it the range rings and the vision circles kept heights 0 and were drawn under
+   * the terrain. Set with `sSimCreatedRenderHook`; null in a headless build.
+   */
+  using MapHeightsRenderHook = void (*)(const CHeightField& heights);
+  extern MapHeightsRenderHook sMapHeightsRenderHook;
 
   /**
    * Engine addition (dedicated-server plan WPL.4): whether the client's movie
@@ -143,7 +151,7 @@ namespace moho
     std::int32_t framesPerSecond = 0;
   };
 
-  static_assert(sizeof(ResolutionTriple) == 0xC, "ResolutionTriple size must be 0xC");
+  FAF_LAYOUT_ASSERT(sizeof(ResolutionTriple) == 0xC, "ResolutionTriple size must be 0xC");
 
   /**
    * Legacy startup adapter-mode entry with virtual ownership lane.
@@ -194,10 +202,10 @@ namespace moho
     std::int32_t height;
     std::int32_t framesPerSecond;
   };
-  static_assert(sizeof(Resolution) == 0x10, "Resolution size must be 0x10");
-  static_assert(offsetof(Resolution, width) == 0x04, "Resolution::width offset must be 0x04");
-  static_assert(offsetof(Resolution, height) == 0x08, "Resolution::height offset must be 0x08");
-  static_assert(offsetof(Resolution, framesPerSecond) == 0x0C, "Resolution::framesPerSecond offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(Resolution) == 0x10, "Resolution size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(Resolution, width) == 0x04, "Resolution::width offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Resolution, height) == 0x08, "Resolution::height offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(Resolution, framesPerSecond) == 0x0C, "Resolution::framesPerSecond offset must be 0x0C");
 
   /**
    * Address: 0x008CD6C0 (Resolution::Resolution parser body)
@@ -289,7 +297,7 @@ namespace moho
 
   inline IUserPrefs::~IUserPrefs() = default;
 
-  static_assert(sizeof(IUserPrefs) == 0x4, "IUserPrefs size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(IUserPrefs) == 0x4, "IUserPrefs size must be 0x4");
 
   /**
    * Address: 0x008C9110
@@ -487,7 +495,7 @@ namespace moho
     float mVolume;                      // +0x08 hundredths of a dB, DSBVOLUME_MIN..0
   };
 
-  static_assert(sizeof(CMovieManager) == 0xC, "CMovieManager size must be 0xC");
+  FAF_LAYOUT_ASSERT(sizeof(CMovieManager) == 0xC, "CMovieManager size must be 0xC");
 
   /**
    * Address: 0x00874C20 (FUN_00874C20, func_SetupBasicMovieManager)
@@ -558,7 +566,7 @@ namespace moho
     fa::string mPreferencePrefix;
     std::uint32_t mGameIdParts[4]{};
   };
-  static_assert(sizeof(SAppIdentity) == 0x64, "SAppIdentity size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SAppIdentity) == 0x64, "SAppIdentity size must be 0x64");
 
   /**
    * Address context:
@@ -655,6 +663,16 @@ namespace moho
    * separators and trims the trailing separator.
    */
   fa::string CFG_GetArgs();
+
+  /**
+   * Engine addition (in-game launcher plan, WP4): the switches of one match the in-game launcher starts, read as if
+   * they were on the command line. CFG_GetArgOption looks in them first, then in the real command line, and so do
+   * the Lua functions GetCommandLineArg and HasCommandLineArg, which call it. Empty unless such a match runs, so a
+   * game another launcher started reads its command line as it always did.
+   */
+  void CFG_SetLaunchArgs(std::vector<std::string> args);
+  void CFG_ClearLaunchArgs();
+  [[nodiscard]] bool CFG_HasLaunchArgs();
 
   /**
    * Address: 0x0041B790 (FUN_0041B790, cfunc_GetCommandLineArg)
@@ -1356,6 +1374,13 @@ namespace moho
 
   /** DISK_MountDirectoryNow for several folders (folder, mount point) with one rebuild of the file system. */
   bool DISK_MountDirectoriesNow(const std::vector<std::pair<std::filesystem::path, std::string>>& folders);
+
+  /**
+   * Engine addition (in-game launcher plan, WP6, removing a mod): takes every folder mounted at `mountpoint` (as
+   * DISK_MountDirectoryNow or the init file mounted it; case and a trailing '/' aside) out of the file system, rebuilt
+   * as DISK_MountDirectoryNow does. The number taken out; 0 changes nothing.
+   */
+  int DISK_UnmountNow(const char* mountpoint);
 
   /**
    * Address: 0x00459DA0 (FUN_00459DA0,

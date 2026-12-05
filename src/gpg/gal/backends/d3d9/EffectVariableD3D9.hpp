@@ -209,8 +209,8 @@ namespace gpg::gal
     D3DXHANDLE handle_ = nullptr;        // +0x28
   };
 
-  static_assert(offsetof(EffectVariableD3D9, name_) == 0x04, "EffectVariableD3D9::name_ offset must be 0x04");
-  static_assert(offsetof(EffectVariableD3D9, effect_) == 0x20, "EffectVariableD3D9::effect_ offset must be 0x20");
-  static_assert(offsetof(EffectVariableD3D9, handle_) == 0x28, "EffectVariableD3D9::handle_ offset must be 0x28");
-  static_assert(sizeof(EffectVariableD3D9) == 0x2C, "EffectVariableD3D9 size must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(EffectVariableD3D9, name_) == 0x04, "EffectVariableD3D9::name_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(EffectVariableD3D9, effect_) == 0x20, "EffectVariableD3D9::effect_ offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(EffectVariableD3D9, handle_) == 0x28, "EffectVariableD3D9::handle_ offset must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(EffectVariableD3D9) == 0x2C, "EffectVariableD3D9 size must be 0x2C");
 } // namespace gpg::gal

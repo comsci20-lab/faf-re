@@ -105,5 +105,5 @@ namespace moho
    */
   void register_CUnitRepairTaskTypeInfo();
 
-  static_assert(sizeof(CUnitRepairTaskTypeInfo) == 0x64, "CUnitRepairTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitRepairTaskTypeInfo) == 0x64, "CUnitRepairTaskTypeInfo size must be 0x64");
 } // namespace moho

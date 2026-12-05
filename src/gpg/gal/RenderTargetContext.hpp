@@ -51,8 +51,8 @@ namespace gpg::gal
     std::uint32_t format_ = 0; // +0x0C
   };
 
-  static_assert(offsetof(RenderTargetContext, width_) == 0x04, "RenderTargetContext::width_ offset must be 0x04");
-  static_assert(offsetof(RenderTargetContext, height_) == 0x08, "RenderTargetContext::height_ offset must be 0x08");
-  static_assert(offsetof(RenderTargetContext, format_) == 0x0C, "RenderTargetContext::format_ offset must be 0x0C");
-  static_assert(sizeof(RenderTargetContext) == 0x10, "RenderTargetContext size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(RenderTargetContext, width_) == 0x04, "RenderTargetContext::width_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(RenderTargetContext, height_) == 0x08, "RenderTargetContext::height_ offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(RenderTargetContext, format_) == 0x0C, "RenderTargetContext::format_ offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(RenderTargetContext) == 0x10, "RenderTargetContext size must be 0x10");
 } // namespace gpg::gal

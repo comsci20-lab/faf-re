@@ -44,7 +44,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CInfluenceMapTypeInfo) == 0x64, "CInfluenceMapTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CInfluenceMapTypeInfo) == 0x64, "CInfluenceMapTypeInfo size must be 0x64");
 
   /**
    * Owns reflected metadata for the `EThreatType` enum.
@@ -94,7 +94,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EThreatTypeTypeInfo) == 0x78, "EThreatTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EThreatTypeTypeInfo) == 0x78, "EThreatTypeTypeInfo size must be 0x78");
 
   /**
    * What it does:

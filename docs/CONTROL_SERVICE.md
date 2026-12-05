@@ -40,6 +40,7 @@ session_hours: 12
 poll_seconds: 2                           # how often each host is read
 player_hosting: true                      # signed-in players may ask for a game they host
 key_prefix: "faf-control:"                # Redis keys and channel
+faf_api: https://api.faforever.com       # players' profiles (below); this is the default
 
 oidc:
   issuer: https://hydra.faforever.com/
@@ -158,8 +159,9 @@ Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
 | `DELETE /api/v1/lobbies/<host>/<id>` | stops it (its server gets SIGTERM): those who run it, and the player whose request made it |
 | `POST /api/v1/lobbies/<host>/<id>/ops/<op>` | a control op with its fields as a JSON object, passed to the lobby server: `force_start`, `pause`, `resume`, `eject`, `set_options`, `set_player`, `allow`, `disallow`, `substitute`, `extend_timeouts`, `end`, `approve_observer`, `refuse_observer` (fields in [SWITCHES.md](SWITCHES.md) under `--control` and `--rest`). Those who run the lobby |
 | `GET /api/v1/lobbies/<host>/<id>/armies` | during the game, each army's economy and units (the lobby server's `/api/v1/armies`). Those who run the lobby only: a player would see the enemy's |
-| `POST /api/v1/requests` | a game the signed-in player hosts: `{"map": "scmp_007", "seats": [{"kind": "human"}, {"kind": "human", "name": "Bo"}, {"kind": "ai", "ai": "rush"}], "options": {"UnitCap": "500"}, "host": "", "region": "", "placement": "load"}`; seat 1 is the player; `"placement": "ping"` picks the host by the requesting player's own ping report and answers `placement` too. Answers `request` as the host keeps it (`id`, `state`, `position`, `reason`, `lobby` with its join lines once it runs), with `ref` (`<host>/<id>`) and without its key. `403` with `player_hosting` off, `409` when no host takes players' games now |
+| `POST /api/v1/requests` | a game the signed-in player hosts: `{"map": "scmp_007", "seats": [{"kind": "human"}, {"kind": "human", "name": "Bo"}, {"kind": "ai", "ai": "rush"}], "options": {"UnitCap": "500"}, "host": "", "region": "", "placement": "load"}`; seat 1 is the player, and at least 2 seats are human (named or open; AI seats may fill the rest), else `400`; no seats means the player and one open seat; `"placement": "ping"` picks the host by the requesting player's own ping report and answers `placement` too. Answers `request` as the host keeps it (`id`, `state`, `position`, `waiting_for`, `reason`, `lobby` with its join lines once it runs), with `ref` (`<host>/<id>`) and without its key. `403` with `player_hosting` off, `409` when no host takes players' games now |
 | `GET /api/v1/requests` | the signed-in player's requests, each as the host has it now |
+| `GET /api/v1/players/<uid>` | admins and organisers: a player's FAF profile (`login`, `since`: when the account was made, `ratings`: each leaderboard's `rating`, `games`, `won`, and `fetched`). FAF's API answers only a signed-in caller and FAF has no public page per player, so the service reads the profile with the player's own access token when they use it (a game's launcher sends one with each call), at most once an hour, and keeps it in memory; `404` for a player who hasn't used the service since it started |
 | `GET /api/v1/requests/<host>/<id>` | one of them |
 | `DELETE /api/v1/requests/<host>/<id>` | cancels it (out of the queue, or its lobby stopped before the game) |
 | `POST /api/v1/admin/reload` | reads the configuration again (admins) |

@@ -14,6 +14,7 @@
 #include "moho/ai/IAiBuilder.h"
 #include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/ai/IAiNavigator.h"
+#include "moho/ai/NavRangeStop.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/entity/Entity.h"
 #include "moho/math/MathReflection.h"
@@ -22,6 +23,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/COGrid.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/SOCellPos.h"
 #include "moho/sim/STIMap.h"
@@ -225,6 +227,9 @@ namespace moho
     // Drop the repairing state bit this task owns on the owner unit.
     mUnit->mUnitVarDat.mUnitStates &= ~(1ull << UNITSTATE_Repairing);
 
+    // Engine addition, flow-field pathing: a walk this task started no longer ends at its target's range.
+    NAV_ClearBuildRangeStop(*mUnit);
+
     // Clear the owner unit's cached work-progress and builder aim target.
     mUnit->mUnitVarDat.mWorkProgress = 0.0f;
     if (IAiBuilder* const builder = mUnit->AiBuilder; builder != nullptr) {
@@ -424,7 +429,17 @@ namespace moho
           const Wm3::Vec3f& targetPos = target->GetPosition();
           Wm3::Vector3f moveTarget{targetPos.x, targetPos.y, targetPos.z};
           const bool useWholeMap = mUnit->ArmyRef->UseWholeMap();
-          (void)mUnit->PrepareMove(1, &moveTarget, &skirt, useWholeMap);
+          const bool spread = FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing);
+          // Engine addition, flow-field pathing: the spot is at the edge of build range, nearest this engineer,
+          // so a crowd spreads around the target instead of packing the ring next to its skirt.
+          const float reach = mUnit->GetBlueprint()->Economy.MaxBuildDistance +
+            LargerFootprintExtent(mUnit->GetFootprint()) + LargerSkirtExtent(*targetBlueprint);
+          if (
+            !spread || (NAV_AssistSpread() & kAssistSpreadOuterSpot) == 0 ||
+            !mUnit->PrepareMoveWithinReach(&moveTarget, skirt, reach, useWholeMap)
+          ) {
+            (void)mUnit->PrepareMove(1, &moveTarget, &skirt, useWholeMap);
+          }
 
           const SCoordsVec2 reserveCoords{moveTarget.x, moveTarget.z};
           gpg::Rect2i reserveRect{};
@@ -432,6 +447,11 @@ namespace moho
           mUnit->ReserveOgridRect(reserveRect);
 
           const SOCellPos goalCell = mUnit->GetFootprint().ToCellPos(moveTarget);
+          if (spread && (NAV_AssistSpread() & kAssistSpreadRangeStop) != 0) {
+            // Engine addition, flow-field pathing (NavRangeStop.h): the walk ends once the engineer can work, so a
+            // crowd does not queue for the one spot chosen above.
+            NAV_SetBuildRangeStop(*mUnit, *target);
+          }
           NewMoveTask(SNavGoal(goalCell), this, 0, nullptr, 0);
         }
       }
@@ -443,6 +463,7 @@ namespace moho
     case TASKSTATE_Waiting: {
       const bool wasMoving = !mInPosition;
       mTaskState = TASKSTATE_Starting;
+      NAV_ClearBuildRangeStop(*mUnit);
 
       if (wasMoving) {
         mUnit->FreeOgridRect();
@@ -645,15 +666,15 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc;
     gpg::RType::save_func_t mSerSaveFunc;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitRepairTaskSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "CUnitRepairTaskSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitRepairTaskSerializerHelperNode, mSerSaveFunc) == 0x10,
     "CUnitRepairTaskSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CUnitRepairTaskSerializerHelperNode) == 0x14,
     "CUnitRepairTaskSerializerHelperNode size must be 0x14"
   );

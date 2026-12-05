@@ -17,7 +17,8 @@ namespace fa
   [[nodiscard]] bool TreeSlabsEnabled() noexcept;
 
   /**
-   * Per-tree node allocator: nodes come from slabs of `SlabSize` nodes that this allocator owns, and a
+   * Per-tree node allocator: nodes come from slabs that this allocator owns (the first holds `FirstSlab` nodes,
+   * each next one twice as many, up to `SlabSize`, so a small tree does not hold room for 32 nodes), and a
    * freed node goes to this allocator's free list for the next insert into the same tree. A tree's nodes
    * therefore sit close together in memory, which saves cache misses on large trees.
    *
@@ -32,19 +33,21 @@ namespace fa
   class local_slab_allocator
   {
     static_assert(SlabSize > 0);
+    static constexpr std::size_t FirstSlab = SlabSize < 4u ? SlabSize : 4u;
 
     struct FreeNode
     {
       FreeNode* next;
     };
 
-    struct Slab
+    /// The header; `capacity` nodes follow it.
+    struct alignas(
+      alignof(T) > alignof(void*) ? alignof(T) : alignof(void*)
+    ) Slab
     {
       Slab* next;
-      alignas(T) std::byte data[SlabSize * sizeof(T)];
+      std::size_t capacity;
     };
-
-    static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
 
   public:
     using value_type = T;
@@ -126,11 +129,15 @@ namespace fa
         return head_;
       }
       if (freeList_ == nullptr) {
-        auto* const slab = static_cast<Slab*>(::operator new(sizeof(Slab)));
+        static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
+        const std::size_t capacity =
+          slabs_ == nullptr ? FirstSlab : (slabs_->capacity * 2u < SlabSize ? slabs_->capacity * 2u : SlabSize);
+        auto* const slab = static_cast<Slab*>(::operator new(sizeof(Slab) + capacity * sizeof(T)));
         slab->next = slabs_;
+        slab->capacity = capacity;
         slabs_ = slab;
-        T* const elements = reinterpret_cast<T*>(slab->data);
-        for (std::size_t i = SlabSize; i-- > 0;) {
+        T* const elements = reinterpret_cast<T*>(slab + 1);
+        for (std::size_t i = capacity; i-- > 0;) {
           freeList_ = ::new (static_cast<void*>(&elements[i])) FreeNode{freeList_};
         }
       }
@@ -158,6 +165,7 @@ namespace fa
         head_ = nullptr;
         return;
       }
+      static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
       freeList_ = ::new (static_cast<void*>(p)) FreeNode{freeList_};
     }
 

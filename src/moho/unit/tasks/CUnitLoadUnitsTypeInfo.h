@@ -70,7 +70,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  static_assert(sizeof(CUnitLoadUnitsTypeInfo) == 0x64, "CUnitLoadUnitsTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitLoadUnitsTypeInfo) == 0x64, "CUnitLoadUnitsTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00624E90 (FUN_00624E90, sub_624E90)

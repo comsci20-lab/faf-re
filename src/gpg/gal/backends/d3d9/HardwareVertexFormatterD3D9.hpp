@@ -61,5 +61,5 @@ namespace gpg::gal
     ) override;
   };
 
-  static_assert(sizeof(HardwareVertexFormatterD3D9) == 0x4, "HardwareVertexFormatterD3D9 size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(HardwareVertexFormatterD3D9) == 0x4, "HardwareVertexFormatterD3D9 size must be 0x4");
 } // namespace gpg::gal

@@ -88,19 +88,19 @@ namespace moho
     Wm3::Vec3f mVector;           // +0x80
   };
 
-  static_assert(sizeof(CDamage) == 0x8C, "CDamage size must be 0x8C");
-  static_assert(offsetof(CDamage, mMethod) == 0x34, "CDamage::mMethod offset must be 0x34");
-  static_assert(offsetof(CDamage, mInstigator) == 0x38, "CDamage::mInstigator offset must be 0x38");
-  static_assert(offsetof(CDamage, mTarget) == 0x40, "CDamage::mTarget offset must be 0x40");
-  static_assert(offsetof(CDamage, mRadius) == 0x48, "CDamage::mRadius offset must be 0x48");
-  static_assert(offsetof(CDamage, mMaxRadius) == 0x4C, "CDamage::mMaxRadius offset must be 0x4C");
-  static_assert(offsetof(CDamage, mOrigin) == 0x50, "CDamage::mOrigin offset must be 0x50");
-  static_assert(offsetof(CDamage, mAmount) == 0x5C, "CDamage::mAmount offset must be 0x5C");
-  static_assert(offsetof(CDamage, mType) == 0x60, "CDamage::mType offset must be 0x60");
-  static_assert(offsetof(CDamage, mDamageFriendly) == 0x7C, "CDamage::mDamageFriendly offset must be 0x7C");
-  static_assert(offsetof(CDamage, mDamageNeutral) == 0x7D, "CDamage::mDamageNeutral offset must be 0x7D");
-  static_assert(offsetof(CDamage, mDamageSelf) == 0x7E, "CDamage::mDamageSelf offset must be 0x7E");
-  static_assert(offsetof(CDamage, mVector) == 0x80, "CDamage::mVector offset must be 0x80");
+  FAF_LAYOUT_ASSERT(sizeof(CDamage) == 0x8C, "CDamage size must be 0x8C");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mMethod) == 0x34, "CDamage::mMethod offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mInstigator) == 0x38, "CDamage::mInstigator offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mTarget) == 0x40, "CDamage::mTarget offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mRadius) == 0x48, "CDamage::mRadius offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mMaxRadius) == 0x4C, "CDamage::mMaxRadius offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mOrigin) == 0x50, "CDamage::mOrigin offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mAmount) == 0x5C, "CDamage::mAmount offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mType) == 0x60, "CDamage::mType offset must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mDamageFriendly) == 0x7C, "CDamage::mDamageFriendly offset must be 0x7C");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mDamageNeutral) == 0x7D, "CDamage::mDamageNeutral offset must be 0x7D");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mDamageSelf) == 0x7E, "CDamage::mDamageSelf offset must be 0x7E");
+  FAF_LAYOUT_ASSERT(offsetof(CDamage, mVector) == 0x80, "CDamage::mVector offset must be 0x80");
 
   /**
    * VFTABLE: 0x00E33034
@@ -152,7 +152,7 @@ namespace moho
     static void AddFields(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CDamageTypeInfo) == 0x64, "CDamageTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CDamageTypeInfo) == 0x64, "CDamageTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00738200 (FUN_00738200, preregister_CDamageTypeInfo)
@@ -256,6 +256,9 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(sizeof(CScrLuaMetatableFactory<CDamage>) == 0x8, "CScrLuaMetatableFactory<CDamage> size must be 0x8");
+  FAF_LAYOUT_ASSERT(
+    sizeof(CScrLuaMetatableFactory<CDamage>) == 0x8,
+    "CScrLuaMetatableFactory<CDamage> size must be 0x8"
+  );
 
 } // namespace moho

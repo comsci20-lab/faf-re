@@ -114,7 +114,7 @@ namespace moho
     std::int32_t mSourceId = 0; // +0x00
     std::int32_t mDestId = 0;   // +0x04
   };
-  static_assert(sizeof(SUpgradeNotifyPair) == 0x08, "SUpgradeNotifyPair size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SUpgradeNotifyPair) == 0x08, "SUpgradeNotifyPair size must be 0x08");
 
   struct SSyncPublishedCommandPacket
   {
@@ -192,6 +192,31 @@ namespace moho
      * `SSTIEntityVariableDataSlotRuntime` layout in
      * moho/entity/SSTIEntityVariableData.cpp (RULE ONE), removed 2026-09-22.)
      */
+    SEntityVariableUpdateEntry() = default;
+
+    /// Engine addition (`sim_SyncBuildOnce`): what a default record holds after `mVariableData = data`.
+    SEntityVariableUpdateEntry(
+      const EntId entityId,
+      const SSTIEntityVariableData& data
+    )
+      : mEntityId(entityId)
+      , mVariableData(data)
+    {
+      // the copy constructor zeroes these four bytes, the assignment copies them
+      mVariableData.mUsingAltFootprintSecondary = data.mUsingAltFootprintSecondary;
+      mVariableData.pad_00A6_00A7[0] = data.pad_00A6_00A7[0];
+      mVariableData.pad_00A6_00A7[1] = data.pad_00A6_00A7[1];
+    }
+
+    /// Engine addition (`sim_SyncBuildOnce`): the record of `entityId` whose payload is assigned later.
+    SEntityVariableUpdateEntry(
+      const EntId entityId,
+      const SSTIEntityVariableData::SUnfilled unfilled
+    )
+      : mEntityId(entityId)
+      , mVariableData(unfilled)
+    {}
+
     EntId mEntityId = static_cast<EntId>(0xF0000000u); // +0x00, EEntityIdSentinel::Invalid
     std::uint32_t mReserved04 = 0;                     // +0x04
     SSTIEntityVariableData mVariableData{};            // +0x08
@@ -215,7 +240,7 @@ namespace moho
     std::int32_t mUnitUpdates = 0;    // +0x0C
     std::int32_t mCommandPackets = 0; // +0x10
   };
-  static_assert(sizeof(SSyncSizes) == 0x14, "SSyncSizes size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(SSyncSizes) == 0x14, "SSyncSizes size must be 0x14");
 
   /**
    * Sync publication payload exchanged from sim thread to driver consumers.
@@ -346,56 +371,56 @@ namespace moho
   // the single `ebp` binding in CWldSession::DoBeat (FUN_00894530) and the
   // whole sim->UI handoff depends on it. See
   // decomp/recovery/reports/by-source/src/moho/sim/SSyncData.reconstruction.md
-  static_assert(offsetof(SSyncData, mFocusArmy) == 0x004, "SSyncData::mFocusArmy offset must be 0x004");
-  static_assert(offsetof(SSyncData, mCurTick) == 0x008, "SSyncData::mCurTick offset must be 0x008");
-  static_assert(offsetof(SSyncData, mAdvanced) == 0x00C, "SSyncData::mAdvanced offset must be 0x00C");
-  static_assert(offsetof(SSyncData, mStream) == 0x010, "SSyncData::mStream offset must be 0x010");
-  static_assert(offsetof(SSyncData, mAudioRequests) == 0x018, "SSyncData::mAudioRequests offset must be 0x018");
-  static_assert(offsetof(SSyncData, mNewGrids) == 0x108, "SSyncData::mNewGrids offset must be 0x108");
-  static_assert(offsetof(SSyncData, mArmyUpdates) == 0x118, "SSyncData::mArmyUpdates offset must be 0x118");
-  static_assert(offsetof(SSyncData, mNewEntities) == 0x128, "SSyncData::mNewEntities offset must be 0x128");
-  static_assert(offsetof(SSyncData, mNewUnits) == 0x138, "SSyncData::mNewUnits offset must be 0x138");
-  static_assert(offsetof(SSyncData, mEntityUpdates) == 0x148, "SSyncData::mEntityUpdates offset must be 0x148");
-  static_assert(offsetof(SSyncData, mUnitUpdates) == 0x158, "SSyncData::mUnitUpdates offset must be 0x158");
-  static_assert(offsetof(SSyncData, mDeleteIds) == 0x168, "SSyncData::mDeleteIds offset must be 0x168");
-  static_assert(offsetof(SSyncData, mEraseIds) == 0x178, "SSyncData::mEraseIds offset must be 0x178");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mFocusArmy) == 0x004, "SSyncData::mFocusArmy offset must be 0x004");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mCurTick) == 0x008, "SSyncData::mCurTick offset must be 0x008");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mAdvanced) == 0x00C, "SSyncData::mAdvanced offset must be 0x00C");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mStream) == 0x010, "SSyncData::mStream offset must be 0x010");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mAudioRequests) == 0x018, "SSyncData::mAudioRequests offset must be 0x018");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mNewGrids) == 0x108, "SSyncData::mNewGrids offset must be 0x108");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mArmyUpdates) == 0x118, "SSyncData::mArmyUpdates offset must be 0x118");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mNewEntities) == 0x128, "SSyncData::mNewEntities offset must be 0x128");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mNewUnits) == 0x138, "SSyncData::mNewUnits offset must be 0x138");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mEntityUpdates) == 0x148, "SSyncData::mEntityUpdates offset must be 0x148");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mUnitUpdates) == 0x158, "SSyncData::mUnitUpdates offset must be 0x158");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mDeleteIds) == 0x168, "SSyncData::mDeleteIds offset must be 0x168");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mEraseIds) == 0x178, "SSyncData::mEraseIds offset must be 0x178");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSyncData, mPublishedCommandDescriptors) == 0x188,
     "SSyncData::mPublishedCommandDescriptors offset must be 0x188"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSyncData, mPublishedCommandPackets) == 0x198,
     "SSyncData::mPublishedCommandPackets offset must be 0x198"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSyncData, mPendingCommandEventRemovals) == 0x1A8,
     "SSyncData::mPendingCommandEventRemovals offset must be 0x1A8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSyncData, mPendingReleasedCommandIds) == 0x1B8,
     "SSyncData::mPendingReleasedCommandIds offset must be 0x1B8"
   );
-  static_assert(offsetof(SSyncData, mParticleBuffer) == 0x1C8, "SSyncData::mParticleBuffer offset must be 0x1C8");
-  static_assert(offsetof(SSyncData, mAddDecals) == 0x1D0, "SSyncData::mAddDecals offset must be 0x1D0");
-  static_assert(offsetof(SSyncData, mRemoveDecals) == 0x1E0, "SSyncData::mRemoveDecals offset must be 0x1E0");
-  static_assert(offsetof(SSyncData, mCamShakeParams) == 0x1F0, "SSyncData::mCamShakeParams offset must be 0x1F0");
-  static_assert(offsetof(SSyncData, mFollowCameras) == 0x200, "SSyncData::mFollowCameras offset must be 0x200");
-  static_assert(offsetof(SSyncData, mPoseUpdates) == 0x220, "SSyncData::mPoseUpdates offset must be 0x220");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mParticleBuffer) == 0x1C8, "SSyncData::mParticleBuffer offset must be 0x1C8");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mAddDecals) == 0x1D0, "SSyncData::mAddDecals offset must be 0x1D0");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mRemoveDecals) == 0x1E0, "SSyncData::mRemoveDecals offset must be 0x1E0");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mCamShakeParams) == 0x1F0, "SSyncData::mCamShakeParams offset must be 0x1F0");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mFollowCameras) == 0x200, "SSyncData::mFollowCameras offset must be 0x200");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mPoseUpdates) == 0x220, "SSyncData::mPoseUpdates offset must be 0x220");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSyncData, mPlayableRectUpdates) == 0x230,
     "SSyncData::mPlayableRectUpdates offset must be 0x230"
   );
-  static_assert(offsetof(SSyncData, mDesyncs) == 0x240, "SSyncData::mDesyncs offset must be 0x240");
-  static_assert(offsetof(SSyncData, mPausedBy) == 0x250, "SSyncData::mPausedBy offset must be 0x250");
-  static_assert(offsetof(SSyncData, mSubmitArmyStats) == 0x254, "SSyncData::mSubmitArmyStats offset must be 0x254");
-  static_assert(offsetof(SSyncData, mGameOver) == 0x270, "SSyncData::mGameOver offset must be 0x270");
-  static_assert(offsetof(SSyncData, mFogOfWar) == 0x271, "SSyncData::mFogOfWar offset must be 0x271");
-  static_assert(offsetof(SSyncData, mTerrainUpdate) == 0x274, "SSyncData::mTerrainUpdate offset must be 0x274");
-  static_assert(offsetof(SSyncData, mSimResources) == 0x27C, "SSyncData::mSimResources offset must be 0x27C");
-  static_assert(offsetof(SSyncData, mPrintField) == 0x284, "SSyncData::mPrintField offset must be 0x284");
-  static_assert(offsetof(SSyncData, mTickDebugCanvas) == 0x2A4, "SSyncData::mTickDebugCanvas offset must be 0x2A4");
-  static_assert(offsetof(SSyncData, mBeatDebugCanvas) == 0x2AC, "SSyncData::mBeatDebugCanvas offset must be 0x2AC");
-  static_assert(sizeof(SSyncData) == 0x2B8, "SSyncData size must be 0x2B8");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mDesyncs) == 0x240, "SSyncData::mDesyncs offset must be 0x240");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mPausedBy) == 0x250, "SSyncData::mPausedBy offset must be 0x250");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mSubmitArmyStats) == 0x254, "SSyncData::mSubmitArmyStats offset must be 0x254");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mGameOver) == 0x270, "SSyncData::mGameOver offset must be 0x270");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mFogOfWar) == 0x271, "SSyncData::mFogOfWar offset must be 0x271");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mTerrainUpdate) == 0x274, "SSyncData::mTerrainUpdate offset must be 0x274");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mSimResources) == 0x27C, "SSyncData::mSimResources offset must be 0x27C");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mPrintField) == 0x284, "SSyncData::mPrintField offset must be 0x284");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mTickDebugCanvas) == 0x2A4, "SSyncData::mTickDebugCanvas offset must be 0x2A4");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncData, mBeatDebugCanvas) == 0x2AC, "SSyncData::mBeatDebugCanvas offset must be 0x2AC");
+  FAF_LAYOUT_ASSERT(sizeof(SSyncData) == 0x2B8, "SSyncData size must be 0x2B8");
   FAF_RUNTIME_LAYOUT_ASSERT(
     offsetof(SSyncData, mEntityUpdates) == 0x148,
     "SSyncData::mEntityUpdates offset must be 0x148"

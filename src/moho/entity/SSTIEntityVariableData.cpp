@@ -118,15 +118,18 @@ namespace
     gpg::RType::load_func_t mLoadCallback = nullptr;
     gpg::RType::save_func_t mSaveCallback = nullptr;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityAttributesSerializerHelper, mLoadCallback) == 0x0C,
     "EntityAttributesSerializerHelper::mLoadCallback offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityAttributesSerializerHelper, mSaveCallback) == 0x10,
     "EntityAttributesSerializerHelper::mSaveCallback offset must be 0x10"
   );
-  static_assert(sizeof(EntityAttributesSerializerHelper) == 0x14, "EntityAttributesSerializerHelper size must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    sizeof(EntityAttributesSerializerHelper) == 0x14,
+    "EntityAttributesSerializerHelper size must be 0x14"
+  );
 
   EntityAttributesSerializerHelper gEntityAttributesSerializer;
 
@@ -188,15 +191,15 @@ namespace
     gpg::RType::load_func_t mLoadCallback = nullptr;
     gpg::RType::save_func_t mSaveCallback = nullptr;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityAttachInfoSerializerHelper, mLoadCallback) == 0x0C,
     "SSTIEntityAttachInfoSerializerHelper::mLoadCallback offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityAttachInfoSerializerHelper, mSaveCallback) == 0x10,
     "SSTIEntityAttachInfoSerializerHelper::mSaveCallback offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(SSTIEntityAttachInfoSerializerHelper) == 0x14,
     "SSTIEntityAttachInfoSerializerHelper size must be 0x14"
   );
@@ -386,6 +389,10 @@ namespace moho
   /**
    * Address: 0x00558760 (FUN_00558760, ??0SSTIEntityVariableData@Moho@@QAE@XZ)
    */
+  // The lists below keep the binary's member order; 64-bit builds declare some members earlier
+  // (platform/FieldOrder.h). Every initialiser is a constant or a copy, so the order changes nothing.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wreorder-ctor"
   SSTIEntityVariableData::SSTIEntityVariableData()
     : mScmResource()
     , mMeshBlueprint(nullptr)
@@ -415,6 +422,13 @@ namespace moho
     , pad_00A6_00A7{0, 0}
     , mUnderlayTexture()
     , mIntelAttributes{0, 0, 0, 0, 0, 0, 0, 0}
+  {}
+
+  SSTIEntityVariableData::SSTIEntityVariableData(
+    const SUnfilled
+  )
+    : mDestroyedByKill(0)
+    , pad_0099_009B{0, 0, 0}
   {}
 
   /**
@@ -454,6 +468,7 @@ namespace moho
     , mUnderlayTexture(rhs.mUnderlayTexture)
     , mIntelAttributes(rhs.mIntelAttributes)
   {}
+#pragma clang diagnostic pop
 
   /**
    * Address: 0x00560310 (FUN_00560310, ??1SSTIEntityVariableData@Moho@@QAE@XZ)

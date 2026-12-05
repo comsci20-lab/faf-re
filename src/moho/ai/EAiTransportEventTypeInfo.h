@@ -61,5 +61,5 @@ namespace moho
    */
   void register_EAiTransportEventTypeInfo();
 
-  static_assert(sizeof(EAiTransportEventTypeInfo) == 0x78, "EAiTransportEventTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EAiTransportEventTypeInfo) == 0x78, "EAiTransportEventTypeInfo size must be 0x78");
 } // namespace moho

@@ -44,5 +44,5 @@ namespace moho
    */
   void register_IAiAttackerTypeInfo();
 
-  static_assert(sizeof(IAiAttackerTypeInfo) == 0x64, "IAiAttackerTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IAiAttackerTypeInfo) == 0x64, "IAiAttackerTypeInfo size must be 0x64");
 } // namespace moho

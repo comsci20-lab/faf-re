@@ -63,6 +63,6 @@ namespace moho
     DataHandle mData; // +0x20
   };
 
-  static_assert(offsetof(CD3DRawBatchTexture, mData) == 0x20, "CD3DRawBatchTexture::mData offset must be 0x20");
-  static_assert(sizeof(CD3DRawBatchTexture) == 0x28, "CD3DRawBatchTexture size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DRawBatchTexture, mData) == 0x20, "CD3DRawBatchTexture::mData offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DRawBatchTexture) == 0x28, "CD3DRawBatchTexture size must be 0x28");
 } // namespace moho

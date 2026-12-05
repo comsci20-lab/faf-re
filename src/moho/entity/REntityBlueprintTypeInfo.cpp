@@ -87,7 +87,7 @@ namespace
     }
   };
 
-  static_assert(sizeof(EFootprintFlagsTypeInfo) == 0x78, "EFootprintFlagsTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EFootprintFlagsTypeInfo) == 0x78, "EFootprintFlagsTypeInfo size must be 0x78");
 
   class RStringVectorTypeInfo final : public gpg::RType, public gpg::RIndexed
   {
@@ -156,7 +156,7 @@ namespace
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RStringVectorTypeInfo) == 0x68, "RStringVectorTypeInfo size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RStringVectorTypeInfo) == 0x68, "RStringVectorTypeInfo size must be 0x68");
 
   using StringVector = fa::vector<fa::string>;
   constexpr std::size_t kStringVectorMaxElements = 0x9249249u;

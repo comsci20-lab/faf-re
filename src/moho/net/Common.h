@@ -120,7 +120,7 @@ namespace moho
     uint32_t payloadSizeBytes{0}; // packet/message payload size in bytes
     uint32_t reserved1{0};        // carried in records; semantics unresolved
   };
-  static_assert(sizeof(SSendStamp) == 0x18, "SSendStamp size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(SSendStamp) == 0x18, "SSendStamp size must be 0x18");
 
   struct SSendStampWindow
   {
@@ -227,14 +227,14 @@ namespace moho
      */
     uint32_t EmplaceAndAdvance(const SSendStamp& stamp) noexcept;
   };
-  static_assert(sizeof(SSendStampBuffer) == 0x18008, "SSendStampBuffer size must be 0x18008");
+  FAF_LAYOUT_ASSERT(sizeof(SSendStampBuffer) == 0x18008, "SSendStampBuffer size must be 0x18008");
 
   struct SBandwidthUsageSample
   {
     float outboundBytesPerSec{0.0f};
     float inboundBytesPerSec{0.0f};
   };
-  static_assert(sizeof(SBandwidthUsageSample) == 0x8, "SBandwidthUsageSample size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(SBandwidthUsageSample) == 0x8, "SBandwidthUsageSample size must be 0x8");
 
   struct SBandwidthUsageSeries
   {
@@ -362,6 +362,13 @@ namespace moho
    * Resolves "host[:port]" through getaddrinfo(AF_INET) and returns host-order address/port.
    */
   bool NET_GetAddrInfo(const char* str, u_short defaultPort, bool isTcp, u_long& address, u_short& port);
+
+  /**
+   * Engine addition (a test hook, unset for players): FAF_NET_LOCAL_ADDRESS=a.b.c.d puts the lobby's UDP connector and
+   * the LAN discovery sockets on that one address instead of every address, for a test machine that drops UDP to and
+   * from sockets bound to every address. In network byte order; 0 (every address) when unset or not an address.
+   */
+  [[nodiscard]] std::uint32_t NET_TestLocalAddress();
 
   /**
    * Address: 0x0047ED50 (FUN_0047ED50, NET_ProtocolFromString)

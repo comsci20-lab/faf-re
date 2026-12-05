@@ -303,8 +303,8 @@ namespace faf::remote
       }
       return facts.armyIndex >= 0 && facts.armyIndex < 32 ? (std::uint32_t{1} << facts.armyIndex) & all : 0u;
     }
-    if (facts.destroyed) {
-      return 0u;
+    if (facts.destroyed && facts.kind != SEntityFacts::EKind::Prop) {
+      return 0u; // a prop in its destroy pass stays kept, see `CViewPackets::ViewsKeeping`
     }
     // One channel for every view and no grid to test: the answer is the same for all of them.
     if (ViewsFollowFactsAlone(facts)) {

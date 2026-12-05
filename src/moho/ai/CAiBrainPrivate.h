@@ -130,7 +130,7 @@ namespace
     std::int32_t mNextColumn = 0;      // +0x00 next cell to record
     fa::vector<int> mOccupancyWords{}; // +0x04 one bit per column
   };
-  static_assert(sizeof(SAttackVectorGridRow) == 0x14, "SAttackVectorGridRow size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(SAttackVectorGridRow) == 0x14, "SAttackVectorGridRow size must be 0x14");
 
   /**
    * Address: 0x0057CAF0 (FUN_0057CAF0, sub_57CAF0)
@@ -373,7 +373,7 @@ namespace
      */
     void Init() override
     {
-      static_assert(
+      FAF_LAYOUT_ASSERT(
         sizeof(moho::SBuildStructurePositionMap) == 0x0C, "moho::SBuildStructurePositionMap is 0x0C bytes on x86"
       );
       size_ = sizeof(moho::SBuildStructurePositionMap);
@@ -383,7 +383,7 @@ namespace
     }
   };
 
-  static_assert(sizeof(BuildReserveMapTypeInfo) == 0x64, "BuildReserveMapTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(BuildReserveMapTypeInfo) == 0x64, "BuildReserveMapTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BF6380 (FUN_00BF6380, atexit destructor of the BuildReserveMapTypeInfo object)

@@ -23,10 +23,13 @@ add_executable(faf_lua_tests EXCLUDE_FROM_ALL
   LuaGcTests.cpp
   ScrDebugHooksTests.cpp
   LuaCrashDumpTests.cpp
+  LuaLauncherUpdatesTests.cpp
   ScrImportTests.cpp
   ScrFromLuaTests.cpp
 )
 target_link_libraries(faf_lua_tests PRIVATE faf_engine gtest_main)
+target_compile_definitions(faf_lua_tests PRIVATE
+  "FAF_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/fafengine/modules/lua/ui/launcher/updates.lua\"")
 set_target_properties(faf_lua_tests PROPERTIES FOLDER "Tests/Lua")
 add_test(NAME lua COMMAND faf_lua_tests)
 set_tests_properties(lua PROPERTIES LABELS "Lua")

@@ -165,23 +165,29 @@ namespace moho
     std::uint32_t mLastUpdate;              // +0x1B4
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEfxTrailEmitter, mTrailBlueprint) == 0x190,
     "CEfxTrailEmitter::mTrailBlueprint offset must be 0x190"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEfxTrailEmitter, mTrailLength) == 0x194,
     "CEfxTrailEmitter::mTrailLength offset must be 0x194"
   );
-  static_assert(offsetof(CEfxTrailEmitter, mTotalTicks) == 0x198, "CEfxTrailEmitter::mTotalTicks offset must be 0x198");
-  static_assert(offsetof(CEfxTrailEmitter, mLife) == 0x19C, "CEfxTrailEmitter::mLife offset must be 0x19C");
-  static_assert(offsetof(CEfxTrailEmitter, mLength) == 0x1A0, "CEfxTrailEmitter::mLength offset must be 0x1A0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CEfxTrailEmitter, mTotalTicks) == 0x198,
+    "CEfxTrailEmitter::mTotalTicks offset must be 0x198"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CEfxTrailEmitter, mLife) == 0x19C, "CEfxTrailEmitter::mLife offset must be 0x19C");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxTrailEmitter, mLength) == 0x1A0, "CEfxTrailEmitter::mLength offset must be 0x1A0");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEfxTrailEmitter, mSerializedTrailPosition) == 0x1A4,
     "CEfxTrailEmitter::mSerializedTrailPosition offset must be 0x1A4"
   );
-  static_assert(offsetof(CEfxTrailEmitter, mCreated) == 0x1B0, "CEfxTrailEmitter::mCreated offset must be 0x1B0");
-  static_assert(offsetof(CEfxTrailEmitter, mVisible) == 0x1B1, "CEfxTrailEmitter::mVisible offset must be 0x1B1");
-  static_assert(offsetof(CEfxTrailEmitter, mLastUpdate) == 0x1B4, "CEfxTrailEmitter::mLastUpdate offset must be 0x1B4");
-  static_assert(sizeof(CEfxTrailEmitter) == 0x1B8, "CEfxTrailEmitter size must be 0x1B8");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxTrailEmitter, mCreated) == 0x1B0, "CEfxTrailEmitter::mCreated offset must be 0x1B0");
+  FAF_LAYOUT_ASSERT(offsetof(CEfxTrailEmitter, mVisible) == 0x1B1, "CEfxTrailEmitter::mVisible offset must be 0x1B1");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CEfxTrailEmitter, mLastUpdate) == 0x1B4,
+    "CEfxTrailEmitter::mLastUpdate offset must be 0x1B4"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CEfxTrailEmitter) == 0x1B8, "CEfxTrailEmitter size must be 0x1B8");
 } // namespace moho

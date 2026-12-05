@@ -86,12 +86,12 @@ namespace moho
     SBuildTemplateInfo(const SBuildTemplateInfo& other);
     SBuildTemplateInfo& operator=(const SBuildTemplateInfo&) = default;
   };
-  static_assert(sizeof(SBuildTemplateInfo) == 0x2C, "SBuildTemplateInfo size must be 0x2C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SBuildTemplateInfo) == 0x2C, "SBuildTemplateInfo size must be 0x2C");
+  FAF_LAYOUT_ASSERT(
     offsetof(SBuildTemplateInfo, mBuildOrder) == 0x0C,
     "SBuildTemplateInfo::mBuildOrder offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SBuildTemplateInfo, mBlueprintId) == 0x10,
     "SBuildTemplateInfo::mBlueprintId offset must be 0x10"
   );
@@ -140,11 +140,11 @@ namespace moho
     void SetHoveredEntity(UserEntity* entity) noexcept;
   };
 
-  static_assert(sizeof(MouseInfo) == 0x24, "MouseInfo size must be 0x24");
-  static_assert(offsetof(MouseInfo, mMouseWorldPos) == 0x04, "MouseInfo::mMouseWorldPos offset must be 0x04");
-  static_assert(offsetof(MouseInfo, mUnitHover) == 0x10, "MouseInfo::mUnitHover offset must be 0x10");
-  static_assert(sizeof(WeakPtr<UserEntity>) == 0x08, "MouseInfo::mUnitHover must be the two-word weak link");
-  static_assert(offsetof(MouseInfo, mIsDragger) == 0x18, "MouseInfo::mIsDragger offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(MouseInfo) == 0x24, "MouseInfo size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(MouseInfo, mMouseWorldPos) == 0x04, "MouseInfo::mMouseWorldPos offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(MouseInfo, mUnitHover) == 0x10, "MouseInfo::mUnitHover offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(WeakPtr<UserEntity>) == 0x08, "MouseInfo::mUnitHover must be the two-word weak link");
+  FAF_LAYOUT_ASSERT(offsetof(MouseInfo, mIsDragger) == 0x18, "MouseInfo::mIsDragger offset must be 0x18");
 
   enum ECommandMode : std::int32_t
   {
@@ -265,18 +265,21 @@ namespace moho
     std::int32_t mReserved5C;
   };
 
-  static_assert(sizeof(CommandModeData) == 0x60, "CommandModeData size must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CommandModeData) == 0x60, "CommandModeData size must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(CommandModeData, mMouseDragStart) == 0x0C,
     "CommandModeData::mMouseDragStart offset must be 0x0C"
   );
-  static_assert(offsetof(CommandModeData, mMouseDragEnd) == 0x30, "CommandModeData::mMouseDragEnd offset must be 0x30");
-  static_assert(offsetof(CommandModeData, mModifiers) == 0x54, "CommandModeData::mModifiers offset must be 0x54");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CommandModeData, mMouseDragEnd) == 0x30,
+    "CommandModeData::mMouseDragEnd offset must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CommandModeData, mModifiers) == 0x54, "CommandModeData::mModifiers offset must be 0x54");
 
   // The binary RTTI names std::multimap<Moho::EntId,std::string>.
   // FUN_008992D0 uses unsigned key comparison (setb at 0x008992F5).
   using SSessionSaveNodeMap = fa::multimap<EntId, fa::string, std::less<std::uint32_t>>;
-  static_assert(sizeof(SSessionSaveNodeMap) == 0x0C, "SSessionSaveNodeMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SSessionSaveNodeMap) == 0x0C, "SSessionSaveNodeMap size must be 0x0C");
 
   struct SSessionSaveData
   {
@@ -315,8 +318,8 @@ namespace moho
     ~SSessionSaveData();
   };
 
-  static_assert(sizeof(SSessionSaveData) == 0x0C, "SSessionSaveData size must be 0x0C");
-  static_assert(offsetof(SSessionSaveData, mNodeMap) == 0x00, "SSessionSaveData::mNodeMap offset must be 0x00");
+  FAF_LAYOUT_ASSERT(sizeof(SSessionSaveData) == 0x0C, "SSessionSaveData size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SSessionSaveData, mNodeMap) == 0x00, "SSessionSaveData::mNodeMap offset must be 0x00");
 
   class CWldSession
   {
@@ -993,6 +996,13 @@ namespace moho
     void
     RenderCommandGraph(const GeomCamera3& camera, CD3DPrimBatcher* batcher, std::int32_t gameTick, float tickFraction);
 
+    /// Engine addition (`ui_TransportPreOrders`): draws only the transport pre-orders of the graph.
+    void
+    RenderPreOrderGraph(const GeomCamera3& camera, CD3DPrimBatcher* batcher, std::int32_t gameTick, float tickFraction);
+
+    /// Engine addition (`ui_TransportPreOrders`): drops the pre-order-only graph once no pre-order is left.
+    static void ReleasePreOrderGraph();
+
   private:
     /**
      * Address: 0x008958B0 (FUN_008958B0, ?ApplyPendingSaveData@CWldSession@Moho@@AAEXXZ)
@@ -1199,52 +1209,73 @@ namespace moho
     char pad_0504[4];                                     // 0x0504
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CWldSession) >= 0x500 && sizeof(CWldSession) <= 0x540,
     "CWldSession size must remain in expected x86 range"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSession, mSelectionBroadcaster) == 0x00,
     "CWldSession::mSelectionBroadcaster offset must be 0x00"
   );
-  static_assert(offsetof(CWldSession, mPauseBroadcaster) == 0x08, "CWldSession::mPauseBroadcaster offset must be 0x08");
-  static_assert(offsetof(CWldSession, mWldMap) == 0x1C, "CWldSession::mWldMap offset must be 0x1C");
-  static_assert(offsetof(CWldSession, mLaunchInfo) == 0x20, "CWldSession::mLaunchInfo offset must be 0x20");
-  static_assert(offsetof(CWldSession, mEntities) == 0x44, "CWldSession::mEntities offset must be 0x44");
-  static_assert(sizeof(fa::map<std::uint32_t, UserEntity*>) == 0x0C, "entity map size must be 0x0C");
-  static_assert(offsetof(CWldSession, mEntitySpatialDb) == 0x50, "CWldSession::mEntitySpatialDb offset must be 0x50");
-  static_assert(sizeof(SpatialDB<UserEntity>) == 0x90, "SpatialDB<UserEntity> size must be 0x90");
-  static_assert(offsetof(CWldSession, mExtraSelection) == 0xE0, "CWldSession::mExtraSelection offset must be 0xE0");
-  static_assert(offsetof(CWldSession, mBuildTemplates) == 0xF0, "CWldSession::mBuildTemplates offset must be 0xF0");
-  static_assert(sizeof(CWldSession::mBuildTemplates) == 0x2D0, "CWldSession::mBuildTemplates size must be 0x2D0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSession, mPauseBroadcaster) == 0x08,
+    "CWldSession::mPauseBroadcaster offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mWldMap) == 0x1C, "CWldSession::mWldMap offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mLaunchInfo) == 0x20, "CWldSession::mLaunchInfo offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mEntities) == 0x44, "CWldSession::mEntities offset must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(fa::map<std::uint32_t, UserEntity*>) == 0x0C, "entity map size must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSession, mEntitySpatialDb) == 0x50,
+    "CWldSession::mEntitySpatialDb offset must be 0x50"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(SpatialDB<UserEntity>) == 0x90, "SpatialDB<UserEntity> size must be 0x90");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mExtraSelection) == 0xE0, "CWldSession::mExtraSelection offset must be 0xE0");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mBuildTemplates) == 0xF0, "CWldSession::mBuildTemplates offset must be 0xF0");
+  FAF_LAYOUT_ASSERT(sizeof(CWldSession::mBuildTemplates) == 0x2D0, "CWldSession::mBuildTemplates size must be 0x2D0");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSession, mBuildTemplateArg1) == 0x3C0,
     "CWldSession::mBuildTemplateArg1 offset must be 0x3C0"
   );
-  static_assert(offsetof(CWldSession, mOrphans) == 0x42C, "CWldSession::mOrphans offset must be 0x42C");
-  static_assert(offsetof(CWldSession, mVizUpdates) == 0x438, "CWldSession::mVizUpdates offset must be 0x438");
-  static_assert(offsetof(CWldSession, mScenarioInfo) == 0x444, "CWldSession::mScenarioInfo offset must be 0x444");
-  static_assert(offsetof(CWldSession, mGameTick) == 0x458, "CWldSession::mGameTick offset must be 0x458");
-  static_assert(offsetof(CWldSession, mLastBeatWasTick) == 0x45C, "CWldSession::mLastBeatWasTick offset must be 0x45C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mOrphans) == 0x42C, "CWldSession::mOrphans offset must be 0x42C");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mVizUpdates) == 0x438, "CWldSession::mVizUpdates offset must be 0x438");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mScenarioInfo) == 0x444, "CWldSession::mScenarioInfo offset must be 0x444");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mGameTick) == 0x458, "CWldSession::mGameTick offset must be 0x458");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSession, mLastBeatWasTick) == 0x45C,
+    "CWldSession::mLastBeatWasTick offset must be 0x45C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSession, mTimeSinceLastTick) == 0x460,
     "CWldSession::mTimeSinceLastTick offset must be 0x460"
   );
-  static_assert(offsetof(CWldSession, mPauseRequester) == 0x468, "CWldSession::mPauseRequester offset must be 0x468");
-  static_assert(offsetof(CWldSession, mReplayIsPaused) == 0x46C, "CWldSession::mReplayIsPaused offset must be 0x46C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSession, mPauseRequester) == 0x468,
+    "CWldSession::mPauseRequester offset must be 0x468"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSession, mReplayIsPaused) == 0x46C,
+    "CWldSession::mReplayIsPaused offset must be 0x46C"
+  );
   // FUN_00897220 allocates this with `operator new(0x508u)`. The offset asserts
   // above pin the interior; this pins the end.
-  static_assert(sizeof(CWldSession) == 0x508, "CWldSession size must be 0x508");
-  static_assert(offsetof(CWldSession, FocusArmy) == 0x488, "CWldSession::FocusArmy offset must be 0x488");
-  static_assert(offsetof(CWldSession, mSelectionSize) == 0x4AC, "CWldSession::mSelectionSize offset must be 0x4AC");
-  static_assert(offsetof(CWldSession, mSelection) == 0x4A0, "CWldSession::mSelection offset must be 0x4A0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CWldSession) == 0x508, "CWldSession size must be 0x508");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, FocusArmy) == 0x488, "CWldSession::FocusArmy offset must be 0x488");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mSelectionSize) == 0x4AC, "CWldSession::mSelectionSize offset must be 0x4AC");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mSelection) == 0x4A0, "CWldSession::mSelection offset must be 0x4A0");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSession, mShowInvalidBuildPlacementPreview) == 0x4D5,
     "CWldSession::mShowInvalidBuildPlacementPreview offset must be 0x4D5"
   );
-  static_assert(offsetof(CWldSession, mOverlayFilters) == 0x4D8, "CWldSession::mOverlayFilters offset must be 0x4D8");
-  static_assert(offsetof(CWldSession, mEdgeFog) == 0x4EC, "CWldSession::mEdgeFog offset must be 0x4EC");
-  static_assert(offsetof(CWldSession, mPendingSaveData) == 0x4FC, "CWldSession::mPendingSaveData offset must be 0x4FC");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSession, mOverlayFilters) == 0x4D8,
+    "CWldSession::mOverlayFilters offset must be 0x4D8"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mEdgeFog) == 0x4EC, "CWldSession::mEdgeFog offset must be 0x4EC");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSession, mPendingSaveData) == 0x4FC,
+    "CWldSession::mPendingSaveData offset must be 0x4FC"
+  );
 
   enum class EWldFrameAction : std::int32_t
   {
@@ -1259,7 +1290,7 @@ namespace moho
     Exit = 8,
   };
 
-  static_assert(sizeof(EWldFrameAction) == 0x4, "EWldFrameAction size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(EWldFrameAction) == 0x4, "EWldFrameAction size must be 0x4");
 
   /**
    * The world-session loader's callback registry holds **session listeners**,
@@ -1277,7 +1308,7 @@ namespace moho
    * listener was ever linked into a session's broadcaster lane.
    */
   using IWldTeardownCallback = ISessionListener;
-  static_assert(sizeof(IWldTeardownCallback) == 0x4, "IWldTeardownCallback size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(IWldTeardownCallback) == 0x4, "IWldTeardownCallback size must be 0x4");
 
   using WldTeardownCallbackVector = fa::vector<IWldTeardownCallback*>;
 
@@ -1361,7 +1392,15 @@ namespace moho
    * publishes the command-issue helper, and enqueues it into each unit's command
    * manager. Defined in Sim.cpp.
    */
-  void ISSUE_Command(const gpg::fastvector<UserUnit*>& units, SSTICommandIssueData commandIssueData, bool clearQueue);
+  /// `notifyUi` (engine addition): false skips the UI script's OnCommandIssued, for orders the engine
+  /// sends again on the player's behalf (queue editing, moho/ui/UserQueueReorder.h), which must not
+  /// trigger the script's reactions to a new order (assist copies, rebuilds, command feedback).
+  void ISSUE_Command(
+    const gpg::fastvector<UserUnit*>& units,
+    SSTICommandIssueData commandIssueData,
+    bool clearQueue,
+    bool notifyUi = true
+  );
 
   /**
    * Address: 0x008B0730 (FUN_008B0730,

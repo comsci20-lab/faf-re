@@ -163,13 +163,13 @@ namespace moho
     EAiNavigatorStatus mStatus;    // +0x64
   };
 
-  static_assert(sizeof(CAiNavigatorImpl) == 0x68, "CAiNavigatorImpl size must be 0x68");
-  static_assert(offsetof(CAiNavigatorImpl, mUnit) == 0x5C, "CAiNavigatorImpl::mUnit offset must be 0x5C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiNavigatorImpl) == 0x68, "CAiNavigatorImpl size must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(CAiNavigatorImpl, mUnit) == 0x5C, "CAiNavigatorImpl::mUnit offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiNavigatorImpl, mIgnoreFormation) == 0x60,
     "CAiNavigatorImpl::mIgnoreFormation offset must be 0x60"
   );
-  static_assert(offsetof(CAiNavigatorImpl, mStatus) == 0x64, "CAiNavigatorImpl::mStatus offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(CAiNavigatorImpl, mStatus) == 0x64, "CAiNavigatorImpl::mStatus offset must be 0x64");
 
   /**
    * VFTABLE: 0x00E1C0B8
@@ -198,7 +198,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CAiNavigatorImpl>) == 0x08,
     "CScrLuaMetatableFactory<CAiNavigatorImpl> size must be 0x08"
   );

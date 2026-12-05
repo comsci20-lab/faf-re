@@ -391,6 +391,7 @@ namespace moho
     const gpg::RRef nullOwner{};
     archive->ReadPointerShared(&mPose, &nullOwner);
     archive->ReadPointerShared(&mPriorPose, &nullOwner);
+    RememberPoseLane();
     DeserializeManipulatorList(this, archive);
   }
 
@@ -464,6 +465,14 @@ namespace moho
   {
     mPose = pose;
     mPriorPose = priorPose;
+    RememberPoseLane();
+  }
+
+  void CAniActor::RememberPoseLane() noexcept
+  {
+#if FAFRE_ARCH_64BIT
+    mPoseInBinaryLane = mPose.get() != nullptr && mPose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones;
+#endif
   }
 
   /**
@@ -492,17 +501,24 @@ namespace moho
     // control block; the referent this lane held before the swap is released.
     // Engine addition (sim_RecyclePose): when unique, overwrite in-place without heap reallocation.
     // Not an 11-bone pose: the block order of the binary's allocator class depends on these (see SimBlockLane).
+    bool started = false;
     if (
       sim_RecyclePose && mPose != nullptr && mPose.use_count() == 1 &&
       mPose->mBones.size() != CAniPoseBoneArray::kBinaryLaneBones
     ) {
-      mPose->OverwritePose(*mPriorPose);
+      started = mPose->StartFromRest(*mPriorPose, worldTransform); // engine addition (sim_PoseRestStart)
+      if (!started) {
+        mPose->OverwritePose(*mPriorPose);
+      }
     } else {
       mPose.reset(new CAniPose(*mPriorPose));
     }
 
-    mPose->UpdateBones();                     // 0x0063AAEE
-    mPose->SetWorldTransform(worldTransform); // 0x0063AAFA
+    RememberPoseLane();
+    if (!started) {
+      mPose->UpdateBones();                     // 0x0063AAEE
+      mPose->SetWorldTransform(worldTransform); // 0x0063AAFA
+    }
 
     const AniBoneWriteHook hook = gAniBoneWriteHook;
     std::vector<VTransform> before;
@@ -574,8 +590,38 @@ namespace moho
     const CAniActor& actor
   ) noexcept
   {
+#if FAFRE_ARCH_64BIT
+    return gKeepClientPoseHandles || actor.mPoseInBinaryLane;
+#else
     return gKeepClientPoseHandles ||
       (actor.mPose.get() != nullptr && actor.mPose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones);
+#endif
+  }
+
+  void CAniActor::LoadForUpdate(
+    const int stage
+  ) const noexcept
+  {
+    const char* const self = reinterpret_cast<const char*>(this);
+    const auto* const head = static_cast<const TDatListItem<IAniManipulator, void>*>(&mManipulatorsByPrecedence);
+    if (stage == 0) {
+      __builtin_prefetch(self);
+      __builtin_prefetch(self + 64);
+      return;
+    }
+    const auto* node = head->mNext;
+    if (stage == 1) {
+      __builtin_prefetch(mPose.get());
+      if (node != head) {
+        __builtin_prefetch(node);
+        __builtin_prefetch(ListNodeToManipulator(const_cast<TDatListItem<IAniManipulator, void>*>(node)));
+      }
+      return;
+    }
+    if (node != head && node->mNext != head) { // one hop: the first manipulator arrived in stage 1
+      __builtin_prefetch(node->mNext);
+      __builtin_prefetch(ListNodeToManipulator(const_cast<TDatListItem<IAniManipulator, void>*>(node->mNext)));
+    }
   }
 
   bool CAniActor::AllEnabledManipulators(

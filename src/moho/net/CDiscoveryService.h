@@ -39,13 +39,13 @@ namespace moho
     std::uint16_t mPad0A{0};                             // +0x0A
     float mLastReplyTimeSeconds{0.0f};                   // +0x0C
   };
-  static_assert(offsetof(DiscoveredGameRecord, mHostAddress) == 0x04, "DiscoveredGameRecord::mHostAddress offset");
-  static_assert(offsetof(DiscoveredGameRecord, mHostPort) == 0x08, "DiscoveredGameRecord::mHostPort offset");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(DiscoveredGameRecord, mHostAddress) == 0x04, "DiscoveredGameRecord::mHostAddress offset");
+  FAF_LAYOUT_ASSERT(offsetof(DiscoveredGameRecord, mHostPort) == 0x08, "DiscoveredGameRecord::mHostPort offset");
+  FAF_LAYOUT_ASSERT(
     offsetof(DiscoveredGameRecord, mLastReplyTimeSeconds) == 0x0C,
     "DiscoveredGameRecord::mLastReplyTimeSeconds offset"
   );
-  static_assert(sizeof(DiscoveredGameRecord) == 0x10, "DiscoveredGameRecord size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(DiscoveredGameRecord) == 0x10, "DiscoveredGameRecord size must be 0x10");
 
   class CDiscoveryService : public CScriptObject, public INetDatagramHandler
   {
@@ -148,31 +148,34 @@ namespace moho
     INetDatagramSocket* mDatagramSocket{nullptr};   // +0x8C
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CDiscoveryService, mPullTaskStorage) == 0x38,
     "CDiscoveryService::mPullTaskStorage must be +0x38"
   );
-  static_assert(offsetof(CDiscoveryService, mUnknown50_53) == 0x50, "CDiscoveryService::mUnknown50_53 must be +0x50");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDiscoveryService, mUnknown50_53) == 0x50,
+    "CDiscoveryService::mUnknown50_53 must be +0x50"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CDiscoveryService, mPushTaskStorage) == 0x54,
     "CDiscoveryService::mPushTaskStorage must be +0x54"
   );
-  static_assert(offsetof(CDiscoveryService, mGames) == 0x70, "CDiscoveryService::mGames must be +0x70");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CDiscoveryService, mGames) == 0x70, "CDiscoveryService::mGames must be +0x70");
+  FAF_LAYOUT_ASSERT(
     sizeof(decltype(CDiscoveryService::mGames)) == 0x0C,
     "CDiscoveryService::mGames (no VC8 debug-iterator lane) must be 0x0C"
   );
-  static_assert(offsetof(CDiscoveryService, mUnknown7C) == 0x7C, "CDiscoveryService::mUnknown7C must be +0x7C");
-  static_assert(offsetof(CDiscoveryService, mTimer) == 0x80, "CDiscoveryService::mTimer must be +0x80");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CDiscoveryService, mUnknown7C) == 0x7C, "CDiscoveryService::mUnknown7C must be +0x7C");
+  FAF_LAYOUT_ASSERT(offsetof(CDiscoveryService, mTimer) == 0x80, "CDiscoveryService::mTimer must be +0x80");
+  FAF_LAYOUT_ASSERT(
     offsetof(CDiscoveryService, mNextDiscoveryBroadcastTimeSeconds) == 0x88,
     "CDiscoveryService::mNextDiscoveryBroadcastTimeSeconds must be +0x88"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CDiscoveryService, mDatagramSocket) == 0x8C,
     "CDiscoveryService::mDatagramSocket must be +0x8C"
   );
-  static_assert(sizeof(CDiscoveryService) == 0x90, "CDiscoveryService size must be 0x90");
+  FAF_LAYOUT_ASSERT(sizeof(CDiscoveryService) == 0x90, "CDiscoveryService size must be 0x90");
 
   /**
    * Address: 0x007C01C0 (FUN_007C01C0, cfunc_CDiscoveryServiceGetGameCount)

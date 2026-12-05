@@ -36,7 +36,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(ECompareTypeTypeInfo) == 0x78, "ECompareTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(ECompareTypeTypeInfo) == 0x78, "ECompareTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00579810 (FUN_00579810, preregister_ECompareTypeTypeInfo)

@@ -26,7 +26,7 @@ namespace gpg
     static void AddBase_RObject(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(RTypeTypeInfo) == 0x64, "RTypeTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RTypeTypeInfo) == 0x64, "RTypeTypeInfo size must be 0x64");
 
   /** Address: 0x00BE9980 */
   void register_RTypeTypeInfoStartup();

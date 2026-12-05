@@ -45,7 +45,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CAiNavigatorAirTypeInfo) == 0x64, "CAiNavigatorAirTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiNavigatorAirTypeInfo) == 0x64, "CAiNavigatorAirTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCC820 (FUN_00BCC820)

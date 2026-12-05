@@ -27,5 +27,5 @@ namespace moho
     TASKSTATUS_Wait = 1,
   };
 
-  static_assert(sizeof(ETaskStatus) == 0x4, "ETaskStatus size must be 4 bytes");
+  FAF_LAYOUT_ASSERT(sizeof(ETaskStatus) == 0x4, "ETaskStatus size must be 4 bytes");
 } // namespace moho

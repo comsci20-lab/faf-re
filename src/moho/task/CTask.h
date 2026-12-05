@@ -111,11 +111,11 @@ namespace moho
     std::uint8_t mAlignmentPad15[3]{};
   };
 
-  static_assert(sizeof(CTask) == 0x18, "size of CTask must be 0x18");
-  static_assert(offsetof(CTask, mDestroyFlag) == 0x08, "CTask::mDestroyFlag offset must be 0x08");
-  static_assert(offsetof(CTask, mOwnerThread) == 0x0C, "CTask::mOwnerThread offset must be 0x0C");
-  static_assert(offsetof(CTask, mSubtask) == 0x10, "CTask::mSubtask offset must be 0x10");
-  static_assert(offsetof(CTask, mAutoDelete) == 0x14, "CTask::mAutoDelete offset must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(CTask) == 0x18, "size of CTask must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CTask, mDestroyFlag) == 0x08, "CTask::mDestroyFlag offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CTask, mOwnerThread) == 0x0C, "CTask::mOwnerThread offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CTask, mSubtask) == 0x10, "CTask::mSubtask offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CTask, mAutoDelete) == 0x14, "CTask::mAutoDelete offset must be 0x14");
 
   /**
    * Address: 0x004CC750 (FUN_004CC750)
@@ -156,7 +156,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CTaskTypeInfo) == 0x64, "CTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CTaskTypeInfo) == 0x64, "CTaskTypeInfo size must be 0x64");
 
   template <class T>
   class MOHO_EMPTY_BASES CPushTask : public CTask

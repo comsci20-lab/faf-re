@@ -411,7 +411,13 @@ void Unit::UpdateBlipsInRange()
   // Gather every unit within the scan radius of this unit's position.
   gpg::core::FastVectorN<CollisionResult, 10> unitsInRange{};
   COGrid* const grid = SimulationRef->mOGrid;
-  EntitiesAroundPoint(unitsInRange, scanRadius, *grid, ENTITYTYPE_Unit, GetPosition());
+  // Engine change (sim_ParallelTargetGather): a worker may have gathered them already.
+  const gpg::core::FastVectorN<CollisionResult, 10>* const prepared =
+    GATHER_TakeTargets(*this, scanRadius, GetPosition());
+  if (prepared == nullptr) {
+    EntitiesAroundPoint(unitsInRange, scanRadius, *grid, ENTITYTYPE_Unit, GetPosition());
+  }
+  GATHER_NoteTargets(*this, scanRadius, SimulationRef->mCurTick, static_cast<std::uint32_t>(mBlipLastUpdateTick));
 
   // Reset the blip list: unlink every currently-held weak reference from its
   // owner chain, release escaped heap storage, and rebind to inline storage.
@@ -424,7 +430,7 @@ void Unit::UpdateBlipsInRange()
     mBlipsInRange.ResetStorageToInline();
   }
 
-  for (const CollisionResult& hit : unitsInRange) {
+  for (const CollisionResult& hit : prepared != nullptr ? *prepared : unitsInRange) {
     Entity* const candidate = hit.sourceEntity;
     if (candidate == nullptr || candidate->mVarDat.mIsDead != 0u) {
       continue;

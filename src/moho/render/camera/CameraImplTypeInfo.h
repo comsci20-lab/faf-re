@@ -30,7 +30,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CameraImplTypeInfo) == 0x64, "CameraImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CameraImplTypeInfo) == 0x64, "CameraImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDF5C0 (FUN_00BDF5C0, register_CameraImplTypeInfo)

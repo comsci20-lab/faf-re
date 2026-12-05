@@ -4,6 +4,7 @@
 // con_TestVarFloat, con_TestVarStr) are used and put back after each test.
 
 #include "legacy/exceptions/StdExcept.h"
+#include "moho/console/CConAlias.h"
 #include "moho/console/CConCommand.h"
 #include "moho/core/Thread.h"
 #include "moho/misc/IConOutputHandler.h"
@@ -160,6 +161,27 @@ namespace
     int mCalls = 0;
   };
 
+  /** Keeps the tokens it was called with. */
+  class TokensCommand final : public moho::CConCommand
+  {
+  public:
+    TokensCommand()
+      : moho::CConCommand("test_ConsoleTokens", "keeps its tokens")
+    {}
+
+    void Handle(
+      const fa::vector<fa::string>& args
+    ) override
+    {
+      mTokens.clear();
+      for (const fa::string& token : args) {
+        mTokens.emplace_back(token.data(), token.size());
+      }
+    }
+
+    std::vector<std::string> mTokens;
+  };
+
   std::uint32_t gTestU32 = 0;
   moho::TConVar<std::uint32_t> gTestU32Var("test_ConsoleU32", "uint32 console test variable", &gTestU32);
 } // namespace
@@ -200,6 +222,40 @@ TEST(
 
   const std::vector<std::string> tokens{"cmd", "a b", R"(q"x)", R"(back\slash)", "#hash", "semi;colon", "plain"};
   EXPECT_EQ(Parse(Unparse(tokens).c_str()), tokens);
+}
+
+TEST(
+  ConsoleParse,
+  LineBreaksStayInsideTheirToken
+)
+{
+  // Retail splits on spaces and tabs only (0x0041C0E3, 0x0041C0F8), so SimLua code keeps its lines.
+  EXPECT_EQ(
+    Parse("SimLua local a = 1\n-- comment\r\nLOG('J1')"),
+    (std::vector<std::string>{"SimLua", "local", "a", "=", "1\n--", "comment\r\nLOG('J1')"})
+  );
+  EXPECT_EQ(Unparse({"a\nb", "c"}), "a\nb c") << "a line break needs no quotes";
+  EXPECT_EQ(Parse(Unparse({"a\nb", "\n", "c\r"}).c_str()), (std::vector<std::string>{"a\nb", "\n", "c\r"}));
+}
+
+TEST(
+  ConsoleAlias,
+  HandsItsArgumentsOnUnchanged
+)
+{
+  TokensCommand command;
+  moho::CConAlias alias("test_ConsoleAlias", "expands to test_ConsoleTokens", "test_ConsoleTokens first");
+
+  moho::ExecuteConsoleCommandText("test_ConsoleAlias");
+  EXPECT_EQ(command.mTokens, (std::vector<std::string>{"test_ConsoleTokens", "first"}));
+
+  moho::ExecuteConsoleCommandText("test_ConsoleAlias x\n-- y \"two words\" \"u//v\" \"#;\" \"\" q\"r b\\c last");
+  EXPECT_EQ(
+    command.mTokens,
+    (std::vector<std::string>{
+      "test_ConsoleTokens", "first", "x\n--", "y", "two words", "u//v", "#;", "", "q\"r", "b\\c", "last"
+    })
+  );
 }
 
 TEST_F(

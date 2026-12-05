@@ -34,6 +34,8 @@ type Config struct {
 	SessionHours  float64      `yaml:"session_hours"`
 	PollSeconds   float64      `yaml:"poll_seconds"`
 	KeyPrefix     string       `yaml:"key_prefix"` // Redis key prefix
+	// FafAPI is FAF's API root for players' profiles (profiles.go); empty: https://api.faforever.com.
+	FafAPI string `yaml:"faf_api"`
 
 	dir          string // the config file's folder: relative file names are read from there
 	adminToken   string

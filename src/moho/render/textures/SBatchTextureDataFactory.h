@@ -40,13 +40,19 @@ namespace moho
      * stores DXT blocks into `SBatchTextureData`.
      */
     std::shared_ptr<SBatchTextureData> LoadImpl(gpg::StrArg path) override;
+
+    /**
+     * Engine addition (in-game launcher, moho/ui/UiArt.h): what LoadImpl does after reading the file, for an image
+     * file's bytes held in memory. Null when the device isn't ready or the bytes aren't an image it decodes.
+     */
+    [[nodiscard]] static std::shared_ptr<SBatchTextureData> FromImageBytes(const char* bytes, std::uint32_t size);
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(ResourceFactory<SBatchTextureData>) == 0x0C,
     "ResourceFactory<SBatchTextureData> size must be 0x0C"
   );
-  static_assert(sizeof(SBatchTextureDataFactory) == 0x0C, "SBatchTextureDataFactory size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SBatchTextureDataFactory) == 0x0C, "SBatchTextureDataFactory size must be 0x0C");
 
   /**
    * Address: 0x0044A6C0 (FUN_0044A6C0)

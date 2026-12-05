@@ -35,5 +35,5 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(IPathTravelerTypeInfo) == 0x64, "IPathTravelerTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IPathTravelerTypeInfo) == 0x64, "IPathTravelerTypeInfo size must be 0x64");
 } // namespace moho

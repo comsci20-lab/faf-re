@@ -64,7 +64,7 @@ namespace moho
     float mVertexData[9]{}; // +0x04
   };
 
-  static_assert(sizeof(CartographicDecal) == 0x28, "CartographicDecal size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(CartographicDecal) == 0x28, "CartographicDecal size must be 0x28");
 
   struct CartographicDecalNode
   {
@@ -73,8 +73,11 @@ namespace moho
     CartographicDecal mDecal;     // +0x08
   };
 
-  static_assert(offsetof(CartographicDecalNode, mDecal) == 0x08, "CartographicDecalNode::mDecal offset must be 0x08");
-  static_assert(sizeof(CartographicDecalNode) == 0x30, "CartographicDecalNode size must be 0x30");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CartographicDecalNode, mDecal) == 0x08,
+    "CartographicDecalNode::mDecal offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CartographicDecalNode) == 0x30, "CartographicDecalNode size must be 0x30");
 
   struct CartographicDecalList
   {
@@ -83,15 +86,15 @@ namespace moho
     std::int32_t mDecalCount;              // +0x08
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalList, mDecalSentinel) == 0x04,
     "CartographicDecalList::mDecalSentinel offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalList, mDecalCount) == 0x08,
     "CartographicDecalList::mDecalCount offset must be 0x08"
   );
-  static_assert(sizeof(CartographicDecalList) == 0x0C, "CartographicDecalList size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CartographicDecalList) == 0x0C, "CartographicDecalList size must be 0x0C");
 
   class CartographicDecalBatch
   {
@@ -229,43 +232,43 @@ namespace moho
     CartographicDecalList mDecals;                                   // +0x68
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mTechniqueName) == 0x04,
     "CartographicDecalBatch::mTechniqueName offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mTexturePath) == 0x20,
     "CartographicDecalBatch::mTexturePath offset must be 0x20"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mDecalTexture) == 0x3C,
     "CartographicDecalBatch::mDecalTexture offset must be 0x3C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mVertexFormat) == 0x44,
     "CartographicDecalBatch::mVertexFormat offset must be 0x44"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mQuadVertexBuffer) == 0x4C,
     "CartographicDecalBatch::mQuadVertexBuffer offset must be 0x4C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mInstanceVertexBuffer) == 0x54,
     "CartographicDecalBatch::mInstanceVertexBuffer offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mIndexBuffer) == 0x5C,
     "CartographicDecalBatch::mIndexBuffer offset must be 0x5C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mNeedsVertexUpload) == 0x64,
     "CartographicDecalBatch::mNeedsVertexUpload offset must be 0x64"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CartographicDecalBatch, mDecals) == 0x68,
     "CartographicDecalBatch::mDecals offset must be 0x68"
   );
-  static_assert(sizeof(CartographicDecalBatch) == 0x74, "CartographicDecalBatch size must be 0x74");
+  FAF_LAYOUT_ASSERT(sizeof(CartographicDecalBatch) == 0x74, "CartographicDecalBatch size must be 0x74");
 
   struct CartographicListNode
   {
@@ -274,8 +277,8 @@ namespace moho
     CartographicDecalBatch mBatch; // +0x08
   };
 
-  static_assert(offsetof(CartographicListNode, mBatch) == 0x08, "CartographicListNode::mBatch offset must be 0x08");
-  static_assert(sizeof(CartographicListNode) == 0x7C, "CartographicListNode size must be 0x7C");
+  FAF_LAYOUT_ASSERT(offsetof(CartographicListNode, mBatch) == 0x08, "CartographicListNode::mBatch offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CartographicListNode) == 0x7C, "CartographicListNode size must be 0x7C");
 
   class Cartographic
   {
@@ -645,65 +648,71 @@ namespace moho
     std::shared_ptr<gpg::gal::IndexBuffer> mQuadIndexBuffer;      // +0x9C
   };
 
-  static_assert(offsetof(Cartographic, mInitialized) == 0x04, "Cartographic::mInitialized offset must be 0x04");
-  static_assert(offsetof(Cartographic, mGridSizeCoeff) == 0x08, "Cartographic::mGridSizeCoeff offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mInitialized) == 0x04, "Cartographic::mInitialized offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mGridSizeCoeff) == 0x08, "Cartographic::mGridSizeCoeff offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mTerrainSizeCoeff) == 0x18,
     "Cartographic::mTerrainSizeCoeff offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mTerrainHeightScale) == 0x28,
     "Cartographic::mTerrainHeightScale offset must be 0x28"
   );
-  static_assert(offsetof(Cartographic, mElevMaximum) == 0x2C, "Cartographic::mElevMaximum offset must be 0x2C");
-  static_assert(offsetof(Cartographic, mElevMinimum) == 0x30, "Cartographic::mElevMinimum offset must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mElevMaximum) == 0x2C, "Cartographic::mElevMaximum offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mElevMinimum) == 0x30, "Cartographic::mElevMinimum offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mHasElevationBounds) == 0x34,
     "Cartographic::mHasElevationBounds offset must be 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mSurfaceElevation) == 0x38,
     "Cartographic::mSurfaceElevation offset must be 0x38"
   );
-  static_assert(offsetof(Cartographic, mWaterElevation) == 0x3C, "Cartographic::mWaterElevation offset must be 0x3C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(Cartographic, mWaterElevation) == 0x3C,
+    "Cartographic::mWaterElevation offset must be 0x3C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mDefaultElevation) == 0x40,
     "Cartographic::mDefaultElevation offset must be 0x40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mHypsometricColors) == 0x44,
     "Cartographic::mHypsometricColors offset must be 0x44"
   );
-  static_assert(offsetof(Cartographic, mUnknownLane58) == 0x58, "Cartographic::mUnknownLane58 offset must be 0x58");
-  static_assert(offsetof(Cartographic, mListSentinel) == 0x5C, "Cartographic::mListSentinel offset must be 0x5C");
-  static_assert(offsetof(Cartographic, mBatchCount) == 0x60, "Cartographic::mBatchCount offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mUnknownLane58) == 0x58, "Cartographic::mUnknownLane58 offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mListSentinel) == 0x5C, "Cartographic::mListSentinel offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mBatchCount) == 0x60, "Cartographic::mBatchCount offset must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mTopographicTexture) == 0x64,
     "Cartographic::mTopographicTexture offset must be 0x64"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mHypsometricTexture) == 0x6C,
     "Cartographic::mHypsometricTexture offset must be 0x6C"
   );
-  static_assert(offsetof(Cartographic, mElevTexture) == 0x74, "Cartographic::mElevTexture offset must be 0x74");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Cartographic, mElevTexture) == 0x74, "Cartographic::mElevTexture offset must be 0x74");
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mTerrainVertexFormat) == 0x7C,
     "Cartographic::mTerrainVertexFormat offset must be 0x7C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mTerrainVertexBuffer) == 0x84,
     "Cartographic::mTerrainVertexBuffer offset must be 0x84"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mFrameVertexFormat) == 0x8C,
     "Cartographic::mFrameVertexFormat offset must be 0x8C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Cartographic, mFrameVertexBuffer) == 0x94,
     "Cartographic::mFrameVertexBuffer offset must be 0x94"
   );
-  static_assert(offsetof(Cartographic, mQuadIndexBuffer) == 0x9C, "Cartographic::mQuadIndexBuffer offset must be 0x9C");
-  static_assert(sizeof(Cartographic) == 0xA4, "Cartographic size must be 0xA4");
+  FAF_LAYOUT_ASSERT(
+    offsetof(Cartographic, mQuadIndexBuffer) == 0x9C,
+    "Cartographic::mQuadIndexBuffer offset must be 0x9C"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(Cartographic) == 0xA4, "Cartographic size must be 0xA4");
 
   /**
    * Address: 0x007D1710 (FUN_007D1710)

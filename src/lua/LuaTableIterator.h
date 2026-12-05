@@ -107,9 +107,9 @@ namespace LuaPlus
     LuaObject& GetValue();
   };
 
-  static_assert(offsetof(LuaTableIterator, m_tableObj) == 0x00, "LuaTableIterator::m_tableObj offset must be 0x00");
-  static_assert(offsetof(LuaTableIterator, m_keyObj) == 0x04, "LuaTableIterator::m_keyObj offset must be 0x04");
-  static_assert(offsetof(LuaTableIterator, m_valueObj) == 0x18, "LuaTableIterator::m_valueObj offset must be 0x18");
-  static_assert(offsetof(LuaTableIterator, m_isDone) == 0x2C, "LuaTableIterator::m_isDone offset must be 0x2C");
-  static_assert(sizeof(LuaTableIterator) == 0x30, "LuaTableIterator size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(LuaTableIterator, m_tableObj) == 0x00, "LuaTableIterator::m_tableObj offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(LuaTableIterator, m_keyObj) == 0x04, "LuaTableIterator::m_keyObj offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(LuaTableIterator, m_valueObj) == 0x18, "LuaTableIterator::m_valueObj offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(LuaTableIterator, m_isDone) == 0x2C, "LuaTableIterator::m_isDone offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(LuaTableIterator) == 0x30, "LuaTableIterator size must be 0x30");
 } // namespace LuaPlus

@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include <memory>
+#include <vector>
 
 #include "gpg/core/utils/SharedPtrUtils.h"
 #include "moho/math/Vector3f.h"
@@ -25,6 +26,13 @@ namespace moho
   // SelectionDragger2D::~SelectionDragger2D() (0x00864D10) clears it as part of
   // its derived-destructor body.
   extern WeakSet<UserEntity> sSelectionBrackets;
+
+  /**
+   * Engine addition (`ui_TransportPreOrders`): the entity ids, ascending, of carried units whose drop
+   * hologram (`UserUnit::GetAllSelectionBracketPositionOverrides`) lies in `solid`, a band box's
+   * volume built from the dragging view's own camera. Empty while the switch is off.
+   */
+  [[nodiscard]] std::vector<std::uint32_t> CargoHologramsInSolid(const CGeomSolid3& solid);
 
   /**
    * Interface layer between `IMauiDragger` and the concrete selection
@@ -75,7 +83,7 @@ namespace moho
     virtual void Render(CD3DPrimBatcher* batcher) = 0;
   };
 
-  static_assert(sizeof(ISelectionDragger) == 0x08, "ISelectionDragger size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(ISelectionDragger) == 0x08, "ISelectionDragger size must be 0x08");
 
   /**
    * Base runtime state shared by 2D/3D selection draggers.
@@ -195,12 +203,12 @@ namespace moho
     Wm3::Vector3f mPos; // +0x18
   };
 
-  static_assert(offsetof(SelectionDragger, mSess) == 0x08, "SelectionDragger::mSess offset must be 0x08");
-  static_assert(offsetof(SelectionDragger, mCam) == 0x0C, "SelectionDragger::mCam offset must be 0x0C");
-  static_assert(offsetof(SelectionDragger, mX0) == 0x10, "SelectionDragger::mX0 offset must be 0x10");
-  static_assert(offsetof(SelectionDragger, mY0) == 0x14, "SelectionDragger::mY0 offset must be 0x14");
-  static_assert(offsetof(SelectionDragger, mPos) == 0x18, "SelectionDragger::mPos offset must be 0x18");
-  static_assert(sizeof(SelectionDragger) == 0x24, "SelectionDragger size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger, mSess) == 0x08, "SelectionDragger::mSess offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger, mCam) == 0x0C, "SelectionDragger::mCam offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger, mX0) == 0x10, "SelectionDragger::mX0 offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger, mY0) == 0x14, "SelectionDragger::mY0 offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger, mPos) == 0x18, "SelectionDragger::mPos offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(SelectionDragger) == 0x24, "SelectionDragger size must be 0x24");
 
   /**
    * Rubber-band (screen-rectangle) selection dragger.
@@ -314,10 +322,10 @@ namespace moho
     float mY1; // +0x2C
   };
 
-  static_assert(offsetof(SelectionDragger2D, mStretch) == 0x24, "SelectionDragger2D::mStretch offset must be 0x24");
-  static_assert(offsetof(SelectionDragger2D, mX1) == 0x28, "SelectionDragger2D::mX1 offset must be 0x28");
-  static_assert(offsetof(SelectionDragger2D, mY1) == 0x2C, "SelectionDragger2D::mY1 offset must be 0x2C");
-  static_assert(sizeof(SelectionDragger2D) == 0x30, "SelectionDragger2D size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger2D, mStretch) == 0x24, "SelectionDragger2D::mStretch offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger2D, mX1) == 0x28, "SelectionDragger2D::mX1 offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger2D, mY1) == 0x2C, "SelectionDragger2D::mY1 offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(SelectionDragger2D) == 0x30, "SelectionDragger2D size must be 0x30");
 
   /**
    * Volumetric (world-space) selection dragger, used whenever
@@ -543,28 +551,28 @@ namespace moho
     IDecalManager* mDecalManager; // +0x4C
   };
 
-  static_assert(offsetof(SelectionDragger3D, mStretch) == 0x24, "SelectionDragger3D::mStretch offset must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SelectionDragger3D, mStretch) == 0x24, "SelectionDragger3D::mStretch offset must be 0x24");
+  FAF_LAYOUT_ASSERT(
     offsetof(SelectionDragger3D, mDragEndPos) == 0x28,
     "SelectionDragger3D::mDragEndPos offset must be 0x28"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SelectionDragger3D, mAlbedoDecal) == 0x34,
     "SelectionDragger3D::mAlbedoDecal offset must be 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SelectionDragger3D, mWaterAlbedoDecal) == 0x3C,
     "SelectionDragger3D::mWaterAlbedoDecal offset must be 0x3C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SelectionDragger3D, mHighlightTexture) == 0x44,
     "SelectionDragger3D::mHighlightTexture offset must be 0x44"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SelectionDragger3D, mDecalManager) == 0x4C,
     "SelectionDragger3D::mDecalManager offset must be 0x4C"
   );
-  static_assert(sizeof(SelectionDragger3D) == 0x50, "SelectionDragger3D size must be 0x50");
+  FAF_LAYOUT_ASSERT(sizeof(SelectionDragger3D) == 0x50, "SelectionDragger3D size must be 0x50");
 
   /**
    * Address: 0x00863F10 (FUN_00863F10)

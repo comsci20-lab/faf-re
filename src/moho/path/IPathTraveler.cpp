@@ -61,4 +61,25 @@ namespace moho
     const SNavPath&
   )
   {}
+
+  bool IPathTraveler::GetFlowFieldKey(
+    SFlowFieldKey&
+  ) const
+  {
+    return false;
+  }
+
+  bool IPathTraveler::CanTraverseCellStatic(
+    const SOCellPos& cellPos
+  ) const
+  {
+    return CanTraverseCell(cellPos);
+  }
+
+  bool IPathTraveler::ShouldSearchGoalRect(
+    const gpg::Rect2i& rect
+  ) const
+  {
+    return ShouldSearchRect(rect);
+  }
 } // namespace moho

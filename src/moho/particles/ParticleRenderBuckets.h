@@ -29,19 +29,19 @@ namespace moho
     void* mappedVertexData = nullptr;       // +0x14
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STrailSegmentBuffer, vertexSheet) == 0x00,
     "STrailSegmentBuffer::vertexSheet offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STrailSegmentBuffer, maxSegments) == 0x10,
     "STrailSegmentBuffer::maxSegments offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STrailSegmentBuffer, mappedVertexData) == 0x14,
     "STrailSegmentBuffer::mappedVertexData offset must be 0x14"
   );
-  static_assert(sizeof(STrailSegmentBuffer) == 0x18, "STrailSegmentBuffer size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(STrailSegmentBuffer) == 0x18, "STrailSegmentBuffer size must be 0x18");
 
   /**
    * What it does:
@@ -57,7 +57,7 @@ namespace moho
    */
   using TrailSegmentPool = fa::set<STrailSegmentBuffer*>;
 
-  static_assert(sizeof(TrailSegmentPool) == 0x0C, "TrailSegmentPool size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(TrailSegmentPool) == 0x0C, "TrailSegmentPool size must be 0x0C");
 
   /**
    * What it does:
@@ -81,8 +81,10 @@ namespace moho
      *
      * Reads `[this+0]`, `[this+4]`, `[this+0xC]`, `[this+0x14]` and
      * `[this+0x30]` -- this object, not a copy of its prefix.
+     *
+     * Engine addition: `lowResolution` selects the `_LR` twin (ParticleLowRes.h).
      */
-    void SelectTechnique() const;
+    void SelectTechnique(bool lowResolution = false) const;
 
     bool dragEnabled = false;                             // +0x00  SWorldParticle::mDragEnabled
     std::uint8_t statePadding01_03[0x03]{};               // +0x01
@@ -96,34 +98,34 @@ namespace moho
     CWorldParticles* owner = nullptr;                     // +0x58
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, dragEnabled) == 0x00,
     "SParticleRenderBucket::dragEnabled offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, texture0) == 0x04,
     "SParticleRenderBucket::texture0 offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, texture1) == 0x0C,
     "SParticleRenderBucket::texture1 offset must be 0x0C"
   );
-  static_assert(offsetof(SParticleRenderBucket, tag) == 0x14, "SParticleRenderBucket::tag offset must be 0x14");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SParticleRenderBucket, tag) == 0x14, "SParticleRenderBucket::tag offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, blendMode) == 0x30,
     "SParticleRenderBucket::blendMode offset must be 0x30"
   );
-  static_assert(offsetof(SParticleRenderBucket, zMode) == 0x34, "SParticleRenderBucket::zMode offset must be 0x34");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SParticleRenderBucket, zMode) == 0x34, "SParticleRenderBucket::zMode offset must be 0x34");
+  FAF_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, pendingParticles) == 0x38,
     "SParticleRenderBucket::pendingParticles offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, activeWorkItems) == 0x48,
     "SParticleRenderBucket::activeWorkItems offset must be 0x48"
   );
-  static_assert(offsetof(SParticleRenderBucket, owner) == 0x58, "SParticleRenderBucket::owner offset must be 0x58");
-  static_assert(sizeof(SParticleRenderBucket) == 0x5C, "SParticleRenderBucket size must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(SParticleRenderBucket, owner) == 0x58, "SParticleRenderBucket::owner offset must be 0x58");
+  FAF_LAYOUT_ASSERT(sizeof(SParticleRenderBucket) == 0x5C, "SParticleRenderBucket size must be 0x5C");
 
   /**
    * What it does:
@@ -159,24 +161,27 @@ namespace moho
     CWorldParticles* owner = nullptr;                     // +0x54
   };
 
-  static_assert(offsetof(STrailRenderBucket, texture0) == 0x00, "STrailRenderBucket::texture0 offset must be 0x00");
-  static_assert(offsetof(STrailRenderBucket, texture1) == 0x08, "STrailRenderBucket::texture1 offset must be 0x08");
-  static_assert(offsetof(STrailRenderBucket, tag) == 0x10, "STrailRenderBucket::tag offset must be 0x10");
-  static_assert(offsetof(STrailRenderBucket, blendMode) == 0x2C, "STrailRenderBucket::blendMode offset must be 0x2C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, texture0) == 0x00, "STrailRenderBucket::texture0 offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, texture1) == 0x08, "STrailRenderBucket::texture1 offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, tag) == 0x10, "STrailRenderBucket::tag offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    offsetof(STrailRenderBucket, blendMode) == 0x2C,
+    "STrailRenderBucket::blendMode offset must be 0x2C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(STrailRenderBucket, renderStartIndex) == 0x30,
     "STrailRenderBucket::renderStartIndex offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STrailRenderBucket, pendingTrails) == 0x34,
     "STrailRenderBucket::pendingTrails offset must be 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STrailRenderBucket, activeWorkItems) == 0x44,
     "STrailRenderBucket::activeWorkItems offset must be 0x44"
   );
-  static_assert(offsetof(STrailRenderBucket, owner) == 0x54, "STrailRenderBucket::owner offset must be 0x54");
-  static_assert(sizeof(STrailRenderBucket) == 0x58, "STrailRenderBucket size must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, owner) == 0x54, "STrailRenderBucket::owner offset must be 0x54");
+  FAF_LAYOUT_ASSERT(sizeof(STrailRenderBucket) == 0x58, "STrailRenderBucket size must be 0x58");
 
   /**
    * Address: 0x00493480 (FUN_00493480, sub_493480)
@@ -209,6 +214,67 @@ namespace moho
    * reverse order when the current bucket is allowed to draw.
    */
   bool RenderParticleBucket(SParticleRenderBucket& bucket, float frameValue, bool onlyTLight);
+
+  /**
+   * Engine addition (the low-resolution particle path, ParticleLowRes.h): the first half of `RenderParticleBucket` -
+   * drops expired work items and uploads the pending particles. True when the bucket has something to draw.
+   */
+  bool PrepareParticleBucket(SParticleRenderBucket& bucket, float frameValue);
+
+  /**
+   * Engine addition: how the particle path of the low-resolution target (ParticleLowRes.h) sees a draw. The estimate
+   * that decides whether a pooled particle buffer holds large quads only routes draws; the vertex shader classifies
+   * every quad exactly, so a wrong estimate costs time, never pixels.
+   */
+  enum class ParticleDrawPass
+  {
+    Normal,        ///< every quad, the technique the bucket has
+    LowResolution, ///< the large quads (the `_LR` technique); buffers without any are not drawn
+    SmallOnly, ///< after the composite: buffers that had large quads draw only the small ones, the others draw every
+               ///< quad
+  };
+
+  /** The camera as the estimate needs it. */
+  struct LargeQuadGate
+  {
+    float viewProjection[16] = {}; ///< row-major, row vectors (the engine's own convention)
+    float scaleX = 0.0f;           ///< projection scale times half the viewport, pixels per unit at depth 1
+    float scaleY = 0.0f;
+    float viewportWidth = 0.0f;
+    float viewportHeight = 0.0f;
+    float area = 0.0f; ///< pixels^2 at full resolution from which a quad counts as large
+  };
+
+  /** What the estimate found: the large quads on the screen, as viewport pixel counts and rectangle. */
+  struct LargeQuadStats
+  {
+    std::uint32_t count = 0U;
+    float pixels = 0.0f; ///< their summed area (overdraw included), clipped to the screen
+    float left = 1.0e30f;
+    float top = 1.0e30f;
+    float right = -1.0e30f;
+    float bottom = -1.0e30f;
+  };
+
+  /** Engine addition: the second half of `RenderParticleBucket` - selects the technique and draws the prepared bucket.
+   */
+  void DrawParticleBucket(SParticleRenderBucket& bucket, ParticleDrawPass pass);
+
+  /**
+   * Engine addition: adds to `stats` the large quads of the prepared bucket's live particles at `time` (tick plus the
+   * frame's fraction), worked out on the CPU from the vertex shader's own inputs (which the upload kept), and marks
+   * each pooled buffer that has any for DrawParticleBucket. Only an estimate of what the shader will classify as large,
+   * to decide whether the extra passes pay.
+   */
+  void ParticleBucketLargeStats(
+    const SParticleRenderBucket& bucket,
+    const LargeQuadGate& gate,
+    float time,
+    LargeQuadStats& stats
+  );
+
+  /** Engine addition: drops the per-particle copies the estimate above reads (the estimate is no longer made). */
+  void ReleaseParticleEstimates();
 
   /**
    * Address: 0x00493DA0 (FUN_00493DA0, sub_493DA0)

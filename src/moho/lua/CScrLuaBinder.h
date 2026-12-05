@@ -66,9 +66,9 @@ namespace moho
     void* mUnknown1C;                    // +0x1C (copied by ctor/operator paths; semantic use unresolved)
     void* mUnknown20;                    // +0x20 (copied by ctor/operator paths; semantic use unresolved)
   };
-  static_assert(offsetof(CScrLuaBinder, mFunction) == 0x14, "CScrLuaBinder::mFunction offset must be 0x14");
-  static_assert(offsetof(CScrLuaBinder, mOwnerFactory) == 0x18, "CScrLuaBinder::mOwnerFactory offset must be 0x18");
-  static_assert(offsetof(CScrLuaBinder, mUnknown1C) == 0x1C, "CScrLuaBinder::mUnknown1C offset must be 0x1C");
-  static_assert(offsetof(CScrLuaBinder, mUnknown20) == 0x20, "CScrLuaBinder::mUnknown20 offset must be 0x20");
-  static_assert(sizeof(CScrLuaBinder) == 0x24, "CScrLuaBinder size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaBinder, mFunction) == 0x14, "CScrLuaBinder::mFunction offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaBinder, mOwnerFactory) == 0x18, "CScrLuaBinder::mOwnerFactory offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaBinder, mUnknown1C) == 0x1C, "CScrLuaBinder::mUnknown1C offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaBinder, mUnknown20) == 0x20, "CScrLuaBinder::mUnknown20 offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CScrLuaBinder) == 0x24, "CScrLuaBinder size must be 0x24");
 } // namespace moho

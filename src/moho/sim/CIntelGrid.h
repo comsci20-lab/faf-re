@@ -83,8 +83,8 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(sizeof(SDelayedSubVizInfo) == 0x14, "SDelayedSubVizInfo size must be 0x14");
-  static_assert(sizeof(fa::vector<SDelayedSubVizInfo>) == 0x10, "fa::vector<SDelayedSubVizInfo> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SDelayedSubVizInfo) == 0x14, "SDelayedSubVizInfo size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(fa::vector<SDelayedSubVizInfo>) == 0x10, "fa::vector<SDelayedSubVizInfo> size must be 0x10");
 
   class CIntelGrid
   {
@@ -325,15 +325,15 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CIntelGrid) == 0x24, "CIntelGrid size must be 0x24");
-  static_assert(offsetof(CIntelGrid, mMapData) == 0x00, "CIntelGrid::mMapData offset must be 0x00");
-  static_assert(offsetof(CIntelGrid, mGrid) == 0x04, "CIntelGrid::mGrid offset must be 0x04");
-  static_assert(offsetof(CIntelGrid, mWidth) == 0x08, "CIntelGrid::mWidth offset must be 0x08");
-  static_assert(offsetof(CIntelGrid, mHeight) == 0x0C, "CIntelGrid::mHeight offset must be 0x0C");
-  static_assert(offsetof(CIntelGrid, mUpdateList) == 0x10, "CIntelGrid::mUpdateList offset must be 0x10");
-  static_assert(offsetof(CIntelGrid, mGridSize) == 0x20, "CIntelGrid::mGridSize offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CIntelGrid) == 0x24, "CIntelGrid size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mMapData) == 0x00, "CIntelGrid::mMapData offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mGrid) == 0x04, "CIntelGrid::mGrid offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mWidth) == 0x08, "CIntelGrid::mWidth offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mHeight) == 0x0C, "CIntelGrid::mHeight offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mUpdateList) == 0x10, "CIntelGrid::mUpdateList offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mGridSize) == 0x20, "CIntelGrid::mGridSize offset must be 0x20");
 
-  static_assert(sizeof(CIntelGridTypeInfo) == 0x64, "CIntelGridTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CIntelGridTypeInfo) == 0x64, "CIntelGridTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC7920 (FUN_00BC7920, register_CIntelGridTypeInfo)

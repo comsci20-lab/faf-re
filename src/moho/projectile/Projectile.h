@@ -35,7 +35,7 @@ namespace moho
    * Primary projectile runtime entity. Current recovered layout keeps RTTI and
    * serializer-visible lanes while preserving full binary size.
    */
-  class Projectile : public Entity, public InstanceCounter<Projectile>
+  class Projectile final : public Entity, public InstanceCounter<Projectile>
   {
   private:
     /**
@@ -298,64 +298,73 @@ namespace moho
   // Offsets read directly by `Projectile::Impact` (0x0069DEC0): [edi+270h],
   // [edi+278h], [edi+2A4h], [edi+2ECh], [edi+2F0h], [edi+31Ch], [edi+320h],
   // [edi+324h], [edi+328h] and [edi+364h].
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mImpactEventBroadcaster) == 0x270,
     "Projectile::mImpactEventBroadcaster offset must be 0x270"
   );
-  static_assert(offsetof(Projectile, mLauncherWeak) == 0x278, "Projectile::mLauncherWeak offset must be 0x278");
-  static_assert(offsetof(Projectile, mVelocity) == 0x280, "Projectile::mVelocity offset must be 0x280");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mLauncherWeak) == 0x278, "Projectile::mLauncherWeak offset must be 0x278");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mVelocity) == 0x280, "Projectile::mVelocity offset must be 0x280");
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mLocalAngularVelocity) == 0x28C,
     "Projectile::mLocalAngularVelocity offset must be 0x28C"
   );
-  static_assert(offsetof(Projectile, mScaleVelocity) == 0x298, "Projectile::mScaleVelocity offset must be 0x298");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mScaleVelocity) == 0x298, "Projectile::mScaleVelocity offset must be 0x298");
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mImpactInterpolation) == 0x2A4,
     "Projectile::mImpactInterpolation offset must be 0x2A4"
   );
-  static_assert(offsetof(Projectile, mDestroyOnWater) == 0x2AF, "Projectile::mDestroyOnWater offset must be 0x2AF");
-  static_assert(offsetof(Projectile, mTurnRateDegrees) == 0x2B0, "Projectile::mTurnRateDegrees offset must be 0x2B0");
-  static_assert(offsetof(Projectile, mAcceleration) == 0x2B8, "Projectile::mAcceleration offset must be 0x2B8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDestroyOnWater) == 0x2AF, "Projectile::mDestroyOnWater offset must be 0x2AF");
+  FAF_LAYOUT_ASSERT(
+    offsetof(Projectile, mTurnRateDegrees) == 0x2B0,
+    "Projectile::mTurnRateDegrees offset must be 0x2B0"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mAcceleration) == 0x2B8, "Projectile::mAcceleration offset must be 0x2B8");
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mBallisticAcceleration) == 0x2BC,
     "Projectile::mBallisticAcceleration offset must be 0x2BC"
   );
-  static_assert(offsetof(Projectile, mDamage) == 0x2C8, "Projectile::mDamage offset must be 0x2C8");
-  static_assert(offsetof(Projectile, mDamageRadius) == 0x2CC, "Projectile::mDamageRadius offset must be 0x2CC");
-  static_assert(offsetof(Projectile, mDamageTypeName) == 0x2D0, "Projectile::mDamageTypeName offset must be 0x2D0");
-  static_assert(offsetof(Projectile, mTargetPosData) == 0x2EC, "Projectile::mTargetPosData offset must be 0x2EC");
-  static_assert(offsetof(Projectile, mCachedAimPoint) == 0x30C, "Projectile::mCachedAimPoint offset must be 0x30C");
-  static_assert(offsetof(Projectile, mKeepLastAimLatch) == 0x318, "Projectile::mKeepLastAimLatch offset must be 0x318");
-  static_assert(offsetof(Projectile, mImpactPosition) == 0x31C, "Projectile::mImpactPosition offset must be 0x31C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDamage) == 0x2C8, "Projectile::mDamage offset must be 0x2C8");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDamageRadius) == 0x2CC, "Projectile::mDamageRadius offset must be 0x2CC");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDamageTypeName) == 0x2D0, "Projectile::mDamageTypeName offset must be 0x2D0");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mTargetPosData) == 0x2EC, "Projectile::mTargetPosData offset must be 0x2EC");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mCachedAimPoint) == 0x30C, "Projectile::mCachedAimPoint offset must be 0x30C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(Projectile, mKeepLastAimLatch) == 0x318,
+    "Projectile::mKeepLastAimLatch offset must be 0x318"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mImpactPosition) == 0x31C, "Projectile::mImpactPosition offset must be 0x31C");
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mCollidedEntityWeak) == 0x328,
     "Projectile::mCollidedEntityWeak offset must be 0x328"
   );
-  static_assert(offsetof(Projectile, mLifetimeEnd) == 0x330, "Projectile::mLifetimeEnd offset must be 0x330");
-  static_assert(offsetof(Projectile, mBelowWater) == 0x334, "Projectile::mBelowWater offset must be 0x334");
-  static_assert(offsetof(Projectile, mBounceLimit) == 0x338, "Projectile::mBounceLimit offset must be 0x338");
-  static_assert(offsetof(Projectile, mGroundTick) == 0x33C, "Projectile::mGroundTick offset must be 0x33C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mLifetimeEnd) == 0x330, "Projectile::mLifetimeEnd offset must be 0x330");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mBelowWater) == 0x334, "Projectile::mBelowWater offset must be 0x334");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mBounceLimit) == 0x338, "Projectile::mBounceLimit offset must be 0x338");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mGroundTick) == 0x33C, "Projectile::mGroundTick offset must be 0x33C");
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mDirectAwayFromGround) == 0x340,
     "Projectile::mDirectAwayFromGround offset must be 0x340"
   );
-  static_assert(offsetof(Projectile, mGroundDirection) == 0x344, "Projectile::mGroundDirection offset must be 0x344");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(Projectile, mGroundDirection) == 0x344,
+    "Projectile::mGroundDirection offset must be 0x344"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mBounceVelocityDamping) == 0x350,
     "Projectile::mBounceVelocityDamping offset must be 0x350"
   );
-  static_assert(offsetof(Projectile, mZigZagNextTick) == 0x354, "Projectile::mZigZagNextTick offset must be 0x354");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mZigZagNextTick) == 0x354, "Projectile::mZigZagNextTick offset must be 0x354");
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mZigZagRandomOffset) == 0x358,
     "Projectile::mZigZagRandomOffset offset must be 0x358"
   );
-  static_assert(offsetof(Projectile, mImpactType) == 0x364, "Projectile::mImpactType offset must be 0x364");
-  static_assert(offsetof(Projectile, mAttributes) == 0x368, "Projectile::mAttributes offset must be 0x368");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mImpactType) == 0x364, "Projectile::mImpactType offset must be 0x364");
+  FAF_LAYOUT_ASSERT(offsetof(Projectile, mAttributes) == 0x368, "Projectile::mAttributes offset must be 0x368");
+  FAF_LAYOUT_ASSERT(
     offsetof(Projectile, mIsChildProjectile) == 0x37C,
     "Projectile::mIsChildProjectile offset must be 0x37C"
   );
-  static_assert(sizeof(Projectile) == 0x380, "Projectile size must be 0x380");
+  FAF_LAYOUT_ASSERT(sizeof(Projectile) == 0x380, "Projectile size must be 0x380");
 
   /**
    * Address: 0x006A0FB0 (FUN_006A0FB0, Moho::PROJ_Create)
@@ -394,7 +403,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<Projectile>) == 0x08,
     "CScrLuaMetatableFactory<Projectile> size must be 0x08"
   );

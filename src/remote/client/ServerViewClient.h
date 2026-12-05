@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <unordered_map>
+#include <utility>
 #include <span>
 #include <string>
 #include <vector>
@@ -13,6 +15,7 @@
 #include "remote/client/SyncRebuilder.h"
 #include "remote/client/ViewMerge.h"
 #include "remote/wire/ArmyLane.h"
+#include "remote/wire/DecalSoundLanes.h"
 #include "remote/wire/EntityFrame.h"
 
 // Engine addition, server mode (plan WP11, WP12.1; research/WP11-network-client-map.md): the client half of a server's
@@ -24,19 +27,24 @@
 namespace moho
 {
   class CHeightField;
+  class HSound;
   class RRuleGameRules;
   struct SSyncData;
 } // namespace moho
 
 namespace faf::remote::client
 {
-  /** `GameInfo`: the map's size, the player's army (-1: none) and command source. */
+  /**
+   * `GameInfo`: the map's size, the player's army (-1: none), command source, and whether the game has fog of war (as
+   * the sim's beats carry it into `ren_FogOfWar`; a server without the byte means on, as every game but "none").
+   */
   struct SServerGameInfo
   {
     float mapSizeX = 0.0f;
     float mapSizeZ = 0.0f;
     std::int32_t army = -1;
     std::uint32_t source = 0;
+    bool fogOfWar = true;
   };
 
   /** Reads a whole `GameInfo` message (its kind byte first). */
@@ -58,12 +66,15 @@ namespace faf::remote::client
     std::span<const std::uint8_t> effects; // plan WP9.1 step 3: the seventh (wire/EffectLane.h); empty: no op
     std::span<const std::uint8_t> commands; // plan WP5.14: the eighth (wire/CommandLane.h); empty: no change
     bool hasCommands = false;               // the server sends command records
+    std::span<const std::uint8_t> decals;   // the ninth (wire/DecalSoundLanes.h); empty: no change
+    std::span<const std::uint8_t> sounds;   // the tenth; empty: no sound
+    std::int32_t pausedBy = -1;             // the eleventh: who paused the game (`SSyncData::mPausedBy`), or -1
     std::uint32_t lanesSkipped = 0;         // lanes after those this build knows, skipped
   };
 
   /**
    * Reads a whole `View` message (its kind byte first); its lanes must end at the message's last byte. Lanes after the
-   * command-records lane, from a newer server, are skipped.
+   * beat-state lane, from a newer server, are skipped.
    */
   [[nodiscard]] bool ReadViewMessage(std::span<const std::uint8_t> message, SViewMessage& out);
 
@@ -102,6 +113,12 @@ namespace faf::remote::client
     std::uint64_t poseBytes = 0;
     std::uint64_t effectFailures = 0; // effects lanes that didn't decode
     std::uint64_t commandBytes = 0;   // plan WP5.14: the command-records lanes
+    std::uint64_t decalsAdded = 0;    // decals and sounds lanes: what they gave the beats' packets
+    std::uint64_t splatsAdded = 0;
+    std::uint64_t decalsRemoved = 0;
+    std::uint64_t oneShots = 0;
+    std::uint64_t loopStarts = 0;
+    std::uint64_t decalSoundFailures = 0; // lanes that didn't decode, or named a sound or name not in the tables
   };
 
   class CServerViewClient
@@ -198,7 +215,11 @@ namespace faf::remote::client
       return mHosted.get();
     }
 
+    ~CServerViewClient();
+
   private:
+    /** The decals and sounds lanes into the packet's `mAddDecals`, `mRemoveDecals` and `mAudioRequests`. */
+    void ApplyDecalsAndSounds(const SViewMessage& view, moho::SSyncData& packet);
     /** Whether the frame shown holds an entity with this id; `orRemoved`: or the one before it did. */
     [[nodiscard]] bool HoldsEntity(std::int32_t id, bool orRemoved) const;
 
@@ -221,5 +242,9 @@ namespace faf::remote::client
     std::unique_ptr<CClientEffects> mHosted; // `HostEffects`; declared before the applier that drives it
     std::unique_ptr<CEffectLaneApplier> mEffects;
     std::unique_ptr<CCommandLaneApplier> mCommands;
+    wire::CDecalLaneReceiver mDecals;
+    // The sim's loops as this client plays them: a handle of its own for each (the user side keeps the cue in it).
+    std::unordered_map<std::uint32_t, moho::HSound*> mLoops;
+    std::vector<std::pair<std::uint32_t, moho::HSound*>> mStoppedLoops; // freed some beats after their stop
   };
 } // namespace faf::remote::client

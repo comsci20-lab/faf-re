@@ -36,7 +36,7 @@ namespace moho
       std::int32_t mSlotIndex{-1};
       LuaPlus::LuaObject mOptions;
     };
-    static_assert(sizeof(LaunchPlayerOptionEntry) == 0x18, "LaunchPlayerOptionEntry size must be 0x18");
+    FAF_LAYOUT_ASSERT(sizeof(LaunchPlayerOptionEntry) == 0x18, "LaunchPlayerOptionEntry size must be 0x18");
 
     [[nodiscard]] std::int32_t ParseOwnerId(
       const LuaPlus::LuaObject& ownerIdObject

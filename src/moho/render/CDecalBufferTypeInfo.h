@@ -38,5 +38,5 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CDecalBufferTypeInfo) == 0x64, "CDecalBufferTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CDecalBufferTypeInfo) == 0x64, "CDecalBufferTypeInfo size must be 0x64");
 } // namespace moho

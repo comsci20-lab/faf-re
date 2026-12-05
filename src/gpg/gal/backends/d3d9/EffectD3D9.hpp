@@ -143,7 +143,7 @@ namespace gpg::gal
     ID3DXEffect* dxEffect_ = nullptr; // +0x70
   };
 
-  static_assert(offsetof(EffectD3D9, effectContext_) == 0x0C, "EffectD3D9::effectContext_ offset must be 0x0C");
-  static_assert(offsetof(EffectD3D9, dxEffect_) == 0x70, "EffectD3D9::dxEffect_ offset must be 0x70");
-  static_assert(sizeof(EffectD3D9) == 0x74, "EffectD3D9 size must be 0x74");
+  FAF_LAYOUT_ASSERT(offsetof(EffectD3D9, effectContext_) == 0x0C, "EffectD3D9::effectContext_ offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(EffectD3D9, dxEffect_) == 0x70, "EffectD3D9::dxEffect_ offset must be 0x70");
+  FAF_LAYOUT_ASSERT(sizeof(EffectD3D9) == 0x74, "EffectD3D9 size must be 0x74");
 } // namespace gpg::gal

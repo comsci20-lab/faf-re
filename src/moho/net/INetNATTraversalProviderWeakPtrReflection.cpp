@@ -248,7 +248,7 @@ fa::string gpg::RWeakPointerType<moho::INetNATTraversalProvider>::GetLexical(
  */
 void gpg::RWeakPointerType<moho::INetNATTraversalProvider>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(std::weak_ptr<moho::INetNATTraversalProvider>) == 0x08,
     "boost::weak_ptr<moho::INetNATTraversalProvider> is 0x08 bytes on x86"
   );

@@ -39,7 +39,7 @@ namespace moho
     std::int32_t frameIndex{0};
     float value{0.0f};
   };
-  static_assert(sizeof(StatSamplePoint) == 0x08, "StatSamplePoint size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(StatSamplePoint) == 0x08, "StatSamplePoint size must be 0x08");
 
   struct StatSampleBuffer
   {
@@ -52,7 +52,7 @@ namespace moho
     [[nodiscard]] std::size_t Size() const noexcept;
     ~StatSampleBuffer() noexcept;
   };
-  static_assert(sizeof(StatSampleBuffer) == 0x0C, "StatSampleBuffer size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(StatSampleBuffer) == 0x0C, "StatSampleBuffer size must be 0x0C");
 
   struct CTimeStamp
   {
@@ -102,18 +102,18 @@ namespace moho
     std::int64_t ftime{0};   // +0x08
     std::uint16_t millis{0}; // +0x10
   };
-  static_assert(offsetof(CTimeStamp::SInfo, year) == 0x00, "CTimeStamp::SInfo::year offset must be 0x00");
-  static_assert(offsetof(CTimeStamp::SInfo, month) == 0x02, "CTimeStamp::SInfo::month offset must be 0x02");
-  static_assert(offsetof(CTimeStamp::SInfo, day) == 0x03, "CTimeStamp::SInfo::day offset must be 0x03");
-  static_assert(offsetof(CTimeStamp::SInfo, hour) == 0x04, "CTimeStamp::SInfo::hour offset must be 0x04");
-  static_assert(offsetof(CTimeStamp::SInfo, minute) == 0x05, "CTimeStamp::SInfo::minute offset must be 0x05");
-  static_assert(offsetof(CTimeStamp::SInfo, second) == 0x06, "CTimeStamp::SInfo::second offset must be 0x06");
-  static_assert(offsetof(CTimeStamp::SInfo, weekDay) == 0x07, "CTimeStamp::SInfo::weekDay offset must be 0x07");
-  static_assert(offsetof(CTimeStamp::SInfo, yearDay) == 0x08, "CTimeStamp::SInfo::yearDay offset must be 0x08");
-  static_assert(sizeof(CTimeStamp::SInfo) == 0x0A, "CTimeStamp::SInfo size must be 0x0A");
-  static_assert(offsetof(CTimeStamp, time) == 0x00, "CTimeStamp::time offset must be 0x00");
-  static_assert(offsetof(CTimeStamp, ftime) == 0x08, "CTimeStamp::ftime offset must be 0x08");
-  static_assert(offsetof(CTimeStamp, millis) == 0x10, "CTimeStamp::millis offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, year) == 0x00, "CTimeStamp::SInfo::year offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, month) == 0x02, "CTimeStamp::SInfo::month offset must be 0x02");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, day) == 0x03, "CTimeStamp::SInfo::day offset must be 0x03");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, hour) == 0x04, "CTimeStamp::SInfo::hour offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, minute) == 0x05, "CTimeStamp::SInfo::minute offset must be 0x05");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, second) == 0x06, "CTimeStamp::SInfo::second offset must be 0x06");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, weekDay) == 0x07, "CTimeStamp::SInfo::weekDay offset must be 0x07");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, yearDay) == 0x08, "CTimeStamp::SInfo::yearDay offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CTimeStamp::SInfo) == 0x0A, "CTimeStamp::SInfo size must be 0x0A");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp, time) == 0x00, "CTimeStamp::time offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp, ftime) == 0x08, "CTimeStamp::ftime offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp, millis) == 0x10, "CTimeStamp::millis offset must be 0x10");
 
   class StatItem : public TDatTreeItem<StatItem>
   {
@@ -336,10 +336,10 @@ namespace moho
     volatile std::int32_t mUseRealtimeSlot{0}; // +0x94
     mutable fa::mutex mLock;                   // +0x98
   };
-  static_assert(offsetof(StatItem, mSampleTag) == 0x64, "StatItem::mSampleTag offset must be 0x64");
-  static_assert(offsetof(StatItem, mSampleHistory) == 0x68, "StatItem::mSampleHistory offset must be 0x68");
-  static_assert(offsetof(StatItem, mName) == 0x74, "StatItem::mName offset must be 0x74");
-  static_assert(sizeof(StatItem) == 0xA0u, "StatItem size must be 0xA0");
+  FAF_LAYOUT_ASSERT(offsetof(StatItem, mSampleTag) == 0x64, "StatItem::mSampleTag offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(StatItem, mSampleHistory) == 0x68, "StatItem::mSampleHistory offset must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(StatItem, mName) == 0x74, "StatItem::mName offset must be 0x74");
+  FAF_LAYOUT_ASSERT(sizeof(StatItem) == 0xA0u, "StatItem size must be 0xA0");
 
   /**
    * VFTABLE: 0x00E01134
@@ -406,7 +406,7 @@ namespace moho
      */
     void Init() override;
   };
-  static_assert(sizeof(StatItemTypeInfo) == 0x64, "StatItemTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(StatItemTypeInfo) == 0x64, "StatItemTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E01084
@@ -444,7 +444,7 @@ namespace moho
      */
     void AddEnums();
   };
-  static_assert(sizeof(EStatTypeTypeInfo) == 0x78, "EStatTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EStatTypeTypeInfo) == 0x78, "EStatTypeTypeInfo size must be 0x78");
 
   /**
    * VFTABLE: 0x00E010B4
@@ -482,7 +482,7 @@ namespace moho
      */
     void AddEnums();
   };
-  static_assert(sizeof(EPulseModeTypeInfo) == 0x78, "EPulseModeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EPulseModeTypeInfo) == 0x78, "EPulseModeTypeInfo size must be 0x78");
 
   /**
    * VFTABLE: 0x00E01054
@@ -515,7 +515,7 @@ namespace moho
      */
     void Init() override;
   };
-  static_assert(sizeof(StatsRType<StatItem>) == 0x64, "StatsRType<StatItem> size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(StatsRType<StatItem>) == 0x64, "StatsRType<StatItem> size must be 0x64");
 
   /**
    * Unit stat-tree lookup helpers used by Unit::GetStat* wrappers.

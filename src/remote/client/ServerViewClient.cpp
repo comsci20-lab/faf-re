@@ -4,6 +4,9 @@
 #include <cstring>
 #include <utility>
 
+#include "moho/audio/HSound.h"
+#include "moho/audio/SAudioRequest.h"
+#include "moho/render/CDecalTypes.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SimDriver.h"
 #include "remote/ContentTables.h"
@@ -22,7 +25,11 @@ namespace faf::remote::client
   )
   {
     constexpr std::size_t kSize = 1u + 2u * sizeof(float) + 2u * sizeof(std::int32_t);
-    if (message.size() != kSize || message[0] != static_cast<std::uint8_t>(net::ESeatMessage::GameInfo)) {
+    // A server before the fog byte sends kSize; with it, one byte more.
+    if (
+      (message.size() != kSize && message.size() != kSize + 1u) ||
+      message[0] != static_cast<std::uint8_t>(net::ESeatMessage::GameInfo)
+    ) {
       return false;
     }
     std::size_t at = 1;
@@ -33,6 +40,8 @@ namespace faf::remote::client
     std::memcpy(&out.army, message.data() + at, sizeof(std::int32_t));
     at += sizeof(std::int32_t);
     std::memcpy(&out.source, message.data() + at, sizeof(std::uint32_t));
+    at += sizeof(std::uint32_t);
+    out.fogOfWar = message.size() > at ? message[at] != 0u : true;
     return true;
   }
 
@@ -64,6 +73,9 @@ namespace faf::remote::client
     out.effects = {};
     out.commands = {};
     out.hasCommands = false;
+    out.decals = {};
+    out.sounds = {};
+    out.pausedBy = -1;
     out.lanesSkipped = 0;
     for (std::size_t lane = 0; !reader.AtEnd(); ++lane) {
       const std::uint64_t size = reader.Varint();
@@ -80,6 +92,19 @@ namespace faf::remote::client
       } else if (lane == 2u) {
         out.commands = span;
         out.hasCommands = true;
+      } else if (lane == 3u) {
+        out.decals = span;
+      } else if (lane == 4u) {
+        out.sounds = span;
+      } else if (lane == 5u) {
+        if (!span.empty()) {
+          net::ByteReader state(span.data(), span.size());
+          const std::uint64_t pausedBy = state.Varint();
+          if (!state.Ok() || pausedBy > 0x7FFFFFFFu) {
+            return false;
+          }
+          out.pausedBy = static_cast<std::int32_t>(pausedBy) - 1;
+        }
       } else {
         ++out.lanesSkipped;
       }
@@ -258,7 +283,140 @@ namespace faf::remote::client
     // counts) any record of a command this client wasn't sent.
     mStats.commandBytes += view.commands.size();
     (void)mCommands->Apply(view.commands, packet);
+    ApplyDecalsAndSounds(view, packet);
     return true;
+  }
+
+  CServerViewClient::~CServerViewClient()
+  {
+    for (const auto& [id, sound] : mLoops) {
+      (void)sound->Destroy(1u);
+    }
+    for (const auto& [beat, sound] : mStoppedLoops) {
+      (void)sound->Destroy(1u);
+    }
+  }
+
+  void CServerViewClient::ApplyDecalsAndSounds(
+    const SViewMessage& view,
+    moho::SSyncData& packet
+  )
+  {
+    const auto name = [this](const std::uint32_t id) {
+      const std::string* const found = mTables != nullptr ? mTables->Names().Find(id) : nullptr;
+      if (found == nullptr) {
+        ++mStats.decalSoundFailures;
+        return fa::string();
+      }
+      return fa::string(found->c_str());
+    };
+    wire::SDecalLane decals;
+    if (!wire::DecodeDecalLane(view.decals, decals)) {
+      ++mStats.decalSoundFailures;
+    } else if (!decals.Empty()) {
+      std::vector<std::uint32_t> removed;
+      std::vector<const wire::SDecalRecord*> added;
+      mDecals.Apply(decals, removed, added);
+      for (const std::uint32_t object : removed) {
+        packet.mRemoveDecals.push_back(object);
+      }
+      for (const wire::SDecalRecord* const record : added) {
+        moho::SDecalInfo info;
+        info.mPos = Wm3::Vec3f(record->position[0], record->position[1], record->position[2]);
+        info.mSize = Wm3::Vec3f(record->size[0], record->size[1], record->size[2]);
+        info.mRot = Wm3::Vec3f(record->rotation[0], record->rotation[1], record->rotation[2]);
+        info.mTexName1 = name(record->texture1);
+        info.mTexName2 = name(record->texture2);
+        info.mType = name(record->type);
+        info.mIsSplat = record->splat ? 1u : 0u;
+        info.mLODParam = record->lod;
+        // No end tick of its own: the server's lane removes the decal when the sim drops it at its end
+        // (`CDecalBuffer::CleanupTick`), by the sim's tick, which stops while the game is paused. The session's tick
+        // here is a display tick made from the beat (`CInterpBuffer::OnView`), which runs on through a pause, so with
+        // the sim's end tick every tread mark and footprint a game made after a pause was past its end when it came,
+        // and `CDecalManager::ProcessRemovals` faded it at once.
+        info.mStartTick = 0u;
+        info.mObj = record->object;
+        info.mArmy = record->army;
+        info.mFidelity = record->fidelity;
+        packet.mAddDecals.push_back(info);
+        mStats.splatsAdded += record->splat ? 1u : 0u;
+      }
+      mStats.decalsRemoved += removed.size();
+      mStats.decalsAdded += added.size();
+    }
+
+    // Loops stopped long enough ago that no beat still queued names them.
+    constexpr std::uint32_t kStoppedLoopBeats = 300;
+    std::erase_if(mStoppedLoops, [&view](const std::pair<std::uint32_t, moho::HSound*>& stopped) {
+      if (view.beat - stopped.first < kStoppedLoopBeats) {
+        return false;
+      }
+      (void)stopped.second->Destroy(1u);
+      return true;
+    });
+    wire::SSoundLane sounds;
+    if (!wire::DecodeSoundLane(view.sounds, sounds)) {
+      ++mStats.decalSoundFailures;
+      return;
+    }
+    const auto stop = [this, &packet, &view](const std::uint32_t id) {
+      const auto loop = mLoops.find(id);
+      if (loop == mLoops.end()) {
+        return;
+      }
+      moho::SAudioRequest request{};
+      request.layer = static_cast<moho::ELayer>(0);
+      request.sound = loop->second;
+      request.requestType = moho::EAudioRequestType::StopLoop;
+      packet.mAudioRequests.PushBack(request);
+      mStoppedLoops.emplace_back(view.beat, loop->second);
+      mLoops.erase(loop);
+    };
+    if (sounds.whole) {
+      std::vector<std::uint32_t> held;
+      held.reserve(mLoops.size());
+      for (const auto& [id, sound] : mLoops) {
+        held.push_back(id);
+      }
+      for (const std::uint32_t id : held) {
+        stop(id);
+      }
+    }
+    for (const std::uint32_t id : sounds.loopStops) {
+      stop(id);
+    }
+    for (const wire::SLoopStart& start : sounds.loopStarts) {
+      moho::CSndParams* const params = mRebuilder->ResolveSound(start.sound);
+      if (params == nullptr || mLoops.contains(start.loop)) {
+        ++mStats.decalSoundFailures;
+        continue;
+      }
+      auto* const sound = new moho::HSound(params);
+      mLoops.emplace(start.loop, sound);
+      moho::SAudioRequest request{};
+      request.layer = static_cast<moho::ELayer>(0);
+      request.params = params;
+      request.sound = sound;
+      request.requestType = moho::EAudioRequestType::StartLoop;
+      packet.mAudioRequests.PushBack(request);
+      ++mStats.loopStarts;
+    }
+    for (const wire::SOneShotSound& oneShot : sounds.oneShots) {
+      moho::CSndParams* const params = mRebuilder->ResolveSound(oneShot.sound);
+      if (params == nullptr) {
+        ++mStats.decalSoundFailures;
+        continue;
+      }
+      moho::SAudioRequest request{};
+      request.position = Wm3::Vec3f(oneShot.position[0], oneShot.position[1], oneShot.position[2]);
+      request.layer = static_cast<moho::ELayer>(oneShot.layer);
+      request.params = params;
+      request.sound = nullptr;
+      request.requestType = moho::EAudioRequestType::EntitySound;
+      packet.mAudioRequests.PushBack(request);
+      ++mStats.oneShots;
+    }
   }
 
   void CServerViewClient::HostEffects(

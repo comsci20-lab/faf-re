@@ -31,55 +31,54 @@
 
 namespace faf::remote
 {
+  std::uint32_t SessionSoundId(
+    const moho::CSndParams* const params,
+    wire::CSessionTableWriters* const session
+  )
+  {
+    if (params == nullptr || session == nullptr) {
+      return wire::COrdinalTable::kNone;
+    }
+    // Each thread's sounds already interned: the same few `CSndParams` come back every beat on every view. An
+    // entry holds for the same object with the same names (an object freed and made again may differ).
+    struct SCached
+    {
+      std::string bank, cue, lodCutoff, rpcLoop;
+      std::uint32_t id;
+    };
+    struct SThreadSounds
+    {
+      std::uint64_t session = 0;
+      std::unordered_map<const moho::CSndParams*, SCached> ids;
+    };
+    thread_local SThreadSounds sounds;
+    if (sounds.session != session->Serial()) {
+      sounds.ids.clear();
+      sounds.session = session->Serial();
+    }
+    const char* const lodCutoff = params->mLodCutoff != nullptr ? params->mLodCutoff->mName.c_str() : "";
+    const char* const rpcLoop = params->mRpcLoopVariable != nullptr ? params->mRpcLoopVariable->mName.c_str() : "";
+    if (const auto found = sounds.ids.find(params); found != sounds.ids.end()) {
+      const SCached& cached = found->second;
+      if (
+        cached.bank == params->mBank.c_str() && cached.cue == params->mCue.c_str() && cached.lodCutoff == lodCutoff &&
+        cached.rpcLoop == rpcLoop
+      ) {
+        return cached.id;
+      }
+    }
+    wire::SSoundEntry entry;
+    entry.bank = params->mBank.c_str();
+    entry.cue = params->mCue.c_str();
+    entry.lodCutoff = lodCutoff;
+    entry.rpcLoop = rpcLoop;
+    const std::uint32_t id = session->Sound(entry);
+    sounds.ids[params] = SCached{entry.bank, entry.cue, entry.lodCutoff, entry.rpcLoop, id};
+    return id;
+  }
+
   namespace
   {
-    /** A sound's session-table id: its names, as `Sound{...}` / `RPCSound{...}` were given them. */
-    [[nodiscard]] std::uint32_t SoundId(
-      const moho::CSndParams* const params,
-      wire::CSessionTableWriters* const session
-    )
-    {
-      if (params == nullptr || session == nullptr) {
-        return wire::COrdinalTable::kNone;
-      }
-      // Each thread's sounds already interned: the same few `CSndParams` come back every beat on every view. An
-      // entry holds for the same object with the same names (an object freed and made again may differ).
-      struct SCached
-      {
-        std::string bank, cue, lodCutoff, rpcLoop;
-        std::uint32_t id;
-      };
-      struct SThreadSounds
-      {
-        std::uint64_t session = 0;
-        std::unordered_map<const moho::CSndParams*, SCached> ids;
-      };
-      thread_local SThreadSounds sounds;
-      if (sounds.session != session->Serial()) {
-        sounds.ids.clear();
-        sounds.session = session->Serial();
-      }
-      const char* const lodCutoff = params->mLodCutoff != nullptr ? params->mLodCutoff->mName.c_str() : "";
-      const char* const rpcLoop = params->mRpcLoopVariable != nullptr ? params->mRpcLoopVariable->mName.c_str() : "";
-      if (const auto found = sounds.ids.find(params); found != sounds.ids.end()) {
-        const SCached& cached = found->second;
-        if (
-          cached.bank == params->mBank.c_str() && cached.cue == params->mCue.c_str() && cached.lodCutoff == lodCutoff &&
-          cached.rpcLoop == rpcLoop
-        ) {
-          return cached.id;
-        }
-      }
-      wire::SSoundEntry entry;
-      entry.bank = params->mBank.c_str();
-      entry.cue = params->mCue.c_str();
-      entry.lodCutoff = lodCutoff;
-      entry.rpcLoop = rpcLoop;
-      const std::uint32_t id = session->Sound(entry);
-      sounds.ids[params] = SCached{entry.bank, entry.cue, entry.lodCutoff, entry.rpcLoop, id};
-      return id;
-    }
-
     void ApplyAppearance(
       wire::SAppearance& look,
       const std::uint32_t entityId,
@@ -114,8 +113,8 @@ namespace faf::remote
         intel.sonarStealth,
         intel.cloak
       };
-      look.ambientSound = SoundId(data.mAmbientSound, session);
-      look.rumbleSound = SoundId(data.mRumbleSound, session);
+      look.ambientSound = SessionSoundId(data.mAmbientSound, session);
+      look.rumbleSound = SessionSoundId(data.mRumbleSound, session);
       // The underlay by the path `Entity::SetStrategicUnderlay` recorded: a server without a
       // client has no texture to read it from.
       look.underlay = wire::COrdinalTable::kNone;

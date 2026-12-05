@@ -110,18 +110,24 @@ namespace moho
     WeakPtr<CUnitCommand> mOwnerCommandLinkLane; // 0x80
   };
 
-  static_assert(sizeof(CUnitUnloadUnits) == 0x88, "CUnitUnloadUnits size must be 0x88");
-  static_assert(offsetof(CUnitUnloadUnits, mUnloadGoal) == 0x30, "CUnitUnloadUnits::mUnloadGoal offset must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitUnloadUnits) == 0x88, "CUnitUnloadUnits size must be 0x88");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitUnloadUnits, mUnloadGoal) == 0x30,
+    "CUnitUnloadUnits::mUnloadGoal offset must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mIsStagingPlatform) == 0x54,
     "CUnitUnloadUnits::mIsStagingPlatform offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mHasEligibleLoadedUnits) == 0x55,
     "CUnitUnloadUnits::mHasEligibleLoadedUnits offset must be 0x55"
   );
-  static_assert(offsetof(CUnitUnloadUnits, mLoadedUnits) == 0x58, "CUnitUnloadUnits::mLoadedUnits offset must be 0x58");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitUnloadUnits, mLoadedUnits) == 0x58,
+    "CUnitUnloadUnits::mLoadedUnits offset must be 0x58"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mOwnerCommandLinkLane) == 0x80,
     "CUnitUnloadUnits::mOwnerCommandLinkLane offset must be 0x80"
   );

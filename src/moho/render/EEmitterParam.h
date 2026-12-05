@@ -42,5 +42,5 @@ namespace moho
     EFFECT_LASTPARAM = 26,
   };
 
-  static_assert(sizeof(EEmitterParam) == 0x4, "EEmitterParam size must be 4 bytes");
+  FAF_LAYOUT_ASSERT(sizeof(EEmitterParam) == 0x4, "EEmitterParam size must be 4 bytes");
 } // namespace moho

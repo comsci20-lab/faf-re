@@ -468,7 +468,7 @@ namespace faf::headless
 
     // `WLD_DoLoading`: the game version (and with it the engine patches) is fixed before the
     // driver creates the sim.
-    moho::FAF_BeginSession(sessionInfo->mIsReplay);
+    moho::FAF_BeginSession(sessionInfo->mIsReplay, moho::FAF_SessionScenarioText(*sessionInfo));
 
     // The session keeps these for the whole game; so does this run.
     std::unique_ptr<LuaPlus::LuaState> sessionState(gameData.mState);
@@ -813,7 +813,8 @@ namespace faf::headless
             mapBounds.Max.x - mapBounds.Min.x,
             mapBounds.Max.z - mapBounds.Min.z,
             playerArmy,
-            static_cast<std::uint32_t>(seat->GetIndex())
+            static_cast<std::uint32_t>(seat->GetIndex()),
+            true // the view bench replays FAF games, which have fog unless set to "none"
           )
         );
       }

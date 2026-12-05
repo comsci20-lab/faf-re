@@ -205,29 +205,35 @@ namespace moho
     Wm3::Quaternionf mOrientation; // +0xD8
   };
 
-  static_assert(offsetof(CThrustManipulator, mUnit) == 0x80, "CThrustManipulator::mUnit offset must be 0x80");
-  static_assert(offsetof(CThrustManipulator, mLabel) == 0x88, "CThrustManipulator::mLabel offset must be 0x88");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CThrustManipulator, mUnit) == 0x80, "CThrustManipulator::mUnit offset must be 0x80");
+  FAF_LAYOUT_ASSERT(offsetof(CThrustManipulator, mLabel) == 0x88, "CThrustManipulator::mLabel offset must be 0x88");
+  FAF_LAYOUT_ASSERT(
     offsetof(CThrustManipulator, mThrustBoneIndex) == 0xA4,
     "CThrustManipulator::mThrustBoneIndex offset must be 0xA4"
   );
-  static_assert(offsetof(CThrustManipulator, mThrusting) == 0xA8, "CThrustManipulator::mThrusting offset must be 0xA8");
-  static_assert(offsetof(CThrustManipulator, mCapMin) == 0xAC, "CThrustManipulator::mCapMin offset must be 0xAC");
-  static_assert(offsetof(CThrustManipulator, mCapMax) == 0xB8, "CThrustManipulator::mCapMax offset must be 0xB8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CThrustManipulator, mThrusting) == 0xA8,
+    "CThrustManipulator::mThrusting offset must be 0xA8"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CThrustManipulator, mCapMin) == 0xAC, "CThrustManipulator::mCapMin offset must be 0xAC");
+  FAF_LAYOUT_ASSERT(offsetof(CThrustManipulator, mCapMax) == 0xB8, "CThrustManipulator::mCapMax offset must be 0xB8");
+  FAF_LAYOUT_ASSERT(
     offsetof(CThrustManipulator, mTurnForceMult) == 0xC4,
     "CThrustManipulator::mTurnForceMult offset must be 0xC4"
   );
-  static_assert(offsetof(CThrustManipulator, mTurnSpeed) == 0xC8, "CThrustManipulator::mTurnSpeed offset must be 0xC8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CThrustManipulator, mTurnSpeed) == 0xC8,
+    "CThrustManipulator::mTurnSpeed offset must be 0xC8"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CThrustManipulator, mRestDirection) == 0xCC,
     "CThrustManipulator::mRestDirection offset must be 0xCC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CThrustManipulator, mOrientation) == 0xD8,
     "CThrustManipulator::mOrientation offset must be 0xD8"
   );
-  static_assert(sizeof(CThrustManipulator) == 0xE8, "CThrustManipulator size must be 0xE8");
+  FAF_LAYOUT_ASSERT(sizeof(CThrustManipulator) == 0xE8, "CThrustManipulator size must be 0xE8");
   /**
    * Metatable factory for `CThrustManipulator`. Declared beside the type so every
    * translation unit naming `CScrLuaMetatableFactory<CThrustManipulator>` uses this
@@ -247,7 +253,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CThrustManipulator>) == 0x08,
     "CScrLuaMetatableFactory<CThrustManipulator> size must be 0x8"
   );

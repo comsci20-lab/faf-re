@@ -382,7 +382,7 @@ namespace moho
      * What it does:
      * Returns the debug dirty-rectangle list lane.
      */
-    [[nodiscard]] const fa::list<gpg::Rect2i>& GetDebugDirtyRects() const override;
+    [[nodiscard]] const TerrainDirtyRectList& GetDebugDirtyRects() const override;
 
     /**
      * Address: 0x008A5FB0 (FUN_008A5FB0, ?GetNormalMapCount@CWldTerrainRes@Moho@@EAEHXZ)
@@ -908,6 +908,8 @@ namespace moho
 
     // Pieces of Load (0x008A1700), each reading its part of the map stream in the binary's order.
     void LoadEnvironmentLookups(gpg::BinaryReader& reader, std::uint32_t version);
+    /** Engine addition (ren_EnvPrefilter): the lookup's cubes pre-filtered for mesh.fx's GGX reads (EnvPrefilter.h). */
+    void PrefilterEnvLookups();
     void LoadLightingAndFog(gpg::BinaryReader& reader);
     void LoadMapPalette(gpg::BinaryReader& reader, std::uint32_t version);
     void LoadStratumMasks(
@@ -979,89 +981,98 @@ namespace moho
     std::uint8_t mUnknownC34_C37[0x04];                              // +0xC34
   };
 
-  static_assert(sizeof(IWldTerrainRes) == 0x08, "IWldTerrainRes size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(IWldTerrainRes) == 0x08, "IWldTerrainRes size must be 0x08");
   static_assert(alignof(CWldTerrainRes) == 8, "CWldTerrainRes must be 8-aligned");
-  static_assert(sizeof(CWldTerrainRes) == 0xC38, "CWldTerrainRes size must be 0xC38");
-  static_assert(offsetof(IWldTerrainRes, mMap) == 0x004, "IWldTerrainRes::mMap offset must be 0x004");
-  static_assert(offsetof(CWldTerrainRes, mBool) == 0x008, "CWldTerrainRes::mBool offset must be 0x008");
-  static_assert(offsetof(CWldTerrainRes, mEditMode) == 0x009, "CWldTerrainRes::mEditMode offset must be 0x009");
-  static_assert(offsetof(CWldTerrainRes, mCartographic) == 0x00C, "CWldTerrainRes::mCartographic offset must be 0x00C");
-  static_assert(offsetof(CWldTerrainRes, mSkyDome) == 0x0B0, "CWldTerrainRes::mSkyDome offset must be 0x0B0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CWldTerrainRes) == 0xC38, "CWldTerrainRes size must be 0xC38");
+  FAF_LAYOUT_ASSERT(offsetof(IWldTerrainRes, mMap) == 0x004, "IWldTerrainRes::mMap offset must be 0x004");
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mBool) == 0x008, "CWldTerrainRes::mBool offset must be 0x008");
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mEditMode) == 0x009, "CWldTerrainRes::mEditMode offset must be 0x009");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldTerrainRes, mCartographic) == 0x00C,
+    "CWldTerrainRes::mCartographic offset must be 0x00C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mSkyDome) == 0x0B0, "CWldTerrainRes::mSkyDome offset must be 0x0B0");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mLightingMultiplier) == 0x2D8,
     "CWldTerrainRes::mLightingMultiplier offset must be 0x2D8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mSpecularColor) == 0x30C,
     "CWldTerrainRes::mSpecularColor offset must be 0x30C"
   );
-  static_assert(offsetof(CWldTerrainRes, mBloom) == 0x31C, "CWldTerrainRes::mBloom offset must be 0x31C");
-  static_assert(offsetof(CWldTerrainRes, mFogInfo) == 0x320, "CWldTerrainRes::mFogInfo offset must be 0x320");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mBloom) == 0x31C, "CWldTerrainRes::mBloom offset must be 0x31C");
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mFogInfo) == 0x320, "CWldTerrainRes::mFogInfo offset must be 0x320");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mTopographicSamples) == 0x334,
     "CWldTerrainRes::mTopographicSamples offset must be 0x334"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mHypsometricColor) == 0x338,
     "CWldTerrainRes::mHypsometricColor offset must be 0x338"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mImagerElevationOffset) == 0x34C,
     "CWldTerrainRes::mImagerElevationOffset offset must be 0x34C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mWaterShaderProperties) == 0x350,
     "CWldTerrainRes::mWaterShaderProperties offset must be 0x350"
   );
-  static_assert(offsetof(CWldTerrainRes, mStrata) == 0x4AC, "CWldTerrainRes::mStrata offset must be 0x4AC");
-  static_assert(offsetof(CWldTerrainRes, mNormalMap) == 0x948, "CWldTerrainRes::mNormalMap offset must be 0x948");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mStrata) == 0x4AC, "CWldTerrainRes::mStrata offset must be 0x4AC");
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mNormalMap) == 0x948, "CWldTerrainRes::mNormalMap offset must be 0x948");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mNormalMapWidth) == 0x954,
     "CWldTerrainRes::mNormalMapWidth offset must be 0x954"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mNormalMapHeight) == 0x958,
     "CWldTerrainRes::mNormalMapHeight offset must be 0x958"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mBackgroundFile) == 0x95C,
     "CWldTerrainRes::mBackgroundFile offset must be 0x95C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mBackgroundTexture) == 0x978,
     "CWldTerrainRes::mBackgroundTexture offset must be 0x978"
   );
-  static_assert(offsetof(CWldTerrainRes, mSkycubeFile) == 0x980, "CWldTerrainRes::mSkycubeFile offset must be 0x980");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldTerrainRes, mSkycubeFile) == 0x980,
+    "CWldTerrainRes::mSkycubeFile offset must be 0x980"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mSkycubeTexture) == 0x99C,
     "CWldTerrainRes::mSkycubeTexture offset must be 0x99C"
   );
-  static_assert(offsetof(CWldTerrainRes, mEnvLookup) == 0x9A4, "CWldTerrainRes::mEnvLookup offset must be 0x9A4");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mEnvLookup) == 0x9A4, "CWldTerrainRes::mEnvLookup offset must be 0x9A4");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mEditWordBuffer) == 0x9B0,
     "CWldTerrainRes::mEditWordBuffer offset must be 0x9B0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mWaterMapTexture) == 0x9C0,
     "CWldTerrainRes::mWaterMapTexture offset must be 0x9C0"
   );
-  static_assert(offsetof(CWldTerrainRes, mWaterFoam) == 0x9C8, "CWldTerrainRes::mWaterFoam offset must be 0x9C8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mWaterFoam) == 0x9C8, "CWldTerrainRes::mWaterFoam offset must be 0x9C8");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mWaterFlatness) == 0x9CC,
     "CWldTerrainRes::mWaterFlatness offset must be 0x9CC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mWaterDepthBias) == 0x9D0,
     "CWldTerrainRes::mWaterDepthBias offset must be 0x9D0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mDebugDirtyTerrain) == 0x9D4,
     "CWldTerrainRes::mDebugDirtyTerrain offset must be 0x9D4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldTerrainRes, mDebugDirtyRects) == 0x9D8,
     "CWldTerrainRes::mDebugDirtyRects offset must be 0x9D8"
   );
-  static_assert(offsetof(CWldTerrainRes, mWaveSystem) == 0x9E8, "CWldTerrainRes::mWaveSystem offset must be 0x9E8");
-  static_assert(offsetof(CWldTerrainRes, mDecalManager) == 0xC30, "CWldTerrainRes::mDecalManager offset must be 0xC30");
+  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainRes, mWaveSystem) == 0x9E8, "CWldTerrainRes::mWaveSystem offset must be 0x9E8");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldTerrainRes, mDecalManager) == 0xC30,
+    "CWldTerrainRes::mDecalManager offset must be 0xC30"
+  );
 } // namespace moho

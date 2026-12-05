@@ -149,12 +149,12 @@ namespace gpg::gal
     std::uint8_t beginEndPadding_[3]{};  // +0x2D
   };
 
-  static_assert(offsetof(EffectTechniqueD3D9, name_) == 0x04, "EffectTechniqueD3D9::name_ offset must be 0x04");
-  static_assert(offsetof(EffectTechniqueD3D9, effect_) == 0x20, "EffectTechniqueD3D9::effect_ offset must be 0x20");
-  static_assert(offsetof(EffectTechniqueD3D9, handle_) == 0x28, "EffectTechniqueD3D9::handle_ offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(EffectTechniqueD3D9, name_) == 0x04, "EffectTechniqueD3D9::name_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(EffectTechniqueD3D9, effect_) == 0x20, "EffectTechniqueD3D9::effect_ offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(EffectTechniqueD3D9, handle_) == 0x28, "EffectTechniqueD3D9::handle_ offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
     offsetof(EffectTechniqueD3D9, beginEndActive_) == 0x2C,
     "EffectTechniqueD3D9::beginEndActive_ offset must be 0x2C"
   );
-  static_assert(sizeof(EffectTechniqueD3D9) == 0x30, "EffectTechniqueD3D9 size must be 0x30");
+  FAF_LAYOUT_ASSERT(sizeof(EffectTechniqueD3D9) == 0x30, "EffectTechniqueD3D9 size must be 0x30");
 } // namespace gpg::gal

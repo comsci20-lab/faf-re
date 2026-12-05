@@ -151,5 +151,5 @@ namespace gpg
     }
   };
 #pragma pack(pop)
-  static_assert(sizeof(PipeStream) == 0x48, "PipeStream size must be 0x48");
+  FAF_LAYOUT_ASSERT(sizeof(PipeStream) == 0x48, "PipeStream size must be 0x48");
 } // namespace gpg

@@ -100,9 +100,9 @@ three-scalar-assignment body; the whole-particle trait must not be substituted.
 
 ## Contract and native checks still needed
 
-`ren_ParticleLinearUpload` defaults to 0. Positive values enable the linear
-path; zero and negative values retain per-batch prefix erase. Use `/con ren_ParticleLinearUpload=1`
-at startup or set `ren_ParticleLinearUpload 1` in the console to opt in. The mode
+`ren_ParticleLinearUpload` defaults to 1. Positive values enable the linear
+path; zero and negative values retain per-batch prefix erase. Use `/con ren_ParticleLinearUpload=0`
+at startup or set `ren_ParticleLinearUpload 0` in the console to go back. The mode
 is captured at the start of each Ensure/Upload call. Pool capacities, admission,
 payload math, simulation and shared-container implementations are unchanged.
 

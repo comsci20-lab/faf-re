@@ -86,7 +86,7 @@ const char* CMauiControlTypeInfo::GetName() const
  */
 void CMauiControlTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CMauiControl) == 0x11C, "moho::CMauiControl is 0x11C bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiControl) == 0x11C, "moho::CMauiControl is 0x11C bytes on x86");
   size_ = sizeof(moho::CMauiControl);
   AddCScriptObjectBase(*this);
   gpg::RType::Init();

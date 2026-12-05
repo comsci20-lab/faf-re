@@ -241,5 +241,5 @@ namespace moho
     static gpg::RType* sType;
   };
 
-  static_assert(sizeof(IAiReconDB) == 0x04, "IAiReconDB size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(IAiReconDB) == 0x04, "IAiReconDB size must be 0x04");
 } // namespace moho

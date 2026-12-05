@@ -1127,6 +1127,56 @@ TEST(
   EXPECT_TRUE(relay.TakeReadyChanges().empty());
 }
 
+// The flag: each player's Country as the host's slot messages carry it (FAF's lobby script sets it from the player's
+// own /country), for the control service and dashboard; nobody but the host sets it, and only a 2-3 letter code.
+TEST(
+  LobbyRelay,
+  ReadsEachPlayersCountryFromTheHost
+)
+{
+  CLobbyRelay relay;
+  relay.AddParticipant(1001);
+  relay.AddParticipant(1002);
+  relay.SetHost(1001);
+  const auto script = [](const std::vector<std::uint8_t>& payload) {
+    return LobbyMessage(moho::ELobbyMsg::LOBMSG_BroadcastScriptData, payload);
+  };
+  const auto assigned = [](const char* const owner, const char* const country) {
+    return LuaBytes(LuaTable(
+      {{LuaString("Type"), LuaString("SlotAssigned")},
+       {LuaString("Slot"), LuaNumber(2.0f)},
+       {LuaString("Options"),
+        LuaTable({{LuaString("OwnerID"), LuaString(owner)}, {LuaString("Country"), LuaString(country)}})}}
+    ));
+  };
+  EXPECT_EQ(relay.CountryOf(1002), "");
+  (void)Relay(relay, 1001, LobbyBody(1002, script(assigned("1002", "ru"))), 1u);
+  EXPECT_EQ(relay.CountryOf(1002), "RU");
+  // The whole game from the host: both players' codes.
+  const std::vector<std::uint8_t> info = LuaBytes(LuaTable(
+    {{LuaString("Type"), LuaString("GameInfo")},
+     {LuaString("GameInfo"),
+      LuaTable(
+        {{LuaString("PlayerOptions"),
+          LuaTable(
+            {{LuaNumber(1.0f),
+              LuaTable({{LuaString("OwnerID"), LuaString("1001")}, {LuaString("Country"), LuaString("DE")}})},
+             {LuaNumber(2.0f),
+              LuaTable({{LuaString("OwnerID"), LuaString("1002")}, {LuaString("Country"), LuaString("UA")}})}}
+          )}}
+      )}}
+  ));
+  (void)Relay(relay, 1001, LobbyBody(1002, LobbyMessage(moho::ELobbyMsg::LOBMSG_DirectScriptData, info)), 2u);
+  EXPECT_EQ(relay.CountryOf(1001), "DE");
+  EXPECT_EQ(relay.CountryOf(1002), "UA");
+  // A player's own message changes nothing; nor does a code that isn't 2-3 letters.
+  (void)Relay(relay, 1002, LobbyBody(1001, script(assigned("1002", "FR"))), 3u);
+  EXPECT_EQ(relay.CountryOf(1002), "UA");
+  (void)Relay(relay, 1001, LobbyBody(1002, script(assigned("1002", "<b>"))), 4u);
+  (void)Relay(relay, 1001, LobbyBody(1002, script(assigned("1002", "FRANCE"))), 5u);
+  EXPECT_EQ(relay.CountryOf(1002), "UA");
+}
+
 TEST(
   LobbyRelay,
   EjectsOfParticipantsNeverArrive
@@ -1887,6 +1937,96 @@ TEST(
 
   connectorA->Destroy();
   EXPECT_EQ(channelA.connectorsGone, 1);
+}
+
+// What `CLobby::Reconnect` does after a loss: it asks for a new connection to the peer, then schedules the lost one's
+// destroy. The new one must be another object (the peer keeps it; the lost one is freed after its destroy), and a
+// connection made for a participant who left, or after the channel went, waits quietly instead of reporting a loss
+// again (a loss on a pending connection is one the lobby takes as impossible).
+TEST(
+  RelayConnector,
+  AReconnectAfterALossGetsANewConnectionThatWaitsQuietly
+)
+{
+  SRecorder lobby;
+  SLoopChannel channel;
+  auto* const connector = new CServerRelayConnector(channel);
+  const auto listen = [&lobby](moho::INetConnection* const connection) {
+    connection->PushReceiver(100, 120, &lobby);
+    connection->PushReceiver(200, 210, &lobby);
+  };
+  moho::INetConnection* const first = connector->Accept(AddressOf(1002), PortOf(1002));
+  listen(first);
+  connector->Pull();
+  channel.gone.push_back(1002);
+  connector->Pull();
+  ASSERT_EQ(lobby.Count(kConnLostEof, first), 1u);
+
+  moho::INetConnection* const second = connector->Accept(AddressOf(1002), PortOf(1002));
+  first->ScheduleDestroy();
+  ASSERT_NE(second, first);
+  listen(second);
+  for (int pass = 0; pass < 3; ++pass) {
+    connector->Pull();
+  }
+  EXPECT_EQ(lobby.Count(kConnLostEof, second), 0u) << "the participant is gone: no second loss";
+  EXPECT_EQ(second->GetPing(), 0.0f); // still alive: what CLobby::GetPeers reads
+
+  // Heard again (a reconnect within the server's window): what it sends reaches the new connection.
+  channel.inbox.Push(
+    std::vector<std::uint8_t>{
+      static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::Lobby), 0xEAu, 0x07u, kWelcome, 3u, 0u
+    }
+  );
+  connector->Pull();
+  EXPECT_EQ(lobby.Count(kWelcome, second), 1u);
+
+  // The channel gone: a connection asked for after that waits quietly too.
+  channel.up = false;
+  connector->Pull();
+  moho::INetConnection* const third = connector->Accept(AddressOf(1003), PortOf(1003));
+  listen(third);
+  connector->Pull();
+  connector->Pull();
+  EXPECT_EQ(lobby.Count(kConnLostEof, third), 0u);
+  connector->Destroy();
+}
+
+// A joiner's lobby closes when its host's connection is lost ("host disconnected"), and with it the connector, while
+// the connector delivers that loss: the connector goes at the end of its pass and delivers nothing more.
+TEST(
+  RelayConnector,
+  TheLobbyMayGoWhileItsConnectorDelivers
+)
+{
+  struct SClosingLobby final : moho::IMessageReceiver
+  {
+    moho::INetConnector* connector = nullptr;
+    int lost = 0;
+    void ReceiveMessage(
+      moho::CMessage* const message,
+      moho::CMessageDispatcher* const
+    ) override
+    {
+      if (static_cast<std::uint8_t>(*message->mBuff.start_) == kConnLostEof && ++lost == 1) {
+        connector->Destroy();
+      }
+    }
+  };
+  SClosingLobby lobby;
+  SLoopChannel channel;
+  auto* const connector = new CServerRelayConnector(channel);
+  lobby.connector = connector;
+  for (const std::int32_t uid : {1001, 1002}) {
+    moho::INetConnection* const connection = connector->Connect(AddressOf(uid), PortOf(uid));
+    connection->PushReceiver(100, 120, &lobby);
+    connection->PushReceiver(200, 210, &lobby);
+  }
+  connector->Pull();
+  channel.up = false; // both connections lost in one pass; the first loss closes the lobby
+  connector->Pull();
+  EXPECT_EQ(lobby.lost, 1);
+  EXPECT_EQ(channel.connectorsGone, 1);
 }
 
 // Plan WP2.14: the host's launch against the match (server/LobbySignaller.h).

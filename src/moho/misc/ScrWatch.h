@@ -65,7 +65,7 @@ namespace moho
     LuaPlus::LuaObject obj; // +0x20
   };
 
-  static_assert(offsetof(ScrWatch, name) == 0x04, "ScrWatch::name offset must be 0x04");
-  static_assert(offsetof(ScrWatch, obj) == 0x20, "ScrWatch::obj offset must be 0x20");
-  static_assert(sizeof(ScrWatch) == 0x34, "ScrWatch size must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(ScrWatch, name) == 0x04, "ScrWatch::name offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ScrWatch, obj) == 0x20, "ScrWatch::obj offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(ScrWatch) == 0x34, "ScrWatch size must be 0x34");
 } // namespace moho

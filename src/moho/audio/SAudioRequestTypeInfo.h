@@ -38,5 +38,5 @@ namespace moho
    */
   void register_SAudioRequestTypeInfo();
 
-  static_assert(sizeof(SAudioRequestTypeInfo) == 0x64, "SAudioRequestTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SAudioRequestTypeInfo) == 0x64, "SAudioRequestTypeInfo size must be 0x64");
 } // namespace moho

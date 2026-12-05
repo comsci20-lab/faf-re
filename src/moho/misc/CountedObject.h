@@ -204,6 +204,6 @@ namespace moho
     std::int32_t mRefCount; // +0x04
   };
 
-  static_assert(offsetof(CountedObject, mRefCount) == 0x04, "CountedObject::mRefCount offset must be 0x04");
-  static_assert(sizeof(CountedObject) == 0x08, "CountedObject size must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CountedObject, mRefCount) == 0x04, "CountedObject::mRefCount offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CountedObject) == 0x08, "CountedObject size must be 0x08");
 } // namespace moho

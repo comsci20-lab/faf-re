@@ -45,7 +45,7 @@ namespace LuaPlus
      */
     void Init() override;
   };
-  static_assert(sizeof(LuaStateTypeInfo) == 0x64, "LuaStateTypeInfo must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(LuaStateTypeInfo) == 0x64, "LuaStateTypeInfo must be 0x64");
 
   /**
    * Address: 0x00BEA040 (FUN_00BEA040, register_LuaStateTypeInfo)

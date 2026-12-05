@@ -49,7 +49,10 @@ namespace
     static gpg::RField* AddFields(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(SRuleFootprintsBlueprintTypeInfo) == 0x64, "SRuleFootprintsBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(
+    sizeof(SRuleFootprintsBlueprintTypeInfo) == 0x64,
+    "SRuleFootprintsBlueprintTypeInfo size must be 0x64"
+  );
 
   /**
    * Address: 0x00513EF0 (FUN_00513EF0, Moho::SRuleFootprintsBlueprintTypeInfo::GetName)
@@ -71,7 +74,7 @@ namespace
    */
   void SRuleFootprintsBlueprintTypeInfo::Init()
   {
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       sizeof(moho::SRuleFootprintsBlueprint) == 0x0C, "moho::SRuleFootprintsBlueprint is 0x0C bytes on x86"
     );
     size_ = sizeof(moho::SRuleFootprintsBlueprint);

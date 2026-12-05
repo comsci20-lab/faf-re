@@ -34,7 +34,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(IAiFormationDBTypeInfo) == 0x64, "IAiFormationDBTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IAiFormationDBTypeInfo) == 0x64, "IAiFormationDBTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCC190 (FUN_00BCC190)

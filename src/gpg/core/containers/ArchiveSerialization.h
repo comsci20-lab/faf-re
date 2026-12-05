@@ -45,7 +45,7 @@ namespace gpg
      */
     [[nodiscard]] bool operator()(const RRef& lhs, const RRef& rhs) const noexcept;
   };
-  static_assert(sizeof(RRefCompare) == 0x1, "RRefCompare size must be 0x1");
+  FAF_LAYOUT_ASSERT(sizeof(RRefCompare) == 0x1, "RRefCompare size must be 0x1");
 
   /**
    * Address context:
@@ -122,9 +122,12 @@ namespace gpg
     std::shared_ptr<void> sharedPtr;                           // +0x08
     TrackedPointerState state = TrackedPointerState::Reserved; // +0x10
   };
-  static_assert(offsetof(TrackedPointerInfo, sharedPtr) == 0x08, "TrackedPointerInfo::sharedPtr offset must be 0x08");
-  static_assert(offsetof(TrackedPointerInfo, state) == 0x10, "TrackedPointerInfo::state offset must be 0x10");
-  static_assert(sizeof(TrackedPointerInfo) == 0x14, "TrackedPointerInfo size must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(TrackedPointerInfo, sharedPtr) == 0x08,
+    "TrackedPointerInfo::sharedPtr offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(TrackedPointerInfo, state) == 0x10, "TrackedPointerInfo::state offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(TrackedPointerInfo) == 0x14, "TrackedPointerInfo size must be 0x14");
 
   /**
    * What a type's construct hook (`RType::serConstructFunc_`) hands back to
@@ -187,11 +190,11 @@ namespace gpg
     TrackedPointerInfo mInfo{}; // +0x00
     bool mLoadMembers = true;   // +0x14
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SerConstructResult, mLoadMembers) == 0x14,
     "SerConstructResult::mLoadMembers offset must be 0x14"
   );
-  static_assert(sizeof(SerConstructResult) == 0x18, "SerConstructResult size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(SerConstructResult) == 0x18, "SerConstructResult size must be 0x18");
 
   /**
    * What a type's save-construct hook (`RType::serSaveConstructArgsFunc_`)
@@ -231,18 +234,18 @@ namespace gpg
     TrackedPointerState mOwnership = TrackedPointerState::Reserved; // +0x00
     bool mWriteMembers = true;                                      // +0x04
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SerSaveConstructArgsResult, mWriteMembers) == 0x04,
     "SerSaveConstructArgsResult::mWriteMembers offset must be 0x04"
   );
-  static_assert(sizeof(SerSaveConstructArgsResult) == 0x08, "SerSaveConstructArgsResult size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SerSaveConstructArgsResult) == 0x08, "SerSaveConstructArgsResult size must be 0x08");
 
   struct TypeHandle
   {
     RType* type = nullptr;
     int version = 0;
   };
-  static_assert(sizeof(TypeHandle) == 0x08, "TypeHandle size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(TypeHandle) == 0x08, "TypeHandle size must be 0x08");
 
   /**
    * Address: 0x00953720 (FUN_00953720)

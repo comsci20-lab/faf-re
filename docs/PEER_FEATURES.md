@@ -33,6 +33,7 @@ Feature traffic for the lobby goes in this message with a first byte other than 
 | `SignedStyle` | 3 | In the lobby, when this client has a valid style key | This client answers a style challenge |
 | `Rejoin` | 4 | `net_RejoinAccept` is on | A client that restarts can take its seat back (#275). With any client that didn't announce it, a lost link behaves as in the original game |
 | `ServerSession` | 5 | Always, in a build with server mode (`FAF_SERVER_MODE`) | This client can play a game whose only sim runs on a game server (`/connectserver`, a launcher's `JoinServer`). It is announced to a launcher too, see below |
+| `FlowFieldPathing` | 6 | `path_FlowField` was on when the lobby was made (in the game: the session plays with it) | This client plays with experimental flow-field pathing. It changes what the sim computes, so a lobby only starts a game whose players all announce it or all don't; with it on, a player who announced nothing within 6 seconds counts as without it, and the host removes players who differ (`CLobby::CheckFlowField`, [SWITCHES.md](SWITCHES.md#flow-field-pathing-experimental)) |
 
 `SignedStyle` is announced only in the lobby. A player who announces it can prove a style with a key: the other player sends a random challenge (kind 1), and the answer (kind 2) is the colour with a signature over both players' ids, the challenge and the colour (`src/remote/net/StyleProof.h`). The engine keeps only the public key. The key file is `peer_style.key` beside the exe, or `/peerstylekey <file>`: the seed in hex, then the colour as `rrggbb`. A proven colour shows on the player's name in the lobby: the engine wraps the lobby script's `SetSlotInfo` (`CLobbyPeerFeatures::InstallSlotStyles`), with no script file of its own.
 
@@ -48,7 +49,7 @@ A launcher can't see the game links, so it asks: started with `/gpgnetfeatures`,
 4. Before you use it, ask `EveryoneSupports` or `PeerSupports`.
 5. Send the feature's own messages as `CLIMSG_PeerFeatures` with a first byte other than 0, not as a new message type. Only types 58 and 59 are free below the client range's end of 60, and 59 is kept in reserve.
 
-A feature that changes what the sim computes is not covered by this page. [CONTRIBUTING.md](../CONTRIBUTING.md) rule 1 applies to it.
+A feature that changes what the sim computes is not covered by this page, except to keep players with different choices out of one game, as `FlowFieldPathing` does: what the sim runs is decided by the game's launch, which every player takes from the same options. [CONTRIBUTING.md](../CONTRIBUTING.md) rule 1 applies to it.
 
 ## Message format
 

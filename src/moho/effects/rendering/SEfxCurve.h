@@ -141,5 +141,5 @@ namespace moho
    */
   void BuildEmitterCurveFromBlueprint(SEfxCurve& destination, const REmitterBlueprintCurve& source);
 
-  static_assert(sizeof(SEfxCurve) == 0x38, "SEfxCurve size must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(SEfxCurve) == 0x38, "SEfxCurve size must be 0x38");
 } // namespace moho

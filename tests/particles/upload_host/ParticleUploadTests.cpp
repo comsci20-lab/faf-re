@@ -22,12 +22,11 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-// Match the repository's host/x64 layout configuration only around its container header.
+// Provide FAF_LAYOUT_ASSERT / FAFRE_ARCH_* for the included engine headers.
 #include "platform/LayoutAsserts.h"
 #include "legacy/containers/Vector.h"
 #include "legacy/containers/String.h"
 #include "moho/misc/CountedObject.h"
-#undef static_assert
 #include "platform/posix/win32/Windows.h"
 #include "legacy/containers/String.cpp"
 #include "gpg/gal/GpuDriven.h"

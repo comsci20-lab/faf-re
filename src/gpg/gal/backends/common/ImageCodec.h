@@ -110,6 +110,14 @@ namespace gpg::gal::imaging
    */
   extern bool gTextureDecodeCache;
 
+  /**
+   * Engine addition: the first open of a cached file costs 5-10 ms on Windows while a virus scanner
+   * checks it, 0.06 ms afterwards, and a frame that meets new units opens several. A background
+   * thread opens each cached file once, when the cache is first read, so the frame finds them
+   * checked. Console variable `ren_TextureCacheWarm`; 0 leaves the first open to the frame.
+   */
+  extern bool gTextureCacheWarm;
+
   class ImageCodec
   {
   public:

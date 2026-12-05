@@ -353,10 +353,10 @@ namespace moho
   gpg::RType* BVSet<T, U>::sType = nullptr;
 
   using BVSetWord32 = BVSet<std::uint32_t, std::uint32_t>;
-  static_assert(offsetof(BVSetWord32, mUniverse) == 0x00, "BVSet::mUniverse offset must be 0x00");
-  static_assert(offsetof(BVSetWord32, mReserved04) == 0x04, "BVSet::mReserved04 offset must be 0x04");
-  static_assert(offsetof(BVSetWord32, mBits) == 0x08, "BVSet::mBits offset must be 0x08");
-  static_assert(sizeof(BVSetWord32) == 0x28, "BVSet size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(BVSetWord32, mUniverse) == 0x00, "BVSet::mUniverse offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(BVSetWord32, mReserved04) == 0x04, "BVSet::mReserved04 offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(BVSetWord32, mBits) == 0x08, "BVSet::mBits offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(BVSetWord32) == 0x28, "BVSet size must be 0x28");
   static_assert(alignof(BVSetWord32) == 8, "BVSet must be 8-aligned");
-  static_assert(sizeof(BVSetWord32::const_iterator) == 0x0C, "BVSet::const_iterator size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(BVSetWord32::const_iterator) == 0x0C, "BVSet::const_iterator size must be 0x0C");
 } // namespace moho

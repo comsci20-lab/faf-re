@@ -206,5 +206,5 @@ namespace moho
     DrawNetworkStats(CD3DPrimBatcher* batcher, float anchorX, float anchorY, float scaleX, float scaleY) = 0;
   };
 
-  static_assert(sizeof(ISTIDriver) == 0x4, "ISTIDriver size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(ISTIDriver) == 0x4, "ISTIDriver size must be 0x4");
 } // namespace moho

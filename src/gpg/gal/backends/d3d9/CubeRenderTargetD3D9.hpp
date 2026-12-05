@@ -96,14 +96,17 @@ namespace gpg::gal
     IDirect3DSurface9* faceSurfaces_[6]{};         // +0x14, level 0 of each face
   };
 
-  static_assert(offsetof(CubeRenderTargetD3D9, context_) == 0x04, "CubeRenderTargetD3D9::context_ offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CubeRenderTargetD3D9, context_) == 0x04,
+    "CubeRenderTargetD3D9::context_ offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CubeRenderTargetD3D9, cubeTexture_) == 0x10,
     "CubeRenderTargetD3D9::cubeTexture_ offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CubeRenderTargetD3D9, faceSurfaces_) == 0x14,
     "CubeRenderTargetD3D9::faceSurfaces_ offset must be 0x14"
   );
-  static_assert(sizeof(CubeRenderTargetD3D9) == 0x2C, "CubeRenderTargetD3D9 size must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(CubeRenderTargetD3D9) == 0x2C, "CubeRenderTargetD3D9 size must be 0x2C");
 } // namespace gpg::gal

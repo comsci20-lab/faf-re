@@ -51,12 +51,12 @@ namespace moho
     CRenFrame mFrame;                  // +0x20
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(BoundaryRenderer, mBoundaryRendererBody) == 0x04,
     "BoundaryRenderer::mBoundaryRendererBody offset must be 0x04"
   );
-  static_assert(offsetof(BoundaryRenderer, mFrame) == 0x20, "BoundaryRenderer::mFrame offset must be 0x20");
-  static_assert(sizeof(BoundaryRenderer) == 0x68, "BoundaryRenderer size must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(BoundaryRenderer, mFrame) == 0x20, "BoundaryRenderer::mFrame offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(BoundaryRenderer) == 0x68, "BoundaryRenderer size must be 0x68");
 
   /**
    * Address: 0x007D01C0 (FUN_007D01C0, func_RenBoundary)

@@ -71,7 +71,7 @@ const char* CameraImplTypeInfo::GetName() const
  */
 void CameraImplTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CameraImpl) == 0x858, "moho::CameraImpl is 0x858 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CameraImpl) == 0x858, "moho::CameraImpl is 0x858 bytes on x86");
   size_ = sizeof(moho::CameraImpl);
   AddCScriptEventBaseToCameraImplType(this);
   gpg::RType::Init();

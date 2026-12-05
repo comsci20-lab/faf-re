@@ -274,7 +274,7 @@ namespace
     return func_FindArmyWithName(begin, end, armyName);
   }
 
-  static_assert(sizeof(CommandManager) == 0xCC0, "CommandManager size must be 0xCC0");
+  FAF_LAYOUT_ASSERT(sizeof(CommandManager) == 0xCC0, "CommandManager size must be 0xCC0");
 
   /**
    * Address: 0x006856C0 (FUN_006856C0, std::map_EntId_Entity::find)
@@ -301,8 +301,11 @@ namespace
     return it->second;
   }
 
-  static_assert(sizeof(EntitySetTemplate<Unit>) == 0x28, "EntitySetTemplate<Unit> size must be 0x28");
-  static_assert(sizeof(TDatList<EntitySetBase, void>) == 0x08, "EntitySetTemplate<Unit> link-node size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(EntitySetTemplate<Unit>) == 0x28, "EntitySetTemplate<Unit> size must be 0x28");
+  FAF_LAYOUT_ASSERT(
+    sizeof(TDatList<EntitySetBase, void>) == 0x08,
+    "EntitySetTemplate<Unit> link-node size must be 0x08"
+  );
 
   /**
    * The guarded shape of `CCommandDB::RemoveCmd` (0x006E0EC0, CCommandDb.cpp)
@@ -967,12 +970,18 @@ namespace
 namespace
 {
 
-  static_assert(offsetof(CUnitCommandQueue, mCommandVec) == 0x0C, "CUnitCommandQueue::mCommandVec offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitCommandQueue, mCommandVec) == 0x0C,
+    "CUnitCommandQueue::mCommandVec offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCommand, mVarDat) + offsetof(SSTICommandVariableData, mCmdType) == 0x98,
     "CUnitCommand's command type must sit at +0x98 (0x00764C80)"
   );
-  static_assert(offsetof(CUnitCommand, mTarget) == 0x11C, "CUnitCommand::mTarget offset must be 0x11C (0x00764CCE)");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitCommand, mTarget) == 0x11C,
+    "CUnitCommand::mTarget offset must be 0x11C (0x00764CCE)"
+  );
 
   [[maybe_unused]] void AdvanceCoords(
     Entity* entity
@@ -994,7 +1003,7 @@ namespace
     int count = 0;
   };
 
-  static_assert(sizeof(DumpUnitsCountEntry) == 8, "DumpUnitsCountEntry size must be 8");
+  FAF_LAYOUT_ASSERT(sizeof(DumpUnitsCountEntry) == 8, "DumpUnitsCountEntry size must be 8");
   static_assert(
     std::is_trivially_copyable_v<DumpUnitsCountEntry>,
     "DumpUnitsCountEntry must be trivially copyable for the msvc8 _Insert_n memmove lane"
@@ -1271,6 +1280,7 @@ namespace
 
       AppendBlueprintOrdinal(*rules, blueprint);
       RegisterBlueprintInCategoryMaps(*rules, blueprint);
+      gBlueprintMapEpoch.fetch_add(1u, std::memory_order_acq_rel); // sim_BlueprintLookupCache
     }
 
     initializer(blueprintSpec, blueprint);

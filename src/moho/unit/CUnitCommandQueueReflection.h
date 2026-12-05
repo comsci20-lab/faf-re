@@ -42,7 +42,7 @@ namespace moho
     static void AddBase_Broadcaster_EUnitCommandQueueStatus(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CUnitCommandQueueTypeInfo) == 0x64, "CUnitCommandQueueTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCommandQueueTypeInfo) == 0x64, "CUnitCommandQueueTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD9280 (FUN_00BD9280, register_CUnitCommandQueueTypeInfo)

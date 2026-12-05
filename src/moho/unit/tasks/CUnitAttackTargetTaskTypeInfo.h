@@ -113,5 +113,5 @@ namespace moho
    */
   void register_CUnitAttackTargetTaskTypeInfo();
 
-  static_assert(sizeof(CUnitAttackTargetTaskTypeInfo) == 0x64, "CUnitAttackTargetTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitAttackTargetTaskTypeInfo) == 0x64, "CUnitAttackTargetTaskTypeInfo size must be 0x64");
 } // namespace moho

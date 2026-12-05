@@ -292,30 +292,42 @@ namespace moho
    */
   void DISK_UpdateWatcher();
 
-  static_assert(sizeof(SDiskWatchEvent) == 0x28, "SDiskWatchEvent size must be 0x28");
-  static_assert(offsetof(SDiskWatchEvent, mActionCode) == 0x1C, "SDiskWatchEvent::mActionCode offset must be 0x1C");
-  static_assert(sizeof(SDiskWatchOverlapped) == 0x14, "SDiskWatchOverlapped size must be 0x14");
-  static_assert(sizeof(CDiskDirWatch) == 0x58, "CDiskDirWatch size must be 0x58");
-  static_assert(offsetof(CDiskDirWatch, mPendingEvents) == 0x04, "CDiskDirWatch::mPendingEvents offset must be 0x04");
-  static_assert(offsetof(CDiskDirWatch, mDirectoryPath) == 0x14, "CDiskDirWatch::mDirectoryPath offset must be 0x14");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SDiskWatchEvent) == 0x28, "SDiskWatchEvent size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SDiskWatchEvent, mActionCode) == 0x1C, "SDiskWatchEvent::mActionCode offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(SDiskWatchOverlapped) == 0x14, "SDiskWatchOverlapped size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(CDiskDirWatch) == 0x58, "CDiskDirWatch size must be 0x58");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDiskDirWatch, mPendingEvents) == 0x04,
+    "CDiskDirWatch::mPendingEvents offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDiskDirWatch, mDirectoryPath) == 0x14,
+    "CDiskDirWatch::mDirectoryPath offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CDiskDirWatch, mDirectoryHandle) == 0x30,
     "CDiskDirWatch::mDirectoryHandle offset must be 0x30"
   );
-  static_assert(offsetof(CDiskDirWatch, mReadBuffer) == 0x34, "CDiskDirWatch::mReadBuffer offset must be 0x34");
-  static_assert(offsetof(CDiskDirWatch, mReadOverlapped) == 0x44, "CDiskDirWatch::mReadOverlapped offset must be 0x44");
-  static_assert(sizeof(CDiskWatchListener) == 0x30, "CDiskWatchListener size must be 0x30");
-  static_assert(offsetof(CDiskWatchListener, mWatch) == 0x0C, "CDiskWatchListener::mWatch offset must be 0x0C");
-  static_assert(offsetof(CDiskWatchListener, mEvents) == 0x10, "CDiskWatchListener::mEvents offset must be 0x10");
-  static_assert(offsetof(CDiskWatchListener, mPatterns) == 0x20, "CDiskWatchListener::mPatterns offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CDiskDirWatch, mReadBuffer) == 0x34, "CDiskDirWatch::mReadBuffer offset must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDiskDirWatch, mReadOverlapped) == 0x44,
+    "CDiskDirWatch::mReadOverlapped offset must be 0x44"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CDiskWatchListener) == 0x30, "CDiskWatchListener size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CDiskWatchListener, mWatch) == 0x0C, "CDiskWatchListener::mWatch offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CDiskWatchListener, mEvents) == 0x10, "CDiskWatchListener::mEvents offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDiskWatchListener, mPatterns) == 0x20,
+    "CDiskWatchListener::mPatterns offset must be 0x20"
+  );
 
-  static_assert(sizeof(CDiskWatch::DiskWatchMap) == 0x0C, "CDiskWatch::DiskWatchMap size must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CDiskWatch::DiskWatchMap) == 0x0C, "CDiskWatch::DiskWatchMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     sizeof(CDiskWatch::DiskWatchMap::value_type) == 0x20,
     "CDiskWatch::DiskWatchMap::value_type size must be 0x20"
   );
 
-  static_assert(sizeof(CDiskWatch) == 0x24, "CDiskWatch size must be 0x24");
-  static_assert(offsetof(CDiskWatch, mLock) == 0x0C, "CDiskWatch::mLock offset must be 0x0C");
-  static_assert(offsetof(CDiskWatch, mDirWatchMap) == 0x18, "CDiskWatch::mDirWatchMap offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CDiskWatch) == 0x24, "CDiskWatch size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CDiskWatch, mLock) == 0x0C, "CDiskWatch::mLock offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CDiskWatch, mDirWatchMap) == 0x18, "CDiskWatch::mDirWatchMap offset must be 0x18");
 } // namespace moho

@@ -36,6 +36,7 @@
 #include "moho/app/AllowedUrl.h"
 #include "moho/client/Localization.h"
 #include "moho/command/SSTICommandIssueData.h"
+#include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
 #include "moho/sim/SOCellPos.h"
@@ -196,6 +197,12 @@ namespace
       if ((unit->mIntelStateFlags & kRolloverHealthValidFlag) != 0u) {
         out.SetNumber("health", unit->mVariableData.mHealth);
         out.SetNumber("maxHealth", unit->mVariableData.mMaxHealth);
+      } else if (PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
+        // Engine addition (`ui_FactoryPreOrders`): a planned factory is not built, so it has no health yet,
+        // but FAF's detailed unit view formats `health` and `maxHealth` for every unit that comes with
+        // `userUnit`. The blueprint's maximum keeps the ratio the view draws a number.
+        out.SetNumber("health", 0.0f);
+        out.SetNumber("maxHealth", bridge->GetBlueprint()->Defense.MaxHealth);
       }
 
       if ((unit->mParams.mEntityId & 0xF0000000u) == 0x30000000u) {
@@ -381,6 +388,9 @@ namespace
   constexpr const char* kIssueDockCommandName = "IssueDockCommand";
   constexpr const char* kIssueUnitCommandHelpText = "IssueUnitCommand(unitList,command,[string],[clear])";
   constexpr const char* kIssueUnitCommandName = "IssueUnitCommand";
+  constexpr const char* kIsTransportPreOrdersEnabledName = "IsTransportPreOrdersEnabled";
+  constexpr const char* kIsTransportPreOrdersEnabledHelpText =
+    "IsTransportPreOrdersEnabled() -> bool - returns whether transport cargo pre-orders and drop ghosts are enabled";
   constexpr const char* kOpenURLHelpText = "OpenURL(string) - open the default browser window to the specified URL";
   constexpr const char* kOpenURLName = "OpenURL";
   constexpr const char* kSetActiveBuildTemplateHelpText = "set this as an active build template.";
@@ -455,6 +465,11 @@ namespace
 
       // Selectable AND (owned by focus army OR cheat-select).
       if (!unit->IsSelectable()) {
+        continue;
+      }
+      // Engine addition (`ui_FactoryPreOrders`): only a click selects a planned factory, never a category
+      // (FAF's select-all and select-idle hotkeys would otherwise take it as an idle factory).
+      if (moho::PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
         continue;
       }
       const bool ownedByFocusArmy = (focusArmy == candidate->mArmy);
@@ -590,7 +605,7 @@ namespace
     moho::CWldSession* const session = moho::WLD_GetActiveSession();
     if (session == nullptr) {
       const fa::string noSessionText = moho::Loc(moho::USER_GetLuaState(), "<LOC _No_session>");
-      moho::CON_Printf(noSessionText.c_str());
+      moho::CON_Printf("%s", noSessionText.c_str());
       return;
     }
 
@@ -625,7 +640,7 @@ namespace
     moho::CWldSession* const session = moho::WLD_GetActiveSession();
     if (session == nullptr) {
       const fa::string noSessionText = moho::Loc(moho::USER_GetLuaState(), "<LOC _No_session>");
-      moho::CON_Printf(noSessionText.c_str());
+      moho::CON_Printf("%s", noSessionText.c_str());
       return;
     }
 
@@ -747,6 +762,7 @@ namespace
 namespace moho
 {
   int cfunc_IssueUnitCommandL(LuaPlus::LuaState* state);
+  int cfunc_IsTransportPreOrdersEnabledL(LuaPlus::LuaState* state);
 
   int cfunc_IssueBlueprintCommandL(LuaPlus::LuaState* state);
 
@@ -927,6 +943,26 @@ namespace moho
    * Publishes global Lua binder
    * `IssueBlueprintCommand(command, blueprintid, count, clear = false)`.
    */
+  /**
+   * Address: None (faf-re addition)
+   *
+   * What it does:
+   * Publishes global Lua binder
+   * `IsTransportPreOrdersEnabled() -> bool`.
+   */
+  CScrLuaInitForm* func_IsTransportPreOrdersEnabled_LuaFuncDef()
+  {
+    static CScrLuaBinder binder(
+      moho::SCR_UserLuaInitSet(),
+      kIsTransportPreOrdersEnabledName,
+      &moho::cfunc_IsTransportPreOrdersEnabled,
+      nullptr,
+      "<global>",
+      kIsTransportPreOrdersEnabledHelpText
+    );
+    return &binder;
+  }
+
   CScrLuaInitForm* func_IssueBlueprintCommand_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -1287,6 +1323,10 @@ namespace moho
     // `mBlueprint` -- the same offset the else branch writes at 0x00841F71
     // (`lea edx,[esp+0F0h]` then `mov [esp+140h], ebx`). Both branches agree.
     if (commandType == EUnitCommandType::UNITCOMMAND_BuildFactory) {
+      PlannedFactoryManager::Get().QueueOrdersOnSelected(
+        *session, blueprint->mBlueprintId.c_str(), repeatCount, clearQueue
+      );
+
       SSTICommandIssueData factoryCommand(EUnitCommandType::UNITCOMMAND_BuildFactory);
       factoryCommand.mBlueprint = static_cast<RUnitBlueprint*>(blueprint);
 
@@ -1298,6 +1338,10 @@ namespace moho
           selectedUnit != nullptr && factoryUnit != nullptr && !factoryUnit->IsDead() &&
           selectedEntity->IsInCategory(factoryCategory)
         ) {
+          // Engine addition (`ui_FactoryPreOrders`): a planned factory keeps the order for the factory.
+          if (PlannedFactoryManager::IsPlannedProxyUnit(selectedUnit)) {
+            continue;
+          }
           WeakSet<UserEntity> oneUnit;
           (void)oneUnit.Add(selectedEntity);
           for (int remaining = repeatCount; remaining > 0; --remaining) {
@@ -1405,6 +1449,37 @@ namespace moho
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_DecreaseBuildCountInQueueL`.
    */
+  /**
+   * Address: None (faf-re addition)
+   *
+   * What it does:
+   * Returns whether transport cargo pre-orders and drop ghosts are enabled.
+   */
+  int cfunc_IsTransportPreOrdersEnabledL(
+    LuaPlus::LuaState* const state
+  )
+  {
+    if (state == nullptr || state->m_state == nullptr) {
+      return 0;
+    }
+    lua_pushboolean(state->m_state, ui_TransportPreOrders ? 1 : 0);
+    return 1;
+  }
+
+  /**
+   * Address: None (faf-re addition)
+   *
+   * What it does:
+   * Unwraps raw Lua callback context and forwards to
+   * `cfunc_IsTransportPreOrdersEnabledL`.
+   */
+  int cfunc_IsTransportPreOrdersEnabled(
+    lua_State* const luaContext
+  )
+  {
+    return cfunc_IsTransportPreOrdersEnabledL(moho::SCR_ResolveBindingState(luaContext));
+  }
+
   int cfunc_DecreaseBuildCountInQueue(
     lua_State* const luaContext
   )
@@ -2038,7 +2113,7 @@ namespace moho
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
       const fa::string noSessionText = Loc(USER_GetLuaState(), "<LOC _No_session>");
-      CON_Printf(noSessionText.c_str());
+      CON_Printf("%s", noSessionText.c_str());
       return 0;
     }
 
@@ -2614,6 +2689,7 @@ namespace
       (void)::moho::func_IssueDockCommand_LuaFuncDef();
       (void)::moho::func_IssueCommand_LuaFuncDef();
       (void)::moho::func_IssueUnitCommand_LuaFuncDef();
+      (void)::moho::func_IsTransportPreOrdersEnabled_LuaFuncDef();
       (void)::moho::func_IssueBlueprintCommand_LuaFuncDef();
       (void)::moho::func_GetRolloverInfo_LuaFuncDef();
       (void)::moho::func_UISelectionByCategory_LuaFuncDef();

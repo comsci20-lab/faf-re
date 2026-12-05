@@ -67,27 +67,27 @@ namespace moho
     static gpg::RType* sType;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mBlueprint) == 0x00,
     "CProjectileAttributes::mBlueprint offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mMaxZigZag) == 0x04,
     "CProjectileAttributes::mMaxZigZag offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mZigZagFrequency) == 0x08,
     "CProjectileAttributes::mZigZagFrequency offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mDetonateAboveHeight) == 0x0C,
     "CProjectileAttributes::mDetonateAboveHeight offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mDetonateBelowHeight) == 0x10,
     "CProjectileAttributes::mDetonateBelowHeight offset must be 0x10"
   );
-  static_assert(sizeof(CProjectileAttributes) == 0x14, "CProjectileAttributes size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(CProjectileAttributes) == 0x14, "CProjectileAttributes size must be 0x14");
 
   class CProjectileAttributesTypeInfo final : public gpg::RType
   {
@@ -116,7 +116,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CProjectileAttributesTypeInfo) == 0x64, "CProjectileAttributesTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CProjectileAttributesTypeInfo) == 0x64, "CProjectileAttributesTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD6390 (FUN_00BD6390, register_CProjectileAttributesTypeInfo)

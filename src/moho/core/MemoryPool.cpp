@@ -84,21 +84,34 @@ namespace moho
     size_t capacity
   )
   {
-    void* chunk = std::malloc(m_blockSize * capacity);
+    void* chunk = std::malloc(Stride() * capacity + kChunkSlack);
     if (chunk == nullptr) {
       return nullptr;
     }
     m_chunks.push_back(chunk);
 
-    char* current_block = static_cast<char*>(chunk);
+    char* current_block = FirstBlock(chunk);
     for (std::size_t i = 0; i < capacity; ++i) {
       FreeNode* node = reinterpret_cast<FreeNode*>(current_block);
       node->next = m_freeList;
       m_freeList = node;
-      current_block += m_blockSize;
+      current_block += Stride();
     }
 
     return chunk;
+  }
+
+  std::size_t MemoryPool::Stride() const noexcept
+  {
+    return (m_blockSize + kBlockAlignment - 1u) / kBlockAlignment * kBlockAlignment;
+  }
+
+  char* MemoryPool::FirstBlock(
+    void* const chunk
+  ) noexcept
+  {
+    const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(chunk);
+    return static_cast<char*>(chunk) + (kBlockAlignment - address % kBlockAlignment) % kBlockAlignment;
   }
 
   MultiMemoryPool::MultiMemoryPool(

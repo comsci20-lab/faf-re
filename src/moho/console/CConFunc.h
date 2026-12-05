@@ -42,6 +42,6 @@ namespace moho
     Callback mFunc; // 0x0C
   };
 
-  static_assert(sizeof(CConFunc) == 0x10, "CConFunc size must be 0x10");
-  static_assert(offsetof(CConFunc, mFunc) == 0x0C, "CConFunc::mFunc offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CConFunc) == 0x10, "CConFunc size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CConFunc, mFunc) == 0x0C, "CConFunc::mFunc offset must be 0x0C");
 } // namespace moho

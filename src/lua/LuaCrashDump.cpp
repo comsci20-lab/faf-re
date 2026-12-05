@@ -53,7 +53,8 @@ namespace
   // Crash-safe primitives (no allocation: fixed buffers, plain fprintf)
   // ------------------------------------------------------------------
 
-  void DumpLine(
+  // Format-checked by the compiler: on x86 a 4-byte specifier given a long long shifts every later argument.
+  [[gnu::format(printf, 2, 3)]] void DumpLine(
     std::FILE* const sink,
     const char* const format,
     ...
@@ -350,7 +351,7 @@ namespace
             if (thread->ci != nullptr && thread->ci > thread->base_ci && IsPlausiblePointer(thread->stack)) {
               DumpLine(
                 sink,
-                "  VM %d coroutine %p (%td frame(s)):",
+                "  VM %d coroutine %p (%lld frame(s)):",
                 index,
                 static_cast<const void*>(thread),
                 static_cast<long long>(thread->ci - thread->base_ci)
@@ -401,7 +402,7 @@ namespace
           sink,
           "  %s: opened on tid %lu (root was last active: %s)",
           VmNameAt(index),
-          registry.threadIds[index],
+          static_cast<unsigned long>(registry.threadIds[index]),
           lastActive ? "yes" : "no - see coroutine below"
         );
       }
@@ -452,18 +453,20 @@ namespace
     }
     const std::ptrdiff_t frameCount = currentCi - baseCi;
     if (frameCount > 200) {
-      DumpLine(sink, "  VM %d: ci chain implausible (%td frames); skipping", index, static_cast<long long>(frameCount));
+      DumpLine(
+        sink, "  VM %d: ci chain implausible (%lld frames); skipping", index, static_cast<long long>(frameCount)
+      );
       return;
     }
 
-    DumpLine(sink, "  VM %d: %td frame(s)", index, static_cast<long long>(frameCount));
+    DumpLine(sink, "  VM %d: %lld frame(s)", index, static_cast<long long>(frameCount));
 
     // Print innermost 32 frames, innermost first (that is where the bug is).
     const std::ptrdiff_t printed = (frameCount < 32) ? frameCount : 32;
     for (std::ptrdiff_t f = 0; f < printed; ++f) {
       CallInfo* const ci = currentCi - f;
       if (!IsPlausiblePointer(ci->base)) {
-        DumpLine(sink, "  VM %d frame %td: bad base", index, static_cast<long long>(f));
+        DumpLine(sink, "  VM %d frame %lld: bad base", index, static_cast<long long>(f));
         continue;
       }
 
@@ -472,13 +475,13 @@ namespace
         (ci->base > state->stack) ? static_cast<const Closure*>(ci->base[-1].value.p) : nullptr;
 
       if (closure == nullptr || !IsPlausiblePointer(closure)) {
-        DumpLine(sink, "  VM %d frame %td: <no closure> state=%d", index, static_cast<long long>(f), frameState);
+        DumpLine(sink, "  VM %d frame %lld: <no closure> state=%d", index, static_cast<long long>(f), frameState);
         continue;
       }
 
       const Proto* const proto = closure->l.p;
       if (!IsPlausiblePointer(proto) || !IsPlausiblePointer(proto->code)) {
-        DumpLine(sink, "  VM %d frame %td: <bad proto> state=%d", index, static_cast<long long>(f), frameState);
+        DumpLine(sink, "  VM %d frame %lld: <bad proto> state=%d", index, static_cast<long long>(f), frameState);
         continue;
       }
 
@@ -509,11 +512,11 @@ namespace
       }
 
       if (frameState >= 3) { // C function / special frames have no Lua source
-        DumpLine(sink, "  VM %d frame %td: <C or suspended> state=%d", index, static_cast<long long>(f), frameState);
+        DumpLine(sink, "  VM %d frame %lld: <C or suspended> state=%d", index, static_cast<long long>(f), frameState);
       } else {
         DumpLine(
           sink,
-          "  VM %d frame %td: %s:%d (lineDefined=%d, %s)",
+          "  VM %d frame %lld: %s:%d (lineDefined=%d, %s)",
           index,
           static_cast<long long>(f),
           source,
@@ -528,7 +531,7 @@ namespace
       }
     }
     if (frameCount > printed) {
-      DumpLine(sink, "  VM %d: ... %td outer frame(s) elided", index, static_cast<long long>(frameCount - printed));
+      DumpLine(sink, "  VM %d: ... %lld outer frame(s) elided", index, static_cast<long long>(frameCount - printed));
     }
 
     // Top-of-stack preview (the innermost frame's registers).
@@ -606,7 +609,10 @@ namespace lua
     // checkable against this line - either no VM ever opened on this run
     // (early crash) or the registry is broken.
     gpg::diag::DiagLine(
-      "[LUA] VM opened: %p (tid %lu, total %d)", state, ::GetCurrentThreadId(), static_cast<int>(count + 1)
+      "[LUA] VM opened: %p (tid %lu, total %d)",
+      static_cast<const void*>(state),
+      static_cast<unsigned long>(::GetCurrentThreadId()),
+      static_cast<int>(count + 1)
     );
   }
 

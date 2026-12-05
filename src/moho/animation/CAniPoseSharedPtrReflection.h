@@ -9,7 +9,7 @@ namespace moho
 
 namespace gpg
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RSharedPointerType<moho::CAniPose>) == 0x68,
     "RSharedPointerType<moho::CAniPose> size must be 0x68"
   );

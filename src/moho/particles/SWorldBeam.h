@@ -100,22 +100,25 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(offsetof(SWorldBeam, mCurStart) == 0x00, "SWorldBeam::mCurStart offset must be 0x00");
-  static_assert(offsetof(SWorldBeam, mLastStart) == 0x1C, "SWorldBeam::mLastStart offset must be 0x1C");
-  static_assert(offsetof(SWorldBeam, mFromStart) == 0x38, "SWorldBeam::mFromStart offset must be 0x38");
-  static_assert(offsetof(SWorldBeam, mCurEnd) == 0x3C, "SWorldBeam::mCurEnd offset must be 0x3C");
-  static_assert(offsetof(SWorldBeam, mLastEnd) == 0x58, "SWorldBeam::mLastEnd offset must be 0x58");
-  static_assert(offsetof(SWorldBeam, mLastInterpolation) == 0x74, "SWorldBeam::mLastInterpolation offset must be 0x74");
-  static_assert(offsetof(SWorldBeam, mStart) == 0x78, "SWorldBeam::mStart offset must be 0x78");
-  static_assert(offsetof(SWorldBeam, mEnd) == 0x84, "SWorldBeam::mEnd offset must be 0x84");
-  static_assert(offsetof(SWorldBeam, mWidth) == 0x90, "SWorldBeam::mWidth offset must be 0x90");
-  static_assert(offsetof(SWorldBeam, mStartColor) == 0x94, "SWorldBeam::mStartColor offset must be 0x94");
-  static_assert(offsetof(SWorldBeam, mEndColor) == 0xA4, "SWorldBeam::mEndColor offset must be 0xA4");
-  static_assert(offsetof(SWorldBeam, mTexture1) == 0xB4, "SWorldBeam::mTexture1 offset must be 0xB4");
-  static_assert(offsetof(SWorldBeam, mTexture2) == 0xB8, "SWorldBeam::mTexture2 offset must be 0xB8");
-  static_assert(offsetof(SWorldBeam, mUShift) == 0xBC, "SWorldBeam::mUShift offset must be 0xBC");
-  static_assert(offsetof(SWorldBeam, mVShift) == 0xC0, "SWorldBeam::mVShift offset must be 0xC0");
-  static_assert(offsetof(SWorldBeam, mRepeatRate) == 0xC4, "SWorldBeam::mRepeatRate offset must be 0xC4");
-  static_assert(offsetof(SWorldBeam, mBlendMode) == 0xC8, "SWorldBeam::mBlendMode offset must be 0xC8");
-  static_assert(sizeof(SWorldBeam) == 0xCC, "SWorldBeam size must be 0xCC");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mCurStart) == 0x00, "SWorldBeam::mCurStart offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mLastStart) == 0x1C, "SWorldBeam::mLastStart offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mFromStart) == 0x38, "SWorldBeam::mFromStart offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mCurEnd) == 0x3C, "SWorldBeam::mCurEnd offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mLastEnd) == 0x58, "SWorldBeam::mLastEnd offset must be 0x58");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SWorldBeam, mLastInterpolation) == 0x74,
+    "SWorldBeam::mLastInterpolation offset must be 0x74"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mStart) == 0x78, "SWorldBeam::mStart offset must be 0x78");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mEnd) == 0x84, "SWorldBeam::mEnd offset must be 0x84");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mWidth) == 0x90, "SWorldBeam::mWidth offset must be 0x90");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mStartColor) == 0x94, "SWorldBeam::mStartColor offset must be 0x94");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mEndColor) == 0xA4, "SWorldBeam::mEndColor offset must be 0xA4");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mTexture1) == 0xB4, "SWorldBeam::mTexture1 offset must be 0xB4");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mTexture2) == 0xB8, "SWorldBeam::mTexture2 offset must be 0xB8");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mUShift) == 0xBC, "SWorldBeam::mUShift offset must be 0xBC");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mVShift) == 0xC0, "SWorldBeam::mVShift offset must be 0xC0");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mRepeatRate) == 0xC4, "SWorldBeam::mRepeatRate offset must be 0xC4");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldBeam, mBlendMode) == 0xC8, "SWorldBeam::mBlendMode offset must be 0xC8");
+  FAF_LAYOUT_ASSERT(sizeof(SWorldBeam) == 0xCC, "SWorldBeam size must be 0xCC");
 } // namespace moho

@@ -14,6 +14,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_set>
+#include <vector>
 
 #if FAFRE_PLATFORM_WINDOWS
 #include <d3d11.h>
@@ -198,6 +199,7 @@ namespace gpg::gal::imaging
 
   bool gDdsDirectLoad = true;
   bool gTextureDecodeCache = true;
+  bool gTextureCacheWarm = true;
 
   namespace
   {
@@ -505,7 +507,50 @@ namespace gpg::gal::imaging
           }
         } while (::FindNextFileA(search, &found) != FALSE);
         ::FindClose(search);
+#if FAFRE_PLATFORM_WINDOWS
+        if (gTextureCacheWarm && !mKeys.empty()) {
+          std::thread([directory, keys = std::vector<std::uint64_t>(mKeys.begin(), mKeys.end())] {
+            WarmFiles(directory, keys);
+          }).detach();
+        }
+#endif
       }
+
+#if FAFRE_PLATFORM_WINDOWS
+      /** Opens and closes every cached file once, on a background thread (`gTextureCacheWarm`). */
+      static void WarmFiles(
+        const std::string& directory,
+        const std::vector<std::uint64_t>& keys
+      )
+      {
+        ::SetThreadPriority(::GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+        LARGE_INTEGER start{}, end{}, frequency{};
+        ::QueryPerformanceCounter(&start);
+        for (const std::uint64_t key : keys) {
+          char name[48]{};
+          std::snprintf(name, sizeof(name), "textures\\%016llx.img", static_cast<unsigned long long>(key));
+          HANDLE const file = ::CreateFileA(
+            (directory + name).c_str(),
+            GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr,
+            OPEN_EXISTING,
+            FILE_FLAG_SEQUENTIAL_SCAN,
+            nullptr
+          );
+          if (file != INVALID_HANDLE_VALUE) {
+            ::CloseHandle(file);
+          }
+        }
+        ::QueryPerformanceCounter(&end);
+        ::QueryPerformanceFrequency(&frequency);
+        gpg::Logf(
+          "imaging: opened %zu cached textures in the background in %.1f s",
+          keys.size(),
+          static_cast<double>(end.QuadPart - start.QuadPart) / static_cast<double>(frequency.QuadPart)
+        );
+      }
+#endif
 
       std::mutex mMutex;
       bool mListed = false;

@@ -21,6 +21,7 @@
 #include "remote/client/BeatSynthesis.h"
 #include "remote/client/InterpBuffer.h"
 #include "remote/client/RemoteClientManager.h"
+#include "remote/client/ServerLaneMeter.h"
 #include "remote/client/ServerViewClient.h"
 
 // Engine addition, server mode (plan WP2.8, WP11; research/WP11-network-client-map.md "Session start and the sim
@@ -175,6 +176,7 @@ namespace faf::remote::client
     moho::RRuleGameRules& mRules;
     CRemoteClientManager mClientManager;
     moho::CMarshaller mMarshaller;
+    std::int32_t mPausedByLogged = -1; // the last pause state logged
     std::unique_ptr<CServerViewClient> mViews;
     CSpeedMeter mSpeedMeter; // plan WP10.7: what applying a view costs
     static constexpr int kNoFocusGranted = -1000;
@@ -183,7 +185,7 @@ namespace faf::remote::client
     std::uint64_t mCamerasSent = 0;
     std::mutex mCameraLock;                    // plan WP9.3: `SetGeomCams` and the view's effects may differ in thread
     fa::vector<moho::GeomCamera3> mCameras;    // the session's cameras, as `SetGeomCams` last gave them
-    std::array<std::uint64_t, 6> mLaneBytes{}; // plan WP10.10: bytes taken by lane (EServerLane order)
+    std::array<std::uint64_t, kServerLaneCount> mLaneBytes{}; // plan WP10.10: bytes taken by lane (EServerLane order)
     std::uint64_t mEffectLanesLogged = 0;      // plan WP9.3: beats whose effects counts went to the log
     std::uint64_t mEffectSkipsLogged = 0;
     std::unique_ptr<LuaPlus::LuaState> mEmptySyncLua; // makes the `Sync` table's bytes for a view with no Lua lane
@@ -267,6 +269,8 @@ namespace faf::remote::client
   void SetServerLaunch(const SServerLaunch& launch);
   /** A server session's launch was set: `WLD_DoLoading` makes the network driver, not a sim. */
   [[nodiscard]] bool HasServerLaunch() noexcept;
+  /** Engine addition (in-game launcher): the server session ended; the next session is a lockstep one. */
+  void ClearServerLaunch() noexcept;
   /** `WLD_DoLoading`, in a server session: the driver, over the session's rules and its map's heights (may be null). */
   [[nodiscard]] moho::ISTIDriver* CreateServerSessionDriver(
     moho::RRuleGameRules& rules,

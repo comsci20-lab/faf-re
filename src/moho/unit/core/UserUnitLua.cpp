@@ -1,6 +1,8 @@
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/lua/SCR_FromLua.h"
 #include "moho/unit/core/UserUnitPrivate.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
+#include "moho/sim/PlannedFactoryProxy.h"
 
 namespace
 {
@@ -88,6 +90,12 @@ namespace
   constexpr const char* kUserUnitGetEconDataHelpText = "GetEconData() - returns a table of economy data";
   constexpr const char* kUserUnitGetCommandQueueName = "GetCommandQueue";
   constexpr const char* kUserUnitGetCommandQueueHelpText = "table GetCommandQueue() - returns table of commands ";
+  constexpr const char* kUserUnitSetSelectionBracketPositionOverrideName = "SetSelectionBracketPositionOverride";
+  constexpr const char* kUserUnitSetSelectionBracketPositionOverrideHelpText =
+    "UserUnit:SetSelectionBracketPositionOverride(position) -- override selection bracket center position";
+  constexpr const char* kUserUnitClearSelectionBracketPositionOverrideName = "ClearSelectionBracketPositionOverride";
+  constexpr const char* kUserUnitClearSelectionBracketPositionOverrideHelpText =
+    "UserUnit:ClearSelectionBracketPositionOverride() -- clear selection bracket center position override";
   constexpr const char* kUserUnitGetMissileInfoName = "GetMissileInfo";
   constexpr const char* kUserUnitGetMissileInfoHelpText =
     "table GetMissileInfo() - returns a table of the missile info for this unit";
@@ -99,6 +107,7 @@ namespace
   constexpr const char* kCommandQueueIdKey = "ID";
   constexpr const char* kCommandQueueTypeKey = "type";
   constexpr const char* kCommandQueuePositionKey = "position";
+  constexpr const char* kCommandQueueUnloadUnitsKey = "unloadUnits";
   constexpr const char* kFactoryQueueItemIdKey = "id";
   constexpr const char* kFactoryQueueItemCountKey = "count";
   constexpr const char* kShowQueueCategoryName = "SHOWQUEUE";
@@ -683,7 +692,12 @@ int moho::cfunc_UserUnitIsRepeatQueueL(
 
   const LuaPlus::LuaObject userUnitObject(LuaPlus::LuaStackObject(state, 1));
   UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
-  lua_pushboolean(rawState, userUnit->IsRepeatQueueEnabled() ? 1 : 0);
+  bool repeat = userUnit->IsRepeatQueueEnabled();
+  // Engine addition (`ui_FactoryPreOrders`): a planned factory answers with its own repeat setting.
+  if (const auto* const proxy = moho::PlannedFactoryManager::Get().FindByUserUnit(userUnit)) {
+    repeat = proxy->mRepeatBuild;
+  }
+  lua_pushboolean(rawState, repeat ? 1 : 0);
   (void)lua_gettop(rawState);
   return 1;
 }
@@ -866,6 +880,17 @@ int moho::cfunc_UserUnitProcessInfoL(
   if (infoValue == nullptr) {
     valueArg.TypeError("string");
     infoValue = "";
+  }
+
+  // Engine addition (`ui_FactoryPreOrders`): a planned factory keeps its repeat setting for the factory,
+  // and nothing about it goes to the sim.
+  if (moho::PlannedFactoryManager::IsPlannedProxyUnit(userUnit)) {
+    if (std::strcmp(infoKey, "SetRepeatQueue") == 0) {
+      if (auto* const proxy = moho::PlannedFactoryManager::Get().FindByUserUnit(userUnit)) {
+        proxy->mRepeatBuild = std::strcmp(infoValue, "true") == 0;
+      }
+    }
+    return 0;
   }
 
   if (ISTIDriver* const activeDriver = WLD_GetDriver(); activeDriver != nullptr) {
@@ -2488,7 +2513,9 @@ int moho::cfunc_UserUnitGetCommandQueueL(
 
   const gpg::fastvector_n<WeakPtr<UserCommandIssueHelper>, 2>* const commandRange =
     ResolveUserCommandQueueRange(SelectActiveQueue(userUnit));
-  if (commandRange == nullptr) {
+  const bool hasPreOrders = (userUnit != nullptr && userUnit->HasTransportPreOrders());
+
+  if (commandRange == nullptr && !hasPreOrders) {
     lua_pushnil(rawState);
     (void)lua_gettop(rawState);
     return 1;
@@ -2501,27 +2528,69 @@ int moho::cfunc_UserUnitGetCommandQueueL(
   CWldSession* const session = userEntity ? userEntity->mSession : nullptr;
 
   int tableIndex = 1;
-  for (const WeakPtr<UserCommandIssueHelper>& link : *commandRange) {
-    UserCommandIssueHelper* const helper = link.GetObjectPtr();
-    if (helper == nullptr) {
-      continue;
+  if (commandRange != nullptr) {
+    for (const WeakPtr<UserCommandIssueHelper>& link : *commandRange) {
+      UserCommandIssueHelper* const helper = link.GetObjectPtr();
+      if (helper == nullptr) {
+        continue;
+      }
+
+      LuaPlus::LuaObject row;
+      row.AssignNewTable(state, 0, 0);
+      row.SetInteger(kCommandQueueIdKey, static_cast<int>(helper->mConstantData.cmd));
+
+      EUnitCommandType commandTypeValue = ResolveHelperCommandType(*helper);
+      gpg::RRef commandTypeRef{};
+      commandTypeRef = gpg::MakeRRef<moho::EUnitCommandType>(&commandTypeValue);
+      const fa::string commandTypeLexical = commandTypeRef.GetLexical();
+      row.SetString(kCommandQueueTypeKey, commandTypeLexical.c_str());
+
+      const Wm3::Vector3<float> commandPosition = ResolveHelperTargetPosition(*helper, session);
+      LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, commandPosition);
+      row.SetObject(kCommandQueuePositionKey, positionObject);
+
+      // Engine addition (`ui_TransportPreOrders`): an unload of picked cargo names the units it drops, as
+      // `GetEntityId` strings, so the drop holograms (transport_holograms.lua) put each carried unit at the
+      // unload that drops it. The sim's copy of the order's units; empty until it first arrives.
+      if (ui_TransportPreOrders && commandTypeValue == EUnitCommandType::UNITCOMMAND_TransportUnloadSpecificUnits) {
+        LuaPlus::LuaObject unitIds;
+        unitIds.AssignNewTable(state, static_cast<int>(helper->mVariableData.mEntIds.size()), 0);
+        int unitIndex = 1;
+        for (const EntId entityId : helper->mVariableData.mEntIds) {
+          const fa::string entityIdText = gpg::STR_Printf("%d", static_cast<std::int32_t>(entityId));
+          unitIds.SetString(unitIndex++, entityIdText.c_str());
+        }
+        row.SetObject(kCommandQueueUnloadUnitsKey, unitIds);
+      }
+
+      queueTable.SetObject(tableIndex++, row);
     }
+  }
 
-    LuaPlus::LuaObject row;
-    row.AssignNewTable(state, 0, 0);
-    row.SetInteger(kCommandQueueIdKey, static_cast<int>(helper->mConstantData.cmd));
+  if (hasPreOrders) {
+    const std::vector<SSTICommandIssueData> preOrders = userUnit->GetTransportPreOrders();
+    for (const SSTICommandIssueData& order : preOrders) {
+      LuaPlus::LuaObject row;
+      row.AssignNewTable(state, 0, 0);
+      row.SetInteger(kCommandQueueIdKey, static_cast<int>(order.nextCommandId));
 
-    EUnitCommandType commandTypeValue = ResolveHelperCommandType(*helper);
-    gpg::RRef commandTypeRef{};
-    commandTypeRef = gpg::MakeRRef<moho::EUnitCommandType>(&commandTypeValue);
-    const fa::string commandTypeLexical = commandTypeRef.GetLexical();
-    row.SetString(kCommandQueueTypeKey, commandTypeLexical.c_str());
+      EUnitCommandType commandTypeValue = order.mCommandType;
+      gpg::RRef commandTypeRef{};
+      commandTypeRef = gpg::MakeRRef<moho::EUnitCommandType>(&commandTypeValue);
+      const fa::string commandTypeLexical = commandTypeRef.GetLexical();
+      row.SetString(kCommandQueueTypeKey, commandTypeLexical.c_str());
 
-    const Wm3::Vector3<float> commandPosition = ResolveHelperTargetPosition(*helper, session);
-    LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, commandPosition);
-    row.SetObject(kCommandQueuePositionKey, positionObject);
+      Wm3::Vector3<float> commandPosition = order.mTarget.mPos;
+      if (order.mTarget.mType == EAiTargetType::AITARGET_Entity && session != nullptr) {
+        if (UserEntity* const targetEntity = session->LookupEntityId(static_cast<EntId>(order.mTarget.mEntityId))) {
+          commandPosition = targetEntity->mVariableData.mCurTransform.pos_;
+        }
+      }
+      LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, commandPosition);
+      row.SetObject(kCommandQueuePositionKey, positionObject);
 
-    queueTable.SetObject(tableIndex++, row);
+      queueTable.SetObject(tableIndex++, row);
+    }
   }
 
   queueTable.PushStack(state);
@@ -2657,6 +2726,23 @@ void moho::RebuildFactoryQueueDisplaySnapshot(
   }
 
   UserUnit* const userUnit = factoryLink.GetObjectPtr();
+  // Engine addition (`ui_FactoryPreOrders`): a planned factory shows the orders it keeps.
+  if (moho::PlannedFactoryManager::IsPlannedProxyUnit(userUnit)) {
+    if (const auto* const proxy = moho::PlannedFactoryManager::Get().FindByUserUnit(userUnit)) {
+      sCurrentBuildFactory = factoryLink;
+      for (const auto& order : proxy->mPreOrders) {
+        if (!queue.empty() && queue.back().blueprintId == order.blueprintId.c_str()) {
+          queue.back().count += order.count;
+        } else {
+          FactoryQueueDisplayItem item(fa::string(order.blueprintId.c_str()), order.count);
+          queue.push_back(item);
+        }
+      }
+      factoryLink.UnlinkFromOwnerChain();
+      return;
+    }
+  }
+
   if (userUnit != nullptr && IsFactoryQueueDisplayEnabledForUnit(userUnit)) {
     UserCommandQueue* const commandQueue = userUnit->GetCommandQueue();
     if (commandQueue != nullptr) {
@@ -2830,6 +2916,74 @@ int moho::cfunc_GetBlueprintUserL(
   }
   return 1;
 }
+int moho::cfunc_UserUnitSetSelectionBracketPositionOverrideL(
+  LuaPlus::LuaState* const state
+)
+{
+  moho::SCR_ExpectExactArgs(state, 2, kUserUnitSetSelectionBracketPositionOverrideHelpText);
+  const LuaPlus::LuaObject userUnitObject(LuaPlus::LuaStackObject(state, 1));
+  UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
+  if (userUnit != nullptr) {
+    const LuaPlus::LuaObject posObject(LuaPlus::LuaStackObject(state, 2));
+    const Wm3::Vector3f pos = moho::SCR_FromLuaCopy<Wm3::Vector3f>(posObject);
+    userUnit->SetSelectionBracketPositionOverride(pos);
+  }
+  return 0;
+}
+
+int moho::cfunc_UserUnitSetSelectionBracketPositionOverride(
+  lua_State* const luaContext
+)
+{
+  return cfunc_UserUnitSetSelectionBracketPositionOverrideL(moho::SCR_ResolveBindingState(luaContext));
+}
+
+CScrLuaInitForm* moho::func_UserUnitSetSelectionBracketPositionOverride_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    kUserUnitSetSelectionBracketPositionOverrideName,
+    &moho::cfunc_UserUnitSetSelectionBracketPositionOverride,
+    &CScrLuaMetatableFactory<UserUnit>::Instance(),
+    kUserUnitLuaClassName,
+    kUserUnitSetSelectionBracketPositionOverrideHelpText
+  );
+  return &binder;
+}
+
+int moho::cfunc_UserUnitClearSelectionBracketPositionOverrideL(
+  LuaPlus::LuaState* const state
+)
+{
+  moho::SCR_ExpectExactArgs(state, 1, kUserUnitClearSelectionBracketPositionOverrideHelpText);
+  const LuaPlus::LuaObject userUnitObject(LuaPlus::LuaStackObject(state, 1));
+  UserUnit* const userUnit = SCR_FromLua_UserUnit(userUnitObject, state);
+  if (userUnit != nullptr) {
+    userUnit->ClearSelectionBracketPositionOverride();
+  }
+  return 0;
+}
+
+int moho::cfunc_UserUnitClearSelectionBracketPositionOverride(
+  lua_State* const luaContext
+)
+{
+  return cfunc_UserUnitClearSelectionBracketPositionOverrideL(moho::SCR_ResolveBindingState(luaContext));
+}
+
+CScrLuaInitForm* moho::func_UserUnitClearSelectionBracketPositionOverride_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    kUserUnitClearSelectionBracketPositionOverrideName,
+    &moho::cfunc_UserUnitClearSelectionBracketPositionOverride,
+    &CScrLuaMetatableFactory<UserUnit>::Instance(),
+    kUserUnitLuaClassName,
+    kUserUnitClearSelectionBracketPositionOverrideHelpText
+  );
+  return &binder;
+}
+
 namespace
 {
   /**
@@ -2889,6 +3043,8 @@ namespace
       (void)::moho::func_UserUnitGetArmy_LuaFuncDef();
       (void)::moho::func_UserUnitGetEconData_LuaFuncDef();
       (void)::moho::func_UserUnitGetCommandQueue_LuaFuncDef();
+      (void)::moho::func_UserUnitSetSelectionBracketPositionOverride_LuaFuncDef();
+      (void)::moho::func_UserUnitClearSelectionBracketPositionOverride_LuaFuncDef();
       (void)::moho::func_UserUnitGetMissileInfo_LuaFuncDef();
       (void)::moho::func_SetCurrentFactoryForQueueDisplay_LuaFuncDef();
       (void)::moho::func_GetBlueprintUser_LuaFuncDef();

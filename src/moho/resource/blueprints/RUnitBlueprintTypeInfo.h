@@ -68,5 +68,5 @@ namespace moho
    */
   void register_RUnitBlueprintTypeInfo();
 
-  static_assert(sizeof(RUnitBlueprintTypeInfo) == 0x64, "RUnitBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintTypeInfo) == 0x64, "RUnitBlueprintTypeInfo size must be 0x64");
 } // namespace moho

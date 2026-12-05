@@ -16,5 +16,5 @@ namespace moho
    */
   enum EmitterType : std::int32_t;
 
-  static_assert(sizeof(EmitterType) == 0x4, "EmitterType size must be 4 bytes");
+  FAF_LAYOUT_ASSERT(sizeof(EmitterType) == 0x4, "EmitterType size must be 4 bytes");
 } // namespace moho

@@ -149,34 +149,37 @@ namespace moho
     void OnInitBlueprint() override;
   };
 
-  static_assert(sizeof(RPropBlueprintDisplay) == 0x20, "RPropBlueprintDisplay size must be 0x20");
-  static_assert(sizeof(RPropBlueprintDefense) == 0x08, "RPropBlueprintDefense size must be 0x08");
-  static_assert(sizeof(RPropBlueprintEconomy) == 0x08, "RPropBlueprintEconomy size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprintDisplay) == 0x20, "RPropBlueprintDisplay size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprintDefense) == 0x08, "RPropBlueprintDefense size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprintEconomy) == 0x08, "RPropBlueprintEconomy size must be 0x08");
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RPropBlueprintDisplay, MeshBlueprint) == 0x00,
     "RPropBlueprintDisplay::MeshBlueprint offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RPropBlueprintDisplay, UniformScale) == 0x1C,
     "RPropBlueprintDisplay::UniformScale offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RPropBlueprintDefense, MaxHealth) == 0x00,
     "RPropBlueprintDefense::MaxHealth offset must be 0x00"
   );
-  static_assert(offsetof(RPropBlueprintDefense, Health) == 0x04, "RPropBlueprintDefense::Health offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(RPropBlueprintDefense, Health) == 0x04,
+    "RPropBlueprintDefense::Health offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(RPropBlueprintEconomy, ReclaimMassMax) == 0x00,
     "RPropBlueprintEconomy::ReclaimMassMax offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RPropBlueprintEconomy, ReclaimEnergyMax) == 0x04,
     "RPropBlueprintEconomy::ReclaimEnergyMax offset must be 0x04"
   );
 
-  static_assert(offsetof(RPropBlueprint, Display) == 0x17C, "RPropBlueprint::Display offset must be 0x17C");
-  static_assert(offsetof(RPropBlueprint, Defense) == 0x19C, "RPropBlueprint::Defense offset must be 0x19C");
-  static_assert(offsetof(RPropBlueprint, Economy) == 0x1A4, "RPropBlueprint::Economy offset must be 0x1A4");
-  static_assert(sizeof(RPropBlueprint) == 0x1AC, "RPropBlueprint size must be 0x1AC");
+  FAF_LAYOUT_ASSERT(offsetof(RPropBlueprint, Display) == 0x17C, "RPropBlueprint::Display offset must be 0x17C");
+  FAF_LAYOUT_ASSERT(offsetof(RPropBlueprint, Defense) == 0x19C, "RPropBlueprint::Defense offset must be 0x19C");
+  FAF_LAYOUT_ASSERT(offsetof(RPropBlueprint, Economy) == 0x1A4, "RPropBlueprint::Economy offset must be 0x1A4");
+  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprint) == 0x1AC, "RPropBlueprint size must be 0x1AC");
 } // namespace moho

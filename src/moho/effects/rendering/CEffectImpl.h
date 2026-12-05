@@ -155,34 +155,40 @@ namespace moho
     VMatrix4 mMatrix;                                          // +0x150
   };
 
-  static_assert(offsetof(CEffectImpl, mUnknown44) == 0x44, "CEffectImpl::mUnknown44 offset must be 0x44");
-  static_assert(offsetof(CEffectImpl, mParams) == 0x48, "CEffectImpl::mParams offset must be 0x48");
-  static_assert(sizeof(CEffectImpl::mParams) == 0x78, "CEffectImpl::mParams size must be 0x78");
-  static_assert(sizeof(CEffectImpl::mParticleTextures) == 0x18, "CEffectImpl::mParticleTextures size must be 0x18");
-  static_assert(sizeof(CEffectImpl::mStrings) == 0x48, "CEffectImpl::mStrings size must be 0x48");
-  static_assert(offsetof(CEffectImpl, mParams.start_) == 0x48, "CEffectImpl::mParams.start_ offset must be 0x48");
-  static_assert(offsetof(CEffectImpl, mParams.end_) == 0x4C, "CEffectImpl::mParams.end_ offset must be 0x4C");
-  static_assert(offsetof(CEffectImpl, mParams.capacity_) == 0x50, "CEffectImpl::mParams.capacity_ offset must be 0x50");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mUnknown44) == 0x44, "CEffectImpl::mUnknown44 offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams) == 0x48, "CEffectImpl::mParams offset must be 0x48");
+  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl::mParams) == 0x78, "CEffectImpl::mParams size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl::mParticleTextures) == 0x18, "CEffectImpl::mParticleTextures size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl::mStrings) == 0x48, "CEffectImpl::mStrings size must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams.start_) == 0x48, "CEffectImpl::mParams.start_ offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams.end_) == 0x4C, "CEffectImpl::mParams.end_ offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CEffectImpl, mParams.capacity_) == 0x50,
+    "CEffectImpl::mParams.capacity_ offset must be 0x50"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParams.originalVec_) == 0x54,
     "CEffectImpl::mParams.originalVec_ offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParams.inlineVec_) == 0x58,
     "CEffectImpl::mParams.inlineVec_ offset must be 0x58"
   );
-  static_assert(offsetof(CEffectImpl, mParticleTextures) == 0xC0, "CEffectImpl::mParticleTextures offset must be 0xC0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CEffectImpl, mParticleTextures) == 0xC0,
+    "CEffectImpl::mParticleTextures offset must be 0xC0"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParticleTextures.inlineVec_) == 0xD0,
     "CEffectImpl::mParticleTextures.inlineVec_ offset must be 0xD0"
   );
-  static_assert(offsetof(CEffectImpl, mStrings) == 0xD8, "CEffectImpl::mStrings offset must be 0xD8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mStrings) == 0xD8, "CEffectImpl::mStrings offset must be 0xD8");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mStrings.inlineVec_) == 0xE8,
     "CEffectImpl::mStrings.inlineVec_ offset must be 0xE8"
   );
-  static_assert(offsetof(CEffectImpl, mEntityInfo) == 0x120, "CEffectImpl::mEntityInfo offset must be 0x120");
-  static_assert(offsetof(CEffectImpl, mNewAttachment) == 0x14C, "CEffectImpl::mNewAttachment offset must be 0x14C");
-  static_assert(offsetof(CEffectImpl, mMatrix) == 0x150, "CEffectImpl::mMatrix offset must be 0x150");
-  static_assert(sizeof(CEffectImpl) == 0x190, "CEffectImpl size must be 0x190");
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mEntityInfo) == 0x120, "CEffectImpl::mEntityInfo offset must be 0x120");
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mNewAttachment) == 0x14C, "CEffectImpl::mNewAttachment offset must be 0x14C");
+  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mMatrix) == 0x150, "CEffectImpl::mMatrix offset must be 0x150");
+  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl) == 0x190, "CEffectImpl size must be 0x190");
 } // namespace moho

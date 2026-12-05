@@ -57,8 +57,11 @@ namespace moho
   [[nodiscard]] bool
   CopyBatchTextureDataFromMemBuffer(SBatchTextureData& outData, const gpg::MemBuffer<char>& sourceBuffer);
 
-  static_assert(offsetof(SBatchTextureData, mWidth) == 0x00, "SBatchTextureData::mWidth offset must be 0x00");
-  static_assert(offsetof(SBatchTextureData, mHeight) == 0x04, "SBatchTextureData::mHeight offset must be 0x04");
-  static_assert(offsetof(SBatchTextureData, mDxt5Blocks) == 0x08, "SBatchTextureData::mDxt5Blocks offset must be 0x08");
-  static_assert(sizeof(SBatchTextureData) == 0x18, "SBatchTextureData size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SBatchTextureData, mWidth) == 0x00, "SBatchTextureData::mWidth offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SBatchTextureData, mHeight) == 0x04, "SBatchTextureData::mHeight offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SBatchTextureData, mDxt5Blocks) == 0x08,
+    "SBatchTextureData::mDxt5Blocks offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(SBatchTextureData) == 0x18, "SBatchTextureData size must be 0x18");
 } // namespace moho

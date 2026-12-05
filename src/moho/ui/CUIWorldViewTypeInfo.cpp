@@ -83,7 +83,7 @@ const char* CUIWorldViewTypeInfo::GetName() const
  */
 void CUIWorldViewTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CUIWorldView) == 0x2A8, "moho::CUIWorldView is 0x2A8 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CUIWorldView) == 0x2A8, "moho::CUIWorldView is 0x2A8 bytes on x86");
   size_ = sizeof(moho::CUIWorldView);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

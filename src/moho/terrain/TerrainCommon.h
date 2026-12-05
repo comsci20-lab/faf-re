@@ -39,7 +39,7 @@ namespace moho
     float alpha;              // +0x10 -> DecalAlpha shader-var value
     CWldTerrainDecal* decal;  // +0x14 -> owning decal (textures + matrices)
   };
-  static_assert(sizeof(TerrainDecalDrawCommand) == 0x18, "TerrainDecalDrawCommand size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainDecalDrawCommand) == 0x18, "TerrainDecalDrawCommand size must be 0x18");
 
   /**
    * VFTABLE: 0x00E419D4
@@ -341,8 +341,8 @@ namespace moho
     std::shared_ptr<RD3DTextureResource> mDecalMask{}; // +0x04
   };
 
-  static_assert(offsetof(TerrainCommon, mDecalMask) == 0x04, "TerrainCommon::mDecalMask offset must be 0x04");
-  static_assert(sizeof(TerrainCommon) == 0x0C, "TerrainCommon size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(TerrainCommon, mDecalMask) == 0x04, "TerrainCommon::mDecalMask offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainCommon) == 0x0C, "TerrainCommon size must be 0x0C");
   /**
    * Engine addition, not in the shipped binary: whether the heights moved since `terrain` last asked
    * (HeightFieldRevision), the first ask answering yes. The binary's UpdateRenderContext takes edit mode

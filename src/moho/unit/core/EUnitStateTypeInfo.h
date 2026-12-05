@@ -40,8 +40,8 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EUnitState) == 0x04, "EUnitState size must be 0x04");
-  static_assert(sizeof(EUnitStateTypeInfo) == 0x78, "EUnitStateTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EUnitState) == 0x04, "EUnitState size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EUnitStateTypeInfo) == 0x78, "EUnitStateTypeInfo size must be 0x78");
 
   /**
    * Address: 0x0055BB10 (FUN_0055BB10, static-init lane)

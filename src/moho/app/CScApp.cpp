@@ -49,6 +49,7 @@
 #include "moho/net/CGpgNetInterface.h"
 #include "moho/net/Common.h"
 #include "moho/app/CWaitHandleSet.h"
+#include "moho/app/OnlineLauncher.h"
 #include "moho/app/WinApp.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/math/MathReflection.h"
@@ -58,6 +59,8 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/render/FrameLimiter.h"
+#include "moho/render/RenderFeatures.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/ui/IUIManager.h"
 #include "moho/ui/UiWorldShapes.h"
@@ -960,6 +963,34 @@ namespace
       IsPositiveIntegerArg((*outArgs)[0]) && IsPositiveIntegerArg((*outArgs)[1]);
   }
 
+  /**
+   * Engine addition: the size of the game's window before the player has one saved (Windows.Main.width/height).
+   * Retail opens 1024x768; the launcher's screens are laid out for 1600x900 and larger, so that is the first window
+   * when the primary display has room for it with its frame, else retail's size. A size the player saved, or one on
+   * the command line (/windowed), stays as it is.
+   */
+  void FirstWindowSize(
+    int* const width,
+    int* const height
+  )
+  {
+    constexpr int kWidth = 1600;
+    constexpr int kHeight = 900;
+    constexpr int kFrame = 80; // the window's border and title, and some room around it
+    int usableWidth = 0;
+    int usableHeight = 0;
+    if (
+      platform::window::GetPrimaryUsableSize(&usableWidth, &usableHeight) && usableWidth >= kWidth + kFrame &&
+      usableHeight >= kHeight + kFrame
+    ) {
+      *width = kWidth;
+      *height = kHeight;
+      return;
+    }
+    *width = moho::wnd_DefaultCreateWidth;
+    *height = moho::wnd_DefaultCreateHeight;
+  }
+
   [[nodiscard]] bool IsDisabledAdapterToken(
     const fa::string& value
   )
@@ -1491,12 +1522,14 @@ void CScApp::Main()
       // Engine change (sc_FrameTimeCarry): a wait ends late, as it sleeps in whole milliseconds, and
       // each frame's clock starts over. The next frame gets that time back, or a 4 ms cap holds 215 FPS
       // with frames to spare. At most half the cap, so a long frame isn't followed by a burst.
-      const float shortestFrame = moho::sc_FrameTimeClamp - sFrameCapCarryMs;
+      // Engine addition (ren_FpsLimit, ren_MaxFps, /maxfps): the clamp is the limit's frame time while one is set.
+      const float frameClamp = moho::FrameLimiterShortestFrameMs();
+      const float shortestFrame = frameClamp - sFrameCapCarryMs;
       if (shortestFrame > elapsed) {
         moho::WIN_SetWakeupTimer(shortestFrame - elapsed);
         return;
       }
-      sFrameCapCarryMs = sc_FrameTimeCarry ? std::min(elapsed - shortestFrame, moho::sc_FrameTimeClamp * 0.5f) : 0.0f;
+      sFrameCapCarryMs = sc_FrameTimeCarry ? std::min(elapsed - shortestFrame, frameClamp * 0.5f) : 0.0f;
       frameSeconds = static_cast<float>(elapsed * 0.001);
     }
 
@@ -1526,6 +1559,7 @@ void CScApp::Main()
     moho::SND_Frame();
   }
   moho::DISK_UpdateWatcher();
+  moho::ONLINE_Frame(); // engine addition (in-game launcher): nothing until its Lua is used
 
   float smoothedFrameSeconds = fixedFrameSeconds > 0.0f ? fixedFrameSeconds : framerates.Median();
   if (realTimeClock) {
@@ -1651,6 +1685,7 @@ void CScApp::Destroy()
   moho::REN_SaveGlyphCache(true);          // engine addition (ren_GlyphCache)
   moho::SCR_FlushUiScriptChunkCache(true); // engine addition (res_UiScriptChunkCache)
   moho::WLD_Teardown();
+  moho::ONLINE_Shutdown(); // engine addition (in-game launcher), before GPGNet goes
   moho::GPGNET_Shutdown();
   moho::UI_Exit();
   moho::GetWldSessionLoader()->Finalize();
@@ -1939,13 +1974,14 @@ namespace
         primaryHead->mWindowed = false;
         const fa::string widthKey("Windows.Main.width");
         const fa::string heightKey("Windows.Main.height");
+        int firstWidth = 0;
+        int firstHeight = 0;
+        FirstWindowSize(&firstWidth, &firstHeight);
         primaryHead->mWidth = static_cast<std::uint32_t>(
-          preferences != nullptr ? preferences->GetInteger(widthKey, moho::wnd_DefaultCreateWidth)
-                                 : moho::wnd_DefaultCreateWidth
+          preferences != nullptr ? preferences->GetInteger(widthKey, firstWidth) : firstWidth
         );
         primaryHead->mHeight = static_cast<std::uint32_t>(
-          preferences != nullptr ? preferences->GetInteger(heightKey, moho::wnd_DefaultCreateHeight)
-                                 : moho::wnd_DefaultCreateHeight
+          preferences != nullptr ? preferences->GetInteger(heightKey, firstHeight) : firstHeight
         );
       }
     }
@@ -2098,12 +2134,21 @@ bool CScApp::CreateDevice()
   }
 
   (void)gpg::gal::Device::GetInstance();
+  // The startup option groups below import the options module, whose Video tab is built from the render features of the
+  // running API.
+  if (const gpg::gal::DeviceContext* const earlyContext = gpg::gal::Device::GetInstance()->GetDeviceContext()) {
+    moho::render::SetActiveApi(earlyContext->mDeviceType);
+  }
   ConfigureStartupGraphicsOptionGroups(secondarySetupMode);
   moho::SetupBasicMovieManager();
 
   gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
   if (const gpg::gal::DeviceContext* const createdContext = device->GetDeviceContext()) {
     ApplyWindowTitleDetails(title, *createdContext);
+    // The renderer features (docs/RENDERER_BACKENDS.md, "Render features"): the registry learns which API runs and
+    // hands every supported feature the level the player chose.
+    moho::render::SetActiveApi(createdContext->mDeviceType);
+    moho::render::ApplyStartupSettings();
   }
   return true;
 }
@@ -2242,6 +2287,17 @@ bool CScApp::CreateAppFrame(
     supcomFrame->Show(true);
     if (frame != nullptr) {
       frame->Show(true);
+    }
+    // Engine change (issue #505): full screen below the display's own resolution switches the display to it,
+    // as the binary's Direct3D 9 device did, so that the frame covers the display (SC_PrimaryAdapter does the
+    // same on a switch). Two heads keep their borderless frames.
+    if (primaryHead.mWindowed && !hasSecondHead) {
+      (void)platform::window::SetFullscreenMode(
+        supcomFrame->GetPlatformWindow(),
+        static_cast<int>(primaryHead.mWidth),
+        static_cast<int>(primaryHead.mHeight),
+        static_cast<int>(primaryHead.framesPerSecond)
+      );
     }
 
     moho::ren_Viewport = static_cast<moho::WRenViewport*>(viewport);

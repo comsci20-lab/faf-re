@@ -36,7 +36,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(IAiCommandDispatchImplTypeInfo) == 0x64, "IAiCommandDispatchImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IAiCommandDispatchImplTypeInfo) == 0x64, "IAiCommandDispatchImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCBEA0 (FUN_00BCBEA0, register_IAiCommandDispatchImplTypeInfo)

@@ -57,7 +57,7 @@ const char* CEconomyTypeInfo::GetName() const
  */
 void CEconomyTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CEconomy) == 0x60, "moho::CEconomy is 0x60 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CEconomy) == 0x60, "moho::CEconomy is 0x60 bytes on x86");
   size_ = sizeof(moho::CEconomy);
   gpg::RType::Init();
   Finish();

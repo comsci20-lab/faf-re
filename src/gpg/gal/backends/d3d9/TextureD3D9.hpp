@@ -141,9 +141,9 @@ namespace gpg::gal
     int level_ = 0;                            // +0x60
   };
 
-  static_assert(offsetof(TextureD3D9, context_) == 0x04, "TextureD3D9::context_ offset must be 0x04");
-  static_assert(offsetof(TextureD3D9, texture_) == 0x58, "TextureD3D9::texture_ offset must be 0x58");
-  static_assert(offsetof(TextureD3D9, locking_) == 0x5C, "TextureD3D9::locking_ offset must be 0x5C");
-  static_assert(offsetof(TextureD3D9, level_) == 0x60, "TextureD3D9::level_ offset must be 0x60");
-  static_assert(sizeof(TextureD3D9) == 0x64, "TextureD3D9 size must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D9, context_) == 0x04, "TextureD3D9::context_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D9, texture_) == 0x58, "TextureD3D9::texture_ offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D9, locking_) == 0x5C, "TextureD3D9::locking_ offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D9, level_) == 0x60, "TextureD3D9::level_ offset must be 0x60");
+  FAF_LAYOUT_ASSERT(sizeof(TextureD3D9) == 0x64, "TextureD3D9 size must be 0x64");
 } // namespace gpg::gal

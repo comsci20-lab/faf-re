@@ -603,7 +603,7 @@ namespace moho
       };
       static Entry sEntries[4];
       static std::uint32_t sNext = 0U;
-      const std::uint64_t revision = HeightFieldRevision();
+      const std::uint64_t revision = HeightFieldRevision(&field);
       const std::size_t planeCount = solid.planes_.size();
       for (const Entry& entry : sEntries) {
         if (

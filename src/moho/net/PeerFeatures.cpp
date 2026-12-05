@@ -13,6 +13,7 @@
 #include "gpg/core/diagnostics/BuildInfo.h"
 #include "gpg/core/utils/Logging.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SimDriver.h"
 #include "NetConVars.h"
 
@@ -89,6 +90,9 @@ std::uint64_t CPeerFeatures::LocalMask(
   }
   if (net_RejoinAccept != 0) {
     mask |= PeerFeatureBit(EPeerFeature::Rejoin);
+  }
+  if (FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing)) {
+    mask |= PeerFeatureBit(EPeerFeature::FlowFieldPathing);
   }
   return mask;
 }

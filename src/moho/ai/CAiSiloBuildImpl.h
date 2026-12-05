@@ -222,20 +222,26 @@ namespace moho
     float mCurSegments; // +0x48
   };
 
-  static_assert(sizeof(SSiloBuildInfo) == 0x0C, "SSiloBuildInfo size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SSiloBuildInfo) == 0x0C, "SSiloBuildInfo size must be 0x0C");
 
-  static_assert(sizeof(SSiloTypeList) == 0x0C, "SSiloTypeList size must be 0x0C");
-  static_assert(offsetof(CAiSiloBuildImpl, mUnit) == 0x04, "CAiSiloBuildImpl::mUnit offset must be 0x04");
-  static_assert(offsetof(CAiSiloBuildImpl, mSiloInfo) == 0x08, "CAiSiloBuildImpl::mSiloInfo offset must be 0x08");
-  static_assert(offsetof(CAiSiloBuildImpl, mSiloTypes) == 0x20, "CAiSiloBuildImpl::mSiloTypes offset must be 0x20");
-  static_assert(offsetof(CAiSiloBuildImpl, mRequest) == 0x2C, "CAiSiloBuildImpl::mRequest offset must be 0x2C");
-  static_assert(offsetof(CAiSiloBuildImpl, mState) == 0x30, "CAiSiloBuildImpl::mState offset must be 0x30");
-  static_assert(offsetof(CAiSiloBuildImpl, mSegmentCost) == 0x34, "CAiSiloBuildImpl::mSegmentCost offset must be 0x34");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SSiloTypeList) == 0x0C, "SSiloTypeList size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSiloBuildImpl, mUnit) == 0x04, "CAiSiloBuildImpl::mUnit offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSiloBuildImpl, mSiloInfo) == 0x08, "CAiSiloBuildImpl::mSiloInfo offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSiloBuildImpl, mSiloTypes) == 0x20, "CAiSiloBuildImpl::mSiloTypes offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSiloBuildImpl, mRequest) == 0x2C, "CAiSiloBuildImpl::mRequest offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSiloBuildImpl, mState) == 0x30, "CAiSiloBuildImpl::mState offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiSiloBuildImpl, mSegmentCost) == 0x34,
+    "CAiSiloBuildImpl::mSegmentCost offset must be 0x34"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiSiloBuildImpl, mSegmentSpent) == 0x3C,
     "CAiSiloBuildImpl::mSegmentSpent offset must be 0x3C"
   );
-  static_assert(offsetof(CAiSiloBuildImpl, mSegments) == 0x44, "CAiSiloBuildImpl::mSegments offset must be 0x44");
-  static_assert(offsetof(CAiSiloBuildImpl, mCurSegments) == 0x48, "CAiSiloBuildImpl::mCurSegments offset must be 0x48");
-  static_assert(sizeof(CAiSiloBuildImpl) == 0x4C, "CAiSiloBuildImpl size must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiSiloBuildImpl, mSegments) == 0x44, "CAiSiloBuildImpl::mSegments offset must be 0x44");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiSiloBuildImpl, mCurSegments) == 0x48,
+    "CAiSiloBuildImpl::mCurSegments offset must be 0x48"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CAiSiloBuildImpl) == 0x4C, "CAiSiloBuildImpl size must be 0x4C");
 } // namespace moho

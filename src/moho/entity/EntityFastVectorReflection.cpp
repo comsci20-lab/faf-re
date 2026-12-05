@@ -633,7 +633,7 @@ namespace gpg
    */
   void RFastVectorType<moho::Entity*>::Init()
   {
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       sizeof(gpg::core::FastVectorInline<moho::Entity*>) == 0x10,
       "gpg::core::FastVectorInline<moho::Entity*> is 0x10 bytes on x86"
     );

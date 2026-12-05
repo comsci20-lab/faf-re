@@ -52,5 +52,5 @@ namespace moho
     static void AddBase_CIntelPosHandle(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CIntelCounterHandleTypeInfo) == 0x64, "CIntelCounterHandleTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CIntelCounterHandleTypeInfo) == 0x64, "CIntelCounterHandleTypeInfo size must be 0x64");
 } // namespace moho

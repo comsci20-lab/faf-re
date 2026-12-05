@@ -48,10 +48,10 @@ namespace moho
     bool mNotifying;            // +0x28 (set while `OnDiskWatchEvent` holds this node)
   };
 
-  static_assert(offsetof(ResourceWatch, mPath) == 0x08, "ResourceWatch::mPath offset must be 0x08");
-  static_assert(offsetof(ResourceWatch, mWatcher) == 0x24, "ResourceWatch::mWatcher offset must be 0x24");
-  static_assert(offsetof(ResourceWatch, mNotifying) == 0x28, "ResourceWatch::mNotifying offset must be 0x28");
-  static_assert(sizeof(ResourceWatch) == 0x2C, "ResourceWatch size must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceWatch, mPath) == 0x08, "ResourceWatch::mPath offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceWatch, mWatcher) == 0x24, "ResourceWatch::mWatcher offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceWatch, mNotifying) == 0x28, "ResourceWatch::mNotifying offset must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceWatch) == 0x2C, "ResourceWatch size must be 0x2C");
 
   /**
    * The manager's record for one (path, type) pair: the loaded resource (held
@@ -88,14 +88,17 @@ namespace moho
     TDatList<ResourceWatch, void> mWatches;  // +0x38
   };
 
-  static_assert(offsetof(ResourceRecord, mType) == 0x1C, "ResourceRecord::mType offset must be 0x1C");
-  static_assert(offsetof(ResourceRecord, mLoading) == 0x20, "ResourceRecord::mLoading offset must be 0x20");
-  static_assert(offsetof(ResourceRecord, mReloadPending) == 0x21, "ResourceRecord::mReloadPending offset must be 0x21");
-  static_assert(offsetof(ResourceRecord, mResource) == 0x24, "ResourceRecord::mResource offset must be 0x24");
-  static_assert(offsetof(ResourceRecord, mLoadFailed) == 0x2C, "ResourceRecord::mLoadFailed offset must be 0x2C");
-  static_assert(offsetof(ResourceRecord, mPrefetch) == 0x30, "ResourceRecord::mPrefetch offset must be 0x30");
-  static_assert(offsetof(ResourceRecord, mWatches) == 0x38, "ResourceRecord::mWatches offset must be 0x38");
-  static_assert(sizeof(ResourceRecord) == 0x40, "ResourceRecord size must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mType) == 0x1C, "ResourceRecord::mType offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mLoading) == 0x20, "ResourceRecord::mLoading offset must be 0x20");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ResourceRecord, mReloadPending) == 0x21,
+    "ResourceRecord::mReloadPending offset must be 0x21"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mResource) == 0x24, "ResourceRecord::mResource offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mLoadFailed) == 0x2C, "ResourceRecord::mLoadFailed offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mPrefetch) == 0x30, "ResourceRecord::mPrefetch offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mWatches) == 0x38, "ResourceRecord::mWatches offset must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceRecord) == 0x40, "ResourceRecord size must be 0x40");
 
   /**
    * Address: 0x004AD8B0 (FUN_004AD8B0)
@@ -238,6 +241,15 @@ namespace moho
     [[nodiscard]] PrefetchHandleBase PrefetchResource(gpg::StrArg path, const gpg::RType* type);
 
     /**
+     * Engine addition: the same for something about to be drawn. A worker of its own preloads it at once, where the
+     * prefetch thread waits for seconds without other loads.
+     */
+    [[nodiscard]] PrefetchHandleBase PrefetchResourceSoon(gpg::StrArg path, const gpg::RType* type);
+
+    /** Engine addition: true once loading the handle's resource needs no file work (a null handle included). */
+    [[nodiscard]] bool IsPrefetched(const PrefetchHandleBase& handle);
+
+    /**
      * Address: 0x004AA220 (FUN_004AA220, Moho::ResourceManager::GetResource)
      *
      * What it does:
@@ -262,6 +274,13 @@ namespace moho
      */
     void PrefetchThread();
 
+    /** Engine addition: the worker of `PrefetchResourceSoon`. */
+    void PrefetchSoonThread();
+
+    /** Engine addition: preloads one queued prefetch. The lock is held on entry and exit and dropped for the file work.
+     */
+    void PreloadLocked(const std::shared_ptr<PrefetchData>& prefetch, fa::recursive_mutex::scoped_lock& lock);
+
     /**
      * Address: 0x004AA690 (FUN_004AA690)
      *
@@ -281,7 +300,7 @@ namespace moho
     // The binary's `boost::xtime` (UTC seconds and nanoseconds, 16 bytes); a steady clock here, so a change of the
     // system time doesn't stall or rush the prefetcher.
     std::chrono::steady_clock::time_point mLastLoadTime;         // +0x60
-    std::uint8_t pad_0068_006F[8]{};                             // the rest of the binary's xtime
+    [[maybe_unused]] std::uint8_t pad_0068_006F[8]{};            // the rest of the binary's xtime
     ResourceRecordSet mRecords;                                  // +0x70
     fa::deque<std::weak_ptr<PrefetchData>> mPrefetchQueue;       // +0x7C
     fa::condition mPrefetchQueued;                               // +0x90
@@ -291,7 +310,7 @@ namespace moho
 
   // The members end at 0xC4; `boost::xtime`'s 64-bit `sec` (the time point's
   // 64-bit count here) makes the class 8-aligned, which rounds it to 0xC8.
-  static_assert(sizeof(ResourceManager) == 0xC8, "ResourceManager size must be 0xC8");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceManager) == 0xC8, "ResourceManager size must be 0xC8");
 
   /**
    * Address: 0x004A9BA0 (FUN_004A9BA0, func_EnsureResourceManager)
@@ -310,6 +329,16 @@ namespace moho
    * factory constructor inlines this.
    */
   [[nodiscard]] ResourceManager* RES_GetResourceManager();
+
+  /**
+   * Engine addition (res_KeepSeconds): called by the client each frame. Loaded files stay in memory until nothing has
+   * used them for that long, so the next missile of a kind doesn't unpack the pictures the last one just gave up.
+   * Nothing is kept before the first call, so a program without frames (headless, server) keeps nothing.
+   */
+  void RES_TrimKept();
+
+  /** Engine addition: gives up every kept resource (the end of a match, and before the device goes). */
+  void RES_DropKept();
 
   /**
    * Address: 0x004ABEE0 (FUN_004ABEE0,

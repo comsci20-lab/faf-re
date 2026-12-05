@@ -78,10 +78,13 @@ namespace moho
     CSndParams* mParams;     // +0x08
   };
 
-  static_assert(offsetof(HSndEntityLoop, weakLinkHead_) == 0x00, "HSndEntityLoop's weak chain head must be at 0x00");
-  static_assert(offsetof(HSndEntityLoop, mLoopIndex) == 0x04, "HSndEntityLoop::mLoopIndex offset must be 0x04");
-  static_assert(offsetof(HSndEntityLoop, mParams) == 0x08, "HSndEntityLoop::mParams offset must be 0x08");
-  static_assert(sizeof(HSndEntityLoop) == 0x0C, "HSndEntityLoop size must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(HSndEntityLoop, weakLinkHead_) == 0x00,
+    "HSndEntityLoop's weak chain head must be at 0x00"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(HSndEntityLoop, mLoopIndex) == 0x04, "HSndEntityLoop::mLoopIndex offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(HSndEntityLoop, mParams) == 0x08, "HSndEntityLoop::mParams offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(HSndEntityLoop) == 0x0C, "HSndEntityLoop size must be 0x0C");
 
   /**
    * Parsed bank/cue playback descriptor used by user-side audio playback.
@@ -185,15 +188,15 @@ namespace moho
     mutable std::weak_ptr<AudioEngine> mEngine;   // +0x48
   };
 
-  static_assert(offsetof(CSndParams, mBank) == 0x00, "CSndParams::mBank offset must be 0x00");
-  static_assert(offsetof(CSndParams, mCue) == 0x1C, "CSndParams::mCue offset must be 0x1C");
-  static_assert(offsetof(CSndParams, mLodCutoff) == 0x38, "CSndParams::mLodCutoff offset must be 0x38");
-  static_assert(offsetof(CSndParams, mRpcLoopVariable) == 0x3C, "CSndParams::mRpcLoopVariable offset must be 0x3C");
-  static_assert(offsetof(CSndParams, mResolvePolicy) == 0x40, "CSndParams::mResolvePolicy offset must be 0x40");
-  static_assert(offsetof(CSndParams, mBankId) == 0x44, "CSndParams::mBankId offset must be 0x44");
-  static_assert(offsetof(CSndParams, mCueId) == 0x46, "CSndParams::mCueId offset must be 0x46");
-  static_assert(offsetof(CSndParams, mEngine) == 0x48, "CSndParams::mEngine offset must be 0x48");
-  static_assert(sizeof(CSndParams) == 0x50, "CSndParams size must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mBank) == 0x00, "CSndParams::mBank offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mCue) == 0x1C, "CSndParams::mCue offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mLodCutoff) == 0x38, "CSndParams::mLodCutoff offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mRpcLoopVariable) == 0x3C, "CSndParams::mRpcLoopVariable offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mResolvePolicy) == 0x40, "CSndParams::mResolvePolicy offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mBankId) == 0x44, "CSndParams::mBankId offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mCueId) == 0x46, "CSndParams::mCueId offset must be 0x46");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mEngine) == 0x48, "CSndParams::mEngine offset must be 0x48");
+  FAF_LAYOUT_ASSERT(sizeof(CSndParams) == 0x50, "CSndParams size must be 0x50");
 
   /**
    * Address: 0x004E4A80 (FUN_004E4A80, func_NewCSndParams)

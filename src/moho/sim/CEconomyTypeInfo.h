@@ -30,7 +30,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CEconomyTypeInfo) == 0x64, "CEconomyTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CEconomyTypeInfo) == 0x64, "CEconomyTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDD0B0 (FUN_00BDD0B0, register_CEconomyTypeInfo)

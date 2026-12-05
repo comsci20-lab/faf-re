@@ -45,7 +45,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(Sphere3fTypeInfo) == 0x64, "Sphere3fTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(Sphere3fTypeInfo) == 0x64, "Sphere3fTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC4950 (FUN_00BC4950, register_Sphere3fTypeInfo)

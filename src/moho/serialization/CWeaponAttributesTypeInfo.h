@@ -46,7 +46,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CWeaponAttributesTypeInfo) == 0x64, "CWeaponAttributesTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CWeaponAttributesTypeInfo) == 0x64, "CWeaponAttributesTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD87B0 (FUN_00BD87B0, static-init lane)

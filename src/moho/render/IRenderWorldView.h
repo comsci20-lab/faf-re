@@ -172,5 +172,5 @@ namespace moho
     ~IRenderWorldView() {}
   };
 
-  static_assert(sizeof(IRenderWorldView) == 0x04, "IRenderWorldView size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(IRenderWorldView) == 0x04, "IRenderWorldView size must be 0x04");
 } // namespace moho

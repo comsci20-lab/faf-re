@@ -21,7 +21,7 @@ namespace
     float z;
   };
 
-  static_assert(sizeof(BoxVertex) == 0x0C, "BoxVertex size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(BoxVertex) == 0x0C, "BoxVertex size must be 0x0C");
 
   // .rdata 0x00DFEA50, copied into the vertex buffer by 0x007D05D0
   // (`rep movsd`, 0x18 dwords, at 0x007D072B).

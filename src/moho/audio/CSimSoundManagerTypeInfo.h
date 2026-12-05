@@ -64,5 +64,5 @@ namespace moho
    */
   void register_CSimSoundManagerTypeInfo();
 
-  static_assert(sizeof(CSimSoundManagerTypeInfo) == 0x64, "CSimSoundManagerTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CSimSoundManagerTypeInfo) == 0x64, "CSimSoundManagerTypeInfo size must be 0x64");
 } // namespace moho

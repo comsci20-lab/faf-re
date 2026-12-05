@@ -55,8 +55,8 @@ namespace gpg::gal
     std::shared_ptr<Texture> texture_;   // +0x0C
   };
 
-  static_assert(offsetof(CursorContext, hotspotX_) == 0x04, "CursorContext::hotspotX_ offset must be 0x04");
-  static_assert(offsetof(CursorContext, hotspotY_) == 0x08, "CursorContext::hotspotY_ offset must be 0x08");
-  static_assert(offsetof(CursorContext, texture_) == 0x0C, "CursorContext::texture_ offset must be 0x0C");
-  static_assert(sizeof(CursorContext) == 0x14, "CursorContext size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CursorContext, hotspotX_) == 0x04, "CursorContext::hotspotX_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CursorContext, hotspotY_) == 0x08, "CursorContext::hotspotY_ offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CursorContext, texture_) == 0x0C, "CursorContext::texture_ offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CursorContext) == 0x14, "CursorContext size must be 0x14");
 } // namespace gpg::gal

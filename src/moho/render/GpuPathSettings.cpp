@@ -139,7 +139,8 @@ namespace moho
     /** Engine addition: `ren_TextureAnisotropy` (see gpg/gal/effects/TextureFiltering.h). */
     TConVar<int> gTConVar_ren_TextureAnisotropy(
       "ren_TextureAnisotropy",
-      "Direct3D 12 and Vulkan: anisotropic filtering (2-16) for the tiled textures the effects sample trilinearly - "
+      "Direct3D 11, 12 and Vulkan: anisotropic filtering (2-16) for the tiled textures the effects sample trilinearly "
+      "- "
       "terrain layers, unit albedo, normal and specular maps - so ground and hulls seen at a slant stay sharp; 0 keeps "
       "the effects' own filtering. 8 by default. Applies at the next draw of each effect.",
       &gpg::gal::effects::gTextureAnisotropy
@@ -204,6 +205,15 @@ namespace moho
       "without mip levels) in the shader cache directory and read them back in later sessions (1, the default), or "
       "decode every time (0).",
       &gpg::gal::imaging::gTextureDecodeCache
+    );
+
+    /** Engine addition: `ren_TextureCacheWarm` (see gpg/gal/backends/common/ImageCodec.h). */
+    TConVar<bool> gTConVar_ren_TextureCacheWarm(
+      "ren_TextureCacheWarm",
+      "Direct3D 12 / Vulkan on Windows: open every cached texture once on a background thread when the cache is first "
+      "read (1, the default), so the virus scanner's check of each file (5-10 ms) is not paid by the frame that first "
+      "draws it (0). Read once.",
+      &gpg::gal::imaging::gTextureCacheWarm
     );
   } // namespace
 

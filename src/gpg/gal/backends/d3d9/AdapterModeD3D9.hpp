@@ -44,8 +44,11 @@ namespace gpg::gal
     std::uint32_t refreshRate_ = 0; // +0x0C
   };
 
-  static_assert(offsetof(AdapterModeD3D9, width_) == 0x04, "AdapterModeD3D9::width_ offset must be 0x04");
-  static_assert(offsetof(AdapterModeD3D9, height_) == 0x08, "AdapterModeD3D9::height_ offset must be 0x08");
-  static_assert(offsetof(AdapterModeD3D9, refreshRate_) == 0x0C, "AdapterModeD3D9::refreshRate_ offset must be 0x0C");
-  static_assert(sizeof(AdapterModeD3D9) == 0x10, "AdapterModeD3D9 size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(AdapterModeD3D9, width_) == 0x04, "AdapterModeD3D9::width_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(AdapterModeD3D9, height_) == 0x08, "AdapterModeD3D9::height_ offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
+    offsetof(AdapterModeD3D9, refreshRate_) == 0x0C,
+    "AdapterModeD3D9::refreshRate_ offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(AdapterModeD3D9) == 0x10, "AdapterModeD3D9 size must be 0x10");
 } // namespace gpg::gal

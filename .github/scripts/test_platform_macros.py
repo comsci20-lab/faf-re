@@ -24,6 +24,8 @@ class CheckLine(unittest.TestCase):
         self.assertTrue(self.refused("#if FAFRE_PLATFORM_LINUX"))
         self.assertTrue(self.refused("#elif FAFRE_PLATFORM_MACOS"))
         self.assertTrue(self.refused("#if !FAFRE_PLATFORM_LINUX"))
+        self.assertTrue(self.refused("#if FAFRE_PLATFORM_ANDROID"))
+        self.assertFalse(self.refused("#if !FAFRE_PLATFORM_ANDROID // bionic has no execinfo.h"))
         self.assertFalse(self.refused("#if FAFRE_PLATFORM_LINUX // MSG_NOSIGNAL"))
         self.assertFalse(self.refused("#if FAFRE_PLATFORM_MACOS /* Mach ports */"))
 

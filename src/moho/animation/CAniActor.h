@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/PlatformDefines.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -162,6 +163,13 @@ namespace moho
     [[nodiscard]] bool AllEnabledManipulators(bool (*test)(const IAniManipulator& manipulator)) const;
 
     /**
+     * Engine addition (`sim_PoseLoadEarly`): asks for the memory the manipulator update reads, a step at a time, so
+     * it arrives while the unit moves. Stage 0: the actor; 1: its pose and first manipulator; 2: the next ones. Only
+     * prefetches: nothing is read that the actor does not own.
+     */
+    void LoadForUpdate(int stage) const noexcept;
+
+    /**
      * Address: 0x0063AD40 (FUN_0063AD40, Moho::CAniActor::ResolveBoneIndex)
      *
      * What it does:
@@ -220,6 +228,12 @@ namespace moho
     std::shared_ptr<CAniPose> mPose;                           // +0x00
     std::shared_ptr<CAniPose> mPriorPose;                      // +0x08
     TDatList<IAniManipulator, void> mManipulatorsByPrecedence; // +0x10
+#if FAFRE_ARCH_64BIT
+    /// Engine addition: `mPose` has the binary lane's bone count. Kept so that asking does not read the pose, which a
+    /// worker has just written; every assignment of `mPose` is followed by RememberPoseLane.
+    bool mPoseInBinaryLane = false;
+#endif
+    void RememberPoseLane() noexcept;
   };
 
   /**
@@ -293,12 +307,12 @@ namespace moho
    */
   void register_CAniActorSerializer();
 
-  static_assert(offsetof(CAniActor, mPose) == 0x00, "CAniActor::mPose offset must be 0x00");
-  static_assert(offsetof(CAniActor, mPriorPose) == 0x08, "CAniActor::mPriorPose offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAniActor, mPose) == 0x00, "CAniActor::mPose offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CAniActor, mPriorPose) == 0x08, "CAniActor::mPriorPose offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAniActor, mManipulatorsByPrecedence) == 0x10,
     "CAniActor::mManipulatorsByPrecedence offset must be 0x10"
   );
-  static_assert(sizeof(CAniActor) == 0x18, "CAniActor size must be 0x18");
-  static_assert(sizeof(CAniActorTypeInfo) == 0x64, "CAniActorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAniActor) == 0x18, "CAniActor size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CAniActorTypeInfo) == 0x64, "CAniActorTypeInfo size must be 0x64");
 } // namespace moho

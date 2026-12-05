@@ -36,6 +36,6 @@ namespace moho
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(CounterIntelExtractor) == 0x04, "CounterIntelExtractor size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CounterIntelExtractor) == 0x04, "CounterIntelExtractor size must be 0x04");
 #endif
 } // namespace moho

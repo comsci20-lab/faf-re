@@ -43,5 +43,5 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(IEffectManagerTypeInfo) == 0x64, "IEffectManagerTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IEffectManagerTypeInfo) == 0x64, "IEffectManagerTypeInfo size must be 0x64");
 } // namespace moho

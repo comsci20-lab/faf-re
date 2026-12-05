@@ -8,6 +8,7 @@
 #include <memory>
 #include <new>
 #include <type_traits>
+#include <utility>
 
 namespace gpg::core
 {
@@ -1518,7 +1519,7 @@ namespace gpg::core
     }
   };
 
-  static_assert(sizeof(FastVectorInline<int>) == 0x10, "FastVectorInline<T> must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(FastVectorInline<int>) == 0x10, "FastVectorInline<T> must be 0x10");
 
   /**
    * Small-buffer optimized vector: `FastVectorInline<T>`'s head plus the
@@ -2119,6 +2120,25 @@ namespace gpg::core
       if (this->end_ != nullptr) {
         ::new (static_cast<void*>(this->end_)) T(value);
       }
+      ++this->end_;
+    }
+
+    /**
+     * Engine addition: `push_back(T{args...})` without the temporary while there is room. The element is built
+     * straight in its slot; the full case goes through `push_back` as before. A small aggregate built on the stack in
+     * pieces and then copied whole is read back before its pieces reach memory, which stalls the copy on every
+     * call (the path search's neighbour lists, 8-byte `{cell, cost}`).
+     */
+    template <class... Args>
+    void emplace_back(
+      Args&&... args
+    )
+    {
+      if (this->end_ == this->capacity_ || this->end_ == nullptr) {
+        push_back(T{std::forward<Args>(args)...});
+        return;
+      }
+      ::new (static_cast<void*>(this->end_)) T{std::forward<Args>(args)...};
       ++this->end_;
     }
 
@@ -3866,13 +3886,13 @@ namespace gpg::core
     }
   } // namespace legacy
 
-  static_assert(sizeof(FastVector<int>) == 0x0C, "FastVector<int> must be 0x0C (start/end/cap)");
-  static_assert(sizeof(FastVectorN<int, 4>) == 0x20, "FastVectorN<int,4> must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(FastVector<int>) == 0x0C, "FastVector<int> must be 0x0C (start/end/cap)");
+  FAF_LAYOUT_ASSERT(sizeof(FastVectorN<int, 4>) == 0x20, "FastVectorN<int,4> must be 0x20");
+  FAF_LAYOUT_ASSERT(
     sizeof(FastVectorN<std::uint32_t, 4>) == 0x20,
     "FastVectorN<uint,4> must be 0x20 (start/end/cap/originalVec + 4 inline uints; FUN_006E5720 ctor lane)"
   );
-  static_assert(sizeof(FastVectorN<char, 64>) == 0x50, "FastVectorN<char,64> must be 0x50");
+  FAF_LAYOUT_ASSERT(sizeof(FastVectorN<char, 64>) == 0x50, "FastVectorN<char,64> must be 0x50");
 
 } // namespace gpg::core
 

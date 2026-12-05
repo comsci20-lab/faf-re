@@ -29,7 +29,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(IArmyTypeInfo) == 0x64, "IArmyTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IArmyTypeInfo) == 0x64, "IArmyTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00550AC0 (FUN_00550AC0, preregister_IArmyTypeInfo)

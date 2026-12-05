@@ -126,39 +126,51 @@ namespace moho
     [[nodiscard]] float GetDamage() const;
   };
 
-  static_assert(offsetof(CWeaponAttributes, mBlueprint) == 0x00, "CWeaponAttributes::mBlueprint offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWeaponAttributes, mBlueprint) == 0x00,
+    "CWeaponAttributes::mBlueprint offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mFiringTolerance) == 0x04,
     "CWeaponAttributes::mFiringTolerance offset must be 0x04"
   );
-  static_assert(offsetof(CWeaponAttributes, mRateOfFire) == 0x08, "CWeaponAttributes::mRateOfFire offset must be 0x08");
-  static_assert(offsetof(CWeaponAttributes, mMinRadius) == 0x0C, "CWeaponAttributes::mMinRadius offset must be 0x0C");
-  static_assert(offsetof(CWeaponAttributes, mMaxRadius) == 0x10, "CWeaponAttributes::mMaxRadius offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWeaponAttributes, mRateOfFire) == 0x08,
+    "CWeaponAttributes::mRateOfFire offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWeaponAttributes, mMinRadius) == 0x0C,
+    "CWeaponAttributes::mMinRadius offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWeaponAttributes, mMaxRadius) == 0x10,
+    "CWeaponAttributes::mMaxRadius offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMinRadiusSq) == 0x14,
     "CWeaponAttributes::mMinRadiusSq offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMaxRadiusSq) == 0x18,
     "CWeaponAttributes::mMaxRadiusSq offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMaxHeightDiff) == 0x1C,
     "CWeaponAttributes::mMaxHeightDiff offset must be 0x1C"
   );
-  static_assert(offsetof(CWeaponAttributes, mType) == 0x20, "CWeaponAttributes::mType offset must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWeaponAttributes, mType) == 0x20, "CWeaponAttributes::mType offset must be 0x20");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mDamageRadius) == 0x3C,
     "CWeaponAttributes::mDamageRadius offset must be 0x3C"
   );
-  static_assert(offsetof(CWeaponAttributes, mDamage) == 0x40, "CWeaponAttributes::mDamage offset must be 0x40");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWeaponAttributes, mDamage) == 0x40, "CWeaponAttributes::mDamage offset must be 0x40");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mUnknown_0044) == 0x44,
     "CWeaponAttributes::mUnknown_0044 offset must be 0x44"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mUnknown_0048) == 0x48,
     "CWeaponAttributes::mUnknown_0048 offset must be 0x48"
   );
-  static_assert(sizeof(CWeaponAttributes) == 0x4C, "CWeaponAttributes size must be 0x4C");
+  FAF_LAYOUT_ASSERT(sizeof(CWeaponAttributes) == 0x4C, "CWeaponAttributes size must be 0x4C");
 } // namespace moho

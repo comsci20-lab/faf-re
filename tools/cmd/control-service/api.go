@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -26,6 +27,43 @@ type server struct {
 	ctx     context.Context // the service's lifetime
 	// httpClient is used for the OpenID provider (tests swap it).
 	httpClient *http.Client
+
+	// names: the FAF names of access tokens' users (accessName).
+	namesMu sync.Mutex
+	names   map[int]accessNameEntry
+
+	// profiles: players' FAF profiles, read with their own access tokens (profiles.go).
+	profilesMu sync.Mutex
+	profiles   map[int]profileEntry
+}
+
+type accessNameEntry struct {
+	name  string
+	until time.Time
+}
+
+// accessName is an access token's user's FAF name for their lobbies and requests: the provider's userinfo answer
+// (oidcClient.accessTokenName), kept an hour per user; "FAF user <id>" while the provider gives none, asked again
+// after a minute.
+func (s *server) accessName(ctx context.Context, uid int, token string) string {
+	now := time.Now()
+	s.namesMu.Lock()
+	e, ok := s.names[uid]
+	s.namesMu.Unlock()
+	if ok && now.Before(e.until) {
+		return e.name
+	}
+	e = accessNameEntry{name: s.oidc.Load().accessTokenName(ctx, uid, token), until: now.Add(time.Hour)}
+	if e.name == "" {
+		e = accessNameEntry{name: fmt.Sprintf("FAF user %d", uid), until: now.Add(time.Minute)}
+	}
+	s.namesMu.Lock()
+	if s.names == nil {
+		s.names = map[int]accessNameEntry{}
+	}
+	s.names[uid] = e
+	s.namesMu.Unlock()
+	return e.name
 }
 
 func newServer(ctx context.Context, cfg *Config, cfgPath string, store Store) *server {
@@ -104,7 +142,8 @@ func (s *server) authenticate(r *http.Request) (Principal, error) {
 		if err != nil {
 			return Principal{}, fmt.Errorf("%w: %v", errSignIn, err)
 		}
-		return cfg.principal(uid, fmt.Sprintf("FAF user %d", uid), "access_token"), nil
+		s.noteProfile(uid, bearer)
+		return cfg.principal(uid, s.accessName(r.Context(), uid, bearer), "access_token"), nil
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
@@ -214,6 +253,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case strings.HasPrefix(rest, "requests/"):
 		s.requestRoute(w, r, who, strings.TrimPrefix(rest, "requests/"))
+	case strings.HasPrefix(rest, "players/") && r.Method == http.MethodGet:
+		s.playerRoute(w, cfg, who, strings.TrimPrefix(rest, "players/"))
 	case rest == "admin/reload" && r.Method == http.MethodPost:
 		if !who.Admin {
 			fail(w, http.StatusForbidden, errForbidden)

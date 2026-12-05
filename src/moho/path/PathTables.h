@@ -136,7 +136,7 @@ namespace moho
   private:
     std::unique_ptr<Impl> mImpl;
   };
-  static_assert(sizeof(PathQueue) == 0x04, "PathQueue size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(PathQueue) == 0x04, "PathQueue size must be 0x04");
 } // namespace moho
 
 namespace moho
@@ -211,5 +211,5 @@ namespace moho
     Impl* mImpl;
   };
 
-  static_assert(sizeof(PathTables) == 0x4, "PathTables size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(PathTables) == 0x4, "PathTables size must be 0x4");
 } // namespace moho

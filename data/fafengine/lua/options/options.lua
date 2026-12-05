@@ -116,6 +116,208 @@ do
                 },
             },
         })
+        Add({
+            title = "Planned factory pre-orders",
+            key = 'factory_preorders',
+            type = 'toggle',
+            default = 1,
+            tip = "Allow selecting planned factories under construction to queue production orders, set rally points, and toggle repeat build ahead of time.",
+            set = function(key, value, startup)
+                if value ~= 0 then
+                    value = 1
+                end
+                ConExecute("ui_FactoryPreOrders " .. tostring(value))
+            end,
+            custom = {
+                states = {
+                    {text = "<LOC _On>", key = 1},
+                    {text = "<LOC _Off>", key = 0},
+                },
+            },
+        })
+    end
+end
+
+-- Transport cargo pre-orders and drop ghosts (ui_TransportPreOrders):
+do
+    local command = 'ui_TransportPreOrders'
+    local function Supported()
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local gameplay = options and options.gameplay
+    if Supported() and gameplay and gameplay.items and not HasOptionKey(gameplay.items, 'transport_preorders') then
+        local entry = {
+            title = "Transport Cargo Pre-orders",
+            key = 'transport_preorders',
+            type = 'toggle',
+            default = 1,
+            tip = "Allow issuing pre-orders and previewing drop ghosts for units inside transports.",
+            set = function(key, value, startup)
+                -- A missing or malformed preference takes the default (on).
+                if value ~= 0 and value ~= 1 then
+                    value = 1
+                end
+                ConExecute("ui_TransportPreOrders " .. tostring(value))
+            end,
+            custom = {
+                states = {
+                    { text = "<LOC _On>", key = 1 },
+                    { text = "<LOC _Off>", key = 0 },
+                },
+            },
+        }
+
+        local position = table.getn(gameplay.items) + 1
+        for index, item in ipairs(gameplay.items) do
+            if item.key == 'assist_to_upgrade' or item.title == '<LOC OPTIONS_0323>Commands' then
+                position = index + 1
+                break
+            end
+        end
+        table.insert(gameplay.items, position, entry)
+    end
+end
+
+-- Planned factory pre-orders (ui_FactoryPreOrders): off unless the player turns it on.
+do
+    local command = 'ui_FactoryPreOrders'
+    local function Supported()
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local gameplay = options and options.gameplay
+    if Supported() and gameplay and gameplay.items and not HasOptionKey(gameplay.items, 'factory_preorders') then
+        local entry = {
+            title = "Planned Factory Pre-orders",
+            key = 'factory_preorders',
+            type = 'toggle',
+            default = 0,
+            tip = "Select a factory an engineer is ordered to build before it is started, and give it build orders, "
+                .. "a rally point and repeat. They are sent to the factory when its construction starts.",
+            set = function(key, value, startup)
+                -- A missing or malformed preference takes the default (off).
+                if value ~= 1 then
+                    value = 0
+                end
+                ConExecute("ui_FactoryPreOrders " .. tostring(value))
+            end,
+            custom = {
+                states = {
+                    { text = "<LOC _On>", key = 1 },
+                    { text = "<LOC _Off>", key = 0 },
+                },
+            },
+        }
+
+        local position = table.getn(gameplay.items) + 1
+        for index, item in ipairs(gameplay.items) do
+            if item.key == 'transport_preorders' or item.key == 'assist_to_upgrade' then
+                position = index + 1
+                break
+            end
+        end
+        table.insert(gameplay.items, position, entry)
+    end
+end
+
+-- Queue editing from the game view (ui_QueueReorder, ui_QueueTakeFirstKeepsRest): client-only,
+-- sent as ordinary orders. Older executables have neither command, so neither option is shown.
+do
+    local function Supported(command)
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function Toggle(command, key, title, tip)
+        return {
+            title = title,
+            key = key,
+            type = 'toggle',
+            default = 1,
+            tip = tip,
+            set = function(key, value, startup)
+                -- A missing or malformed preference takes the default (on).
+                if value ~= 0 and value ~= 1 then
+                    value = 1
+                end
+                ConExecute(command .. " " .. tostring(value))
+            end,
+            custom = {
+                states = {
+                    { text = "<LOC _On>", key = 1 },
+                    { text = "<LOC _Off>", key = 0 },
+                },
+            },
+        }
+    end
+
+    local gameplay = options and options.gameplay
+    if gameplay and gameplay.items then
+        local entries = {}
+        if Supported('ui_QueueReorder') and not HasOptionKey(gameplay.items, 'queue_reorder') then
+            table.insert(entries, Toggle('ui_QueueReorder', 'queue_reorder', "Queue Editing",
+                "Hold Shift and Alt and right-click a queued order to make the selected units do it first. " ..
+                "Hold Alt when you drop a dragged order on another one to move it there in the queue. " ..
+                "Off while Alt forces attack-move."))
+        end
+        if Supported('ui_QueueTakeFirstKeepsRest') and not HasOptionKey(gameplay.items, 'queue_take_first_keeps_rest') then
+            table.insert(entries, Toggle('ui_QueueTakeFirstKeepsRest', 'queue_take_first_keeps_rest',
+                "Queue Editing: Keep Earlier Orders",
+                "On: an order done first goes to the front and the units keep the orders that were before it. " ..
+                "Off: those units drop the orders that were before it."))
+        end
+
+        local position = table.getn(gameplay.items) + 1
+        for index, item in ipairs(gameplay.items) do
+            if item.key == 'transport_preorders' or item.key == 'assist_to_upgrade' then
+                position = index + 1
+                if item.key == 'transport_preorders' then
+                    break
+                end
+            end
+        end
+        for offset, entry in ipairs(entries) do
+            table.insert(gameplay.items, position + offset - 1, entry)
+        end
     end
 end
 
@@ -250,9 +452,9 @@ end
 
 -- Ray-traced shadows (ren_RayTracedShadows) and ray-traced ambient occlusion (ren_RayAo), on Direct3D 12 and Vulkan
 -- devices that can trace rays. Shown only by an engine that has the commands, as the others.
--- Ray-traced shadows and the explosion and weapon lights are off until the player turns them on. Their keys changed
--- when the default went from on to off: the options screen saves every value, defaults too, so the old keys hold
--- 1 for everyone who ran a build that had them on.
+-- Ray-traced shadows, the ray-traced ambient light and the explosion and weapon lights are off until the player turns
+-- them on. Their keys changed when the default went from on to off: the options screen saves every value, defaults
+-- too, so the old keys hold 1 for everyone who ran a build that had them on.
 do
     local function Supported(command)
         -- The engine's Lua reports C functions as 'cfunction'.
@@ -283,11 +485,13 @@ do
         table.insert(video.items, position, {
             title = 'Ray-traced shadows',
             key = 'ray_traced_shadows_optin',
+            requiresRayTracing = true,
             type = 'toggle',
             default = 0,
-            tip = 'Sun shadows of the ground, units and buildings traced by ray: exact at every distance, and hills '
-                .. 'shade the ground. Needs a graphics card that can trace rays, on Direct3D 12 or Vulkan; '
-                .. 'elsewhere the shadow map stays.',
+            tip = 'Experimental. Sun shadows of the ground, units and buildings traced by ray instead of read from the shadow map: '
+                .. 'no map resolution, and hills shade the ground, within the range the shadow map covers. Needs a graphics card '
+                .. 'that can trace rays, on Direct3D 12 or Vulkan; elsewhere the shadow map stays. It replaces Shadow Filtering and '
+                .. 'the contact shadows while it is on, and can show dark patches on slopes at low sun.',
             set = function(key, value, startup)
                 ConExecute('ren_RayTracedShadows ' .. tostring(value))
             end,
@@ -301,9 +505,10 @@ do
         if Supported('ren_RayAo') then
             table.insert(video.items, position + 1, {
                 title = 'Ray-traced ambient light',
-                key = 'ray_traced_ao',
+                key = 'ray_traced_ao_optin',
+                requiresRayTracing = true,
                 type = 'toggle',
-                default = 1,
+                default = 0,
                 tip = 'With ray-traced shadows on: the shading of nooks, the ground around buildings and units '
                     .. 'under each other, traced by ray instead of read from the screen.',
                 set = function(key, value, startup)
@@ -324,47 +529,10 @@ do
                 type = 'toggle',
                 default = 0,
                 tip = 'Direct3D 12 and Vulkan: explosions, muzzle flashes, engines, projectiles and beams light the '
-                    .. 'ground and the units around them.',
+                    .. 'ground and the units around them (a simple screen-space version). It does nothing while the '
+                    .. '"Dynamic Lights" option is not Off: those lights, with shadows, replace it and the two never run together.',
                 set = function(key, value, startup)
                     ConExecute('ren_DynamicLights ' .. tostring(value))
-                end,
-                custom = {
-                    states = {
-                        { text = '<LOC _On>', key = 1 },
-                        { text = '<LOC _Off>', key = 0 },
-                    },
-                },
-            })
-        end
-        if Supported('ren_RayBounce') then
-            table.insert(video.items, math.min(position + 2, table.getn(video.items) + 1), {
-                title = 'Ray-traced bounce light',
-                key = 'ray_bounce_optin',
-                type = 'toggle',
-                default = 0,
-                tip = 'With ray-traced shadows on: light bounces once off the ground, cliffs and buildings onto what '
-                    .. 'stands next to them, in their own colour.',
-                set = function(key, value, startup)
-                    ConExecute('ren_RayBounce ' .. tostring(value))
-                end,
-                custom = {
-                    states = {
-                        { text = '<LOC _On>', key = 1 },
-                        { text = '<LOC _Off>', key = 0 },
-                    },
-                },
-            })
-        end
-        if Supported('ren_RayWaterReflections') then
-            table.insert(video.items, math.min(position + 2, table.getn(video.items) + 1), {
-                title = 'Ray-traced water reflections',
-                key = 'ray_water_optin',
-                type = 'toggle',
-                default = 0,
-                tip = 'With ray-traced shadows on: lakes and the sea reflect the hills, ground and units around them, '
-                    .. 'not only the sky.',
-                set = function(key, value, startup)
-                    ConExecute('ren_RayWaterReflections ' .. tostring(value))
                 end,
                 custom = {
                     states = {
@@ -377,11 +545,14 @@ do
         if Supported('ren_RaySunAngle') then
             table.insert(video.items, math.min(position + 2, table.getn(video.items) + 1), {
                 title = 'Soft ray-traced shadows',
-                key = 'ray_soft_shadows',
+                key = 'ray_soft_shadows_optin',
+                requiresRayTracing = true,
                 type = 'toggle',
-                default = 1,
+                default = 0,
                 tip = 'With ray-traced shadows on: the sun is a disc, not a point, so shadows are sharp where '
-                    .. 'they start and soften further from their caster.',
+                    .. 'they start and soften further from their caster. Costs several times the hard shadows '
+                    .. '(about 10 ms a frame on a Radeon RX 7900 XTX with a few hundred units on screen) and the '
+                    .. 'soft edge is grainy.',
                 set = function(key, value, startup)
                     ConExecute('ren_RaySunAngle ' .. ((value == 1) and '3' or '0'))
                 end,
@@ -396,70 +567,7 @@ do
     end
 end
 
--- Temporal anti-aliasing (ren_Taa), on Direct3D 12 and Vulkan: off until the player turns it on.
-do
-    local kind = type(ConTextMatches)
-    local supported = false
-    if kind == 'function' or kind == 'cfunction' then
-        local ok, matches = pcall(ConTextMatches, 'ren_Taa')
-        if ok and type(matches) == 'table' then
-            for _, name in ipairs(matches) do
-                if name == 'ren_Taa' then
-                    supported = true
-                end
-            end
-        end
-    end
-    local video = options and options.video
-    if supported and video and video.items then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'antialiasing' or item.key == 'fxaa_on' then
-                position = index + 1
-            end
-        end
-        table.insert(video.items, position, {
-            title = 'Temporal anti-aliasing',
-            key = 'taa',
-            type = 'toggle',
-            default = 0,
-            tip = 'Direct3D 12 and Vulkan: smooths edges and stops thin lines and far detail from crawling, by blending '
-                .. 'each frame with the last ones. Replaces FXAA while on.',
-            set = function(key, value, startup)
-                ConExecute('ren_Taa ' .. tostring(value))
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC _On>', key = 1 },
-                    { text = '<LOC _Off>', key = 0 },
-                },
-            },
-        })
-        -- ren_RenderScale: with temporal anti-aliasing, the world drawn smaller and rebuilt to full size.
-        table.insert(video.items, position + 1, {
-            title = 'Render resolution',
-            key = 'render_scale',
-            type = 'toggle',
-            default = 100,
-            tip = 'With temporal anti-aliasing on: draws the world at a lower resolution and rebuilds the full picture '
-                .. 'from the last frames. Faster on a slow graphics card, a little softer. The interface stays sharp.',
-            set = function(key, value, startup)
-                ConExecute('ren_RenderScale ' .. tostring((tonumber(value) or 100) / 100))
-            end,
-            custom = {
-                states = {
-                    { text = '100%', key = 100 },
-                    { text = '85%', key = 85 },
-                    { text = '75%', key = 75 },
-                    { text = '67%', key = 67 },
-                    { text = '50%', key = 50 },
-                },
-            },
-        })
-    end
-end
-
--- Sun shafts and height fog (ren_Atmosphere), on Direct3D 12 and Vulkan: off until the player turns it on.
+-- HDR lighting (ren_Hdr, ren_HdrCurve), on Direct3D 11, 12 and Vulkan: off until the player turns it on.
 do
     local function Supported(command)
         -- The engine's Lua reports C functions as 'cfunction'.
@@ -480,31 +588,114 @@ do
     end
 
     local video = options and options.video
-    if video and video.items and Supported('ren_Atmosphere') then
+    if video and video.items and Supported('ren_Hdr') then
         local position = table.getn(video.items) + 1
         for index, item in ipairs(video.items) do
-            if item.key == 'dynamic_lights_optin' or item.key == 'ray_soft_shadows' or item.key == 'ray_traced_ao'
-                or item.key == 'ray_traced_shadows_optin' or item.key == 'shadow_resolution' then
+            if item.key == 'atmosphere' then
                 position = index + 1
             end
         end
         table.insert(video.items, position, {
-            title = 'Sun shafts and height fog',
-            key = 'atmosphere',
+            title = 'HDR lighting',
+            key = 'hdr',
+            follows = 'atmosphere',
             type = 'toggle',
             default = 0,
-            tip = 'Direct3D 12 and Vulkan: a light haze over the low ground and water, lit by the sun, darker where '
-                .. 'hills shade it. Never thick enough to hide units.',
+            tip = 'Direct3D 12 and Vulkan: the world is lit with room above white, so explosions, the sun and bright '
+                .. 'lights keep their detail. Soft changes only the brightest parts; Film shapes the whole picture like a film camera, '
+                .. 'which also shifts the colours of selection brackets and range rings.',
             set = function(key, value, startup)
-                ConExecute('ren_Atmosphere ' .. tostring(value))
+                local mode = tonumber(value) or 0
+                if mode == 2 then
+                    ConExecute('ren_HdrCurve 2')
+                elseif mode == 1 then
+                    ConExecute('ren_HdrCurve 1')
+                end
+                ConExecute('ren_Hdr ' .. (mode > 0 and '1' or '0'))
             end,
             custom = {
                 states = {
-                    { text = '<LOC _On>', key = 1 },
+                    { text = 'Soft', key = 2 },
+                    { text = 'Film', key = 1 },
                     { text = '<LOC _Off>', key = 0 },
                 },
             },
         })
+    end
+end
+
+-- Computed sky and clouds (ren_SkySim, ren_Clouds), and weather (ren_Weather), on Direct3D 12 and Vulkan: off until
+-- the player turns them on.
+do
+    local function Supported(command)
+        -- The engine's Lua reports C functions as 'cfunction'.
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local video = options and options.video
+    if video and video.items and Supported('ren_SkySim') then
+        local position = table.getn(video.items) + 1
+        for index, item in ipairs(video.items) do
+            if item.key == 'hdr' or item.key == 'atmosphere' then
+                position = index + 1
+            end
+        end
+        table.insert(video.items, position, {
+            title = 'Sky',
+            key = 'sky_sim',
+            follows = 'hdr',
+            type = 'toggle',
+            default = 0,
+            tip = 'Direct3D 12 and Vulkan: a sky lit by the map\'s sun, in the map\'s own colours, with or without '
+                .. 'clouds. Clouds show only above the horizon, never over the battlefield.',
+            set = function(key, value, startup)
+                local mode = tonumber(value) or 0
+                ConExecute('ren_Clouds ' .. (mode == 2 and '1' or '0'))
+                ConExecute('ren_SkySim ' .. (mode > 0 and '1' or '0'))
+            end,
+            custom = {
+                states = {
+                    { text = 'With clouds', key = 2 },
+                    { text = 'Clear', key = 1 },
+                    { text = 'Classic', key = 0 },
+                },
+            },
+        })
+        if Supported('ren_Weather') then
+            table.insert(video.items, position + 1, {
+                title = 'Weather',
+                key = 'weather',
+                follows = 'sky_sim',
+                type = 'toggle',
+                default = 0,
+                tip = 'Direct3D 12 and Vulkan: rain, snow or a storm on any map, seen only by you. Wet ground and snow '
+                    .. 'build up over a minute. Fades out when zoomed far out so units stay easy to see.',
+                set = function(key, value, startup)
+                    ConExecute('ren_Weather ' .. tostring(tonumber(value) or 0))
+                end,
+                custom = {
+                    states = {
+                        { text = 'Rain', key = 1 },
+                        { text = 'Snow', key = 2 },
+                        { text = 'Storm', key = 3 },
+                        { text = '<LOC _Off>', key = 0 },
+                    },
+                },
+            })
+        end
     end
 end
 
@@ -539,6 +730,7 @@ do
         table.insert(video.items, position, {
             title = 'Detailed water',
             key = 'water_detail',
+            follows = 'atmosphere',
             type = 'toggle',
             default = 1,
             tip = 'Direct3D 12 and Vulkan, high fidelity: rolling waves, a sun path and sparkles on the water, clear '
@@ -556,264 +748,16 @@ do
     end
 end
 
--- Texture filtering (ren_TextureAnisotropy), on Direct3D 12 and Vulkan: anisotropic filtering for the tiled ground
--- and unit textures. Shown only by an engine that has the command, as the ones below.
-do
-    local command = 'ren_TextureAnisotropy'
-    local function Supported()
-        -- The engine's Lua reports C functions as 'cfunction'.
-        local kind = type(ConTextMatches)
-        if kind ~= 'function' and kind ~= 'cfunction' then
-            return false
-        end
-        local ok, matches = pcall(ConTextMatches, command)
-        if not ok or type(matches) ~= 'table' then
-            return false
-        end
-        for _, name in ipairs(matches) do
-            if name == command then
-                return true
-            end
-        end
-        return false
-    end
+-- Texture filtering (texture_anisotropy), anti-aliasing (fxaa_on), temporal anti-aliasing (taa), sharpening
+-- (sharpen_level), colour grading (grade_on), the wide glow (bloom_wide_level), the render scale (render_scale), sun
+-- shafts and height fog (atmosphere) and the ray-traced bounce light and water reflections (ray_bounce_optin,
+-- ray_water_optin) are Options > Video entries of the render feature registry (src/moho/render/ImageQualityFeatures.cpp, optionslogic.lua), which lists each for the graphics
+-- API that is running. The ones that were Lua blocks here keep their option keys and number keys, so saved profiles keep working.
 
-    local video = options and options.video
-    if video and video.items and Supported() then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'texture_level' then
-                position = index + 1
-            end
-        end
-        -- Option values are levels, so a saved preference never reaches the command as text.
-        local levels = { [0] = '0', [1] = '4', [2] = '8', [3] = '16' }
-        table.insert(video.items, position, {
-            title = 'Texture filtering',
-            key = 'texture_anisotropy',
-            type = 'toggle',
-            default = 2,
-            tip = 'Keeps ground and unit textures sharp when seen at a slant (anisotropic filtering). '
-                .. 'Direct3D 12 and Vulkan only.',
-            set = function(key, value, startup)
-                ConExecute(command .. ' ' .. (levels[value] or levels[2]))
-            end,
-            custom = {
-                states = {
-                    { text = 'Trilinear', key = 0 },
-                    { text = '4x', key = 1 },
-                    { text = '8x', key = 2 },
-                    { text = '16x', key = 3 },
-                },
-            },
-        })
-    end
-end
-
--- Ambient occlusion (ren_Ao), on Direct3D 12 and Vulkan. Shown only by an engine that has the command,
--- as the splat limit above.
-do
-    local command = 'ren_Ao'
-    local function Supported()
-        -- The engine's Lua reports C functions as 'cfunction'.
-        local kind = type(ConTextMatches)
-        if kind ~= 'function' and kind ~= 'cfunction' then
-            return false
-        end
-        local ok, matches = pcall(ConTextMatches, command)
-        if not ok or type(matches) ~= 'table' then
-            return false
-        end
-        for _, name in ipairs(matches) do
-            if name == command then
-                return true
-            end
-        end
-        return false
-    end
-
-    local video = options and options.video
-    if video and video.items and Supported() then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'shadow_resolution' then
-                position = index + 1
-            end
-        end
-        table.insert(video.items, position, {
-            title = 'Ambient occlusion',
-            key = 'ambient_occlusion',
-            type = 'toggle',
-            default = -1,
-            tip = 'Darkens creases and the ground under units. Direct3D 12 and Vulkan only; other renderers keep the original look.',
-            set = function(key, value, startup)
-                if value ~= 0 and value ~= -1 then
-                    value = -1
-                end
-                ConExecute(command .. ' ' .. tostring(value))
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC _On>', key = -1 },
-                    { text = '<LOC _Off>', key = 0 },
-                },
-            },
-        })
-    end
-end
-
--- FXAA (ren_Fxaa) on Direct3D 12 and Vulkan, which list no multisampled anti-aliasing. Shown only by an
--- engine that has the command.
-do
-    local command = 'ren_Fxaa'
-    local function Supported()
-        -- The engine's Lua reports C functions as 'cfunction'.
-        local kind = type(ConTextMatches)
-        if kind ~= 'function' and kind ~= 'cfunction' then
-            return false
-        end
-        local ok, matches = pcall(ConTextMatches, command)
-        if not ok or type(matches) ~= 'table' then
-            return false
-        end
-        for _, name in ipairs(matches) do
-            if name == command then
-                return true
-            end
-        end
-        return false
-    end
-
-    local video = options and options.video
-    if video and video.items and Supported() then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'antialiasing' then
-                position = index + 1
-            end
-        end
-        table.insert(video.items, position, {
-            title = 'Anti-aliasing (FXAA)',
-            -- 'fxaa' held -1 (Automatic, which followed the Anti-Aliasing setting) before FXAA was on by default.
-            key = 'fxaa_on',
-            type = 'toggle',
-            default = 1,
-            tip = 'Smooths jagged edges on Direct3D 12 and Vulkan. Other renderers ignore it.',
-            set = function(key, value, startup)
-                if value ~= 0 then
-                    value = 1
-                end
-                ConExecute(command .. ' ' .. tostring(value))
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC _On>', key = 1 },
-                    { text = '<LOC _Off>', key = 0 },
-                },
-            },
-        })
-    end
-end
-
--- Sharpening (ren_Sharpen) and colour grading (ren_Grade) on Direct3D 12 and Vulkan, after FXAA. Shown only by an
--- engine that has the commands.
-do
-    local function Supported(command)
-        -- The engine's Lua reports C functions as 'cfunction'.
-        local kind = type(ConTextMatches)
-        if kind ~= 'function' and kind ~= 'cfunction' then
-            return false
-        end
-        local ok, matches = pcall(ConTextMatches, command)
-        if not ok or type(matches) ~= 'table' then
-            return false
-        end
-        for _, name in ipairs(matches) do
-            if name == command then
-                return true
-            end
-        end
-        return false
-    end
-
-    local video = options and options.video
-    if video and video.items and Supported('ren_Sharpen') and Supported('ren_Grade') then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'fxaa_on' then
-                position = index + 1
-            end
-        end
-        -- Option values are levels, not the strength itself, so a saved preference never reaches the command as text.
-        local sharpness = { [0] = '0', [1] = '0.25', [2] = '0.5', [3] = '1' }
-        table.insert(video.items, position, {
-            title = 'Sharpening',
-            key = 'sharpen_level',
-            type = 'toggle',
-            default = 2,
-            tip = 'Brings back edge and texture detail that FXAA and scaling soften. Direct3D 12 and Vulkan only.',
-            set = function(key, value, startup)
-                ConExecute('ren_Sharpen ' .. (sharpness[value] or sharpness[2]))
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC _Off>', key = 0 },
-                    { text = '<LOC _Low>', key = 1 },
-                    { text = '<LOC _Medium>', key = 2 },
-                    { text = '<LOC _High>', key = 3 },
-                },
-            },
-        })
-        table.insert(video.items, position + 1, {
-            title = 'Colour grading',
-            key = 'grade_on',
-            type = 'toggle',
-            default = 1,
-            tip = 'Livelier dull colours and slightly deeper contrast; team colours stay as they are. Direct3D 12 and Vulkan only.',
-            set = function(key, value, startup)
-                if value ~= 0 then
-                    value = 1
-                end
-                ConExecute('ren_Grade ' .. tostring(value))
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC _On>', key = 1 },
-                    { text = '<LOC _Off>', key = 0 },
-                },
-            },
-        })
-    end
-
-    -- Wide glow (ren_BloomWide), after FAF's own bloom options when they are listed (FAF ships Bloom Render off).
-    if video and video.items and Supported('ren_BloomWide') then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'bloom_render' or item.key == 'bloom_intensity' or item.key == 'grade_on' then
-                position = index + 1
-            end
-        end
-        local strength = { [0] = '0', [1] = '1', [2] = '2' }
-        table.insert(video.items, position, {
-            title = 'Wide glow',
-            key = 'bloom_wide_level',
-            type = 'toggle',
-            default = 0,
-            tip = 'A soft, wide halo around lights, explosions and shields, added to the bloom. Needs Bloom Render. '
-                .. 'Direct3D 12 and Vulkan only.',
-            set = function(key, value, startup)
-                ConExecute('ren_BloomWide ' .. (strength[value] or strength[0]))
-            end,
-            custom = {
-                states = {
-                    { text = '<LOC _Off>', key = 0 },
-                    { text = 'Normal', key = 1 },
-                    { text = 'Strong', key = 2 },
-                },
-            },
-        })
-    end
-end
+-- Ambient occlusion: the entry (key 'ambient_occlusion') is built from the engine's render feature registry
+-- (src/moho/render/AmbientOcclusion.cpp, optionslogic.lua) for the graphics API that runs, one option for every
+-- occlusion kernel: Off, Standard (ren_Ao's own, the old On), and the GTAO levels Low, Medium and High. The keys of
+-- Off ("0") and Standard ("-1") are the values the old On / Off toggle stored.
 
 -- Interface text (ren_MsdfText, ren_MsdfTextMinSize), on every renderer: smooth text from MSDF atlases, smooth text
 -- with the small sizes on the original Windows (GDI) glyphs, or the original glyphs everywhere. A mod's own font has
@@ -915,5 +859,284 @@ do
                 end
             end
         end
+    end
+end
+
+-- Reduce motion (/fafengine/modules/lua/ui/launcher/anim.lua): the launcher's page, dialog, list and hover animations
+-- put at their end at once. After the interface scale entries, where the interface's own settings are.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'fafre_reduce_motion') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'ui_scale_auto' or (item.key == 'ui_scale' and not at) then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Reduce motion",
+                    key = 'fafre_reduce_motion',
+                    type = 'toggle',
+                    default = false,
+                    custom = {
+                        states = {
+                            { text = "<LOC _Off>", key = false },
+                            { text = "<LOC _On>", key = true },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Battle behind the launcher (/fafengine/modules/lua/ui/launcher/battle.lua): AI armies fight on a small map behind
+-- the launcher's pages. Off gives the menu movie back. After Reduce motion.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'fafre_menu_battle') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'fafre_reduce_motion' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Battle behind the launcher",
+                    key = 'fafre_menu_battle',
+                    type = 'toggle',
+                    default = true,
+                    custom = {
+                        states = {
+                            { text = "<LOC _On>", key = true },
+                            { text = "<LOC _Off>", key = false },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Updates of this engine (/fafengine/modules/lua/ui/launcher/updates.lua): on, a new release downloads by itself
+-- and installs when the game closes; off, the launcher only says one is out. After the battle behind the launcher.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'fafre_auto_update') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'fafre_menu_battle' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Update automatically",
+                    key = 'fafre_auto_update',
+                    type = 'toggle',
+                    default = true,
+                    custom = {
+                        states = {
+                            { text = "<LOC _On>", key = true },
+                            { text = "<LOC _Off>", key = false },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Water quality (ren_WaterQuality): the size of the reflection target and the filtered reflection and refraction lookups of the water.
+-- It takes effect at once: the water shader patch is always in the effect on the renderers that can run it, the tap counts are shader
+-- constants set every frame and the reflection target is made again when its size changes, so changing it needs no restart. Shown only
+-- by an engine that has the command, as the ones above.
+do
+    local command = 'ren_WaterQuality'
+    local function Supported()
+        -- The engine's Lua reports C functions as 'cfunction'.
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local video = options and options.video
+    if video and video.items and Supported() then
+        local position = table.getn(video.items) + 1
+        for index, item in ipairs(video.items) do
+            if item.key == 'texture_anisotropy' then
+                position = index + 1
+            end
+        end
+        -- Option values are levels, so a saved preference never reaches the command as text.
+        local levels = { [0] = '0', [1] = '1', [2] = '2', [3] = '3' }
+        table.insert(video.items, position, {
+            title = 'Water Quality',
+            key = 'water_quality',
+            type = 'toggle',
+            default = 1,
+            tip = 'Reflection and refraction of the water. Low draws the mirrored units at half the screen size and filters '
+                .. 'their lookup, Medium also filters the refraction and softens the shoreline, High draws the reflection at '
+                .. '1.5 times the screen size. Changes apply at once. Off is the shipped look.',
+            set = function(key, value, startup)
+                ConExecute(command .. ' ' .. (levels[value] or levels[1]))
+            end,
+            custom = {
+                states = {
+                    { text = 'Off (shipped)', key = 0 },
+                    { text = 'Low (half size)', key = 1 },
+                    { text = 'Medium', key = 2 },
+                    { text = 'High (1.5x)', key = 3 },
+                },
+            },
+        })
+    end
+end
+
+-- What the water shows of the scene around it (docs/WATER_REFLECTIONS.md): screen-space reflections and caustics on the sea bed. The water shader
+-- patch is always in the effect on the renderers that can run it and both are shader constants set every frame, so they change at once. Shown only
+-- by an engine that has the command, as the ones above.
+do
+    local function Supported(command)
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local video = options and options.video
+    if video and video.items then
+        local function Insert(item, afterKey)
+            local position = table.getn(video.items) + 1
+            for index, other in ipairs(video.items) do
+                if other.key == afterKey then
+                    position = index + 1
+                end
+            end
+            table.insert(video.items, position, item)
+        end
+
+        if Supported('ren_WaterSSR') then
+            local values = { [0] = '0', [1] = '1' }
+            Insert({
+                title = 'Water Reflections',
+                key = 'water_reflections',
+                type = 'toggle',
+                default = 1,
+                tip = 'Seen from a low camera, the water reflects the terrain, buildings and units around it (screen-space reflections), '
+                    .. 'not only the sky and the mirrored units. Changes apply at once.',
+                set = function(key, value, startup)
+                    ConExecute('ren_WaterSSR ' .. (values[value] or values[1]))
+                end,
+                custom = {
+                    states = {
+                        { text = '<LOC _Off>', key = 0 },
+                        { text = '<LOC _On>', key = 1 },
+                    },
+                },
+            }, 'water_quality')
+        end
+
+        if Supported('ren_WaterCaustics') then
+            local values = { [0] = '0', [1] = '25', [2] = '50', [3] = '100' }
+            Insert({
+                title = 'Water Caustics',
+                key = 'water_caustics',
+                type = 'toggle',
+                default = 2,
+                tip = 'Moving light patterns on the sea bed seen through shallow water. They follow the wave simulation. '
+                    .. 'Changes apply at once.',
+                set = function(key, value, startup)
+                    ConExecute('ren_WaterCaustics ' .. (values[value] or values[2]))
+                end,
+                custom = {
+                    states = {
+                        { text = '<LOC _Off>', key = 0 },
+                        { text = '<LOC _Low>', key = 1 },
+                        { text = '<LOC _Medium>', key = 2 },
+                        { text = '<LOC _High>', key = 3 },
+                    },
+                },
+            }, 'water_reflections')
+        end
+    end
+end
+
+-- Distant 3D sounds (`snd_DistantSounds`): 3D sounds stay audible at any zoom, still only where the
+-- player has explored (`snd_CheckLOS`), fading to the chosen level at a distance; 0 keeps the original.
+-- Local audio only. Older executables must neither show this option nor receive an unknown command
+-- when preferences are applied at startup.
+do
+    local command = 'snd_DistantSounds'
+    local function Supported()
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local sound = options and options.sound
+    if Supported() and sound and sound.items and not HasOptionKey(sound.items, 'snd_DistantSounds') then
+        table.insert(sound.items, {
+            title = "<LOC options_distant_sounds_title>Distant 3D Sounds Min Volume",
+            tip = "Keeps battle sounds audible when the camera is zoomed out or far away, in areas you have explored. "
+                .. "Sounds play at full volume up close and fade to this level at a distance, in place of each sound's own fade. "
+                .. "0: the original game's fades, and sounds beyond the camera's range are not played.",
+            key = 'snd_DistantSounds',
+            type = 'slider',
+            default = 0,
+            set = function(key, value, startup)
+                -- A missing or malformed preference takes the default (off).
+                value = tonumber(value) or 0
+                if value < 0 or value > 100 then
+                    value = 0
+                end
+                ConExecute(command .. " " .. tostring(value / 100))
+            end,
+            custom = {
+                min = 0,
+                max = 100,
+                inc = 5,
+            },
+        })
     end
 end

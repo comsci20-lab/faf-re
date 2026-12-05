@@ -63,9 +63,9 @@ namespace moho
   // Exception objects use the SDK's current MSVC CRT/std::string ABI.
 #if defined(_MSC_VER) && _ITERATOR_DEBUG_LEVEL == 0
 #if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_64BIT
-  static_assert(sizeof(XException) == 0x140, "XException size must be 0x140");
+  FAF_LAYOUT_ASSERT(sizeof(XException) == 0x140, "XException size must be 0x140");
 #else
-  static_assert(sizeof(XException) == 0xA8, "XException size must be 0xA8");
+  FAF_LAYOUT_ASSERT(sizeof(XException) == 0xA8, "XException size must be 0xA8");
 #endif
 #endif
 } // namespace moho

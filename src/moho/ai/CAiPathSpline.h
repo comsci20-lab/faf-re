@@ -96,10 +96,10 @@ namespace moho
     EPathPointState mState;   // +0x18
   };
 
-  static_assert(sizeof(CPathPoint) == 0x1C, "CPathPoint size must be 0x1C");
-  static_assert(offsetof(CPathPoint, mPosition) == 0x00, "CPathPoint::mPosition offset must be 0x00");
-  static_assert(offsetof(CPathPoint, mDirection) == 0x0C, "CPathPoint::mDirection offset must be 0x0C");
-  static_assert(offsetof(CPathPoint, mState) == 0x18, "CPathPoint::mState offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CPathPoint) == 0x1C, "CPathPoint size must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CPathPoint, mPosition) == 0x00, "CPathPoint::mPosition offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CPathPoint, mDirection) == 0x0C, "CPathPoint::mDirection offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CPathPoint, mState) == 0x18, "CPathPoint::mState offset must be 0x18");
 
   struct SteeringParams
   {
@@ -137,34 +137,40 @@ namespace moho
     float mRotateOnSpotThreshold;   // +0x3C
   };
 
-  static_assert(offsetof(SteeringParams, mMaxSpeed) == 0x00, "SteeringParams::mMaxSpeed offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mMaxSpeed) == 0x00, "SteeringParams::mMaxSpeed offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
     offsetof(SteeringParams, mMaxReverseSpeed) == 0x04,
     "SteeringParams::mMaxReverseSpeed offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SteeringParams, mMaxAcceleration) == 0x08,
     "SteeringParams::mMaxAcceleration offset must be 0x08"
   );
-  static_assert(offsetof(SteeringParams, mMaxBrake) == 0x0C, "SteeringParams::mMaxBrake offset must be 0x0C");
-  static_assert(offsetof(SteeringParams, mMaxSteer) == 0x10, "SteeringParams::mMaxSteer offset must be 0x10");
-  static_assert(offsetof(SteeringParams, mInvTurnRadius) == 0x14, "SteeringParams::mInvTurnRadius offset must be 0x14");
-  static_assert(offsetof(SteeringParams, mTurnRate) == 0x18, "SteeringParams::mTurnRate offset must be 0x18");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mMaxBrake) == 0x0C, "SteeringParams::mMaxBrake offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mMaxSteer) == 0x10, "SteeringParams::mMaxSteer offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SteeringParams, mInvTurnRadius) == 0x14,
+    "SteeringParams::mInvTurnRadius offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mTurnRate) == 0x18, "SteeringParams::mTurnRate offset must be 0x18");
+  FAF_LAYOUT_ASSERT(
     offsetof(SteeringParams, mTurnFacingRate) == 0x1C,
     "SteeringParams::mTurnFacingRate offset must be 0x1C"
   );
-  static_assert(offsetof(SteeringParams, mDeltaX) == 0x20, "SteeringParams::mDeltaX offset must be 0x20");
-  static_assert(offsetof(SteeringParams, mDeltaZ) == 0x24, "SteeringParams::mDeltaZ offset must be 0x24");
-  static_assert(offsetof(SteeringParams, mForwardXZ) == 0x28, "SteeringParams::mForwardXZ offset must be 0x28");
-  static_assert(offsetof(SteeringParams, mDistance) == 0x30, "SteeringParams::mDistance offset must be 0x30");
-  static_assert(offsetof(SteeringParams, mDistanceSq) == 0x34, "SteeringParams::mDistanceSq offset must be 0x34");
-  static_assert(offsetof(SteeringParams, mRotateOnSpot) == 0x38, "SteeringParams::mRotateOnSpot offset must be 0x38");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mDeltaX) == 0x20, "SteeringParams::mDeltaX offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mDeltaZ) == 0x24, "SteeringParams::mDeltaZ offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mForwardXZ) == 0x28, "SteeringParams::mForwardXZ offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mDistance) == 0x30, "SteeringParams::mDistance offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SteeringParams, mDistanceSq) == 0x34, "SteeringParams::mDistanceSq offset must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SteeringParams, mRotateOnSpot) == 0x38,
+    "SteeringParams::mRotateOnSpot offset must be 0x38"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SteeringParams, mRotateOnSpotThreshold) == 0x3C,
     "SteeringParams::mRotateOnSpotThreshold offset must be 0x3C"
   );
-  static_assert(sizeof(SteeringParams) == 0x40, "SteeringParams size must be 0x40");
+  FAF_LAYOUT_ASSERT(sizeof(SteeringParams) == 0x40, "SteeringParams size must be 0x40");
 
   /**
    * Address: 0x00698FF0 (FUN_00698FF0)
@@ -234,11 +240,14 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(sizeof(SCollisionInfo) == 0x1C, "SCollisionInfo size must be 0x1C");
-  static_assert(offsetof(SCollisionInfo, mUnit) == 0x00, "SCollisionInfo::mUnit offset must be 0x00");
-  static_assert(offsetof(SCollisionInfo, mPos) == 0x08, "SCollisionInfo::mPos offset must be 0x08");
-  static_assert(offsetof(SCollisionInfo, mCollisionType) == 0x14, "SCollisionInfo::mCollisionType offset must be 0x14");
-  static_assert(offsetof(SCollisionInfo, mTickGate) == 0x18, "SCollisionInfo::mTickGate offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(SCollisionInfo) == 0x1C, "SCollisionInfo size must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(SCollisionInfo, mUnit) == 0x00, "SCollisionInfo::mUnit offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SCollisionInfo, mPos) == 0x08, "SCollisionInfo::mPos offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SCollisionInfo, mCollisionType) == 0x14,
+    "SCollisionInfo::mCollisionType offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SCollisionInfo, mTickGate) == 0x18, "SCollisionInfo::mTickGate offset must be 0x18");
 
   /**
    * Address: 0x00596560 (FUN_00596560, sub_596560)
@@ -279,11 +288,11 @@ namespace moho
 
   using SPathSplineContinuationInfo = SContinueInfo;
 
-  static_assert(sizeof(SContinueInfo) == 0x28, "SContinueInfo size must be 0x28");
-  static_assert(offsetof(SContinueInfo, mOldPosition) == 0x00, "SContinueInfo::mOldPosition offset must be 0x00");
-  static_assert(offsetof(SContinueInfo, mOldDirection) == 0x0C, "SContinueInfo::mOldDirection offset must be 0x0C");
-  static_assert(offsetof(SContinueInfo, mOldVelocity) == 0x18, "SContinueInfo::mOldVelocity offset must be 0x18");
-  static_assert(offsetof(SContinueInfo, mState) == 0x24, "SContinueInfo::mState offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(SContinueInfo) == 0x28, "SContinueInfo size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SContinueInfo, mOldPosition) == 0x00, "SContinueInfo::mOldPosition offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SContinueInfo, mOldDirection) == 0x0C, "SContinueInfo::mOldDirection offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SContinueInfo, mOldVelocity) == 0x18, "SContinueInfo::mOldVelocity offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SContinueInfo, mState) == 0x24, "SContinueInfo::mState offset must be 0x24");
 
   class CAiPathSpline
   {
@@ -367,20 +376,23 @@ namespace moho
     std::uint32_t mTailWord;         // +0x274 (semantic unresolved)
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorN<CPathPoint, 20>) == 0x240,
     "FastVectorN<CPathPoint,20> size must be 0x240"
   );
-  static_assert(sizeof(CAiPathSpline) == 0x278, "CAiPathSpline size must be 0x278");
-  static_assert(offsetof(CAiPathSpline, nodes) == 0x00, "CAiPathSpline::nodes offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiPathSpline) == 0x278, "CAiPathSpline size must be 0x278");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathSpline, nodes) == 0x00, "CAiPathSpline::nodes offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathSpline, mCurrentNodeIndex) == 0x240,
     "CAiPathSpline::mCurrentNodeIndex offset must be 0x240"
   );
-  static_assert(offsetof(CAiPathSpline, mNodeCount) == 0x244, "CAiPathSpline::mNodeCount offset must be 0x244");
-  static_assert(offsetof(CAiPathSpline, mPathType) == 0x248, "CAiPathSpline::mPathType offset must be 0x248");
-  static_assert(offsetof(CAiPathSpline, mContinuation) == 0x24C, "CAiPathSpline::mContinuation offset must be 0x24C");
-  static_assert(offsetof(CAiPathSpline, mTailWord) == 0x274, "CAiPathSpline::mTailWord offset must be 0x274");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathSpline, mNodeCount) == 0x244, "CAiPathSpline::mNodeCount offset must be 0x244");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathSpline, mPathType) == 0x248, "CAiPathSpline::mPathType offset must be 0x248");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathSpline, mContinuation) == 0x24C,
+    "CAiPathSpline::mContinuation offset must be 0x24C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathSpline, mTailWord) == 0x274, "CAiPathSpline::mTailWord offset must be 0x274");
 
   class SCollisionInfoTypeInfo : public gpg::RType
   {
@@ -521,8 +533,8 @@ namespace moho
    */
   void register_FastVectorCPathPointType();
 
-  static_assert(sizeof(SCollisionInfoTypeInfo) == 0x64, "SCollisionInfoTypeInfo size must be 0x64");
-  static_assert(sizeof(ECollisionTypeTypeInfo) == 0x78, "ECollisionTypeTypeInfo size must be 0x78");
-  static_assert(sizeof(CPathPointTypeInfo) == 0x64, "CPathPointTypeInfo size must be 0x64");
-  static_assert(sizeof(EPathPointStateTypeInfo) == 0x78, "EPathPointStateTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(SCollisionInfoTypeInfo) == 0x64, "SCollisionInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(ECollisionTypeTypeInfo) == 0x78, "ECollisionTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(CPathPointTypeInfo) == 0x64, "CPathPointTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EPathPointStateTypeInfo) == 0x78, "EPathPointStateTypeInfo size must be 0x78");
 } // namespace moho

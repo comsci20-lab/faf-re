@@ -34,7 +34,7 @@ namespace moho
    */
   using CDecalBucketSet = fa::set<CDecalHandle*>;
   using CDecalStartTickMapStorage = fa::map<std::uint32_t, CDecalBucketSet>;
-  static_assert(sizeof(CDecalStartTickMapStorage) == 0x0C, "CDecalStartTickMapStorage size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CDecalStartTickMapStorage) == 0x0C, "CDecalStartTickMapStorage size must be 0x0C");
 
   class CDecalBuffer
   {
@@ -174,24 +174,27 @@ namespace moho
     std::uint32_t mPendingHideObjectIdsAux;          // +0x0CEC
   };
 
-  static_assert(offsetof(CDecalBuffer, mSim) == 0x0000, "CDecalBuffer::mSim offset must be 0x0000");
-  static_assert(offsetof(CDecalBuffer, mPool) == 0x0008, "CDecalBuffer::mPool offset must be 0x0008");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CDecalBuffer, mSim) == 0x0000, "CDecalBuffer::mSim offset must be 0x0000");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalBuffer, mPool) == 0x0008, "CDecalBuffer::mPool offset must be 0x0008");
+  FAF_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mHandleListHead) == 0x0CB8,
     "CDecalBuffer::mHandleListHead offset must be 0x0CB8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mStartTickBuckets) == 0x0CC0,
     "CDecalBuffer::mStartTickBuckets offset must be 0x0CC0"
   );
-  static_assert(offsetof(CDecalBuffer, mVisibleDecals) == 0x0CCC, "CDecalBuffer::mVisibleDecals offset must be 0x0CCC");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDecalBuffer, mVisibleDecals) == 0x0CCC,
+    "CDecalBuffer::mVisibleDecals offset must be 0x0CCC"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mPendingHideObjectIds) == 0x0CDC,
     "CDecalBuffer::mPendingHideObjectIds offset must be 0x0CDC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mPendingHideObjectIdsAux) == 0x0CEC,
     "CDecalBuffer::mPendingHideObjectIdsAux offset must be 0x0CEC"
   );
-  static_assert(sizeof(CDecalBuffer) == 0xCF0, "CDecalBuffer size must be 0xCF0");
+  FAF_LAYOUT_ASSERT(sizeof(CDecalBuffer) == 0xCF0, "CDecalBuffer size must be 0xCF0");
 } // namespace moho

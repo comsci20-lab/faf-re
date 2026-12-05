@@ -198,6 +198,10 @@ namespace faf::server
       std::string ready;
       // Plan WP17.2: the lobby slot the host's lobby put it in (lobby.lua's slot, not the match's army); 0 before.
       int lobbySlot = 0;
+      // Its country code as the host's lobby shows it (the flag; from the player's own /country), or empty.
+      std::string country;
+      // The address it last joined from ("ip:port"), or empty before it joined. For the operator and admins only.
+      std::string address;
       // Plan WP10.7: the sim-speed limit its game last reported (remote/SpeedLimit.h); nothing before it did.
       std::optional<int> speedLimit;
       // Plan WP11.1: camera updates its game sent (`SetGeomCams`, at most four a second).
@@ -295,6 +299,14 @@ namespace faf::server
     {
       return mNobodyCame.load(std::memory_order_relaxed);
     }
+    /**
+     * Every player who joined is gone for good (left, or didn't come back in time) and nobody else holds a seat: the
+     * match has nobody to play it, so the lobby or game ends rather than running on with the AI alone.
+     */
+    [[nodiscard]] bool EveryoneGone() const noexcept
+    {
+      return mEveryoneGone.load(std::memory_order_relaxed);
+    }
 
     [[nodiscard]] remote::net::SEndpoint Local() const noexcept
     {
@@ -305,6 +317,8 @@ namespace faf::server
     struct SSeat
     {
       std::string name;
+      std::string address; // where it last joined from
+      std::string country; // its flag as last said in the news
       // Plan WP10.7: the reliable bytes queued to it from the views' path, and where each view's message ended in
       // them (with its beat), oldest first; the views behind the peer's acked prefix are dropped as it moves on.
       std::uint64_t viewBytesQueued = 0;
@@ -382,6 +396,7 @@ namespace faf::server
     std::thread mThread;
     std::atomic<bool> mStop{false};
     std::atomic<bool> mNobodyCame{false};
+    std::atomic<bool> mEveryoneGone{false};
     std::atomic<std::int32_t> mBeat{-1};
     std::int32_t mBeatSent = -1;
     std::uint64_t mStartUs = 0;

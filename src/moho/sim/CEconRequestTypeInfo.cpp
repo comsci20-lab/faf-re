@@ -57,7 +57,7 @@ const char* CEconRequestTypeInfo::GetName() const
  */
 void CEconRequestTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CEconRequest) == 0x18, "moho::CEconRequest is 0x18 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CEconRequest) == 0x18, "moho::CEconRequest is 0x18 bytes on x86");
   size_ = sizeof(moho::CEconRequest);
   gpg::RType::Init();
   Finish();

@@ -1,0 +1,59 @@
+name: Release checks
+
+# Tests of what makes a release and installs it, on every change to it: the version a build reports
+# (cmake/FafBuildInfo.cmake), the release scripts (tools/release) and setup with its signature check. Before this job
+# setup's tests ran only while a release was being made, and on Linux only. The updater inside the game is tested by
+# the Linux client job (faf_online_tests, faf_lua_tests).
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "cmake/FafBuildInfo.cmake"
+      - "cmake/FafLuaArchive.cmake"
+      - "tests/release/**"
+      - "tools/release/**"
+      - "tools/releasesig/**"
+      - "tools/cmd/scfa-re-setup/**"
+      - "tools/cmd/release-sign/**"
+      - "tools/go.mod"
+      - "tools/go.sum"
+      - "src/moho/app/ReleaseSigning.h"
+      - ".github/workflows/nightly-release.yml"
+      - ".github/workflows/release-checks.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/go.mod
+          cache: false
+      - name: The version a build reports
+        run: cmake "-DFAF_ROOT=${{ github.workspace }}" "-DWORK=${{ runner.temp }}/build-info" -P tests/release/BuildInfoTests.cmake
+      - name: The release scripts
+        run: python -m unittest discover -s tools/release -p "test_*.py"
+      - name: Setup and its signature check
+        working-directory: tools
+        run: go test ./cmd/scfa-re-setup ./releasesig

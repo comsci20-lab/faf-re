@@ -117,5 +117,5 @@ namespace moho
   // own `gpg::DListItem` then starts at +0x410, not +0x40C: its empty
   // `noncopyable` base may not share an address with the one inside
   // `CMessageDispatcher::mLinkages`.
-  static_assert(sizeof(INetConnection) == 0x40C, "INetConnection size must be 0x40C");
+  FAF_LAYOUT_ASSERT(sizeof(INetConnection) == 0x40C, "INetConnection size must be 0x40C");
 } // namespace moho

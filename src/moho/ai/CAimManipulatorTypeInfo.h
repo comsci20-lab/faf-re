@@ -81,7 +81,7 @@ namespace moho
     static void AddBase_IAniManipulator(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CAimManipulatorTypeInfo) == 0x64, "CAimManipulatorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAimManipulatorTypeInfo) == 0x64, "CAimManipulatorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD2270 (FUN_00BD2270, register_CAimManipulatorTypeInfo)

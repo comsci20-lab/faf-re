@@ -372,5 +372,5 @@ namespace moho
     uint32_t mTailPadding{0};
   };
 
-  static_assert(sizeof(CNetUDPConnector) == 0x18090, "CNetUDPConnector size must be 0x18090");
+  FAF_LAYOUT_ASSERT(sizeof(CNetUDPConnector) == 0x18090, "CNetUDPConnector size must be 0x18090");
 } // namespace moho

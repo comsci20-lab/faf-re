@@ -110,11 +110,14 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(offsetof(CRandomStream, twister) == 0x0000, "CRandomStream::twister offset must be 0x0000");
-  static_assert(offsetof(CRandomStream, marsagliaPair) == 0x09C4, "CRandomStream::marsagliaPair offset must be 0x09C4");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CRandomStream, twister) == 0x0000, "CRandomStream::twister offset must be 0x0000");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CRandomStream, marsagliaPair) == 0x09C4,
+    "CRandomStream::marsagliaPair offset must be 0x09C4"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CRandomStream, hasMarsagliaPair) == 0x09C8,
     "CRandomStream::hasMarsagliaPair offset must be 0x09C8"
   );
-  static_assert(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
+  FAF_LAYOUT_ASSERT(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
 } // namespace moho

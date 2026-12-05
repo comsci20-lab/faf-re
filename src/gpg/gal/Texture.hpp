@@ -27,10 +27,10 @@ namespace gpg::gal
     void* bits = nullptr; // +0x0C
   };
 
-  static_assert(offsetof(TextureLockRect, level) == 0x04, "TextureLockRect::level offset must be 0x04");
-  static_assert(offsetof(TextureLockRect, pitch) == 0x08, "TextureLockRect::pitch offset must be 0x08");
-  static_assert(offsetof(TextureLockRect, bits) == 0x0C, "TextureLockRect::bits offset must be 0x0C");
-  static_assert(sizeof(TextureLockRect) == 0x10, "TextureLockRect size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(TextureLockRect, level) == 0x04, "TextureLockRect::level offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(TextureLockRect, pitch) == 0x08, "TextureLockRect::pitch offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(TextureLockRect, bits) == 0x0C, "TextureLockRect::bits offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(TextureLockRect) == 0x10, "TextureLockRect size must be 0x10");
 
   /**
    * VFTABLE: 0x00D43AFC
@@ -116,5 +116,5 @@ namespace gpg::gal
     virtual void SaveToBuffer(gpg::MemBuffer<char>* outBuffer) = 0;
   };
 
-  static_assert(sizeof(Texture) == 0x04, "Texture size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(Texture) == 0x04, "Texture size must be 0x04");
 } // namespace gpg::gal

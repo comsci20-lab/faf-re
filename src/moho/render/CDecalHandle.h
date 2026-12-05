@@ -122,7 +122,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CDecalHandle>) == 0x08,
     "CScrLuaMetatableFactory<CDecalHandle> size must be 0x08"
   );
@@ -142,13 +142,16 @@ namespace moho
    */
   using CDecalHandleDestroy_LuaFuncDef = ::moho::CScrLuaBinder;
 
-  static_assert(offsetof(CDecalHandle, mListNode) == 0x34, "CDecalHandle::mListNode offset must be 0x34");
-  static_assert(offsetof(CDecalHandle, mInfo) == 0x3C, "CDecalHandle::mInfo offset must be 0x3C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CDecalHandle, mListNode) == 0x34, "CDecalHandle::mListNode offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalHandle, mInfo) == 0x3C, "CDecalHandle::mInfo offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CDecalHandle, mArmyVisibilityFlags) == 0xCC,
     "CDecalHandle::mArmyVisibilityFlags offset must be 0xCC"
   );
-  static_assert(offsetof(CDecalHandle, mVisibleInFocus) == 0xD0, "CDecalHandle::mVisibleInFocus offset must be 0xD0");
-  static_assert(offsetof(CDecalHandle, mCreatedAtTick) == 0xD4, "CDecalHandle::mCreatedAtTick offset must be 0xD4");
-  static_assert(sizeof(CDecalHandle) == 0xD8, "CDecalHandle size must be 0xD8");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDecalHandle, mVisibleInFocus) == 0xD0,
+    "CDecalHandle::mVisibleInFocus offset must be 0xD0"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CDecalHandle, mCreatedAtTick) == 0xD4, "CDecalHandle::mCreatedAtTick offset must be 0xD4");
+  FAF_LAYOUT_ASSERT(sizeof(CDecalHandle) == 0xD8, "CDecalHandle size must be 0xD8");
 } // namespace moho

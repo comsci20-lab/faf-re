@@ -86,6 +86,12 @@ namespace faf::remote
   /** A frame's unit block, written into a unit update's data. */
   void UnpackUnitFields(const wire::SUnitFields& unit, moho::SSTIUnitVariableData& data) noexcept;
 
+  /**
+   * A sound's session-table id (interning it): its names, as `Sound{...}` / `RPCSound{...}` were given them.
+   * `COrdinalTable::kNone` for no params or no session. Safe from several threads at once.
+   */
+  [[nodiscard]] std::uint32_t SessionSoundId(const moho::CSndParams* params, wire::CSessionTableWriters* session);
+
   struct SChangedEntity;
 
   /**

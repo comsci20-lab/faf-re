@@ -44,10 +44,10 @@ namespace moho
      */
     [[nodiscard]] static gpg::RType* StaticGetClass();
   };
-  static_assert(sizeof(EntityCategoryHelper) == 0x04, "EntityCategoryHelper size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryHelper) == 0x04, "EntityCategoryHelper size must be 0x04");
 
   using EntityCategorySet = BVSet<const RBlueprint*, EntityCategoryHelper>;
-  static_assert(sizeof(EntityCategorySet) == 0x28, "EntityCategorySet size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(EntityCategorySet) == 0x28, "EntityCategorySet size must be 0x28");
 
   /**
    * Address: 0x0052CBD0 (FUN_0052CBD0, Moho::EntityCategory::end)
@@ -62,7 +62,7 @@ namespace moho
     BVIntSet* mSet;         // +0x04
     std::int32_t mCurBit;   // +0x08
   };
-  static_assert(sizeof(EntityCategoryIterator) == 0x0C, "EntityCategoryIterator size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryIterator) == 0x0C, "EntityCategoryIterator size must be 0x0C");
 
   /**
    * Address family:
@@ -158,7 +158,7 @@ namespace moho
      */
     void Init() override;
   };
-  static_assert(sizeof(EntityCategoryHelperTypeInfo) == 0x64, "EntityCategoryHelperTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryHelperTypeInfo) == 0x64, "EntityCategoryHelperTypeInfo size must be 0x64");
 
   /**
    * Canonical SerSaveLoadHelper<EntityCategoryHelper>, vtable 0x00E162C4.
@@ -168,7 +168,7 @@ namespace moho
    */
   struct EntityCategoryHelperSerializer : gpg::SerSaveLoadHelper<EntityCategoryHelper>
   {};
-  static_assert(sizeof(EntityCategoryHelperSerializer) == 0x14, "EntityCategoryHelperSerializer size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryHelperSerializer) == 0x14, "EntityCategoryHelperSerializer size must be 0x14");
 
   /**
    * Address: 0x00BC8F10 (FUN_00BC8F10, register_EntityCategoryHelperTypeInfoStartup)

@@ -170,6 +170,31 @@ namespace faf::server
     }
 
     /** A player's `OwnerID` (lobby.lua keeps peer ids as strings); nothing when it isn't a uid. */
+    /** A slot's `Country` (FAF's lobby script, from /country) as an upper-case code of 2 or 3 letters, else empty. */
+    [[nodiscard]] std::string CountryOf(
+      SLuaBytesValue* const options
+    )
+    {
+      if (options == nullptr || options->kind != SLuaBytesValue::EKind::Table) {
+        return {};
+      }
+      const SLuaBytesValue* const country = options->Field("Country");
+      if (
+        country == nullptr || country->kind != SLuaBytesValue::EKind::String || country->text.size() < 2u ||
+        country->text.size() > 3u
+      ) {
+        return {};
+      }
+      std::string code;
+      for (const char letter : country->text) {
+        if ((letter < 'a' || letter > 'z') && (letter < 'A' || letter > 'Z')) {
+          return {};
+        }
+        code.push_back(static_cast<char>(letter >= 'a' ? letter - 'a' + 'A' : letter));
+      }
+      return code;
+    }
+
     [[nodiscard]] std::optional<std::int32_t> OwnerOf(
       SLuaBytesValue* const options
     )
@@ -222,6 +247,11 @@ namespace faf::server
       if (const std::optional<std::int32_t> owner = OwnerOf(root.Field("Options")); owner && slot) {
         facts.seats.emplace_back(*owner, *slot);
       }
+      if (const std::optional<std::int32_t> owner = OwnerOf(root.Field("Options")); owner) {
+        if (std::string country = CountryOf(root.Field("Options")); !country.empty()) {
+          facts.countries.emplace_back(*owner, std::move(country));
+        }
+      }
     } else if (type->IsString("GameInfo")) {
       SLuaBytesValue* const info = root.Field("GameInfo");
       SLuaBytesValue* const players =
@@ -231,6 +261,9 @@ namespace faf::server
           const std::optional<int> slot = WholeNumber(&players->keys[i]);
           if (const std::optional<std::int32_t> owner = OwnerOf(&players->values[i]); owner && slot) {
             facts.seats.emplace_back(*owner, *slot);
+            if (std::string country = CountryOf(&players->values[i]); !country.empty()) {
+              facts.countries.emplace_back(*owner, std::move(country));
+            }
           }
         }
       }

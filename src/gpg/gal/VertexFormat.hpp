@@ -58,7 +58,7 @@ namespace gpg::gal
     fa::vector<std::uint32_t> streamStrides_; // +0x08 byte stride per vertex stream
   };
 
-  static_assert(offsetof(VertexFormat, formatCode_) == 0x04, "VertexFormat::formatCode_ offset must be 0x04");
-  static_assert(offsetof(VertexFormat, streamStrides_) == 0x08, "VertexFormat::streamStrides_ offset must be 0x08");
-  static_assert(sizeof(VertexFormat) == 0x18, "VertexFormat size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(VertexFormat, formatCode_) == 0x04, "VertexFormat::formatCode_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(VertexFormat, streamStrides_) == 0x08, "VertexFormat::streamStrides_ offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(VertexFormat) == 0x18, "VertexFormat size must be 0x18");
 } // namespace gpg::gal

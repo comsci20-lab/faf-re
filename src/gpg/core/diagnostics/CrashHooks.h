@@ -36,8 +36,8 @@ namespace gpg::diag
   /** Log file path beside the executable (faf_diag.log). */
   const char* DiagLogPath();
 
-  /** Appends one line to faf_diag.log; open/write/close, crash-safe. */
-  void DiagLine(const char* format, ...);
+  /** Appends one line to faf_diag.log; open/write/close, crash-safe. Format-checked by the compiler. */
+  [[gnu::format(printf, 1, 2)]] void DiagLine(const char* format, ...);
 
   /** Captures and symbolises the current thread's stack into faf_diag.log. */
   void DiagLogStack(const char* tag);

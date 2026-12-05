@@ -44,7 +44,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(NavPathTypeInfo) == 0x64, "NavPathTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(NavPathTypeInfo) == 0x64, "NavPathTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDC670 (FUN_00BDC670, register_NavPathTypeInfo)

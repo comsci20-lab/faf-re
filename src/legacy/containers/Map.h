@@ -1197,11 +1197,9 @@ namespace fa
   };
 
   // The 2007 layout: 12 bytes, the comparator and std::allocator taking no storage. Checked in the
-  // clang-x86-retail-layout build (platform/LayoutAsserts.h turns static_assert off elsewhere).
-#if FAFRE_ARCH_X86
-  static_assert(sizeof(map<void*, void*>) == 0x0C, "fa::map size should be 0x0C on x86");
-  static_assert(sizeof(multimap<void*, void*>) == 0x0C, "fa::multimap size should be 0x0C on x86");
-#endif
+  // clang-x86-retail-layout build.
+  FAF_LAYOUT_ASSERT(sizeof(map<void*, void*>) == 0x0C, "fa::map size should be 0x0C on x86");
+  FAF_LAYOUT_ASSERT(sizeof(multimap<void*, void*>) == 0x0C, "fa::multimap size should be 0x0C on x86");
 
 } // namespace fa
 

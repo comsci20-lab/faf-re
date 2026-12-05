@@ -37,6 +37,6 @@ namespace moho
     RenderGeometryBuffers mGeometry; // +0x04
   };
 
-  static_assert(offsetof(BoxRenderer, mGeometry) == 0x04, "BoxRenderer::mGeometry offset must be 0x04");
-  static_assert(sizeof(BoxRenderer) == 0x1C, "BoxRenderer size must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(BoxRenderer, mGeometry) == 0x04, "BoxRenderer::mGeometry offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(BoxRenderer) == 0x1C, "BoxRenderer size must be 0x1C");
 } // namespace moho

@@ -14,7 +14,7 @@ namespace moho
     VIZMODE_Intel = 4,
   };
 
-  static_assert(sizeof(EVisibilityMode) == 0x04, "EVisibilityMode size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EVisibilityMode) == 0x04, "EVisibilityMode size must be 0x04");
 
   class EVisibilityModeTypeInfo final : public gpg::REnumType
   {
@@ -40,7 +40,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EVisibilityModeTypeInfo) == 0x78, "EVisibilityModeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EVisibilityModeTypeInfo) == 0x78, "EVisibilityModeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x0050A100 (FUN_0050A100, preregister_EVisibilityModeTypeInfo)

@@ -58,10 +58,10 @@ namespace gpg
       CubeRenderTargetContext context_{}; // +0x04
     };
 
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(CubeRenderTargetD3D10, context_) == 0x04,
       "CubeRenderTargetD3D10::context_ offset must be 0x04"
     );
-    static_assert(sizeof(CubeRenderTargetD3D10) == 0x10, "CubeRenderTargetD3D10 size must be 0x10");
+    FAF_LAYOUT_ASSERT(sizeof(CubeRenderTargetD3D10) == 0x10, "CubeRenderTargetD3D10 size must be 0x10");
   } // namespace gal
 } // namespace gpg

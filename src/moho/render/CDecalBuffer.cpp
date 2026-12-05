@@ -1,4 +1,5 @@
 #include "moho/render/CDecalBuffer.h"
+#include "moho/core/WalkMemo.h"
 #include "moho/sim/SimBlockLane.h"
 
 #include <algorithm>
@@ -472,8 +473,14 @@ void CDecalBuffer::CleanupTick()
       const std::int32_t focusArmy = mSim->mSyncFilter.focusArmy;
       const std::uint32_t rotatingArmyMask = rotatingArmyIndex < 32u ? (1u << rotatingArmyIndex) : 0u;
 
+      static CWalkMemo sMemo; // engine addition (sim_WalkMemo): the decals' order of the last walk
+      sMemo.Begin();
+      static constexpr std::size_t kLines[] = {64u, 128u, 192u};
       for (CDecalHandleListNode* node = mHandleListHead.mNext; node != listHeadNode; node = node->mNext) {
         CDecalHandle* const handle = CDecalHandle::FromListNode(node);
+        if (sim_WalkMemo) {
+          CWalkMemo::Load(sMemo.Visit(handle, 8u), kLines);
+        }
 
         if (rotatingArmyMask != 0u && (handle->mArmyVisibilityFlags & rotatingArmyMask) == 0u) {
           const bool bypassRecon = handle->mInfo.mIsSplat == 0u;

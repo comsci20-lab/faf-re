@@ -130,13 +130,13 @@ namespace moho
       delete this;
     }
   };
-  static_assert(offsetof(SPartialConnection, mConnector) == 0x08, "SPartialConnection::mConnector must be +0x08");
-  static_assert(offsetof(SPartialConnection, mSocket) == 0x0C, "SPartialConnection::mSocket must be +0x0C");
-  static_assert(offsetof(SPartialConnection, mAddr) == 0x10, "SPartialConnection::mAddr must be +0x10");
-  static_assert(offsetof(SPartialConnection, mPort) == 0x14, "SPartialConnection::mPort must be +0x14");
-  static_assert(offsetof(SPartialConnection, mStream) == 0x18, "SPartialConnection::mStream must be +0x18");
-  static_assert(offsetof(SPartialConnection, mMessage) == 0x60, "SPartialConnection::mMessage must be +0x60");
-  static_assert(sizeof(SPartialConnection) == 0xB8, "SPartialConnection size must be 0xB8");
+  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mConnector) == 0x08, "SPartialConnection::mConnector must be +0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mSocket) == 0x0C, "SPartialConnection::mSocket must be +0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mAddr) == 0x10, "SPartialConnection::mAddr must be +0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mPort) == 0x14, "SPartialConnection::mPort must be +0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mStream) == 0x18, "SPartialConnection::mStream must be +0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mMessage) == 0x60, "SPartialConnection::mMessage must be +0x60");
+  FAF_LAYOUT_ASSERT(sizeof(SPartialConnection) == 0xB8, "SPartialConnection size must be 0xB8");
 } // namespace moho
 
 /**

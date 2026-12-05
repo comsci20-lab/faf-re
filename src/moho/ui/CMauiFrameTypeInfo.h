@@ -30,7 +30,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CMauiFrameTypeInfo) == 0x64, "CMauiFrameTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CMauiFrameTypeInfo) == 0x64, "CMauiFrameTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDE5B0 (register_CMauiFrameTypeInfo)

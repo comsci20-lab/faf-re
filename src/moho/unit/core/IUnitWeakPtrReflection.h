@@ -89,7 +89,7 @@ namespace moho
     size_t GetCount(void* obj) const override;
   };
 
-  static_assert(sizeof(RWeakPtrType<IUnit>) == 0x68, "RWeakPtrType<IUnit> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<IUnit>) == 0x68, "RWeakPtrType<IUnit> size must be 0x68");
 } // namespace moho
 
 namespace gpg
@@ -159,7 +159,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::WeakPtr<moho::IUnit>>) == 0x68,
     "RFastVectorType<WeakPtr<IUnit>> size must be 0x68"
   );

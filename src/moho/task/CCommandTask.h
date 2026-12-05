@@ -143,14 +143,17 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CCommandTask) == 0x30, "CCommandTask size must be 0x30");
-  static_assert(offsetof(CCommandTask, mReserved18) == 0x18, "CCommandTask::mReserved18 offset must be 0x18");
-  static_assert(offsetof(CCommandTask, mUnit) == 0x1C, "CCommandTask::mUnit offset must be 0x1C");
-  static_assert(offsetof(CCommandTask, mSim) == 0x20, "CCommandTask::mSim offset must be 0x20");
-  static_assert(offsetof(CCommandTask, mTaskState) == 0x24, "CCommandTask::mTaskState offset must be 0x24");
-  static_assert(offsetof(CCommandTask, mDispatchResult) == 0x28, "CCommandTask::mDispatchResult offset must be 0x28");
-  static_assert(offsetof(CCommandTask, mLinkResult) == 0x2C, "CCommandTask::mLinkResult offset must be 0x2C");
-  static_assert(sizeof(CCommandTaskTypeInfo) == 0x64, "CCommandTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CCommandTask) == 0x30, "CCommandTask size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CCommandTask, mReserved18) == 0x18, "CCommandTask::mReserved18 offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CCommandTask, mUnit) == 0x1C, "CCommandTask::mUnit offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CCommandTask, mSim) == 0x20, "CCommandTask::mSim offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CCommandTask, mTaskState) == 0x24, "CCommandTask::mTaskState offset must be 0x24");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CCommandTask, mDispatchResult) == 0x28,
+    "CCommandTask::mDispatchResult offset must be 0x28"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CCommandTask, mLinkResult) == 0x2C, "CCommandTask::mLinkResult offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(CCommandTaskTypeInfo) == 0x64, "CCommandTaskTypeInfo size must be 0x64");
 
   // Six command tasks register their `Listener<ECommandEvent>` at +0x34, not
   // +0x30 where `CCommandTask` ends (CUnitCaptureTask, CUnitGuardTask,

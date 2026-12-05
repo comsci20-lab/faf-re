@@ -86,7 +86,7 @@ jobs:
           exit 1
 
   # Platform guards ask src/platform/PlatformDefines.h: no compiler platform macros (_WIN32, __linux__,
-  # __APPLE__), and FAFRE_PLATFORM_LINUX / _MACOS only with a comment naming what only that system has;
+  # __ANDROID__, __APPLE__), and FAFRE_PLATFORM_LINUX / _MACOS / _ANDROID only with a comment naming what only that system has;
   # code every POSIX system shares tests FAFRE_PLATFORM_POSIX. Only the lines the PR adds are checked.
   # The script is the base branch's (.github/scripts/platform_macros.py); the PR's commits are only read.
   # Check locally: python .github/scripts/platform_macros.py --diff origin/master HEAD

@@ -1,13 +1,12 @@
 name: Layout check
 
 # Checks the engine in the form that keeps the 2007 binary's exact container layout
-# (src/legacy/containers/Layout.h, preset clang-x86-retail-layout). That is the one build where the
-# layout static_asserts are on: every other build switches them off (src/platform/LayoutAsserts.h),
-# so without this job they could break unnoticed, wire-format checks among them. It stops after the
-# compiler's front end (FAF_SYNTAX_ONLY), where a static_assert fails, so it writes no objects and
-# links nothing; no game runs. An error only code generation finds shows up in the Replay check's
-# builds instead. A pull request's code runs here with a read-only token and no secrets, and only
-# restores the caches.
+# (src/legacy/containers/Layout.h, preset clang-x86-retail-layout). That is the one build where
+# `FAF_LAYOUT_ASSERT` is active (src/platform/LayoutAsserts.h), so without this job the x86 layout
+# checks could break unnoticed. It stops after the compiler's front end (FAF_SYNTAX_ONLY), where a
+# static_assert fails, so it writes no objects and links nothing; no game runs. An error only code
+# generation finds shows up in the Replay check's builds instead. A pull request's code runs here
+# with a read-only token and no secrets, and only restores the caches.
 on:
   push:
     branches: [master]

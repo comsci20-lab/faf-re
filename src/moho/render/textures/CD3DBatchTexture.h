@@ -171,12 +171,12 @@ namespace moho
   using BatchTextureFromFileHook = std::shared_ptr<CD3DBatchTexture> (*)(gpg::StrArg filename, std::uint32_t border);
   extern BatchTextureFromFileHook sBatchTextureFromFile;
 
-  static_assert(offsetof(CD3DBatchTexture, mWidth) == 0x0C, "CD3DBatchTexture::mWidth offset must be 0x0C");
-  static_assert(offsetof(CD3DBatchTexture, mHeight) == 0x10, "CD3DBatchTexture::mHeight offset must be 0x10");
-  static_assert(offsetof(CD3DBatchTexture, mBorder) == 0x14, "CD3DBatchTexture::mBorder offset must be 0x14");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CD3DBatchTexture, mWidth) == 0x0C, "CD3DBatchTexture::mWidth offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DBatchTexture, mHeight) == 0x10, "CD3DBatchTexture::mHeight offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DBatchTexture, mBorder) == 0x14, "CD3DBatchTexture::mBorder offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DBatchTexture, mTextureSheet) == 0x18,
     "CD3DBatchTexture::mTextureSheet offset must be 0x18"
   );
-  static_assert(sizeof(CD3DBatchTexture) == 0x20, "CD3DBatchTexture size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DBatchTexture) == 0x20, "CD3DBatchTexture size must be 0x20");
 } // namespace moho

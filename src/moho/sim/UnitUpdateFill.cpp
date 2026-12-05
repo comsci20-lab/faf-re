@@ -26,6 +26,8 @@ namespace moho
       const SSTIUnitVariableData* mSource; // the payload passed to the queue call
       SUnitUpdateOverrides mOverrides;
       bool mHeapDeferred; // sim_ParallelSyncHeap: the allocating half too
+      bool mConstruct = false; // sim_ParallelSyncWalk: the record itself too, for entity mEntityId
+      EntId mEntityId = 0;
     };
 
     // Static, so recording a fill never allocates (that would shift the sim heap). A packet with
@@ -43,6 +45,8 @@ namespace moho
       std::uint8_t mRequestRefreshUI;        // the source's value when queued
       bool mHasScrollOverride;               // endpoints captured in the queued record
       const SPerArmyReconInfo* mReconOverrides;
+      bool mConstruct = false; // sim_ParallelSyncWalk: the record itself too, for entity mEntityId
+      EntId mEntityId = 0;
     };
     SEntityUpdateFill sEntityUpdateFills[kMaxUnitUpdateFills];
     std::size_t sEntityUpdateFillCount = 0;
@@ -134,6 +138,11 @@ namespace moho
   {
     for (std::size_t i = begin; i < end; ++i) {
       const SUnitUpdateFill& fill = sUnitUpdateFills[i];
+      if (fill.mConstruct) {
+        SUnitVariableUpdateEntry* const entry =
+          std::construct_at(&mSyncData->mUnitUpdates[fill.mIndex], fill.mEntityId, SSTIUnitVariableData::SUnfilled{});
+        entry->mReconFlags = 28;
+      }
       SSTIUnitVariableData& payload = mSyncData->mUnitUpdates[fill.mIndex].mVariableData;
       if (fill.mHeapDeferred) {
         payload.AssignHeapMembersFrom(*fill.mSource);
@@ -165,7 +174,9 @@ namespace moho
     // QueueUnitVariableUpdate inserts a copy of a default record; constructing it in place leaves
     // the same bytes and allocates the same nothing. Growth, when the reserve falls short,
     // reallocates and copies the records exactly as the insert would.
-    SUnitVariableUpdateEntry& entry = syncData->mUnitUpdates.emplace_back();
+    SUnitVariableUpdateEntry& entry = sim_SyncBuildOnce
+      ? syncData->mUnitUpdates.emplace_back(entityId, SSTIUnitVariableData::SUnfilled{})
+      : syncData->mUnitUpdates.emplace_back();
     entry.mEntityId = entityId;
     const bool heapDeferred = sim_ParallelSyncHeap;
     if (!heapDeferred) {
@@ -184,6 +195,9 @@ namespace moho
   {
     for (std::size_t i = begin; i < end; ++i) {
       const SEntityUpdateFill& fill = sEntityUpdateFills[i];
+      if (fill.mConstruct) {
+        std::construct_at(&mSyncData->mEntityUpdates[fill.mIndex], fill.mEntityId, SSTIEntityVariableData::SUnfilled{});
+      }
       SSTIEntityVariableData& payload = mSyncData->mEntityUpdates[fill.mIndex].mVariableData;
       // Snapshot only initialized override values; ordinary deferred records do
       // not need their default scroll lanes read. Queue storage may have moved.
@@ -223,13 +237,74 @@ namespace moho
 
     // QueueEntityVariableUpdate pushes a default record, then writes the id and assigns the payload;
     // the assignment is what Finish does.
-    syncData->mEntityUpdates.push_back(SEntityVariableUpdateEntry{});
+    if (sim_SyncBuildOnce) {
+      syncData->mEntityUpdates.emplace_back(entityId, SSTIEntityVariableData::SUnfilled{});
+    } else {
+      syncData->mEntityUpdates.push_back(SEntityVariableUpdateEntry{});
+    }
     SEntityVariableUpdateEntry& entry = syncData->mEntityUpdates.back();
     entry.mEntityId = entityId;
     sEntityUpdateFills[sEntityUpdateFillCount++] = SEntityUpdateFill{
       syncData->mEntityUpdates.size() - 1u, &variableData, variableData.mRequestRefreshUI, false, nullptr
     };
     return &entry;
+  }
+
+  bool sim_ParallelSyncWalk = true;
+  TConVar<bool> gTConVar_sim_ParallelSyncWalk(
+    "sim_ParallelSyncWalk",
+    "With sim_ParallelSync, what the sync walk does for each unit and hidden recon blip runs on sim workers (same "
+    "packet).",
+    &sim_ParallelSyncWalk
+  );
+
+  bool QueueSyncWalkRecords(
+    SSyncData* const syncData,
+    const SSyncWalkResult& result
+  )
+  {
+    if (
+      !sim_ParallelEntitySync || syncData == nullptr || syncData != sActiveSyncData ||
+      sUnitUpdateFillCount == kMaxUnitUpdateFills || sEntityUpdateFillCount == kMaxUnitUpdateFills
+    ) {
+      return false;
+    }
+    if (
+      sim_ParallelSyncHeap && syncData->mUnitUpdates.size() < syncData->mUnitUpdates.capacity() &&
+      syncData->mEntityUpdates.size() < syncData->mEntityUpdates.capacity()
+    ) {
+      // Only the places: the workers construct the records (a record is 600 bytes of memory no cache holds).
+      SUnitUpdateFill& unitFill = sUnitUpdateFills[sUnitUpdateFillCount++];
+      unitFill = SUnitUpdateFill{
+        syncData->mUnitUpdates.append_unconstructed(), result.mUnitData, {}, true, true, result.mEntityId
+      };
+      SEntityUpdateFill& entityFill = sEntityUpdateFills[sEntityUpdateFillCount++];
+      entityFill = SEntityUpdateFill{
+        syncData->mEntityUpdates.append_unconstructed(),
+        result.mEntityData,
+        result.mRequestRefreshUI,
+        false,
+        nullptr,
+        true,
+        result.mEntityId
+      };
+      return true;
+    }
+    SUnitVariableUpdateEntry* const entry =
+      QueueUnitVariableUpdateDeferred(syncData, result.mEntityId, *result.mUnitData);
+    if (entry == nullptr) {
+      return false;
+    }
+    entry->mReconFlags = 28;
+    if (sim_SyncBuildOnce) {
+      syncData->mEntityUpdates.emplace_back(result.mEntityId, SSTIEntityVariableData::SUnfilled{});
+    } else {
+      syncData->mEntityUpdates.emplace_back().mEntityId = result.mEntityId;
+    }
+    sEntityUpdateFills[sEntityUpdateFillCount++] = SEntityUpdateFill{
+      syncData->mEntityUpdates.size() - 1u, result.mEntityData, result.mRequestRefreshUI, false, nullptr
+    };
+    return true;
   }
 
   void OverrideEntityUpdateScroll(
@@ -266,6 +341,13 @@ namespace moho
     last.mReconOverrides = reconInfo;
     return true;
   }
+
+  bool sim_SyncBuildOnce = true;
+  TConVar<bool> gTConVar_sim_SyncBuildOnce(
+    "sim_SyncBuildOnce",
+    "Unit and entity records of a sync packet are written once, not as defaults first (same packet).",
+    &sim_SyncBuildOnce
+  );
 
   bool sim_SyncInPlace = true;
   TConVar<bool> gTConVar_sim_SyncInPlace(

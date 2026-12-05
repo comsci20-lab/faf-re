@@ -5,6 +5,8 @@
 
 namespace moho
 {
+  struct SWldSessionInfo;
+
   /**
    * FAF game version: the build number the FAF client stamps into ForgedAlliance.exe for each
    * release of the `faf` featured mod. `lua/version.lua` `GetVersion()` returns the same number,
@@ -36,7 +38,14 @@ namespace moho
     /// Engine feature, not an FA-Binary-Patches one: a map's `ScenarioInfo.WaterBodies` add water levels
     /// besides its sea (.plans/water-levels/PLAN.md). In no release yet: on only by `sim_FixWaterBodies`.
     WaterBodies = 6,
-    Count = 7,
+    /// Engine feature, experimental: flow-field pathing (moho/path/FlowField.h). On for a session whose launch says
+    /// so (`FAF_LaunchHasFlowField`), which every player's must; `sim_FixFlowFieldPathing` forces it for tests.
+    FlowFieldPathing = 7,
+    /// Engine feature: a water body with a `River` (a sloped surface along a centreline, falls that block
+    /// movement, docs/projects/RIVERS.md). Needs `WaterBodies`. In no release yet: on only by `sim_FixRivers`.
+    /// Off, a river body with an `Elevation` is a flat lake and one without is skipped.
+    WaterRivers = 8,
+    Count = 9,
   };
 
   /// `SFafSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
@@ -71,7 +80,43 @@ namespace moho
    * (`FAF_GetGameDataVersion`), unless the `sim_FafGameVersion` console variable names one. The
    * `sim_Fix*` console variables can force a single fix on or off. Logs the result.
    */
-  void FAF_BeginSession(bool isReplay);
+  void FAF_BeginSession(bool isReplay, std::string_view scenarioInfoText = {});
+
+  /**
+   * Engine addition (flow-field pathing): the key in a launch's `ScenarioInfo.Options` that says the game plays with
+   * flow-field pathing. Stamped by the launch (`FAF_StampLaunchOptions`), so the replay header carries it too.
+   */
+  inline constexpr const char* kFafFlowFieldOption = "FafFlowFieldPathing";
+
+  /// Whether this build has flow-field pathing at all (the `FAF_FLOWFIELD_PATHING` build option).
+  [[nodiscard]] constexpr bool FAF_FlowFieldBuilt() noexcept
+  {
+#if defined(FAF_FLOWFIELD_PATHING) && FAF_FLOWFIELD_PATHING
+    return true;
+#else
+    return false;
+#endif
+  }
+
+  /// The player's switch `path_FlowField`: whether the next game this client sets up plays with flow fields.
+  [[nodiscard]] bool FAF_FlowFieldWanted() noexcept;
+
+  /**
+   * Whether this session's flow-field pathing was forced by `sim_FixFlowFieldPathing` (tests, headless replays) rather
+   * than taken from the game's launch. Only then do the feature's measuring switches (`path_FlowFieldMode`,
+   * `path_FlowFieldMinGroup`, `path_AssistSpread`) apply: a game played by people runs the defaults, which the launch
+   * does not carry, so one player changing them cannot put the game out of step.
+   */
+  [[nodiscard]] bool FAF_FlowFieldTestSwitches() noexcept;
+
+  /**
+   * Whether the serialized `ScenarioInfo` of a launch (`LaunchInfoBase::mScenarioInfo`) says flow-field pathing:
+   * `Options.FafFlowFieldPathing` is true. Reads the text without a Lua state.
+   */
+  [[nodiscard]] bool FAF_LaunchHasFlowField(std::string_view scenarioInfoText) noexcept;
+
+  /// The serialized `ScenarioInfo` of a session's launch, for `FAF_BeginSession`; empty when it has none.
+  [[nodiscard]] std::string_view FAF_SessionScenarioText(const SWldSessionInfo& sessionInfo) noexcept;
 
   /**
    * The game version of the mounted game data: `Version` in `/lua/version.lua`, as FAF's

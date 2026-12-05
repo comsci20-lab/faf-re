@@ -21,5 +21,5 @@ namespace moho
     CampaignSave = 3,
   };
 
-  static_assert(sizeof(ESpecialFileType) == 0x4, "ESpecialFileType size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(ESpecialFileType) == 0x4, "ESpecialFileType size must be 0x4");
 } // namespace moho

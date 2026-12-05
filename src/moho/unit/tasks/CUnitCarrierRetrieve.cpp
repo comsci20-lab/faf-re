@@ -476,15 +476,15 @@ namespace
     gpg::RType::load_func_t mLoadCallback;
     gpg::RType::save_func_t mSaveCallback;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieveSerializerHelper, mLoadCallback) == 0x0C,
     "CUnitCarrierRetrieveSerializerHelper::mLoadCallback offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieveSerializerHelper, mSaveCallback) == 0x10,
     "CUnitCarrierRetrieveSerializerHelper::mSaveCallback offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CUnitCarrierRetrieveSerializerHelper) == 0x14,
     "CUnitCarrierRetrieveSerializerHelper size must be 0x14"
   );

@@ -26,9 +26,9 @@ namespace moho
     std::int32_t mRefCount; // +0x04
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(ThreadSafeCountedObject, mRefCount) == 0x04,
     "ThreadSafeCountedObject::mRefCount offset must be 0x04"
   );
-  static_assert(sizeof(ThreadSafeCountedObject) == 0x08, "ThreadSafeCountedObject size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(ThreadSafeCountedObject) == 0x08, "ThreadSafeCountedObject size must be 0x08");
 } // namespace moho

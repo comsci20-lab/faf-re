@@ -42,7 +42,7 @@ namespace moho
   // private -- but it is pinned by construction: links at 0/4/8, an 8-byte
   // `pair<const RUnitBlueprint*, float>` at +0x0C, colour at +0x14 and
   // nil at +0x15, which the RbTree node template lays out exactly.
-  static_assert(sizeof(ArmyBlueprintStatTree) == 0x0C, "ArmyBlueprintStatTree size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ArmyBlueprintStatTree) == 0x0C, "ArmyBlueprintStatTree size must be 0x0C");
 
   struct ArmyNameIndexNode
   {
@@ -55,9 +55,9 @@ namespace moho
     std::uint8_t isNil;        // +0x2D
     std::uint8_t pad_002E[2];
   };
-  static_assert(offsetof(ArmyNameIndexNode, key) == 0x0C, "ArmyNameIndexNode::key offset must be 0x0C");
-  static_assert(offsetof(ArmyNameIndexNode, value) == 0x28, "ArmyNameIndexNode::value offset must be 0x28");
-  static_assert(sizeof(ArmyNameIndexNode) == 0x30, "ArmyNameIndexNode size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(ArmyNameIndexNode, key) == 0x0C, "ArmyNameIndexNode::key offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(ArmyNameIndexNode, value) == 0x28, "ArmyNameIndexNode::value offset must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(ArmyNameIndexNode) == 0x30, "ArmyNameIndexNode size must be 0x30");
 
   /**
    * The by-name item index is `std::map<std::string, CArmyStatItem*>`: the
@@ -72,7 +72,7 @@ namespace moho
    */
   using ArmyNameIndexTree = fa::map<fa::string, CArmyStatItem*>;
 
-  static_assert(sizeof(ArmyNameIndexTree) == 0x0C, "ArmyNameIndexTree size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ArmyNameIndexTree) == 0x0C, "ArmyNameIndexTree size must be 0x0C");
 
   /**
    * The army's triggers. The 0x0C `{proxy, head, size}` head at `+0x20` sits
@@ -81,7 +81,7 @@ namespace moho
    * 0x00702090 asks for 16 bytes and self-links `{next, prev}`.
    */
   using ArmyTriggerList = fa::list<std::shared_ptr<STrigger>>;
-  static_assert(sizeof(ArmyTriggerList) == 0x0C, "ArmyTriggerList size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ArmyTriggerList) == 0x0C, "ArmyTriggerList size must be 0x0C");
 
   class CArmyStatItem : public StatItem
   {
@@ -173,8 +173,11 @@ namespace moho
   public:
     ArmyBlueprintStatTree mBlueprintStats; // +0xA0
   };
-  static_assert(offsetof(CArmyStatItem, mBlueprintStats) == 0xA0, "CArmyStatItem::mBlueprintStats offset must be 0xA0");
-  static_assert(sizeof(CArmyStatItem) == 0xAC, "CArmyStatItem size must be 0xAC");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CArmyStatItem, mBlueprintStats) == 0xA0,
+    "CArmyStatItem::mBlueprintStats offset must be 0xA0"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CArmyStatItem) == 0xAC, "CArmyStatItem size must be 0xAC");
 
   class CArmyStats : public Stats<CArmyStatItem>
   {
@@ -404,10 +407,10 @@ namespace moho
     ArmyNameIndexTree mNameIndex; // +0x14
     ArmyTriggerList mTriggers;    // +0x20
   };
-  static_assert(offsetof(CArmyStats, mOwnerArmy) == 0x10, "CArmyStats::mOwnerArmy offset must be 0x10");
-  static_assert(offsetof(CArmyStats, mNameIndex) == 0x14, "CArmyStats::mNameIndex offset must be 0x14");
-  static_assert(offsetof(CArmyStats, mTriggers) == 0x20, "CArmyStats::mTriggers offset must be 0x20");
-  static_assert(sizeof(CArmyStats) == 0x2C, "CArmyStats size must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyStats, mOwnerArmy) == 0x10, "CArmyStats::mOwnerArmy offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyStats, mNameIndex) == 0x14, "CArmyStats::mNameIndex offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyStats, mTriggers) == 0x20, "CArmyStats::mTriggers offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CArmyStats) == 0x2C, "CArmyStats size must be 0x2C");
 
   /**
    * Address: 0x00594720 (FUN_00594720, func_GetArmyStat2)

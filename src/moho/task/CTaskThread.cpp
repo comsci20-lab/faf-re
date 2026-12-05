@@ -1,10 +1,13 @@
 #include "CTaskThread.h"
 
+#include <array>
+#include <cstddef>
 #include <exception>
 #include <new>
 #include <string>
 #include <stdexcept>
 #include <typeinfo>
+#include <utility>
 
 #include "CTask.h"
 #include "gpg/core/containers/ArchiveSerialization.h"
@@ -14,6 +17,7 @@
 #include "gpg/core/reflection/SerializationError.h"
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/Logging.h"
+#include "moho/console/CConCommand.h"
 #include "moho/misc/StatItem.h"
 
 using namespace moho;
@@ -477,6 +481,82 @@ gpg::RType* CTaskThread::GetPointerType()
   return cached;
 }
 
+#if FAFRE_ARCH_64BIT
+namespace moho
+{
+  bool task_WalkAhead = true;
+  TConVar<bool> gTConVar_task_WalkAhead(
+    "task_WalkAhead",
+    "A task stage's walk loads the threads and tasks a few places ahead (same order).",
+    &task_WalkAhead
+  );
+} // namespace moho
+
+namespace
+{
+  /// One running walk: the threads it visited last. Each visit tells the one that far back who came behind it, and
+  /// loads what the visited one was told in the last walk. The lists hardly change between two walks.
+  class WalkTrail
+  {
+  public:
+    WalkTrail() noexcept
+      : mOuter(std::exchange(tInnermost, this))
+    {}
+    ~WalkTrail()
+    {
+      tInnermost = mOuter;
+    }
+    WalkTrail(const WalkTrail&) = delete;
+    WalkTrail& operator=(const WalkTrail&) = delete;
+
+    void Visit(
+      CTaskThread* const thread
+    ) noexcept
+    {
+      if (!task_WalkAhead) {
+        return;
+      }
+      __builtin_prefetch(thread->mAheadThread);
+      __builtin_prefetch(thread->mAheadTask);
+      CTaskThread*& slot = mThreads[mNext];
+      mNext = (mNext + 1u) % mThreads.size();
+      if (slot != nullptr) {
+        if (slot->mAheadThread != thread) {
+          slot->mAheadThread = thread;
+        }
+        if (slot->mAheadTask != thread->mTaskTop) {
+          slot->mAheadTask = thread->mTaskTop;
+        }
+      }
+      slot = thread;
+    }
+
+    /// A dying thread leaves every running walk's trail.
+    static void Forget(
+      const CTaskThread* const thread
+    ) noexcept
+    {
+      for (WalkTrail* trail = tInnermost; trail != nullptr; trail = trail->mOuter) {
+        for (CTaskThread*& slot : trail->mThreads) {
+          if (slot == thread) {
+            slot = nullptr;
+          }
+        }
+      }
+    }
+
+  private:
+    static thread_local WalkTrail* tInnermost;
+
+    std::array<CTaskThread*, 8> mThreads{};
+    std::size_t mNext = 0u;
+    WalkTrail* mOuter;
+  };
+
+  thread_local WalkTrail* WalkTrail::tInnermost = nullptr;
+} // namespace
+#endif
+
 /**
  * Address: 0x00409050 (FUN_00409050, ??0CTaskThread@Moho@@QAE@@Z)
  *
@@ -523,6 +603,9 @@ CTaskThread::CTaskThread()
 CTaskThread::~CTaskThread()
 {
   PopTaskStack(this);
+#if FAFRE_ARCH_64BIT
+  WalkTrail::Forget(this);
+#endif
   // The bases then run in reverse: `InstanceCounter` (0x0040913A), the
   // `WeakObject` drain (0x00409149), and the `TDatListItem` unlink.
 }
@@ -638,9 +721,15 @@ void CTaskStage::UserFrame()
   auto* const stageSentinel = static_cast<TDatListItem<CTaskThread, void>*>(&mThreads);
   auto* const processedSentinel = static_cast<TDatListItem<CTaskThread, void>*>(&processed);
 
+#if FAFRE_ARCH_64BIT
+  WalkTrail trail;
+#endif
   auto* stageNode = mThreads.mNext;
   while (stageNode != stageSentinel) {
     auto* const thread = static_cast<CTaskThread*>(stageNode);
+#if FAFRE_ARCH_64BIT
+    trail.Visit(thread);
+#endif
     thread->ListLinkBefore(&processed);
 
     const int stepResult = RunThreadUserFrameStep(thread);

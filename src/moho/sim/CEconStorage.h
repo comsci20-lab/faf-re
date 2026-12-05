@@ -96,7 +96,7 @@ namespace moho
     SEconValue mAmt;    // +0x04
   };
 
-  static_assert(offsetof(CEconStorage, mEconomy) == 0x00, "CEconStorage::mEconomy offset must be 0x00");
-  static_assert(offsetof(CEconStorage, mAmt) == 0x04, "CEconStorage::mAmt offset must be 0x04");
-  static_assert(sizeof(CEconStorage) == 0x0C, "CEconStorage size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CEconStorage, mEconomy) == 0x00, "CEconStorage::mEconomy offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CEconStorage, mAmt) == 0x04, "CEconStorage::mAmt offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CEconStorage) == 0x0C, "CEconStorage size must be 0x0C");
 } // namespace moho

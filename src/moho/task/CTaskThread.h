@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "gpg/core/reflection/Reflection.h"
+#include "platform/PlatformDefines.h"
 #include "moho/containers/TDatList.h"
 #include "moho/misc/InstanceCounter.h"
 #include "moho/misc/WeakPtr.h"
@@ -31,6 +32,12 @@ namespace moho
     bool mStaged;       // 0x18
     // 0x19..0x1B: layout alignment bytes (no direct task-path field accesses recovered).
     std::uint8_t mAlignmentPad19[3];
+#if FAFRE_ARCH_64BIT
+    // Engine addition (task_WalkAhead): the thread and its task that came a few places behind this one in the last
+    // walk. Only the prefetch instruction gets them, so it does not matter whether they still exist.
+    const void* mAheadThread = nullptr;
+    const void* mAheadTask = nullptr;
+#endif
 
     /**
      * Address: 0x004090E0 (FUN_004090E0, ??1CTaskThread@Moho@@QAE@@Z)
@@ -105,11 +112,11 @@ namespace moho
      */
     void MemberSerialize(gpg::WriteArchive* archive, int version, const gpg::RRef& ownerRef);
   };
-  static_assert(sizeof(CTaskThread) == 0x1C, "CTaskThread == 0x1C");
-  static_assert(offsetof(CTaskThread, mStage) == 0x0C, "CTaskThread::mStage offset must be 0x0C");
-  static_assert(offsetof(CTaskThread, mTaskTop) == 0x10, "CTaskThread::mTaskTop offset must be 0x10");
-  static_assert(offsetof(CTaskThread, mPendingFrames) == 0x14, "CTaskThread::mPendingFrames offset must be 0x14");
-  static_assert(offsetof(CTaskThread, mStaged) == 0x18, "CTaskThread::mStaged offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CTaskThread) == 0x1C, "CTaskThread == 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mStage) == 0x0C, "CTaskThread::mStage offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mTaskTop) == 0x10, "CTaskThread::mTaskTop offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mPendingFrames) == 0x14, "CTaskThread::mPendingFrames offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mStaged) == 0x18, "CTaskThread::mStaged offset must be 0x18");
 
   class CTaskThreadTypeInfo : public gpg::RType
   {
@@ -243,12 +250,12 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CTaskThreadTypeInfo) == 0x64, "CTaskThreadTypeInfo size must be 0x64");
-  static_assert(sizeof(CTaskStage) == 0x14, "CTaskStage size must be 0x14");
-  static_assert(offsetof(CTaskStage, mThreads) == 0x00, "CTaskStage::mThreads offset must be 0x00");
-  static_assert(offsetof(CTaskStage, mStagedThreads) == 0x08, "CTaskStage::mStagedThreads offset must be 0x08");
-  static_assert(offsetof(CTaskStage, mActive) == 0x10, "CTaskStage::mActive offset must be 0x10");
-  static_assert(sizeof(CTaskStageTypeInfo) == 0x64, "CTaskStageTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CTaskThreadTypeInfo) == 0x64, "CTaskThreadTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CTaskStage) == 0x14, "CTaskStage size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskStage, mThreads) == 0x00, "CTaskStage::mThreads offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskStage, mStagedThreads) == 0x08, "CTaskStage::mStagedThreads offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskStage, mActive) == 0x10, "CTaskStage::mActive offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(CTaskStageTypeInfo) == 0x64, "CTaskStageTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC3020 (FUN_00BC3020, register_CTaskThreadTypeInfo)

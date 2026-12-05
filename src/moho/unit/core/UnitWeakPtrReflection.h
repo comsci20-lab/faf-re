@@ -69,7 +69,7 @@ namespace moho
     size_t GetCount(void* obj) const override;
   };
 
-  static_assert(sizeof(RWeakPtrType<Unit>) == 0x68, "RWeakPtrType<Unit> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<Unit>) == 0x68, "RWeakPtrType<Unit> size must be 0x68");
 
   /**
    * Address: 0x006B1640 (FUN_006B1640, register_WeakPtr_Unit_Type_00)

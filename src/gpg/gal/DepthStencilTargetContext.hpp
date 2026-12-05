@@ -44,21 +44,21 @@ namespace gpg::gal
     std::uint8_t padding0x11_[3]{}; // +0x11
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, width_) == 0x04,
     "DepthStencilTargetContext::width_ offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, height_) == 0x08,
     "DepthStencilTargetContext::height_ offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, format_) == 0x0C,
     "DepthStencilTargetContext::format_ offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, field0x10_) == 0x10,
     "DepthStencilTargetContext::field0x10_ offset must be 0x10"
   );
-  static_assert(sizeof(DepthStencilTargetContext) == 0x14, "DepthStencilTargetContext size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(DepthStencilTargetContext) == 0x14, "DepthStencilTargetContext size must be 0x14");
 } // namespace gpg::gal

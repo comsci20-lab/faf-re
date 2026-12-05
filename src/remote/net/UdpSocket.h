@@ -106,6 +106,16 @@ namespace faf::remote::net
 
   /** "a.b.c.d:port" or "[ipv6]:port"; false for anything else, a port of 0 included. */
   [[nodiscard]] bool ParseEndpoint(std::string_view text, SEndpoint& out);
+  /**
+   * Engine addition: what ParseEndpoint takes, or "name:port" with a DNS host name (letters, digits, '-' and '.', at
+   * most 253 characters). Checks the text only: nothing is looked up.
+   */
+  [[nodiscard]] bool IsEndpointText(std::string_view text);
+  /**
+   * Engine addition: ParseEndpoint's endpoint, or a "name:port" looked up in the system's resolver (blocking), its
+   * first IPv4 address preferred, else its first IPv6 one. Why not, when neither.
+   */
+  [[nodiscard]] std::expected<SEndpoint, std::string> ResolveEndpoint(std::string_view text);
 
   class CUdpSocket
   {

@@ -7,7 +7,10 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 #include "moho/render/DynamicLights.h"
+#include "moho/render/lights/LightFeeds.h"
 #include "moho/render/WRenViewport.h"
+#include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/terrain/water/Waterfall.h"
 
 namespace moho
 {
@@ -415,7 +418,17 @@ namespace moho
    */
   CWldSession::~CWldSession()
   {
+    // Engine addition (`ui_FactoryPreOrders`): the planned factories' units sit in this session's entity map
+    // like the sim's units and go with the session as they do; the manager only drops its pointers to them,
+    // which nothing may touch once the session is gone.
+    moho::PlannedFactoryManager::Get().ForgetAll();
+
     // Partial lift of 0x00893A60: core owner releases + recovered shared/weak cleanup.
+
+    // Engine addition (`ui_TransportPreOrders`): pre-order state is keyed by entity ids, which the
+    // next game hands out again, and the pre-order graph and its ghost meshes point at this session.
+    UserUnit::ClearAllTransportPreOrderState();
+    ReleasePreOrderGraph();
 
     // 0x00893A88..0x00893A99: viewport-owned border meshes borrow the
     // session's blueprints and must be retired before any session owners.
@@ -1313,6 +1326,38 @@ namespace moho
       &wld_ParallelSync
     );
 
+    /// Engine addition: the sync apply's main-thread walks load the next records' entities ahead. Live.
+    bool wld_SyncPrefetch = true;
+
+    TConVar<bool> gTConVar_wld_SyncPrefetch(
+      "wld_SyncPrefetch",
+      "With wld_ParallelSync: the main-thread walks of a beat's unit and entity updates ask for the entity eight "
+      "records "
+      "ahead before handling this one (1); 0 walks without, as before. The same updates either way.",
+      &wld_SyncPrefetch
+    );
+
+    /// Engine addition: units' beat ticks load the next units' fields ahead. Live.
+    bool wld_TickPrefetch = true;
+
+    TConVar<bool> gTConVar_wld_TickPrefetch(
+      "wld_TickPrefetch",
+      "The beat's unit ticks ask for the fields of the unit eight places ahead before ticking this one (1); 0 ticks "
+      "them without, as the original. The same ticks either way.",
+      &wld_TickPrefetch
+    );
+
+    /// Engine addition: what prepares the parallel part of `wld_ParallelSync` runs on the workers too. Live.
+    bool wld_ParallelSyncPrep = true;
+
+    TConVar<bool> gTConVar_wld_ParallelSyncPrep(
+      "wld_ParallelSyncPrep",
+      "With wld_ParallelSync: which updates may run on the workers is decided there as well, the mesh bounds the main "
+      "thread needs next are worked out there, and a repeated entity id is found in a table instead of by sorting. The "
+      "same result either way.",
+      &wld_ParallelSyncPrep
+    );
+
     // Below this many updates a beat applies serially; chunk size for the parallel part.
     constexpr std::size_t kParallelSyncMinUpdates = 256u;
     constexpr std::size_t kParallelSyncGrain = 64u;
@@ -1322,6 +1367,33 @@ namespace moho
     )
     {
       return wld_ParallelSync && count >= kParallelSyncMinUpdates && CUserWorkerPool::ConfiguredWorkerCount() != 0u;
+    }
+
+    /// Engine addition (`wld_ParallelSyncPrep`): whether `targets` holds a null or the same entity twice.
+    [[nodiscard]] bool HasNullOrRepeat(
+      const std::vector<UserEntity*>& targets
+    )
+    {
+      // Open addressing, at most half full; main thread only.
+      static std::vector<const UserEntity*> sTable;
+      const std::size_t size = std::bit_ceil(std::max<std::size_t>(targets.size() * 2u, 16u));
+      sTable.assign(size, nullptr);
+      const int shift = 64 - std::countr_zero(size);
+      for (const UserEntity* const target : targets) {
+        if (target == nullptr) {
+          return true;
+        }
+        const std::uint64_t key = std::hash<const void*>{}(target);
+        std::size_t slot = static_cast<std::size_t>((key * 0x9E3779B97F4A7C15ULL) >> shift);
+        while (sTable[slot] != nullptr) {
+          if (sTable[slot] == target) {
+            return true;
+          }
+          slot = (slot + 1u) & (size - 1u);
+        }
+        sTable[slot] = target;
+      }
+      return false;
     }
 
     /**
@@ -1343,6 +1415,9 @@ namespace moho
         }
       });
 
+      if (wld_ParallelSyncPrep) {
+        return !HasNullOrRepeat(targets);
+      }
       std::vector<UserEntity*> sorted(targets);
       std::sort(sorted.begin(), sorted.end());
       return (sorted.empty() || sorted.front() != nullptr) &&
@@ -1361,33 +1436,46 @@ namespace moho
      * parts (spatial relinks, selection, sound and vision handles) never read another record's
      * entity, so running them after the segment's local parts gives the serial result.
      */
-    template <class IsBarrier, class IsLocal, class ApplyLocal, class Finish, class ApplyWhole>
+    template <class IsBarrier, class IsLocal, class ApplyLocal, class Finish, class ApplyWhole, class Ahead>
     void ApplyPacketInSegments(
       const std::size_t count,
       const IsBarrier& isBarrier,
       const IsLocal& isLocal,
       const ApplyLocal& applyLocal,
       const Finish& finish,
-      const ApplyWhole& applyWhole
+      const ApplyWhole& applyWhole,
+      const Ahead& ahead
     )
     {
+      // Engine addition (wld_SyncPrefetch): the two main-thread walks below ask for record i + 8's entity first.
+      constexpr std::size_t kAhead = 8u;
+      const bool prefetch = wld_SyncPrefetch;
       std::vector<std::uint8_t> local;
       std::size_t begin = 0;
       while (begin < count) {
         std::size_t end = begin;
         while (end < count && !isBarrier(end)) {
+          if (prefetch && end + kAhead < count) {
+            ahead(end + kAhead);
+          }
           ++end;
         }
 
         const std::size_t segmentSize = end - begin;
         if (segmentSize >= kParallelSyncMinUpdates) {
           local.assign(segmentSize, 0u);
-          for (std::size_t i = 0; i < segmentSize; ++i) {
+          // `isLocal` reads the record, its own entity and the session, which the local parts never write: on the
+          // workers each is asked right before its own local part (wld_ParallelSyncPrep).
+          const bool askOnWorkers = wld_ParallelSyncPrep;
+          for (std::size_t i = 0; !askOnWorkers && i < segmentSize; ++i) {
             local[i] = isLocal(begin + i) ? 1u : 0u;
           }
           CUserWorkerPool::Get().ParallelFor(
             segmentSize, kParallelSyncGrain, [&](const std::size_t from, const std::size_t to) {
             for (std::size_t i = from; i < to; ++i) {
+              if (askOnWorkers) {
+                local[i] = isLocal(begin + i) ? 1u : 0u;
+              }
               if (local[i] != 0u) {
                 applyLocal(begin + i);
               }
@@ -1395,6 +1483,9 @@ namespace moho
           }
           );
           for (std::size_t i = 0; i < segmentSize; ++i) {
+            if (prefetch && begin + i + kAhead < count) {
+              ahead(begin + i + kAhead);
+            }
             if (local[i] != 0u) {
               finish(begin + i);
             } else {
@@ -1445,6 +1536,9 @@ namespace moho
         unitAt(i)->FinishUnitDataLinks();
       }, [&](const std::size_t i) {
         unitAt(i)->UpdateUnitData(updates[i].mVariableData, updates[i].mReconFlags);
+      }, [&](const std::size_t i) {
+        sTargets[i]->PrefetchSync();
+        __builtin_prefetch(&updates[i], 0, 1);
       });
       return true;
     }
@@ -1472,10 +1566,16 @@ namespace moho
       }, [&](const std::size_t i) {
         sSteps[i] = sTargets[i]->BeginEntityDataUpdate(updates[i].mVariableData);
         sTargets[i]->ApplyEntityDataUpdate(updates[i].mVariableData, sSteps[i]);
+        if (wld_ParallelSyncPrep) {
+          sTargets[i]->PrepareEntityDataFinish(sSteps[i]);
+        }
       }, [&](const std::size_t i) {
         sTargets[i]->FinishEntityDataUpdate(updates[i].mVariableData, sSteps[i]);
       }, [&](const std::size_t i) {
         sTargets[i]->UpdateEntityData(updates[i].mVariableData);
+      }, [&](const std::size_t i) {
+        sTargets[i]->PrefetchSync();
+        __builtin_prefetch(&updates[i], 0, 1);
       });
       return true;
     }
@@ -1543,6 +1643,8 @@ namespace moho
       mState
     );
     SetSelection(WeakSet<UserEntity>());
+    // Engine addition (`ui_FactoryPreOrders`): every entity goes below, planned factories' units with them.
+    PlannedFactoryManager::Get().ForgetAll();
     USER_GetSound()->StopAllSounds();
     USER_GetSound()->SetListenerArmy(nullptr);
     sWorldParticles.ClearRenderBuckets();
@@ -1685,6 +1787,9 @@ namespace moho
 
     TickBeatUnits(beat);
 
+    // Engine addition (`ui_FactoryPreOrders`): after the units' ticks noted the new ones.
+    PlannedFactoryManager::Get().Update(*this);
+
     UpdateOrphansAndVisibility();
 #if FAF_SERVER_MODE
     if (sBeatObserver != nullptr) {
@@ -1732,7 +1837,11 @@ namespace moho
       DynamicLights::Get().AddParticles(
         *static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get()), beat.mCurTick
       );
-      sWorldParticles.AddParticles(*static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get()));
+      sWorldParticles.AddParticlesOverFrames(std::static_pointer_cast<const SParticleBuffer>(beat.mParticleBuffer));
+      // Dynamic Lights (docs/DYNAMIC_LIGHTS.md), render only: the irradiance field's own feed of the same beat. While
+      // it is on, the screen-space effect lights above neither collect nor draw (DynamicLights::IsActive), so the two
+      // never run together.
+      lights::FeedParticleBuffer(*static_cast<const SParticleBuffer*>(beat.mParticleBuffer.get()), beat.mCurTick);
     }
 
     auto* const decalManager = static_cast<CDecalManager*>(terrainRes->GetDecalManager());
@@ -1754,6 +1863,9 @@ namespace moho
 
     if (worldCamera != nullptr) {
       terrainRes->UpdateWaveSystem(worldCamera->CameraGetView(), worldCamera->CameraGetTargetZoom(), mGameTick);
+      // Engine addition (docs/projects/RIVERS.md): the curtains of the waterfalls in view, added after the renderer
+      // cleared its beams for this beat; a beat in which the game did not advance (a pause) keeps the last ones.
+      water::falls::OnBeat(worldCamera->CameraGetView(), beat.mAdvanced, static_cast<std::int32_t>(beat.mCurTick));
     }
 
     // Engine addition: all of the beat's map changes in one call, the same as `NotifyMapChange` for
@@ -2013,7 +2125,15 @@ namespace moho
     }
     (void)sEngineStat_UserSync_SessionTick_NumTickers->SetInt(&tickerCount);
 
+    // Engine addition (wld_TickPrefetch): the units are scattered in memory and Tick reads a few fields of each, so
+    // the cache lines of the unit eight places ahead are asked for first. The spatial database's unit lane holds only
+    // UserUnits.
+    constexpr std::int32_t kTickPrefetchAhead = 8;
+    const bool prefetch = wld_TickPrefetch;
     for (std::int32_t i = 0; i < tickerCount; ++i) {
+      if (prefetch && i + kTickPrefetchAhead < tickerCount) {
+        static_cast<const UserUnit*>(tickers[static_cast<std::size_t>(i + kTickPrefetchAhead)])->PrefetchTick();
+      }
       UserEntity* const ticker = tickers[static_cast<std::size_t>(i)];
       ticker->Tick(beat.mCurBeat);
     }
@@ -2054,6 +2174,7 @@ namespace moho
   )
   {
     static_cast<RRuleGameRules*>(mRules)->UpdateLuaState(mState);
+    sWorldParticles.AddWaitingParticles(false); // engine addition (ren_ParticlesPerFrame)
 
     ISTIDriver* const simDriver = sSimDriver.get();
 

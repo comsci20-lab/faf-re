@@ -56,5 +56,5 @@ namespace moho
     static void AddBase_IEffectManager(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CEffectManagerImplTypeInfo) == 0x64, "CEffectManagerImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CEffectManagerImplTypeInfo) == 0x64, "CEffectManagerImplTypeInfo size must be 0x64");
 } // namespace moho

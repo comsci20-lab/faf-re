@@ -80,21 +80,21 @@ namespace gpg::gal
     ID3D10ShaderResourceView* shaderResourceView_ = nullptr; // +0x20
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetD3D10, context_) == 0x04,
     "DepthStencilTargetD3D10::context_ offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetD3D10, depthStencilTexture_) == 0x18,
     "DepthStencilTargetD3D10::depthStencilTexture_ offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetD3D10, depthStencilView_) == 0x1C,
     "DepthStencilTargetD3D10::depthStencilView_ offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetD3D10, shaderResourceView_) == 0x20,
     "DepthStencilTargetD3D10::shaderResourceView_ offset must be 0x20"
   );
-  static_assert(sizeof(DepthStencilTargetD3D10) == 0x24, "DepthStencilTargetD3D10 size must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(DepthStencilTargetD3D10) == 0x24, "DepthStencilTargetD3D10 size must be 0x24");
 } // namespace gpg::gal

@@ -152,6 +152,8 @@ namespace moho
     [[nodiscard]] SEntityDataUpdate BeginEntityDataUpdate(const SSTIEntityVariableData& variableData);
     void ApplyEntityDataUpdate(const SSTIEntityVariableData& variableData, SEntityDataUpdate& update);
     void FinishEntityDataUpdate(const SSTIEntityVariableData& variableData, const SEntityDataUpdate& update);
+    /// Works out, after Apply, the mesh bounds Finish reads (`wld_ParallelSyncPrep`); writes only the mesh instance.
+    void PrepareEntityDataFinish(const SEntityDataUpdate& update) const;
 
     /**
      * Engine addition: true when Begin and Apply for this snapshot touch nothing outside this
@@ -160,6 +162,14 @@ namespace moho
      * notification.
      */
     [[nodiscard]] bool EntityDataUpdateIsLocal(const SSTIEntityVariableData& variableData) const;
+
+    /// Engine addition (wld_SyncPrefetch): asks for the cache lines the sync apply's main-thread loops read first.
+    void PrefetchSync() const noexcept
+    {
+      __builtin_prefetch(this, 0, 1);
+      __builtin_prefetch(&mVariableData.mHealth, 0, 1);
+      __builtin_prefetch(&mArmy, 0, 1);
+    }
 
     /// Engine addition: true when Begin would run the focus-army damage notification (UI Lua).
     [[nodiscard]] bool EntityDataUpdateRunsLua(const SSTIEntityVariableData& variableData) const;
@@ -339,35 +349,41 @@ namespace moho
   // members only land on the binary offsets while the base is exactly 0x148
   // bytes, so a regression here has to fail loudly rather than silently
   // shifting every unit field.
-  static_assert(sizeof(UserEntity) == 0x148, "UserEntity size must be 0x148");
-  static_assert(offsetof(UserEntity, mSession) == 0x0C, "UserEntity::mSession offset must be 0x0C");
-  static_assert(offsetof(UserEntity, weakLinkHead_) == 0x08, "UserEntity weak base head offset must be 0x08");
-  static_assert(offsetof(UserEntity, mSpatialDbEntry) == 0x10, "UserEntity::mSpatialDbEntry offset must be 0x10");
-  static_assert(offsetof(UserEntity, mVisionHandle) == 0x18, "UserEntity::mVisionHandle offset must be 0x18");
-  static_assert(offsetof(UserEntity, mPosePrimary) == 0x1C, "UserEntity::mPosePrimary offset must be 0x1C");
-  static_assert(offsetof(UserEntity, mPoseSecondary) == 0x24, "UserEntity::mPoseSecondary offset must be 0x24");
-  static_assert(offsetof(UserEntity, mMeshInstance) == 0x2C, "UserEntity::mMeshInstance offset must be 0x2C");
-  static_assert(offsetof(UserEntity, mAmbientLoop) == 0x30, "UserEntity::mAmbientLoop offset must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(UserEntity) == 0x148, "UserEntity size must be 0x148");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mSession) == 0x0C, "UserEntity::mSession offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, weakLinkHead_) == 0x08, "UserEntity weak base head offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mSpatialDbEntry) == 0x10, "UserEntity::mSpatialDbEntry offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mVisionHandle) == 0x18, "UserEntity::mVisionHandle offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mPosePrimary) == 0x1C, "UserEntity::mPosePrimary offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mPoseSecondary) == 0x24, "UserEntity::mPoseSecondary offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mMeshInstance) == 0x2C, "UserEntity::mMeshInstance offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mAmbientLoop) == 0x30, "UserEntity::mAmbientLoop offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
     offsetof(UserEntity, mAmbientLoop) + offsetof(HSndEntityLoop, mLoopIndex) == 0x34,
     "UserEntity::mAmbientLoop.mLoopIndex must land at 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserEntity, mAmbientLoop) + offsetof(HSndEntityLoop, mParams) == 0x38,
     "UserEntity::mAmbientLoop.mParams must land at 0x38"
   );
-  static_assert(offsetof(UserEntity, mRumbleLoopHandle) == 0x3C, "UserEntity::mRumbleLoopHandle offset must be 0x3C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserEntity, mRumbleLoopHandle) == 0x3C,
+    "UserEntity::mRumbleLoopHandle offset must be 0x3C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(UserEntity, mLastFocusDamageGameTick) == 0x40,
     "UserEntity::mLastFocusDamageGameTick offset must be 0x40"
   );
-  static_assert(offsetof(UserEntity, mParams) == 0x44, "UserEntity::mParams offset must be 0x44");
-  static_assert(offsetof(UserEntity, mVariableData) == 0x50, "UserEntity::mVariableData offset must be 0x50");
-  static_assert(offsetof(UserEntity, mArmy) == 0x120, "UserEntity::mArmy offset must be 0x120");
-  static_assert(offsetof(UserEntity, mTransform) == 0x124, "UserEntity::mTransform offset must be 0x124");
-  static_assert(offsetof(UserEntity, mLastInterpAmt) == 0x140, "UserEntity::mLastInterpAmt offset must be 0x140");
-  static_assert(offsetof(UserEntity, mHasInitialUpdate) == 0x144, "UserEntity::mHasInitialUpdate offset must be 0x144");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mParams) == 0x44, "UserEntity::mParams offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mVariableData) == 0x50, "UserEntity::mVariableData offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mArmy) == 0x120, "UserEntity::mArmy offset must be 0x120");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mTransform) == 0x124, "UserEntity::mTransform offset must be 0x124");
+  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mLastInterpAmt) == 0x140, "UserEntity::mLastInterpAmt offset must be 0x140");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserEntity, mHasInitialUpdate) == 0x144,
+    "UserEntity::mHasInitialUpdate offset must be 0x144"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(UserEntity, mMarkedForDeletion) == 0x145,
     "UserEntity::mMarkedForDeletion offset must be 0x145"
   );

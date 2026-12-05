@@ -78,6 +78,36 @@ void Unit::SyncInterface(
   Entity::SyncInterface(syncData);
 }
 
+void Unit::PrepareSyncWalk(
+  SSyncWalkResult& result
+)
+{
+  result.mKind = SSyncWalkResult::EKind::Serial;
+  if (
+    mOnDestroyDispatched != 0u || mInterfaceCreated == 0u || mQueueRelinkBlocked == 0u || !mAttachedEntities.empty() ||
+    mVarDat.mAuxValueVector.size() != 0u || (CommandQueue != nullptr && CommandQueue->mNeedsRefresh) ||
+    (AiBuilder != nullptr && AiBuilder->BuilderIsFactoryQueueDirty())
+  ) {
+    return;
+  }
+  Unit::UpdateVisibility();
+  if (mVarDat.mVisibilityHidden == 0u) {
+    return;
+  }
+
+  SSTIUnitVariableData& varData = VarDat();
+  varData.mDidRefresh = false;
+  const Entity* const parent = mAttachInfo.GetAttachTargetEntity();
+  mVarDat.mAttachmentParentRef = parent != nullptr ? parent->id_ : ToRaw(EEntityIdSentinel::Invalid);
+
+  result.mKind = SSyncWalkResult::EKind::Records;
+  result.mRequestRefreshUI = mVarDat.mRequestRefreshUI;
+  result.mEntityId = id_;
+  result.mUnitData = &varData;
+  result.mEntityData = &mVarDat;
+  mVarDat.mRequestRefreshUI = 0u;
+}
+
 /**
  * Address: 0x006AC530 (FUN_006AC530, ?ShowAIDebugInfo@Unit@Moho@@QAEX_N@Z)
  *

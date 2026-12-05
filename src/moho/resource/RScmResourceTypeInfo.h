@@ -54,5 +54,5 @@ namespace moho
    */
   void register_RScmResourceTypeInfo();
 
-  static_assert(sizeof(RScmResourceTypeInfo) == 0x64, "RScmResourceTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RScmResourceTypeInfo) == 0x64, "RScmResourceTypeInfo size must be 0x64");
 } // namespace moho

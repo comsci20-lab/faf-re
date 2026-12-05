@@ -40,7 +40,7 @@ namespace
   }
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(moho::CPrefetchSet) == 0x10, "moho::CPrefetchSet size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CPrefetchSet) == 0x10, "moho::CPrefetchSet size must be 0x10");
 #endif
 
   /**

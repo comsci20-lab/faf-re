@@ -112,6 +112,6 @@ namespace moho
    */
   void USER_WithSound(std::function<void(IUserSoundManager*)> work);
 
-  static_assert(sizeof(IUserSoundManager) == 0x4, "IUserSoundManager size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(IUserSoundManager) == 0x4, "IUserSoundManager size must be 0x4");
   static_assert(std::is_polymorphic<IUserSoundManager>::value, "IUserSoundManager must remain polymorphic");
 } // namespace moho

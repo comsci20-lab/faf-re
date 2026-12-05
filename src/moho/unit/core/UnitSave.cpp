@@ -275,6 +275,10 @@ void SSTIUnitVariableData::MemberSerialize(
  * What it does:
  * Initializes one unit variable-data payload to default sim-sync values.
  */
+// The lists below keep the binary's member order; 64-bit builds declare some members earlier
+// (platform/FieldOrder.h). Every initialiser is a constant or a copy, so the order changes nothing.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wreorder-ctor"
 SSTIUnitVariableData::SSTIUnitVariableData()
   : mCreator(static_cast<EntId>(0xF0000000u))
   , mCreationTick(0)
@@ -318,6 +322,7 @@ SSTIUnitVariableData::SSTIUnitVariableData()
   , mDidRefresh(true)
   , mOverchargePaused(false)
   , mPad222_227{}
+#pragma clang diagnostic pop
 {
   mCustomName.tidy(false, 0U);
 
@@ -361,9 +366,27 @@ SSTIUnitVariableData::~SSTIUnitVariableData()
 }
 
 SSTIUnitVariableData::SSTIUnitVariableData(
+  const SUnfilled
+)
+  : mAutoMode(false)
+  , mAutoSurfaceMode(false)
+  , mIsBusy(false)
+  , mIsPaused(false)
+  , mIsValidTarget(true)
+  , mRepeatQueue(false)
+  , mWeaponInfo(0)
+{
+  mDidRefresh = true;
+  mOverchargePaused = false;
+  mAttributes.unknown_0004 = 0;
+  mAttributes.mReclaimable = true;
+  mAttributes.mCapturable = true;
+}
+
+SSTIUnitVariableData::SSTIUnitVariableData(
   const SSTIUnitVariableData& other
 )
-  : SSTIUnitVariableData()
+  : SSTIUnitVariableData(SUnfilled{})
 {
   AssignFrom(other);
 }

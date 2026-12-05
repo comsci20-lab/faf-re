@@ -6,8 +6,9 @@
 
 import { ApiError, type Lobby, type Seat, type ServerApi, type ServerEvent, type Status } from "../api.ts";
 import { renderArmies } from "../armies.ts";
-import type { ServiceLobby } from "../control.ts";
+import { canOrganise, type FafProfile, type ServiceLobby } from "../control.ts";
 import { byId, clock, fill, h, icon, initials, isNumber, type Child } from "../dom.ts";
+import { countryFlag } from "../flags.ts";
 import { CATEGORIES, eventItem, kindOf, type Category, type EventContext } from "../events.ts";
 import { followLobbyLog, LogView } from "../logview.ts";
 import { service } from "../service.ts";
@@ -176,6 +177,37 @@ function seatState(seat: Seat, phase: string): SeatState {
   return { key: "here", label: "Here", tone: "ok" };
 }
 
+// Players' FAF profiles from the control service (admins and organisers): each asked once per page; null when the
+// service has none (the player hasn't used it since it started) or the viewer may not read it.
+const profiles = new Map<number, FafProfile | null>();
+
+function profileLine(uid: number): Child {
+  const api = service.api;
+  if (api === null || uid <= 0 || !canOrganise(service.me, "")) return null;
+  if (!profiles.has(uid)) {
+    profiles.set(uid, null);
+    void api.player(uid).then(
+      (profile) => {
+        profiles.set(uid, profile);
+        const status = lastStatus;
+        if (status !== null) renderSeats(status);
+      },
+      () => undefined,
+    );
+    return null;
+  }
+  const profile = profiles.get(uid);
+  if (profile === null || profile === undefined) return null;
+  const year = typeof profile.since === "string" && profile.since.length >= 4 ? profile.since.slice(0, 4) : "";
+  const parts = profile.ratings
+    .filter((r) => r.games > 0) // a leaderboard never played has no rating to speak of
+    .sort((a, b) => b.games - a.games)
+    .slice(0, 3)
+    .map((r) => `${r.leaderboard.replace(/_/g, " ")} ${Math.round(r.rating)} (${r.games} games)`);
+  const text = [`FAF ${profile.login}`, year !== "" ? `since ${year}` : "", ...parts].filter((part) => part !== "").join(" · ");
+  return h("span", { class: "seat-profile dim small", title: `FAF profile, read ${profile.fetched}` }, text);
+}
+
 function pingTone(ping: number): string {
   return ping <= 80 ? "ok" : ping <= 160 ? "warn" : "bad";
 }
@@ -202,6 +234,7 @@ function seatContent(seat: Seat, status: Status): Child[] {
     facts.push(h("span", { class: "fact dim" }, "ping –"));
   }
   if (isNumber(seat.slot) && seat.slot > 0) facts.push(h("span", { class: "fact" }, `slot ${seat.slot}`));
+  if (typeof seat.address === "string" && seat.address !== "") facts.push(h("span", { class: "fact", title: "Where the player's game joined from" }, seat.address));
   if (isNumber(seat.speed_limit)) facts.push(h("span", { class: "fact" }, `speed ≤ ${seat.speed_limit > 0 ? "+" : ""}${seat.speed_limit}`));
   if (isNumber(seat.backlog_kb) && seat.backlog_kb > 0) facts.push(h("span", { class: `fact${seat.backlog_kb > 256 ? " tone-warn" : ""}` }, `backlog ${seat.backlog_kb} KB`));
   if (isNumber(seat.behind_beats) && seat.behind_beats > 5) facts.push(h("span", { class: "fact tone-warn" }, `${seat.behind_beats} beats behind`));
@@ -214,12 +247,13 @@ function seatContent(seat: Seat, status: Status): Child[] {
       h(
         "span",
         { class: "seat-id" },
-        h("span", { class: "seat-name" }, seat.name || "(no name)", isHost ? h("span", { class: "host-mark", title: "Host" }, icon("crown", "icon tiny"), h("span", { class: "sr-only" }, " (host)")) : null),
+        h("span", { class: "seat-name" }, countryFlag(seat.country), seat.name || "(no name)", isHost ? h("span", { class: "host-mark", title: "Host" }, icon("crown", "icon tiny"), h("span", { class: "sr-only" }, " (host)")) : null),
         h("span", { class: "seat-uid" }, `uid ${seat.uid}`),
       ),
     ),
     h("span", { class: "chips" }, ...chips),
     h("span", { class: "facts" }, ...facts),
+    profileLine(seat.uid),
   ];
 }
 

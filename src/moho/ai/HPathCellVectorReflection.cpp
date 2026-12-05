@@ -166,7 +166,7 @@ const gpg::RIndexed* gpg::RVectorType<moho::HPathCell>::IsIndexed() const
  */
 void gpg::RVectorType<moho::HPathCell>::Init()
 {
-  static_assert(sizeof(fa::vector<moho::HPathCell>) == 0x10, "fa::vector<moho::HPathCell> is 0x10 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(fa::vector<moho::HPathCell>) == 0x10, "fa::vector<moho::HPathCell> is 0x10 bytes on x86");
   size_ = sizeof(fa::vector<moho::HPathCell>);
   version_ = 1;
   serLoadFunc_ = &LoadHPathCellVector;

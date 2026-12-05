@@ -52,5 +52,5 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EMauiEventTypeTypeInfo) == 0x78, "EMauiEventTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EMauiEventTypeTypeInfo) == 0x78, "EMauiEventTypeTypeInfo size must be 0x78");
 } // namespace moho

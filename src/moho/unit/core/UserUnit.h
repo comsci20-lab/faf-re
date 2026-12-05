@@ -9,6 +9,7 @@
 #include "moho/command/CmdDefs.h"
 #include "moho/command/UserTarget.h"
 #include "moho/command/UserCommandQueue.h"
+#include "moho/command/SSTICommandIssueData.h"
 #include "moho/entity/UserEntity.h"
 #include "moho/lua/CScrLuaBinderFwd.h"
 #include "moho/math/Vector3f.h"
@@ -22,8 +23,10 @@
 #include "Wm3AxisAlignedBox3.h"
 
 #include <cstddef>
+#include <functional>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 struct lua_State;
 
@@ -35,6 +38,7 @@ namespace LuaPlus
 
 namespace moho
 {
+  extern bool ui_TransportPreOrders;
   struct SSTIEntityVariableData;
   enum class EUnitCommandType : std::int32_t;
   class UserEntity;
@@ -92,6 +96,16 @@ namespace moho
      * Per-beat update hook for UI unit state.
      */
     void Tick(std::int32_t seqNo) override;
+
+    /// Engine addition (wld_TickPrefetch): asks for the cache lines Tick reads first, a few units ahead of it.
+    void PrefetchTick() const noexcept
+    {
+      __builtin_prefetch(this, 0, 1);
+      __builtin_prefetch(&mUnitVarDat.mIsBusy, 0, 1);
+      __builtin_prefetch(&mManager, 0, 1);
+      __builtin_prefetch(&mVariableData.mAttachmentParentRef, 0, 1);
+      __builtin_prefetch(&mVisionHandle, 0, 1);
+    }
 
     /**
      * Address: 0x008BF120 (FUN_008BF120)
@@ -574,6 +588,77 @@ namespace moho
 
     [[nodiscard]] bool IsRepeatQueueEnabled() const;
 
+    /**
+     * Client-side transport cargo drop pre-orders.
+     * Backed by a static registry indexed by mParams.mEntityId so sizeof(UserUnit) remains 0x3E8.
+     */
+    static void QueueTransportPreOrders(
+      const gpg::fastvector<UserUnit*>& units,
+      const SSTICommandIssueData& order,
+      bool clearQueue
+    );
+    void QueueTransportPreOrder(const SSTICommandIssueData& order, bool clearQueue);
+    void ClearTransportPreOrders();
+    static bool RemoveTransportPreOrderById(std::int32_t commandId);
+    static bool UpdateTransportPreOrderPositionById(std::int32_t commandId, const Wm3::Vector3f& newPos);
+    [[nodiscard]] std::vector<SSTICommandIssueData> GetTransportPreOrders() const;
+    [[nodiscard]] bool HasTransportPreOrders() const;
+    [[nodiscard]] static bool HasAnyTransportPreOrders();
+    [[nodiscard]] static const std::unordered_map<std::uint32_t, std::vector<SSTICommandIssueData>>&
+    GetAllTransportPreOrders();
+    void DispatchDisembarkedPreOrders();
+
+    /// One unit as the pre-order dispatch sees it: from the session in a game, from a table in tests.
+    struct SPreOrderUnitState
+    {
+      bool mKnown = false; // the session has this entity
+      bool mDead = false;
+      bool mAttached = false; // still carried (attachment parent set)
+      bool mSameArmy = false; // a unit of the dispatching unit's army
+    };
+    using PreOrderUnitLookup = std::function<SPreOrderUnitState(std::uint32_t entityId)>;
+
+    /// What one dispatch does. `mGroup` lists who gets `mOrders` as one command each, own id last.
+    struct SPreOrderDispatchPlan
+    {
+      bool mDrop = false; // no player controls the unit: its pre-orders were dropped
+      bool mWait = false; // a squad mate with the same orders, or an order's target, is still carried
+      std::vector<std::uint32_t> mGroup;
+      std::vector<SSTICommandIssueData> mOrders; // after the late-lander handover to a living builder
+    };
+
+    /**
+     * Decides a dispatch for `ownEntityId` and updates the pre-order registry the way the dispatch
+     * does (dispatched queues removed, builders recorded). `DispatchDisembarkedPreOrders` issues the
+     * plan; tests call this with their own lookup.
+     */
+    [[nodiscard]] static SPreOrderDispatchPlan PlanTransportPreOrderDispatch(
+      std::uint32_t ownEntityId,
+      bool controlledByPlayer,
+      std::int32_t gameTick,
+      const PreOrderUnitLookup& lookup
+    );
+    /// The player picked this carried unit through its drop hologram (SelectCargoUnits, a band box);
+    /// remembered until it lands, dies or the switch goes off.
+    static void MarkCargoPicked(std::uint32_t entityId);
+    [[nodiscard]] static bool IsCargoPicked(std::uint32_t entityId);
+    /// Drops every unit's pre-orders, bracket overrides and dispatch bookkeeping (the switch went off).
+    static void ClearAllTransportPreOrderState();
+    /// True when both units hold pre-orders with the same command ids in the same order; only such
+    /// units are sent their orders as one group command.
+    [[nodiscard]] static bool HaveSameTransportPreOrders(std::uint32_t lhsEntityId, std::uint32_t rhsEntityId);
+    /// True for a replicated attachment-parent id that names a parent (not 0, not the invalid sentinel).
+    [[nodiscard]] static bool IsAttachmentParentRef(std::uint32_t parentRef);
+    /// True when an entity update moves the attachment parent from a parent to none (the unit left it).
+    [[nodiscard]] static bool IsDetachTransition(std::uint32_t oldParentRef, std::uint32_t newParentRef);
+
+    void SetSelectionBracketPositionOverride(const Wm3::Vector3f& pos);
+    void ClearSelectionBracketPositionOverride();
+    [[nodiscard]] bool HasSelectionBracketPositionOverride() const;
+    [[nodiscard]] Wm3::Vector3f GetSelectionBracketPositionOverride() const;
+    [[nodiscard]] static const std::unordered_map<std::uint32_t, Wm3::Vector3f>&
+    GetAllSelectionBracketPositionOverrides();
+
   public:
     // The three RTTI base records are real base classes: `UserEntity` is the
     // primary at +0x00 (0x148 bytes), `IUnit` the sub-object at +0x148
@@ -613,7 +698,7 @@ namespace moho
     bool mQueueEmptyCached;             // 0x03DC
     bool mIsEngineer;                   // 0x03DD
     bool mIsFactory;                    // 0x03DE
-    std::uint8_t pad_03DF_03E0[0x03E0 - 0x03DF]{};
+    bool mPlannedFactoryChecked{false}; // 0x03DF engine addition (`ui_FactoryPreOrders`), retail padding
     std::uint32_t mIntelStateFlags; // 0x03E0
     std::uint8_t pad_03E4_03E8[0x3E8 - 0x03E4]{};
   };
@@ -621,18 +706,25 @@ namespace moho
   // these offsets, and the class only reaches them because `UserEntity`,
   // `IUnit` and `CScriptObject` are real bases. If one of those three ever
   // changes size the asserts below are what catches it.
-  static_assert(sizeof(UserUnit) == 0x3E8, "UserUnit size must be 0x3E8");
-  static_assert(sizeof(UserEntity) == 0x148, "UserUnit's primary base must occupy 0x000..0x148");
-  static_assert(offsetof(UserUnit, mUnitVarDat) == 0x0198, "UserUnit::mUnitVarDat offset must be 0x0198");
-  static_assert(offsetof(UserUnit, mUnitConstDat) == 0x0184, "UserUnit::mUnitConstDat offset must be 0x0184");
-  static_assert(offsetof(UserUnit, mCreator) == 0x03C0, "UserUnit::mCreator offset must be 0x03C0");
-  static_assert(offsetof(UserUnit, mManager) == 0x03C8, "UserUnit::mManager offset must be 0x03C8");
-  static_assert(offsetof(UserUnit, mFactoryManager) == 0x03CC, "UserUnit::mFactoryManager offset must be 0x03CC");
-  static_assert(offsetof(UserUnit, mSelectionSets) == 0x03D0, "UserUnit::mSelectionSets offset must be 0x03D0");
-  static_assert(offsetof(UserUnit, mQueueEmptyCached) == 0x03DC, "UserUnit::mQueueEmptyCached offset must be 0x03DC");
-  static_assert(offsetof(UserUnit, mIsEngineer) == 0x03DD, "UserUnit::mIsEngineer offset must be 0x03DD");
-  static_assert(offsetof(UserUnit, mIsFactory) == 0x03DE, "UserUnit::mIsFactory offset must be 0x03DE");
-  static_assert(offsetof(UserUnit, mIntelStateFlags) == 0x03E0, "UserUnit::mIntelStateFlags offset must be 0x03E0");
+  FAF_LAYOUT_ASSERT(sizeof(UserUnit) == 0x3E8, "UserUnit size must be 0x3E8");
+  FAF_LAYOUT_ASSERT(sizeof(UserEntity) == 0x148, "UserUnit's primary base must occupy 0x000..0x148");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mUnitVarDat) == 0x0198, "UserUnit::mUnitVarDat offset must be 0x0198");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mUnitConstDat) == 0x0184, "UserUnit::mUnitConstDat offset must be 0x0184");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mCreator) == 0x03C0, "UserUnit::mCreator offset must be 0x03C0");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mManager) == 0x03C8, "UserUnit::mManager offset must be 0x03C8");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mFactoryManager) == 0x03CC, "UserUnit::mFactoryManager offset must be 0x03CC");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mSelectionSets) == 0x03D0, "UserUnit::mSelectionSets offset must be 0x03D0");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserUnit, mQueueEmptyCached) == 0x03DC,
+    "UserUnit::mQueueEmptyCached offset must be 0x03DC"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIsEngineer) == 0x03DD, "UserUnit::mIsEngineer offset must be 0x03DD");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIsFactory) == 0x03DE, "UserUnit::mIsFactory offset must be 0x03DE");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserUnit, mPlannedFactoryChecked) == 0x03DF,
+    "UserUnit::mPlannedFactoryChecked offset must be 0x03DF"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIntelStateFlags) == 0x03E0, "UserUnit::mIntelStateFlags offset must be 0x03E0");
 
   /**
    * VFTABLE: 0x00E4DA4C
@@ -1111,7 +1203,9 @@ namespace moho
     const SCoordsVec2& buildPosition,
     bool allowCommandOverlap,
     SOccupationResult* buildInfo,
-    const UserCommandIssueHelper* ignoredCommand
+    const UserCommandIssueHelper* ignoredCommand = nullptr,
+    std::int32_t ignoredPreOrderId = 0,
+    std::int32_t candidateCommandId = 0
   );
 
   /**
@@ -2069,6 +2163,13 @@ namespace moho
    * Publishes the `UserUnit:GetCommandQueue()` Lua binder.
    */
   CScrLuaInitForm* func_UserUnitGetCommandQueue_LuaFuncDef();
+  int cfunc_UserUnitSetSelectionBracketPositionOverride(lua_State* luaContext);
+  int cfunc_UserUnitSetSelectionBracketPositionOverrideL(LuaPlus::LuaState* state);
+  CScrLuaInitForm* func_UserUnitSetSelectionBracketPositionOverride_LuaFuncDef();
+
+  int cfunc_UserUnitClearSelectionBracketPositionOverride(lua_State* luaContext);
+  int cfunc_UserUnitClearSelectionBracketPositionOverrideL(LuaPlus::LuaState* state);
+  CScrLuaInitForm* func_UserUnitClearSelectionBracketPositionOverride_LuaFuncDef();
 
   /**
    * Address: 0x008C5480 (FUN_008C5480, cfunc_UserUnitGetCommandQueueL)

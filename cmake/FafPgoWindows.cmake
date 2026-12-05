@@ -25,6 +25,12 @@ if(FAF_PGO_GENERATE)
   link_libraries("${_faf_profile_rt}")
   add_link_options(/INCLUDE:__llvm_profile_runtime)
 elseif(FAF_PGO_PROFILE)
+  # The compiler reads the profile, but nothing tells the build that: a new profile under the same name left every
+  # object as it was. Its hash in a definition makes a changed profile rebuild everything; CMake configures again when
+  # the file changes.
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FAF_PGO_PROFILE}")
+  file(MD5 "${FAF_PGO_PROFILE}" _faf_pgo_profile_md5)
+  add_compile_definitions(FAF_PGO_PROFILE_ID=${_faf_pgo_profile_md5})
   add_compile_options(
     "$<$<COMPILE_LANGUAGE:C,CXX>:-fprofile-use=${FAF_PGO_PROFILE};-Wno-profile-instr-unprofiled;-Wno-profile-instr-out-of-date;-Wno-backend-plugin>")
 endif()

@@ -674,14 +674,17 @@ namespace gpg
       IDirect3DQuery9* mFrameEventQuery = nullptr;         // +0x80 D3DQUERYTYPE_EVENT
     };
 
-    static_assert(offsetof(DeviceD3D9, mCurThreadId) == 0x24, "DeviceD3D9::mCurThreadId offset must be 0x24");
-    static_assert(offsetof(DeviceD3D9, mAdapters) == 0x28, "DeviceD3D9::mAdapters offset must be 0x28");
-    static_assert(offsetof(DeviceD3D9, mDeviceContext) == 0x38, "DeviceD3D9::mDeviceContext offset must be 0x38");
-    static_assert(offsetof(DeviceD3D9, mPipelineState) == 0x6C, "DeviceD3D9::mPipelineState offset must be 0x6C");
-    static_assert(offsetof(DeviceD3D9, mDirect3D) == 0x74, "DeviceD3D9::mDirect3D offset must be 0x74");
-    static_assert(offsetof(DeviceD3D9, mDevice) == 0x78, "DeviceD3D9::mDevice offset must be 0x78");
-    static_assert(offsetof(DeviceD3D9, mHeads) == 0x7C, "DeviceD3D9::mHeads offset must be 0x7C");
-    static_assert(offsetof(DeviceD3D9, mFrameEventQuery) == 0x80, "DeviceD3D9::mFrameEventQuery offset must be 0x80");
-    static_assert(sizeof(DeviceD3D9) == 0x84, "DeviceD3D9 size must be 0x84");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D9, mCurThreadId) == 0x24, "DeviceD3D9::mCurThreadId offset must be 0x24");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D9, mAdapters) == 0x28, "DeviceD3D9::mAdapters offset must be 0x28");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D9, mDeviceContext) == 0x38, "DeviceD3D9::mDeviceContext offset must be 0x38");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D9, mPipelineState) == 0x6C, "DeviceD3D9::mPipelineState offset must be 0x6C");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D9, mDirect3D) == 0x74, "DeviceD3D9::mDirect3D offset must be 0x74");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D9, mDevice) == 0x78, "DeviceD3D9::mDevice offset must be 0x78");
+    FAF_LAYOUT_ASSERT(offsetof(DeviceD3D9, mHeads) == 0x7C, "DeviceD3D9::mHeads offset must be 0x7C");
+    FAF_LAYOUT_ASSERT(
+      offsetof(DeviceD3D9, mFrameEventQuery) == 0x80,
+      "DeviceD3D9::mFrameEventQuery offset must be 0x80"
+    );
+    FAF_LAYOUT_ASSERT(sizeof(DeviceD3D9) == 0x84, "DeviceD3D9 size must be 0x84");
   } // namespace gal
 } // namespace gpg

@@ -123,11 +123,11 @@ namespace moho
     std::int32_t mIsNuclear;           // +0x58
   };
 
-  static_assert(offsetof(CUnitFireAtTask, mDispatch) == 0x30, "CUnitFireAtTask::mDispatch offset must be 0x30");
-  static_assert(offsetof(CUnitFireAtTask, mTarget) == 0x34, "CUnitFireAtTask::mTarget offset must be 0x34");
-  static_assert(offsetof(CUnitFireAtTask, mWeapon) == 0x54, "CUnitFireAtTask::mWeapon offset must be 0x54");
-  static_assert(offsetof(CUnitFireAtTask, mIsNuclear) == 0x58, "CUnitFireAtTask::mIsNuclear offset must be 0x58");
-  static_assert(sizeof(CUnitFireAtTask) == 0x5C, "CUnitFireAtTask size must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mDispatch) == 0x30, "CUnitFireAtTask::mDispatch offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mTarget) == 0x34, "CUnitFireAtTask::mTarget offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mWeapon) == 0x54, "CUnitFireAtTask::mWeapon offset must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mIsNuclear) == 0x58, "CUnitFireAtTask::mIsNuclear offset must be 0x58");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitFireAtTask) == 0x5C, "CUnitFireAtTask size must be 0x5C");
 
   /**
    * VFTABLE: 0x00E20394 (`??_7CUnitFireAtTaskSerializer@Moho@@6B@`)

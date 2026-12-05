@@ -618,13 +618,13 @@ namespace
     unsigned int currentOrdinal;
   };
 
-  static_assert(sizeof(CategoryRuleCursor) == 0x0C, "CategoryRuleCursor size must be 0x0C");
-  static_assert(offsetof(CategoryRuleCursor, rules) == 0x00, "CategoryRuleCursor::rules offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CategoryRuleCursor) == 0x0C, "CategoryRuleCursor size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CategoryRuleCursor, rules) == 0x00, "CategoryRuleCursor::rules offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
     offsetof(CategoryRuleCursor, categoryOrdinals) == 0x04,
     "CategoryRuleCursor::categoryOrdinals offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CategoryRuleCursor, currentOrdinal) == 0x08,
     "CategoryRuleCursor::currentOrdinal offset must be 0x08"
   );

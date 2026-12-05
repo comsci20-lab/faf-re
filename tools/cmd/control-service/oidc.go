@@ -347,18 +347,42 @@ func (o *oidcClient) exchange(ctx context.Context, code string, ls loginState) (
 
 // userInfoName asks the provider's userinfo endpoint for the user's name ("" when it has none).
 func (o *oidcClient) userInfoName(ctx context.Context, endpoint, access string) string {
+	c, ok := o.userInfo(ctx, endpoint, access)
+	if !ok {
+		return ""
+	}
+	return c.displayName()
+}
+
+// userInfo is the provider's userinfo answer for an access token, false when it gives none.
+func (o *oidcClient) userInfo(ctx context.Context, endpoint, access string) (tokenClaims, bool) {
+	var c tokenClaims
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return ""
+		return c, false
 	}
 	req.Header.Set("Authorization", "Bearer "+access)
 	resp, err := o.http.Do(req)
 	if err != nil {
-		return ""
+		return c, false
 	}
 	defer resp.Body.Close()
-	var c tokenClaims
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&c) != nil {
+		return c, false
+	}
+	return c, true
+}
+
+// accessTokenName is the name of the user a verified access token belongs to, from the provider's userinfo answer
+// for that token (the game's tokens carry openid and public_profile beside lobby); "" when the provider gives none or
+// names another user.
+func (o *oidcClient) accessTokenName(ctx context.Context, uid int, access string) string {
+	d, err := o.discover(ctx)
+	if err != nil || d.UserInfo == "" {
+		return ""
+	}
+	c, ok := o.userInfo(ctx, d.UserInfo, access)
+	if !ok || c.Sub != strconv.Itoa(uid) {
 		return ""
 	}
 	return c.displayName()

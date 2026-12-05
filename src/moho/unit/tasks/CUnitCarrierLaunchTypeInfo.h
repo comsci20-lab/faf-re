@@ -52,5 +52,5 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_CUnitCarrierLaunchTypeInfo();
 
-  static_assert(sizeof(CUnitCarrierLaunchTypeInfo) == 0x64, "CUnitCarrierLaunchTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCarrierLaunchTypeInfo) == 0x64, "CUnitCarrierLaunchTypeInfo size must be 0x64");
 } // namespace moho

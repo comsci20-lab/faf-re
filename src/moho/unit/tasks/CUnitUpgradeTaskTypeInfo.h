@@ -66,5 +66,5 @@ namespace moho
    */
   void register_CUnitUpgradeTaskTypeInfo();
 
-  static_assert(sizeof(CUnitUpgradeTaskTypeInfo) == 0x64, "CUnitUpgradeTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitUpgradeTaskTypeInfo) == 0x64, "CUnitUpgradeTaskTypeInfo size must be 0x64");
 } // namespace moho

@@ -96,5 +96,5 @@ namespace moho
     static void AddBase_StatItem(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CArmyStatItemTypeInfo) == 0x64, "CArmyStatItemTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CArmyStatItemTypeInfo) == 0x64, "CArmyStatItemTypeInfo size must be 0x64");
 } // namespace moho

@@ -188,7 +188,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::SOCellPos>::IsIndexed() const
  */
 void gpg::RFastVectorType<moho::SOCellPos>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::SOCellPos>) == 0x10,
     "gpg::core::FastVectorInline<moho::SOCellPos> is 0x10 bytes on x86"
   );

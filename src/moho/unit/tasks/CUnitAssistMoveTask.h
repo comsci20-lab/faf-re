@@ -130,20 +130,23 @@ namespace moho
     std::uint8_t mPad65_67[3];                   // 0x65
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitAssistMoveTask, mDispatchTask) == 0x30,
     "CUnitAssistMoveTask::mDispatchTask offset must be 0x30"
   );
-  static_assert(offsetof(CUnitAssistMoveTask, mMoveGoal) == 0x34, "CUnitAssistMoveTask::mMoveGoal offset must be 0x34");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitAssistMoveTask, mMoveGoal) == 0x34,
+    "CUnitAssistMoveTask::mMoveGoal offset must be 0x34"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitAssistMoveTask, mMoveGoalWorldPosition) == 0x58,
     "CUnitAssistMoveTask::mMoveGoalWorldPosition offset must be 0x58"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitAssistMoveTask, mHasPathFindingPickupCandidate) == 0x64,
     "CUnitAssistMoveTask::mHasPathFindingPickupCandidate offset must be 0x64"
   );
-  static_assert(sizeof(CUnitAssistMoveTask) == 0x68, "CUnitAssistMoveTask size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitAssistMoveTask) == 0x68, "CUnitAssistMoveTask size must be 0x68");
 } // namespace moho
 
 namespace gpg

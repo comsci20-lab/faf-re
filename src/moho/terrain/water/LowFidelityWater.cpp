@@ -14,6 +14,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 #include "moho/terrain/water/CWaterShaderProperties.h"
+#include "moho/terrain/water/RiverFlowBind.h"
 #include "moho/terrain/water/WaterBodySurfaces.h"
 #include "moho/terrain/water/WaterShaderVars.h"
 
@@ -35,7 +36,7 @@ namespace moho
       float v;
     };
 
-    static_assert(sizeof(LowFidelityWaterVertex) == 0x14, "LowFidelityWaterVertex size must be 0x14");
+    FAF_LAYOUT_ASSERT(sizeof(LowFidelityWaterVertex) == 0x14, "LowFidelityWaterVertex size must be 0x14");
 
     struct WaterExtents2D
     {
@@ -264,14 +265,17 @@ namespace moho
 
     std::int32_t primitiveType = 4;
     // Engine addition (water bodies): each water at its own level.
+    water::BindRiverFlow(terrainRes);
     if (const auto* const levels = WaterBodySurfaces::For(terrainRes); levels != nullptr) {
       bool drawn = true;
       for (const WaterBodySurfaces::Level& level : *levels) {
         GetWater2WaterElevationShaderVar().SetFloat(level.elevation);
+        water::BindRiverMesh(level.river); // a river's mesh keeps the heights of its vertices
         for (const WaterBodySurfaces::Chunk& chunk : level.chunks) {
           drawn = device->DrawIndexedSheetPrimitive(chunk.vertices, chunk.indices, &primitiveType) && drawn;
         }
       }
+      water::BindRiverMesh(false);
       return drawn;
     }
     return device->DrawIndexedSheetPrimitive(mVertexSheet, mIndexSheet, &primitiveType);

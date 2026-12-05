@@ -55,7 +55,7 @@ namespace moho
     TRS_NoSolution = 2,
     TRS_OutsideMaxRange = 3,
   };
-  static_assert(sizeof(ESolutionStatus) == 0x04, "ESolutionStatus size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(ESolutionStatus) == 0x04, "ESolutionStatus size must be 0x04");
 
   /**
    * One-segment world-space beam ray (origin + unit direction) carried inside a
@@ -67,7 +67,7 @@ namespace moho
     Wm3::Vector3f Origin;    // +0x00
     Wm3::Vector3f Direction; // +0x0C
   };
-  static_assert(sizeof(WeaponBeamLine) == 0x18, "WeaponBeamLine size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(WeaponBeamLine) == 0x18, "WeaponBeamLine size must be 0x18");
 
   /**
    * Transient beam-impact resolution payload built by
@@ -112,20 +112,20 @@ namespace moho
     WeaponBeamLine mLine;    // +0x3C
     float mLineScale;        // +0x54
   };
-  static_assert(sizeof(CollisionBeamHelper) == 0x58, "CollisionBeamHelper size must be 0x58");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CollisionBeamHelper) == 0x58, "CollisionBeamHelper size must be 0x58");
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamHelper, mImpactType) == 0x00,
     "CollisionBeamHelper::mImpactType offset must be 0x00"
   );
-  static_assert(offsetof(CollisionBeamHelper, mTarget) == 0x04, "CollisionBeamHelper::mTarget offset must be 0x04");
-  static_assert(offsetof(CollisionBeamHelper, mEntity) == 0x24, "CollisionBeamHelper::mEntity offset must be 0x24");
-  static_assert(offsetof(CollisionBeamHelper, mPos) == 0x2C, "CollisionBeamHelper::mPos offset must be 0x2C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CollisionBeamHelper, mTarget) == 0x04, "CollisionBeamHelper::mTarget offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CollisionBeamHelper, mEntity) == 0x24, "CollisionBeamHelper::mEntity offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CollisionBeamHelper, mPos) == 0x2C, "CollisionBeamHelper::mPos offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamHelper, mBeamLength) == 0x38,
     "CollisionBeamHelper::mBeamLength offset must be 0x38"
   );
-  static_assert(offsetof(CollisionBeamHelper, mLine) == 0x3C, "CollisionBeamHelper::mLine offset must be 0x3C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CollisionBeamHelper, mLine) == 0x3C, "CollisionBeamHelper::mLine offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamHelper, mLineScale) == 0x54,
     "CollisionBeamHelper::mLineScale offset must be 0x54"
   );
@@ -1274,25 +1274,31 @@ namespace moho
    */
   int cfunc_UnitWeaponSetFireTargetLayerCapsL(LuaPlus::LuaState* state);
 
-  static_assert(offsetof(UnitWeapon, mWeaponBlueprint) == 0x48, "UnitWeapon::mWeaponBlueprint offset must be 0x48");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mWeaponBlueprint) == 0x48, "UnitWeapon::mWeaponBlueprint offset must be 0x48");
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitWeapon, mProjectileBlueprint) == 0x4C,
     "UnitWeapon::mProjectileBlueprint offset must be 0x4C"
   );
-  static_assert(offsetof(UnitWeapon, mAttributes) == 0x54, "UnitWeapon::mAttributes offset must be 0x54");
-  static_assert(offsetof(UnitWeapon, mEnabled) == 0xAC, "UnitWeapon::mEnabled offset must be 0xAC");
-  static_assert(offsetof(UnitWeapon, mCat1) == 0xF8, "UnitWeapon::mCat1 offset must be 0xF8");
-  static_assert(offsetof(UnitWeapon, mCat2) == 0x120, "UnitWeapon::mCat2 offset must be 0x120");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mAttributes) == 0x54, "UnitWeapon::mAttributes offset must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mEnabled) == 0xAC, "UnitWeapon::mEnabled offset must be 0xAC");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mCat1) == 0xF8, "UnitWeapon::mCat1 offset must be 0xF8");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mCat2) == 0x120, "UnitWeapon::mCat2 offset must be 0x120");
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitWeapon, mFireTargetLayerCaps) == 0x148,
     "UnitWeapon::mFireTargetLayerCaps offset must be 0x148"
   );
-  static_assert(offsetof(UnitWeapon, mFiringRandomness) == 0x14C, "UnitWeapon::mFiringRandomness offset must be 0x14C");
-  static_assert(offsetof(UnitWeapon, mTargetPriorities) == 0x150, "UnitWeapon::mTargetPriorities offset must be 0x150");
-  static_assert(offsetof(UnitWeapon, mBlacklist) == 0x160, "UnitWeapon::mBlacklist offset must be 0x160");
-  static_assert(offsetof(UnitWeapon, mAimingAt) == 0x178, "UnitWeapon::mAimingAt offset must be 0x178");
-  static_assert(offsetof(UnitWeapon, mShotsAtTarget) == 0x184, "UnitWeapon::mShotsAtTarget offset must be 0x184");
-  static_assert(sizeof(UnitWeapon) == 0x188, "UnitWeapon size must be 0x188");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UnitWeapon, mFiringRandomness) == 0x14C,
+    "UnitWeapon::mFiringRandomness offset must be 0x14C"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(UnitWeapon, mTargetPriorities) == 0x150,
+    "UnitWeapon::mTargetPriorities offset must be 0x150"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mBlacklist) == 0x160, "UnitWeapon::mBlacklist offset must be 0x160");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mAimingAt) == 0x178, "UnitWeapon::mAimingAt offset must be 0x178");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeapon, mShotsAtTarget) == 0x184, "UnitWeapon::mShotsAtTarget offset must be 0x184");
+  FAF_LAYOUT_ASSERT(sizeof(UnitWeapon) == 0x188, "UnitWeapon size must be 0x188");
 
   /**
    * Address: 0x006D5590 (FUN_006D5590, func_PickTargetPoint)

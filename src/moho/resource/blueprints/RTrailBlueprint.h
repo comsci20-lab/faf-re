@@ -116,19 +116,25 @@ namespace moho
     [[nodiscard]] RTrailBlueprint* IsTrail() override;
   };
 
-  static_assert(offsetof(RTrailBlueprint, Lifetime) == 0x28, "RTrailBlueprint::Lifetime offset must be 0x28");
-  static_assert(offsetof(RTrailBlueprint, TrailLength) == 0x2C, "RTrailBlueprint::TrailLength offset must be 0x2C");
-  static_assert(offsetof(RTrailBlueprint, StartSize) == 0x30, "RTrailBlueprint::StartSize offset must be 0x30");
-  static_assert(offsetof(RTrailBlueprint, SortOrder) == 0x34, "RTrailBlueprint::SortOrder offset must be 0x34");
-  static_assert(offsetof(RTrailBlueprint, BlendMode) == 0x38, "RTrailBlueprint::BlendMode offset must be 0x38");
-  static_assert(offsetof(RTrailBlueprint, LODCutoff) == 0x3C, "RTrailBlueprint::LODCutoff offset must be 0x3C");
-  static_assert(offsetof(RTrailBlueprint, EmitIfVisible) == 0x40, "RTrailBlueprint::EmitIfVisible offset must be 0x40");
-  static_assert(offsetof(RTrailBlueprint, CatchupEmit) == 0x41, "RTrailBlueprint::CatchupEmit offset must be 0x41");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, Lifetime) == 0x28, "RTrailBlueprint::Lifetime offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, TrailLength) == 0x2C, "RTrailBlueprint::TrailLength offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, StartSize) == 0x30, "RTrailBlueprint::StartSize offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, SortOrder) == 0x34, "RTrailBlueprint::SortOrder offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, BlendMode) == 0x38, "RTrailBlueprint::BlendMode offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, LODCutoff) == 0x3C, "RTrailBlueprint::LODCutoff offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(RTrailBlueprint, EmitIfVisible) == 0x40,
+    "RTrailBlueprint::EmitIfVisible offset must be 0x40"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, CatchupEmit) == 0x41, "RTrailBlueprint::CatchupEmit offset must be 0x41");
+  FAF_LAYOUT_ASSERT(
     offsetof(RTrailBlueprint, TextureRepeatRate) == 0x44,
     "RTrailBlueprint::TextureRepeatRate offset must be 0x44"
   );
-  static_assert(offsetof(RTrailBlueprint, RepeatTexture) == 0x48, "RTrailBlueprint::RepeatTexture offset must be 0x48");
-  static_assert(offsetof(RTrailBlueprint, RampTexture) == 0x64, "RTrailBlueprint::RampTexture offset must be 0x64");
-  static_assert(sizeof(RTrailBlueprint) == 0x80, "RTrailBlueprint size must be 0x80");
+  FAF_LAYOUT_ASSERT(
+    offsetof(RTrailBlueprint, RepeatTexture) == 0x48,
+    "RTrailBlueprint::RepeatTexture offset must be 0x48"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, RampTexture) == 0x64, "RTrailBlueprint::RampTexture offset must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RTrailBlueprint) == 0x80, "RTrailBlueprint size must be 0x80");
 } // namespace moho

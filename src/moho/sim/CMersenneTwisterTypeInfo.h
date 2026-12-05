@@ -39,5 +39,5 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CMersenneTwisterTypeInfo) == 0x64, "CMersenneTwisterTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CMersenneTwisterTypeInfo) == 0x64, "CMersenneTwisterTypeInfo size must be 0x64");
 } // namespace moho

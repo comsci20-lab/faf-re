@@ -46,7 +46,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(BVSetRType<const RBlueprint*, EntityCategoryHelper>) == 0x64,
     "BVSetRType<const RBlueprint*,EntityCategoryHelper> size must be 0x64"
   );

@@ -218,35 +218,59 @@ namespace moho
     [[nodiscard]] std::shared_ptr<RScmResource> GetMesh() const;
   };
 
-  static_assert(sizeof(RMeshBlueprintLOD) == 0xCC, "RMeshBlueprintLOD size must be 0xCC");
-  static_assert(offsetof(RMeshBlueprintLOD, mMeshName) == 0x00, "RMeshBlueprintLOD::mMeshName offset must be 0x00");
-  static_assert(offsetof(RMeshBlueprintLOD, mAlbedoName) == 0x1C, "RMeshBlueprintLOD::mAlbedoName offset must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(RMeshBlueprintLOD) == 0xCC, "RMeshBlueprintLOD size must be 0xCC");
+  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprintLOD, mMeshName) == 0x00, "RMeshBlueprintLOD::mMeshName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprintLOD, mAlbedoName) == 0x1C,
+    "RMeshBlueprintLOD::mAlbedoName offset must be 0x1C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mNormalsName) == 0x38,
     "RMeshBlueprintLOD::mNormalsName offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mSpecularName) == 0x54,
     "RMeshBlueprintLOD::mSpecularName offset must be 0x54"
   );
-  static_assert(offsetof(RMeshBlueprintLOD, mLookupName) == 0x70, "RMeshBlueprintLOD::mLookupName offset must be 0x70");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprintLOD, mLookupName) == 0x70,
+    "RMeshBlueprintLOD::mLookupName offset must be 0x70"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mSecondaryName) == 0x8C,
     "RMeshBlueprintLOD::mSecondaryName offset must be 0x8C"
   );
-  static_assert(offsetof(RMeshBlueprintLOD, mShaderName) == 0xA8, "RMeshBlueprintLOD::mShaderName offset must be 0xA8");
-  static_assert(offsetof(RMeshBlueprintLOD, mLodCutoff) == 0xC4, "RMeshBlueprintLOD::mLodCutoff offset must be 0xC4");
-  static_assert(offsetof(RMeshBlueprintLOD, mScrolling) == 0xC8, "RMeshBlueprintLOD::mScrolling offset must be 0xC8");
-  static_assert(offsetof(RMeshBlueprintLOD, mOcclude) == 0xC9, "RMeshBlueprintLOD::mOcclude offset must be 0xC9");
-  static_assert(offsetof(RMeshBlueprintLOD, mSilhouette) == 0xCA, "RMeshBlueprintLOD::mSilhouette offset must be 0xCA");
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprintLOD, mShaderName) == 0xA8,
+    "RMeshBlueprintLOD::mShaderName offset must be 0xA8"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprintLOD, mLodCutoff) == 0xC4,
+    "RMeshBlueprintLOD::mLodCutoff offset must be 0xC4"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprintLOD, mScrolling) == 0xC8,
+    "RMeshBlueprintLOD::mScrolling offset must be 0xC8"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprintLOD, mOcclude) == 0xC9, "RMeshBlueprintLOD::mOcclude offset must be 0xC9");
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprintLOD, mSilhouette) == 0xCA,
+    "RMeshBlueprintLOD::mSilhouette offset must be 0xCA"
+  );
 
-  static_assert(offsetof(RMeshBlueprint, mLods) == 0x60, "RMeshBlueprint::mLods offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprint, mLods) == 0x60, "RMeshBlueprint::mLods offset must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(RMeshBlueprint, mIconFadeInZoom) == 0x70,
     "RMeshBlueprint::mIconFadeInZoom offset must be 0x70"
   );
-  static_assert(offsetof(RMeshBlueprint, mSortOrder) == 0x74, "RMeshBlueprint::mSortOrder offset must be 0x74");
-  static_assert(offsetof(RMeshBlueprint, mUniformScale) == 0x78, "RMeshBlueprint::mUniformScale offset must be 0x78");
-  static_assert(offsetof(RMeshBlueprint, mStraddleWater) == 0x7C, "RMeshBlueprint::mStraddleWater offset must be 0x7C");
-  static_assert(sizeof(RMeshBlueprint) == 0x80, "RMeshBlueprint size must be 0x80");
+  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprint, mSortOrder) == 0x74, "RMeshBlueprint::mSortOrder offset must be 0x74");
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprint, mUniformScale) == 0x78,
+    "RMeshBlueprint::mUniformScale offset must be 0x78"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprint, mStraddleWater) == 0x7C,
+    "RMeshBlueprint::mStraddleWater offset must be 0x7C"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(RMeshBlueprint) == 0x80, "RMeshBlueprint size must be 0x80");
 } // namespace moho

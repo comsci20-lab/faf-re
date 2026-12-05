@@ -73,9 +73,9 @@ namespace moho
     std::int32_t mFireClock; // 0x24
   };
 
-  static_assert(sizeof(CFireWeaponTask) == 0x28, "CFireWeaponTask size must be 0x28");
-  static_assert(offsetof(CFireWeaponTask, mReserved18) == 0x18, "CFireWeaponTask::mReserved18 offset must be 0x18");
-  static_assert(offsetof(CFireWeaponTask, mUnit) == 0x1C, "CFireWeaponTask::mUnit offset must be 0x1C");
-  static_assert(offsetof(CFireWeaponTask, mWeapon) == 0x20, "CFireWeaponTask::mWeapon offset must be 0x20");
-  static_assert(offsetof(CFireWeaponTask, mFireClock) == 0x24, "CFireWeaponTask::mFireClock offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(CFireWeaponTask) == 0x28, "CFireWeaponTask size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CFireWeaponTask, mReserved18) == 0x18, "CFireWeaponTask::mReserved18 offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CFireWeaponTask, mUnit) == 0x1C, "CFireWeaponTask::mUnit offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CFireWeaponTask, mWeapon) == 0x20, "CFireWeaponTask::mWeapon offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CFireWeaponTask, mFireClock) == 0x24, "CFireWeaponTask::mFireClock offset must be 0x24");
 } // namespace moho

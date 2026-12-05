@@ -44,7 +44,7 @@ const char* gpg::RObjectTypeInfo::GetName() const
 /** Address: 0x008E06E0 */
 void gpg::RObjectTypeInfo::Init()
 {
-  static_assert(sizeof(gpg::RObject) == 4, "gpg::RObject is 4 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(gpg::RObject) == 4, "gpg::RObject is 4 bytes on x86");
   size_ = sizeof(gpg::RObject);
   gpg::RType::Init();
   Finish();

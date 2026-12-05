@@ -5358,7 +5358,7 @@ namespace difffuzz
        true},
       {"ComputeOctileDistanceCore",
        0x005A9D60,
-       "moho/ai/CAiPathFinder.cpp ComputeOctileDistanceCore",
+       "moho/ai/CAiPathFinder.h ComputeOctileDistanceCore",
        2,
        1,
        "a b",

@@ -43,6 +43,6 @@ namespace moho
    */
   ConOutputHandlerList& CON_GetOutputHandlers();
 
-  static_assert(sizeof(IConOutputHandler) == 0x0C, "IConOutputHandler size must be 0x0C");
-  static_assert(sizeof(ConOutputHandlerList) == 0x08, "ConOutputHandlerList size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(IConOutputHandler) == 0x0C, "IConOutputHandler size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ConOutputHandlerList) == 0x08, "ConOutputHandlerList size must be 0x08");
 } // namespace moho

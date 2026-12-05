@@ -79,19 +79,19 @@ namespace moho
 
   using SAiNavigatorGoal = SNavGoal;
 
-  static_assert(sizeof(SNavGoal) == 0x24, "SNavGoal size must be 0x24");
-  static_assert(offsetof(SNavGoal, minX) == 0x00, "SNavGoal::minX offset must be 0x00");
-  static_assert(offsetof(SNavGoal, minZ) == 0x04, "SNavGoal::minZ offset must be 0x04");
-  static_assert(offsetof(SNavGoal, maxX) == 0x08, "SNavGoal::maxX offset must be 0x08");
-  static_assert(offsetof(SNavGoal, maxZ) == 0x0C, "SNavGoal::maxZ offset must be 0x0C");
-  static_assert(offsetof(SNavGoal, aux0) == 0x10, "SNavGoal::aux0 offset must be 0x10");
-  static_assert(offsetof(SNavGoal, aux1) == 0x14, "SNavGoal::aux1 offset must be 0x14");
-  static_assert(offsetof(SNavGoal, aux2) == 0x18, "SNavGoal::aux2 offset must be 0x18");
-  static_assert(offsetof(SNavGoal, aux3) == 0x1C, "SNavGoal::aux3 offset must be 0x1C");
-  static_assert(offsetof(SNavGoal, aux4) == 0x20, "SNavGoal::aux4 offset must be 0x20");
-  static_assert(offsetof(SNavGoal, mPos1) == 0x00, "SNavGoal::mPos1 offset must be 0x00");
-  static_assert(offsetof(SNavGoal, mPos2) == 0x10, "SNavGoal::mPos2 offset must be 0x10");
-  static_assert(offsetof(SNavGoal, mLayer) == 0x20, "SNavGoal::mLayer offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SNavGoal) == 0x24, "SNavGoal size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, minX) == 0x00, "SNavGoal::minX offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, minZ) == 0x04, "SNavGoal::minZ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, maxX) == 0x08, "SNavGoal::maxX offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, maxZ) == 0x0C, "SNavGoal::maxZ offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux0) == 0x10, "SNavGoal::aux0 offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux1) == 0x14, "SNavGoal::aux1 offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux2) == 0x18, "SNavGoal::aux2 offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux3) == 0x1C, "SNavGoal::aux3 offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux4) == 0x20, "SNavGoal::aux4 offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, mPos1) == 0x00, "SNavGoal::mPos1 offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, mPos2) == 0x10, "SNavGoal::mPos2 offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, mLayer) == 0x20, "SNavGoal::mLayer offset must be 0x20");
 
   /**
    * Owns reflected metadata for `SNavGoal`.
@@ -150,7 +150,7 @@ namespace moho
   struct SNavGoalSerializer : gpg::SerSaveLoadHelper<SNavGoal>
   {};
 
-  static_assert(sizeof(SNavGoalTypeInfo) == 0x64, "SNavGoalTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SNavGoalTypeInfo) == 0x64, "SNavGoalTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC7D80 (FUN_00BC7D80, register_SNavGoalTypeInfo)

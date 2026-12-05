@@ -10,5 +10,5 @@ namespace moho
     int32_t depth0;
     int32_t depth1;
   };
-  static_assert(sizeof(SDebugLine) == 0x20, "SDebugLine size must be == 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SDebugLine) == 0x20, "SDebugLine size must be == 0x20");
 } // namespace moho

@@ -43,6 +43,6 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SBlackListInfoTypeInfo) == 0x64, "SBlackListInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SBlackListInfoTypeInfo) == 0x64, "SBlackListInfoTypeInfo size must be 0x64");
 
 } // namespace moho

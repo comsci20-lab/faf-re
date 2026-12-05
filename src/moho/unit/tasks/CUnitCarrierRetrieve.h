@@ -131,12 +131,12 @@ namespace moho
     EntitySetTemplate<Unit> mTrackedUnits; // 0x38
   };
 
-  static_assert(sizeof(CUnitCarrierRetrieve) == 0x60, "CUnitCarrierRetrieve size must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCarrierRetrieve) == 0x60, "CUnitCarrierRetrieve size must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieve, mRetrievalComplete) == 0x30,
     "CUnitCarrierRetrieve::mRetrievalComplete offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieve, mTrackedUnits) == 0x38,
     "CUnitCarrierRetrieve::mTrackedUnits offset must be 0x38"
   );

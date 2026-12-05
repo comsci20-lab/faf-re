@@ -13,6 +13,7 @@ namespace faf::remote
     std::mutex gLock;
     std::unordered_map<std::uint32_t, std::string> gPaths;
     std::atomic<std::uint64_t> gVersion{0}; // counts the changes, written under the lock
+    std::atomic<bool> gAny{false};          // whether gPaths holds anything, written under the lock
   } // namespace
 
   void SetUnderlayPath(
@@ -20,6 +21,9 @@ namespace faf::remote
     const std::string& path
   )
   {
+    if (path.empty() && !HasUnderlayPaths()) {
+      return;
+    }
     const std::lock_guard<std::mutex> lock(gLock);
     gVersion.fetch_add(1u, std::memory_order_release);
     if (path.empty()) {
@@ -27,6 +31,12 @@ namespace faf::remote
     } else {
       gPaths[entityId] = path;
     }
+    gAny.store(!gPaths.empty(), std::memory_order_relaxed);
+  }
+
+  bool HasUnderlayPaths() noexcept
+  {
+    return gAny.load(std::memory_order_relaxed);
   }
 
   void CopyUnderlayPath(
@@ -34,6 +44,9 @@ namespace faf::remote
     const std::uint32_t toEntityId
   )
   {
+    if (!HasUnderlayPaths()) {
+      return;
+    }
     const std::lock_guard<std::mutex> lock(gLock);
     gVersion.fetch_add(1u, std::memory_order_release);
     if (const auto it = gPaths.find(fromEntityId); it != gPaths.end()) {
@@ -47,9 +60,13 @@ namespace faf::remote
     const std::uint32_t entityId
   )
   {
+    if (!HasUnderlayPaths()) {
+      return;
+    }
     const std::lock_guard<std::mutex> lock(gLock);
     gVersion.fetch_add(1u, std::memory_order_release);
     gPaths.erase(entityId);
+    gAny.store(!gPaths.empty(), std::memory_order_relaxed);
   }
 
   void CUnderlayPathReader::Refresh()

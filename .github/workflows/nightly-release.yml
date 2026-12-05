@@ -119,8 +119,60 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "$tag on $sha, changes since $previous, skip: $skip" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  build:
+  # faf-re-lua.nx2 made for FAF's files of tonight: tools/fa-lua/refresh.py merges the pull requests in
+  # data/fa-lua/sources.txt onto FAF's deploy branches again, so a FAF release that changed one of the
+  # files gets the fix rebuilt for it instead of losing it until someone runs the script. A merge that
+  # conflicts leaves that file out for that FAF version. The summary lists what differs from the commit;
+  # when the refresh itself fails, the builds use the commit's data/fa-lua.
+  fa-lua:
     needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Refresh data/fa-lua from FAForever/fa
+        continue-on-error: true
+        run: |
+          git clone --quiet --filter=blob:none --no-checkout https://github.com/FAForever/fa.git "$RUNNER_TEMP/fa"
+          status=0
+          python3 tools/fa-lua/refresh.py --fa "$RUNNER_TEMP/fa" > refresh.log 2>&1 || status=$?
+          cat refresh.log
+          # 3: written, with conflicts left out. Anything else failed, maybe half-way: the commit's data.
+          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+            git checkout -- data/fa-lua
+            git clean -fdq -- data/fa-lua
+          fi
+          {
+            echo "### FAF Lua fixes (faf-re-lua.nx2)"
+            echo '```'
+            cat refresh.log
+            echo '```'
+            case $status in
+              0) ;;
+              3) echo "Merge conflicts: the files named above are left out for those FAF branches." ;;
+              *) echo "refresh.py failed ($status): the builds use the commit's data/fa-lua." ;;
+            esac
+            if git diff --quiet -- data/fa-lua && [ -z "$(git ls-files --others --exclude-standard data/fa-lua)" ]; then
+              echo "Same as the commit's data/fa-lua."
+            else
+              echo "Differs from the commit's data/fa-lua (run tools/fa-lua/refresh.py and commit it):"
+              echo '```'
+              git diff --stat -- data/fa-lua
+              git ls-files --others --exclude-standard data/fa-lua
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fa-lua
+          path: data/fa-lua
+          retention-days: 7
+
+  build:
+    needs: [plan, fa-lua]
     if: needs.plan.outputs.skip != 'true'
     runs-on: windows-2022
     strategy:
@@ -138,6 +190,12 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
+      # The fa-lua job's files, which CMake packs faf-re-lua.nx2 from (FAF_FA_LUA_DIR). Not over the commit's
+      # data/fa-lua: an edited tracked file makes the exe "-dirty", and such an exe never updates itself (#525).
+      - uses: actions/download-artifact@v8
+        with:
+          name: fa-lua
+          path: build/fa-lua-refreshed
       - id: downloads
         uses: actions/cache/restore@v6
         with:
@@ -166,7 +224,8 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           git tag $env:TAG HEAD
-          cmake --preset clang-${{ matrix.arch }}-release
+          cmake --preset clang-${{ matrix.arch }}-release "-DFAF_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DFAF_EXPECT_VERSION=$env:TAG"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build --preset clang-${{ matrix.arch }}-release --target faf_main
       - if: steps.downloads.outputs.cache-hit != 'true' && matrix.arch == 'x64'
         uses: actions/cache/save@v6
@@ -182,7 +241,7 @@ jobs:
           $src = "build/clang-${{ matrix.arch }}-release/src"
           $pkg = "pkg"
           New-Item -ItemType Directory -Force $pkg | Out-Null
-          foreach ($f in "${{ matrix.exe }}.exe", "${{ matrix.exe }}.pdb", "dxcompiler.dll", "dxil.dll") { Copy-Item "$src/$f" $pkg -ErrorAction Stop }
+          foreach ($f in "${{ matrix.exe }}.exe", "${{ matrix.exe }}.pdb", "dxcompiler.dll", "dxil.dll", "faf-re-lua.nx2") { Copy-Item "$src/$f" $pkg -ErrorAction Stop }
           Copy-Item "$src/fafengine" $pkg -Recurse -ErrorAction Stop
           $head = "FAF engine $env:TAG (${{ matrix.arch }}), built $(Get-Date -Format yyyy-MM-dd)"
           ($head, "", (Get-Content "tools/release/INSTALL_${{ matrix.arch }}.txt" -Raw)) -join "`r`n" | Set-Content "$pkg/INSTALL.txt" -NoNewline
@@ -199,7 +258,7 @@ jobs:
   # (issue #394; tools/release/linux/package.sh checks it). A .tar.gz, as a zip would lose the
   # executable bit.
   build-linux:
-    needs: plan
+    needs: [plan, fa-lua]
     if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
@@ -212,6 +271,11 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
+      # The fa-lua job's files, outside data/fa-lua as in the Windows job.
+      - uses: actions/download-artifact@v8
+        with:
+          name: fa-lua
+          path: build/fa-lua-refreshed
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash tools/linux/toolchain.sh --client
@@ -226,7 +290,7 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           git tag "$TAG" HEAD
-          cmake --preset linux-clang-x64-release-plain -DFAF_LINUX_CLIENT=ON
+          cmake --preset linux-clang-x64-release-plain -DFAF_LINUX_CLIENT=ON "-DFAF_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DFAF_EXPECT_VERSION=$TAG"
           cmake --build --preset linux-clang-x64-release-plain --target faf_client
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
@@ -268,11 +332,30 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/go.mod
+          cache: false
       - uses: actions/download-artifact@v8
         with:
           pattern: zip-*
           path: zips
           merge-multiple: true
+      # The files players get, each reporting this release's version: a "-dirty" or untagged build stops here, before
+      # anything is signed or published (#525).
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: python tools/release/check_version.py --tag "$TAG" zips/faf-engine-*
+      # The one-step installers (tools/cmd/scfa-re-setup): they download this release's package for
+      # the player's system, check it against SHA256SUMS.txt and install it.
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        working-directory: tools
+        run: |
+          export CGO_ENABLED=0
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o ../zips/scfa-re-setup.exe ./cmd/scfa-re-setup
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o ../zips/scfa-re-setup-linux ./cmd/scfa-re-setup
+          go test ./cmd/scfa-re-setup ./releasesig
       - if: github.event_name == 'workflow_run' || inputs.parity_run != ''
         uses: actions/download-artifact@v8
         with:
@@ -290,9 +373,24 @@ jobs:
           PARITY_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id || inputs.parity_run }}
         run: |
           # The exes also ship on their own, for replacing one that is already installed.
-          (cd zips && for z in faf-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum faf-engine-*.zip faf-engine-*.tar.gz main*.exe > SHA256SUMS.txt)
+          (cd zips && for z in faf-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum faf-engine-*.zip faf-engine-*.tar.gz main*.exe scfa-re-setup* > SHA256SUMS.txt)
+          # What the game's updater and setup read: every file with its SHA-256, and the FAF game versions this
+          # release was tested on (tools/release/README.md).
+          python tools/release/release_manifest.py --out zips/release.json
           python tools/release/nightly_notes.py --out notes.md --player-notes player-notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      # The signature the game and setup check before they install a release by themselves. Without the key the
+      # release still goes out, and players are told an update exists instead of getting it installed.
+      - env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        working-directory: tools
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::warning::RELEASE_SIGNING_KEY is not set: release.json goes out unsigned, and nothing installs it by itself"
+            exit 0
+          fi
+          go run ./cmd/release-sign -in ../zips/release.json -out ../zips/release.json.sig
+          go run ./cmd/release-sign -verify -in ../zips/release.json -sig ../zips/release.json.sig
       - uses: actions/upload-artifact@v7
         with:
           name: notes
@@ -306,7 +404,7 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release create "$TAG" zips/faf-engine-*.zip zips/faf-engine-*.tar.gz zips/main*.exe zips/SHA256SUMS.txt player-notes.md --target "$SHA" --latest \
+          gh release create "$TAG" zips/faf-engine-*.zip zips/faf-engine-*.tar.gz zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* player-notes.md --target "$SHA" --latest \
             --title "$TAG x64\\x86\\Linux" --notes-file notes.md
           gh release view "$TAG" --json tagName,isPrerelease,url | tee -a "$GITHUB_STEP_SUMMARY"
 

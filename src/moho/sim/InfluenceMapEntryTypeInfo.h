@@ -43,5 +43,5 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(InfluenceMapEntryTypeInfo) == 0x64, "InfluenceMapEntryTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(InfluenceMapEntryTypeInfo) == 0x64, "InfluenceMapEntryTypeInfo size must be 0x64");
 } // namespace moho

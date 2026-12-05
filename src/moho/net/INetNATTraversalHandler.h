@@ -58,5 +58,5 @@ namespace moho
     ~INetNATTraversalHandler() {}
   };
 
-  static_assert(sizeof(INetNATTraversalHandler) == 0x4, "INetNATTraversalHandler size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(INetNATTraversalHandler) == 0x4, "INetNATTraversalHandler size must be 0x4");
 } // namespace moho

@@ -35,7 +35,7 @@ namespace
       Finish();
     }
   };
-  static_assert(sizeof(SPerArmyReconInfoTypeInfo) == 0x64, "SPerArmyReconInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SPerArmyReconInfoTypeInfo) == 0x64, "SPerArmyReconInfoTypeInfo size must be 0x64");
 
   [[nodiscard]] gpg::RType* ResolveSPerArmyReconInfoType()
   {
@@ -138,7 +138,7 @@ namespace
       storage->resize(static_cast<std::size_t>(count), zeroFill);
     }
   };
-  static_assert(sizeof(SPerArmyReconInfoVectorType) == 0x68, "SPerArmyReconInfoVectorType size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(SPerArmyReconInfoVectorType) == 0x68, "SPerArmyReconInfoVectorType size must be 0x68");
 
   using moho::ReconBlipTypeInfo;
 

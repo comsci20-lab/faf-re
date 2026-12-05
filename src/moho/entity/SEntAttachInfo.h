@@ -106,20 +106,20 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(sizeof(SEntAttachInfo) == 0x2C, "SEntAttachInfo size must be 0x2C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SEntAttachInfo) == 0x2C, "SEntAttachInfo size must be 0x2C");
+  FAF_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mAttachTargetWeak) == 0x00,
     "SEntAttachInfo::mAttachTargetWeak offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mParentBoneIndex) == 0x08,
     "SEntAttachInfo::mParentBoneIndex offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mChildBoneIndex) == 0x0C,
     "SEntAttachInfo::mChildBoneIndex offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mRelativeTransform) == 0x10,
     "SEntAttachInfo::mRelativeTransform offset must be 0x10"
   );

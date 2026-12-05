@@ -225,9 +225,9 @@ namespace moho
    */
   [[nodiscard]] fa::string ToString(const VTransform& value);
 
-  static_assert(offsetof(VTransform, orient_) == 0x00, "VTransform::orient_ offset must be 0x00");
-  static_assert(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
-  static_assert(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(VTransform, orient_) == 0x00, "VTransform::orient_ offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
 
   /**
    * VFTABLE: 0x00E0BF6C
@@ -260,7 +260,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(VTransformTypeInfo) == 0x64, "VTransformTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(VTransformTypeInfo) == 0x64, "VTransformTypeInfo size must be 0x64");
   /**
    * Address: 0x00BC7150 (FUN_00BC7150, register_VTransformTypeInfo)
    *

@@ -90,13 +90,13 @@ namespace moho
     std::int32_t hitKind; // +0x08 (1 = terrain, 3 = synthetic plane/water)
   };
 
-  static_assert(sizeof(CHeightFieldMinMaxGrid) == 0x0C, "CHeightFieldMinMaxGrid size must be 0x0C");
-  static_assert(sizeof(CHeightFieldI16Grid) == 0x0C, "CHeightFieldI16Grid size must be 0x0C");
-  static_assert(sizeof(CHeightFieldTier) == 0x18, "CHeightFieldTier size must be 0x18");
-  static_assert(sizeof(GeomLine3) == 0x20, "GeomLine3 size must be 0x20");
-  static_assert(sizeof(VecDist) == 0x10, "VecDist size must be 0x10");
-  static_assert(sizeof(CGeomHitResult) == 0x08, "CGeomHitResult size must be 0x08");
-  static_assert(offsetof(CColHitResult, hitKind) == 0x08, "CColHitResult::hitKind offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CHeightFieldMinMaxGrid) == 0x0C, "CHeightFieldMinMaxGrid size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CHeightFieldI16Grid) == 0x0C, "CHeightFieldI16Grid size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CHeightFieldTier) == 0x18, "CHeightFieldTier size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(GeomLine3) == 0x20, "GeomLine3 size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(VecDist) == 0x10, "VecDist size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(CGeomHitResult) == 0x08, "CGeomHitResult size must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CColHitResult, hitKind) == 0x08, "CColHitResult::hitKind offset must be 0x08");
 
   /**
    * Address: 0x00577540 (FUN_00577540, Moho__CColHitResult__PlaneIntersection)
@@ -120,6 +120,14 @@ namespace moho
    * thread), so a renderer can keep a result derived from them until it moves.
    */
   [[nodiscard]] std::uint64_t HeightFieldRevision() noexcept;
+
+  /**
+   * Engine addition: the same for one field. The sim's own field moves with every crater and flattened foundation, the
+   * drawn one only where the player sees it, and a renderer that keys on every field rebuilt whole-map results about
+   * twice a second for changes it does not draw.
+   */
+  class CHeightField;
+  [[nodiscard]] std::uint64_t HeightFieldRevision(const CHeightField* field) noexcept;
 
   class CHeightField
   {
@@ -532,7 +540,7 @@ namespace moho
     fa::vector<CHeightFieldTier> mGrids; // +0x0C
   };
 
-  static_assert(sizeof(CHeightField) == 0x1C, "CHeightField size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(CHeightField) == 0x1C, "CHeightField size must be 0x1C");
 
   /**
    * Address: 0x0050ACC0 (FUN_0050ACC0, Moho::WeakPtr_CHeightField::GetElevation)
@@ -566,8 +574,8 @@ namespace moho
     std::int32_t height; // +0x08
   };
 
-  static_assert(sizeof(TerrainTypes) == 0x1410, "TerrainTypes size must be 0x1410");
-  static_assert(sizeof(TerrainTypeGrid) == 0x0C, "TerrainTypeGrid size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainTypes) == 0x1410, "TerrainTypes size must be 0x1410");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainTypeGrid) == 0x0C, "TerrainTypeGrid size must be 0x0C");
 
   class STIMap
   {
@@ -958,12 +966,15 @@ namespace moho
     std::unique_ptr<CWaterBodies> mWaterBodies; // +0x1544
   };
 
-  static_assert(offsetof(STIMap, mTerrainType) == 0x1428, "STIMap::mTerrainType offset must be 0x1428");
-  static_assert(offsetof(STIMap, mBlocking) == 0x1434, "STIMap::mBlocking offset must be 0x1434");
-  static_assert(offsetof(STIMap, mWaterEnabled) == 0x1534, "STIMap::mWaterEnabled offset must be 0x1534");
-  static_assert(offsetof(STIMap, mWaterElevationAbyss) == 0x1540, "STIMap::mWaterElevationAbyss offset must be 0x1540");
-  static_assert(offsetof(STIMap, mWaterBodies) == 0x1544, "STIMap::mWaterBodies takes the unused slot at 0x1544");
-  static_assert(sizeof(STIMap) == 0x1548, "STIMap size must be 0x1548");
+  FAF_LAYOUT_ASSERT(offsetof(STIMap, mTerrainType) == 0x1428, "STIMap::mTerrainType offset must be 0x1428");
+  FAF_LAYOUT_ASSERT(offsetof(STIMap, mBlocking) == 0x1434, "STIMap::mBlocking offset must be 0x1434");
+  FAF_LAYOUT_ASSERT(offsetof(STIMap, mWaterEnabled) == 0x1534, "STIMap::mWaterEnabled offset must be 0x1534");
+  FAF_LAYOUT_ASSERT(
+    offsetof(STIMap, mWaterElevationAbyss) == 0x1540,
+    "STIMap::mWaterElevationAbyss offset must be 0x1540"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(STIMap, mWaterBodies) == 0x1544, "STIMap::mWaterBodies takes the unused slot at 0x1544");
+  FAF_LAYOUT_ASSERT(sizeof(STIMap) == 0x1548, "STIMap size must be 0x1548");
 
   /**
    * Address: 0x00564AB0 (FUN_00564AB0,

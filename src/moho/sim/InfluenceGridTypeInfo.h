@@ -43,7 +43,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(InfluenceGridTypeInfo) == 0x64, "InfluenceGridTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(InfluenceGridTypeInfo) == 0x64, "InfluenceGridTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00717BB0 (FUN_00717BB0, static-init lane)

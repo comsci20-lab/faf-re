@@ -1,5 +1,6 @@
 #pragma once
 
+#include "moho/core/PartSlab.h"
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -37,9 +38,9 @@ namespace moho
     std::uint8_t enabled; // +0x01
   };
 
-  static_assert(sizeof(CIntelToggleState) == 0x02, "CIntelToggleState size must be 0x02");
-  static_assert(offsetof(CIntelToggleState, present) == 0x00, "CIntelToggleState::present offset must be 0x00");
-  static_assert(offsetof(CIntelToggleState, enabled) == 0x01, "CIntelToggleState::enabled offset must be 0x01");
+  FAF_LAYOUT_ASSERT(sizeof(CIntelToggleState) == 0x02, "CIntelToggleState size must be 0x02");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelToggleState, present) == 0x00, "CIntelToggleState::present offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelToggleState, enabled) == 0x01, "CIntelToggleState::enabled offset must be 0x01");
 
   /**
    * Runtime intel manager owned by Entity at +0x1D8.
@@ -52,7 +53,8 @@ namespace moho
   class CIntel
   {
   public:
-    static constexpr std::size_t kHandleCount = 9u;
+    FAF_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
+      static constexpr std::size_t kHandleCount = 9u;
 
     /**
      * `CIntel::WriteArchive` (0x0076EB25) walks the toggle block as a flat run
@@ -186,12 +188,12 @@ namespace moho
     };
   };
 
-  static_assert(offsetof(CIntel, mIntelHandles) == 0x00, "CIntel::mIntelHandles offset must be 0x00");
-  static_assert(offsetof(CIntel, mJamming) == 0x24, "CIntel::mJamming offset must be 0x24");
-  static_assert(offsetof(CIntel, mSpoof) == 0x26, "CIntel::mSpoof offset must be 0x26");
-  static_assert(offsetof(CIntel, mCloak) == 0x28, "CIntel::mCloak offset must be 0x28");
-  static_assert(offsetof(CIntel, mRadarStealth) == 0x2A, "CIntel::mRadarStealth offset must be 0x2A");
-  static_assert(offsetof(CIntel, mSonarStealth) == 0x2C, "CIntel::mSonarStealth offset must be 0x2C");
-  static_assert(offsetof(CIntel, mToggleStates) == 0x24, "CIntel::mToggleStates offset must be 0x24");
-  static_assert(sizeof(CIntel) == 0x30, "CIntel size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CIntel, mIntelHandles) == 0x00, "CIntel::mIntelHandles offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CIntel, mJamming) == 0x24, "CIntel::mJamming offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CIntel, mSpoof) == 0x26, "CIntel::mSpoof offset must be 0x26");
+  FAF_LAYOUT_ASSERT(offsetof(CIntel, mCloak) == 0x28, "CIntel::mCloak offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CIntel, mRadarStealth) == 0x2A, "CIntel::mRadarStealth offset must be 0x2A");
+  FAF_LAYOUT_ASSERT(offsetof(CIntel, mSonarStealth) == 0x2C, "CIntel::mSonarStealth offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(CIntel, mToggleStates) == 0x24, "CIntel::mToggleStates offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(CIntel) == 0x30, "CIntel size must be 0x30");
 } // namespace moho

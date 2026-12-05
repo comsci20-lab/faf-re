@@ -65,10 +65,10 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SCoordsVec2TypeInfo) == 0x64, "SCoordsVec2TypeInfo size must be 0x64");
-  static_assert(sizeof(SCoordsVec2) == 0x08, "SCoordsVec2 size must be 0x08");
-  static_assert(offsetof(SCoordsVec2, x) == 0x00, "SCoordsVec2::x offset must be 0x00");
-  static_assert(offsetof(SCoordsVec2, z) == 0x04, "SCoordsVec2::z offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(SCoordsVec2TypeInfo) == 0x64, "SCoordsVec2TypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SCoordsVec2) == 0x08, "SCoordsVec2 size must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SCoordsVec2, x) == 0x00, "SCoordsVec2::x offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SCoordsVec2, z) == 0x04, "SCoordsVec2::z offset must be 0x04");
 
   /**
    * Address: 0x00BC7CC0 (FUN_00BC7CC0, register_SCoordsVec2TypeInfo)

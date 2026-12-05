@@ -206,6 +206,6 @@ namespace moho
     fa::vector<SDebugDecal> decals;
   };
 
-  static_assert(sizeof(CDebugCanvas) == 0x40, "CDebugCanvas size must be 0x40");
+  FAF_LAYOUT_ASSERT(sizeof(CDebugCanvas) == 0x40, "CDebugCanvas size must be 0x40");
 
 } // namespace moho

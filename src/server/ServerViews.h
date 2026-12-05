@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -9,9 +10,11 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "remote/ViewLanes.h"
+#include "remote/wire/DecalSoundLanes.h"
 #include "server/EffectOpEncoder.h"
 #include "server/EffectOpRouter.h"
 
@@ -40,7 +43,7 @@ namespace faf::server
 
   /** The `GameInfo` message for a player (remote/net/GameLinks.h). */
   [[nodiscard]] std::vector<std::uint8_t>
-  MakeGameInfo(float mapSizeX, float mapSizeZ, std::int32_t army, std::uint32_t source);
+  MakeGameInfo(float mapSizeX, float mapSizeZ, std::int32_t army, std::uint32_t source, bool fogOfWar);
 
   /**
    * Plan WP15.4 (#200): the pauses each player has been granted, by command source: the match's `Timeouts`, plus what
@@ -150,6 +153,9 @@ namespace faf::server
     void OnViewsFinished() override;
 
   private:
+    /** The beat's decals and sounds lanes for each player (wire/DecalSoundLanes.h), on the sim thread. */
+    void GatherDecalsAndSounds(moho::Sim& sim);
+
     std::shared_ptr<const CPauseBook> mPauseBook;
     std::int32_t mPausedSeen = -1;            // on the sim thread: the source the game was paused by last beat
     std::map<std::uint32_t, int> mPausesSeen; // likewise: the pauses each source took (each one the server let through)
@@ -193,6 +199,37 @@ namespace faf::server
     std::uint64_t mEffectOpsTaken = 0;
     std::uint64_t mEffectOpBytes = 0; // the beats' ops once (without names), as every view gets them
     std::uint32_t mEffectMaxBeatBytes = 0;
+    // The decals and sounds lanes: written on the sim thread in `OnViewFrames`, before the beat's views start, and
+    // only read by them, as the effects lane.
+    struct SDecalCache
+    {
+      std::uint32_t created = 0;
+      std::uint64_t seen = 0; // the gather that last found it
+      remote::wire::SDecalRecord record;
+    };
+    remote::wire::CDecalRoutes mDecalRoutes;
+    std::unordered_map<std::uint32_t, SDecalCache> mDecalCache; // by object id: the sim's decals as records
+    std::vector<remote::wire::SLiveDecal> mLiveDecals;
+    std::array<remote::wire::SDecalLane, remote::wire::CDecalRoutes::kArmies> mDecalLaneData;
+    std::array<std::vector<std::uint8_t>, remote::wire::CDecalRoutes::kArmies> mDecalLanes;
+    std::array<std::vector<std::uint8_t>, remote::wire::CDecalRoutes::kArmies> mSoundLanes;
+    struct SLoop
+    {
+      std::uint32_t id = 0;
+      std::uint32_t sound = 0;
+    };
+    std::unordered_map<const void*, SLoop> mLoops; // the sim's playing loops (`HSound`), by handle
+    std::uint32_t mNextLoop = 1;
+    std::uint64_t mGathers = 0;
+    std::atomic<std::uint32_t> mWholeDecalsAndSounds{0}; // players whose client got a fresh view: next lanes whole
+    std::atomic<std::uint64_t> mDecalBytes{0};           // summed over the views
+    std::atomic<std::uint64_t> mSoundBytes{0};
+    std::uint64_t mDecalsAdded = 0; // on the sim thread: summed over the players
+    std::uint64_t mSplatsAdded = 0;
+    std::uint64_t mSplatsMade = 0;   // by the sim, once each
+    std::int32_t mBeatPausedBy = -1; // the beat's `Sim::mPausedByCommandSource`, as the decals
+    std::uint64_t mOneShots = 0;
+    std::uint64_t mLoopStarts = 0;
     bool mInstalled = false;
     bool mObserverViews = false;
   };

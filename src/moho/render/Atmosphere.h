@@ -27,6 +27,7 @@ namespace moho
   struct GeomCamera3;
 
   extern int ren_Atmosphere;
+  extern int ren_AtmosphereVolume;
 
   class Atmosphere
   {
@@ -51,12 +52,19 @@ namespace moho
     std::shared_ptr<gpg::gal::GpuProgram> mCompute;
     std::shared_ptr<gpg::gal::GpuProgram> mBake;
     std::shared_ptr<gpg::gal::GpuProgram> mComposite;
+    // ren_AtmosphereVolume: the volume's programs and its two buffers (cells, then the summed cells).
+    std::shared_ptr<gpg::gal::GpuProgram> mFroxels;
+    std::shared_ptr<gpg::gal::GpuProgram> mFroxelSum;
+    std::shared_ptr<gpg::gal::GpuProgram> mFroxelApply;
+    std::shared_ptr<gpg::gal::GpuProgram> mGlow; // the lights' glow, added after the composite
+    std::shared_ptr<gpg::gal::GpuBuffer> mVolume;
+    std::shared_ptr<gpg::gal::GpuBuffer> mVolumeSum;
     std::shared_ptr<gpg::gal::GpuBuffer> mTerms;
     std::uint32_t mTermCapacity = 0U;
 
     // The bake: the heightfield it was made from, the sun, the buffers.
     const void* mBakedField = nullptr;
-    std::uint64_t mBakedRevision = ~0ULL; // HeightFieldRevision() of the bake
+    std::uint64_t mBakedRevision = ~0ULL; // HeightFieldRevision(field) of the bake
     std::int32_t mFieldWidth = 0;
     std::int32_t mFieldHeight = 0;
     float mBakedSun[3]{};

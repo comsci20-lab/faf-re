@@ -45,6 +45,7 @@ add_executable(faf_remote_tests EXCLUDE_FROM_ALL WireTests.cpp EffectHostingTest
     SyncPolicyTests.cpp
     ViewAuditTests.cpp
     CommandLaneTests.cpp
+    DecalSoundLaneTests.cpp
     ${CMAKE_SOURCE_DIR}/src/server/EffectOpEncoder.cpp ${CMAKE_SOURCE_DIR}/src/server/EffectOpRecorder.cpp)
   target_link_libraries(faf_remote_tests PRIVATE faf_engine gtest_main)
   target_compile_definitions(faf_remote_tests PRIVATE FAF_SERVER_MODE=1

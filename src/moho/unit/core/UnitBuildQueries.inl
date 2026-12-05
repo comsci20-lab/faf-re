@@ -476,28 +476,12 @@ void Unit::SetTargetBlipEntity(
   NeedSyncGameData = true;
 }
 
-// 0x006A49F0
-bool Unit::IsDead() const
-{
-  return mVarDat.mIsDead != 0;
-}
-
-// 0x006A4A00
-bool Unit::DestroyQueued() const
-{
-  return DestroyQueuedFlag != 0;
-}
+// `IsDead` (0x006A49F0), `DestroyQueued` (0x006A4A00) and `IsBeingBuilt` (0x006A4A20) are in the header.
 
 // 0x006A4A10
 bool Unit::IsMobile() const
 {
   return UnitMotion != nullptr;
-}
-
-// 0x006A4A20
-bool Unit::IsBeingBuilt() const
-{
-  return mVarDat.mIsBeingBuilt != 0;
 }
 
 /**

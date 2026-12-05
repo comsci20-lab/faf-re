@@ -45,6 +45,6 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(ESquadClassTypeInfo) == 0x78, "ESquadClassTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(ESquadClassTypeInfo) == 0x78, "ESquadClassTypeInfo size must be 0x78");
 
 } // namespace moho

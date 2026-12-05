@@ -29,5 +29,5 @@ namespace moho
     UCQS_Reordered = 4,
   };
 
-  static_assert(sizeof(EUnitCommandQueueStatus) == 0x04, "EUnitCommandQueueStatus size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EUnitCommandQueueStatus) == 0x04, "EUnitCommandQueueStatus size must be 0x04");
 } // namespace moho

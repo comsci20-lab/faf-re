@@ -62,7 +62,10 @@ namespace
       : moho::CScrLuaObjectFactory(moho::CScrLuaObjectFactory::AllocateFactoryObjectIndex())
     {}
   };
-  static_assert(sizeof(EntityCategoryLuaMetatableFactory) == 0x8, "EntityCategoryLuaMetatableFactory size must be 0x8");
+  FAF_LAYOUT_ASSERT(
+    sizeof(EntityCategoryLuaMetatableFactory) == 0x8,
+    "EntityCategoryLuaMetatableFactory size must be 0x8"
+  );
 
   /**
    * Address: 0x00BC8F70 (FUN_00BC8F70, register_EntityCategoryLuaMetatableFactoryIndexStartup)

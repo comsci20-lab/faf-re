@@ -233,54 +233,69 @@ namespace moho
     std::int32_t mTickBucket13;               // +0xA4
   };
 
-  static_assert(sizeof(CAiPathNavigator) == 0xA8, "CAiPathNavigator size must be 0xA8");
-  static_assert(offsetof(CAiPathNavigator, mState) == 0x0C, "CAiPathNavigator::mState offset must be 0x0C");
-  static_assert(offsetof(CAiPathNavigator, mPathFinder) == 0x10, "CAiPathNavigator::mPathFinder offset must be 0x10");
-  static_assert(offsetof(CAiPathNavigator, mPath) == 0x14, "CAiPathNavigator::mPath offset must be 0x14");
-  static_assert(offsetof(CAiPathNavigator, mCurrentPos) == 0x24, "CAiPathNavigator::mCurrentPos offset must be 0x24");
-  static_assert(offsetof(CAiPathNavigator, mTargetPos) == 0x28, "CAiPathNavigator::mTargetPos offset must be 0x28");
-  static_assert(offsetof(CAiPathNavigator, mGoal) == 0x30, "CAiPathNavigator::mGoal offset must be 0x30");
-  static_assert(offsetof(CAiPathNavigator, mSim) == 0x58, "CAiPathNavigator::mSim offset must be 0x58");
-  static_assert(offsetof(CAiPathNavigator, mLeaderLink) == 0x7C, "CAiPathNavigator::mLeaderLink offset must be 0x7C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiPathNavigator) == 0xA8, "CAiPathNavigator size must be 0xA8");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathNavigator, mState) == 0x0C, "CAiPathNavigator::mState offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathNavigator, mPathFinder) == 0x10,
+    "CAiPathNavigator::mPathFinder offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathNavigator, mPath) == 0x14, "CAiPathNavigator::mPath offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathNavigator, mCurrentPos) == 0x24,
+    "CAiPathNavigator::mCurrentPos offset must be 0x24"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathNavigator, mTargetPos) == 0x28, "CAiPathNavigator::mTargetPos offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathNavigator, mGoal) == 0x30, "CAiPathNavigator::mGoal offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathNavigator, mSim) == 0x58, "CAiPathNavigator::mSim offset must be 0x58");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathNavigator, mLeaderLink) == 0x7C,
+    "CAiPathNavigator::mLeaderLink offset must be 0x7C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mLeaderTargetPos) == 0x84,
     "CAiPathNavigator::mLeaderTargetPos offset must be 0x84"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mIsInFormation) == 0x90,
     "CAiPathNavigator::mIsInFormation offset must be 0x90"
   );
-  static_assert(offsetof(CAiPathNavigator, mLeaderBusy) == 0x91, "CAiPathNavigator::mLeaderBusy offset must be 0x91");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathNavigator, mLeaderBusy) == 0x91,
+    "CAiPathNavigator::mLeaderBusy offset must be 0x91"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mHasLeaderTargetPos) == 0x92,
     "CAiPathNavigator::mHasLeaderTargetPos offset must be 0x92"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mHasForwardProbe) == 0x93,
     "CAiPathNavigator::mHasForwardProbe offset must be 0x93"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mRepathRequested) == 0x94,
     "CAiPathNavigator::mRepathRequested offset must be 0x94"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mUseExtendedPathProbe) == 0x95,
     "CAiPathNavigator::mUseExtendedPathProbe offset must be 0x95"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mTargetWithinOneCell) == 0x96,
     "CAiPathNavigator::mTargetWithinOneCell offset must be 0x96"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mPathRequestMode) == 0x98,
     "CAiPathNavigator::mPathRequestMode offset must be 0x98"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mPathRequestCountdown) == 0x9C,
     "CAiPathNavigator::mPathRequestCountdown offset must be 0x9C"
   );
-  static_assert(offsetof(CAiPathNavigator, mTickBucket7) == 0xA0, "CAiPathNavigator::mTickBucket7 offset must be 0xA0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathNavigator, mTickBucket7) == 0xA0,
+    "CAiPathNavigator::mTickBucket7 offset must be 0xA0"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathNavigator, mTickBucket13) == 0xA4,
     "CAiPathNavigator::mTickBucket13 offset must be 0xA4"
   );

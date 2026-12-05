@@ -3,13 +3,19 @@
 // Both are checked by MakeServerConnectRequest; a game on a game server ignores the launcher's peer lobby and link
 // commands (IsPeerLinkCommand); a server-mode build says so in its peer announcement (EPeerFeature::ServerSession).
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include "moho/net/PeerFeatures.h"
 #include "remote/client/ServerConnect.h"
+#include "remote/client/ServerViewClient.h"
+#include "remote/net/GameLinks.h"
 
 namespace
 {
@@ -49,19 +55,113 @@ namespace
       << "an IPv6 address without brackets leaves the port unclear";
   }
 
+  // A host name in the join line: taken as text, looked up when the session's channel opens.
+  TEST(
+    LaunchPath,
+    NamedConnectionStringIsTaken
+  )
+  {
+    for (const char* const endpoint : {"games.example.org:27050", "server:27050", "game-1.lan:1"}) {
+      SServerConnectRequest request;
+      const auto made = MakeServerConnectRequest(endpoint, "token-of-seat-one", 1001, request);
+      ASSERT_TRUE(made) << endpoint << ": " << made.error();
+      EXPECT_EQ(request.endpoint, endpoint);
+      EXPECT_EQ(request.address, faf::remote::net::IpAddress{}) << "nothing looked up yet";
+      EXPECT_EQ(request.port, std::string(endpoint).ends_with(":1") ? 1 : 27050);
+    }
+  }
+
+  // The launcher's stepped start looks a host name up on a thread of its own: each frame's poll returns at once while
+  // the lookup runs, and a name that doesn't exist fails the start with why; a later start may begin.
+  TEST(
+    LaunchPath,
+    SteppedStartLooksNamesUpOffTheGameThread
+  )
+  {
+    SServerConnectRequest request;
+    ASSERT_TRUE(MakeServerConnectRequest("no-such-host.invalid:27050", "token-of-seat-one", 1001, request));
+    std::string error;
+    ASSERT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
+    std::string again;
+    EXPECT_FALSE(faf::remote::BeginServerSession(request, again)) << "one start at a time";
+
+    const auto start = std::chrono::steady_clock::now();
+    double longestPollMs = 0.0;
+    auto result = faf::remote::EServerSessionStart::NotRequested;
+    while (result == faf::remote::EServerSessionStart::NotRequested &&
+           std::chrono::steady_clock::now() - start < std::chrono::seconds(20)) {
+      const auto before = std::chrono::steady_clock::now();
+      result = faf::remote::PollServerSession(nullptr, error);
+      longestPollMs = std::max(
+        longestPollMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count()
+      );
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    EXPECT_EQ(result, faf::remote::EServerSessionStart::Failed);
+    EXPECT_NE(error.find("Can't find the game server no-such-host.invalid:27050"), std::string::npos) << error;
+    EXPECT_LT(longestPollMs, 50.0) << "a poll waited on the lookup";
+    EXPECT_FALSE(faf::remote::ServerSessionStarted());
+
+    // Given up while looking up: the next start may begin at once.
+    ASSERT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
+    faf::remote::EndServerSession(0);
+    EXPECT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
+    faf::remote::EndServerSession(0);
+  }
+
+  // The server's GameInfo says whether the game has fog of war (the client's beats carry it into ren_FogOfWar); a
+  // server from before that byte sends the shorter message, read as fog on.
+  TEST(
+    LaunchPath,
+    GameInfoCarriesFogOfWar
+  )
+  {
+    std::vector<std::uint8_t> message(1u + 4u * 4u + 1u, 0u);
+    message[0] = static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::GameInfo);
+    message.back() = 0u; // a game set to FogOfWar "none"
+    faf::remote::client::SServerGameInfo info;
+    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, info));
+    EXPECT_FALSE(info.fogOfWar);
+    message.back() = 1u;
+    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, info));
+    EXPECT_TRUE(info.fogOfWar);
+
+    message.pop_back(); // an older server
+    faf::remote::client::SServerGameInfo older;
+    older.fogOfWar = false;
+    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, older));
+    EXPECT_TRUE(older.fogOfWar);
+
+    message.push_back(0u);
+    message.push_back(0u); // too long
+    EXPECT_FALSE(faf::remote::client::ReadGameInfo(message, info));
+  }
+
   TEST(
     LaunchPath,
     BadAddressIsRefused
   )
   {
-    for (const char* const endpoint : {
-           "", "203.0.113.7", "203.0.113.7:0", "203.0.113.7:70000", "server:27050", "1.2.3:27050", " 203.0.113.4:27050"
-         }) {
+    for (const char* const endpoint :
+         {"",
+          "203.0.113.7",
+          "203.0.113.7:0",
+          "203.0.113.7:70000",
+          "1.2.3:27050",
+          " 203.0.113.4:27050",
+          "server",
+          "server:0",
+          "-server:27050",
+          ".server:27050",
+          "ser ver:27050",
+          "server_1:27050",
+          "server:27050:1"}) {
       SServerConnectRequest request;
       const auto made = MakeServerConnectRequest(endpoint, "token", 1001, request);
       ASSERT_FALSE(made) << endpoint;
       EXPECT_NE(made.error().find("IPv4 address and port"), std::string::npos) << made.error();
       EXPECT_NE(made.error().find("[address]:port"), std::string::npos) << made.error();
+      EXPECT_NE(made.error().find("name:port"), std::string::npos) << made.error();
       EXPECT_TRUE(request.token.empty()) << "a refused request keeps nothing";
     }
   }

@@ -60,11 +60,11 @@ namespace moho
     std::uint8_t mOpaque55[0x03];            // +0x55
   };
 
-  static_assert(sizeof(HSound) == 0x58, "HSound size must be 0x58");
-  static_assert(offsetof(HSound, mSimLoopLink) == 0x44, "HSound::mSimLoopLink offset must be 0x44");
-  static_assert(offsetof(HSound, mLoopCue) == 0x4C, "HSound::mLoopCue offset must be 0x4C");
-  static_assert(offsetof(HSound, mLoopOwnerContext) == 0x50, "HSound::mLoopOwnerContext offset must be 0x50");
-  static_assert(offsetof(HSound, mAffectsDucking) == 0x54, "HSound::mAffectsDucking offset must be 0x54");
+  FAF_LAYOUT_ASSERT(sizeof(HSound) == 0x58, "HSound size must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(HSound, mSimLoopLink) == 0x44, "HSound::mSimLoopLink offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(HSound, mLoopCue) == 0x4C, "HSound::mLoopCue offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(HSound, mLoopOwnerContext) == 0x50, "HSound::mLoopOwnerContext offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(HSound, mAffectsDucking) == 0x54, "HSound::mAffectsDucking offset must be 0x54");
 
   /**
    * VFTABLE: 0x00E0BAE8
@@ -90,7 +90,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(sizeof(CScrLuaMetatableFactory<HSound>) == 0x8, "CScrLuaMetatableFactory<HSound> size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(CScrLuaMetatableFactory<HSound>) == 0x8, "CScrLuaMetatableFactory<HSound> size must be 0x8");
 
   /**
    * Address: 0x004E4E60 (FUN_004E4E60, func_CreateLuaHSound)

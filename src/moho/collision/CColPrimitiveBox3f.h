@@ -67,7 +67,7 @@ namespace moho
     static void AddBase_CColPrimitiveBase(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(DColPrimBoxTypeInfo) == 0x64, "DColPrimBoxTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(DColPrimBoxTypeInfo) == 0x64, "DColPrimBoxTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC7620 (FUN_00BC7620, register_DColPrimBoxTypeInfo)
@@ -117,7 +117,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(Box3fTypeInfo) == 0x64, "Box3fTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(Box3fTypeInfo) == 0x64, "Box3fTypeInfo size must be 0x64");
 
   template <class T>
   [[nodiscard]] const T& Invalid();

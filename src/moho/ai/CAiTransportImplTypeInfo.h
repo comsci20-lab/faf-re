@@ -54,5 +54,5 @@ namespace moho
    */
   void register_CAiTransportImplTypeInfo();
 
-  static_assert(sizeof(CAiTransportImplTypeInfo) == 0x64, "CAiTransportImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiTransportImplTypeInfo) == 0x64, "CAiTransportImplTypeInfo size must be 0x64");
 } // namespace moho

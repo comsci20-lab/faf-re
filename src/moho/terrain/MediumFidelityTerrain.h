@@ -58,15 +58,15 @@ namespace moho
     VMatrix4 mView;            // +0x5C
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STerrainTechniqueDrawParams, mTechniqueName) == 0x00,
     "STerrainTechniqueDrawParams::mTechniqueName offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STerrainTechniqueDrawParams, mProjection) == 0x1C,
     "STerrainTechniqueDrawParams::mProjection offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STerrainTechniqueDrawParams, mView) == 0x5C,
     "STerrainTechniqueDrawParams::mView offset must be 0x5C"
   );
@@ -452,86 +452,86 @@ namespace moho
     std::uint32_t mUnknown47534;                                             // +0x47534
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(decltype(MediumFidelityTerrain::mDecalDrawCommands), inlineVec_) == 0x10,
     "MediumFidelityTerrain::mDecalDrawCommands inline window must start at +0x10"
   );
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mTerrainResource) == 0x0C,
     "MediumFidelityTerrain::mTerrainResource offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mViewportOriginX) == 0x10,
     "MediumFidelityTerrain::mViewportOriginX offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mViewportOriginY) == 0x14,
     "MediumFidelityTerrain::mViewportOriginY offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mViewportWidth) == 0x18,
     "MediumFidelityTerrain::mViewportWidth offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mViewportHeight) == 0x1C,
     "MediumFidelityTerrain::mViewportHeight offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mViewportRenderWidth) == 0x20,
     "MediumFidelityTerrain::mViewportRenderWidth offset must be 0x20"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mViewportRenderHeight) == 0x24,
     "MediumFidelityTerrain::mViewportRenderHeight offset must be 0x24"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mDecalDrawCommands) == 0x40,
     "MediumFidelityTerrain::mDecalDrawCommands offset must be 0x40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mSkirtStartIndex) == 0x2C,
     "MediumFidelityTerrain::mSkirtStartIndex offset must be 0x2C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mSkirtEndIndex) == 0x34,
     "MediumFidelityTerrain::mSkirtEndIndex offset must be 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mSkirtEndVertex) == 0x38,
     "MediumFidelityTerrain::mSkirtEndVertex offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mSkirtBaseVertex) == 0x3C,
     "MediumFidelityTerrain::mSkirtBaseVertex offset must be 0x3C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mDecalDrawCommands) +
         offsetof(decltype(MediumFidelityTerrain::mDecalDrawCommands), inlineVec_) ==
       0x50,
     "MediumFidelityTerrain decal-command inline storage must start at 0x50"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mTesselator) == 0x2F30,
     "MediumFidelityTerrain::mTesselator offset must be 0x2F30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mSplatVertices) == 0x2F40,
     "MediumFidelityTerrain::mSplatVertices offset must be 0x2F40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mOverlayVertexSheet) == 0x47510,
     "MediumFidelityTerrain::mOverlayVertexSheet offset must be 0x47510"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mOverlayTransform) == 0x47518,
     "MediumFidelityTerrain::mOverlayTransform offset must be 0x47518"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MediumFidelityTerrain, mUnknown47534) == 0x47534,
     "MediumFidelityTerrain::mUnknown47534 offset must be 0x47534"
   );
-  static_assert(sizeof(MediumFidelityTerrain) == 0x47538, "MediumFidelityTerrain size must be 0x47538");
+  FAF_LAYOUT_ASSERT(sizeof(MediumFidelityTerrain) == 0x47538, "MediumFidelityTerrain size must be 0x47538");
 
   /**
    * Releases the medium-fidelity terrain's process-wide shared resources: the

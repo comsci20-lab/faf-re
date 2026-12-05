@@ -26,7 +26,7 @@ namespace
     void Init() override;
   };
 
-  static_assert(sizeof(SSiloBuildInfoTypeInfo) == 0x64, "SSiloBuildInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SSiloBuildInfoTypeInfo) == 0x64, "SSiloBuildInfoTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BF7E40 (FUN_00BF7E40, atexit destructor of the SSiloBuildInfoTypeInfo object)

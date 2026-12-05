@@ -1,4 +1,8 @@
 #pragma once
+#include "platform/PlatformDefines.h"
+
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -31,8 +35,8 @@ namespace moho
         return false;
       const char* p = static_cast<const char*>(ptr);
       for (const void* chunk : m_chunks) {
-        const char* start = static_cast<const char*>(chunk);
-        const char* end = start + (m_blockSize * m_nextCapacity);
+        const char* start = FirstBlock(const_cast<void*>(chunk));
+        const char* end = start + (Stride() * m_nextCapacity);
 
         if (p >= start && p < end) {
           return true;
@@ -43,6 +47,18 @@ namespace moho
 
   private:
     void* AllocateChunk(size_t capacity);
+
+    /// Blocks start on a cache line in 64-bit builds, so an object's lines are the ones its layout says. x86 keeps
+    /// the blocks side by side.
+#if FAFRE_ARCH_64BIT
+    static constexpr std::size_t kBlockAlignment = 64u;
+    static constexpr std::size_t kChunkSlack = kBlockAlignment;
+#else
+    static constexpr std::size_t kBlockAlignment = 1u;
+    static constexpr std::size_t kChunkSlack = 0u;
+#endif
+    [[nodiscard]] std::size_t Stride() const noexcept;
+    [[nodiscard]] static char* FirstBlock(void* chunk) noexcept;
 
   private:
     struct FreeNode

@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 
-REPO = "https://github.com/Draiget/faf-re"
+REPO = "https://github.com/Draiget/scfa-re"
 # GitHub refuses a release body over 125,000 characters.
 MAX_CHANGES = 100_000
 # `Player-Note:` values that say the change has no note
@@ -74,6 +74,21 @@ def parity_line():
     return text + "."
 
 
+def tested_line():
+    """The FAF game versions the release was tested on, from zips/release.json (tools/release/release_manifest.py)."""
+    if not os.path.isfile("zips/release.json"):
+        return None
+    with open("zips/release.json", encoding="utf-8") as f:
+        versions = json.load(f)["faf_game_versions"]
+    tested = ", ".join(str(v) for v in versions["tested"])
+    text = ("**Tested on FAF game version %s** (the replay parity run above). " % tested if tested
+            else "No parity run tested this build on a FAF game version. ")
+    checked = ", ".join(str(v) for v in versions["replay_checked"])
+    text += ("This build's replay checks cover game versions %s, and it carries the engine patches of %d to %d."
+             % (checked, versions["oldest"], versions["latest"]))
+    return text
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True)
@@ -102,6 +117,8 @@ def main():
         lines = ["A nightly build of master at [`%s`](%s/commit/%s). It has had no testing beyond the checks below."
                  % (sha[:7], REPO, sha), "",
                  parity_line(), ""]
+    if tested_line():
+        lines += [tested_line(), ""]
     lines += ([os.environ["NOTE"], ""] if os.environ.get("NOTE") else []) + [
              "## Changes since %s (%d)" % (previous, len(commits)), ""]
     lines += shown or ["No commits."]
@@ -109,6 +126,8 @@ def main():
         lines += ["", "%d more in the comparison below." % (len(commits) - len(shown))]
     lines += ["", "All changes: %s/compare/%s...%s" % (REPO, previous, tag), "",
               "## Install", "",
+              "**The easy way:** download `scfa-re-setup.exe` (Windows) or `scfa-re-setup-linux` (Linux, `chmod +x` it first) and run it. It checks that FAF's client and Forged Alliance are installed and that the game isn't running, downloads this release's package for your system, checks it against the SHA-256 below, installs it and adds a shortcut. `--check` only runs the checks; `--help` lists the rest. It updates an earlier install the same way, and `--uninstall` removes it.", "",
+              "By hand:", "",
               "- **x64:** extract `faf-engine-%s-x64.zip` into the folder you run the x64 engine from. `INSTALL.txt` inside lists the steps." % tag,
               "- **x86:** extract `faf-engine-%s-x86.zip` into FAF's `bin` folder." % tag,
               "- **Linux x64 (native, Vulkan; glibc 2.34 or newer: Ubuntu 22.04, Debian 12, Mint 21, RHEL 9 and newer):** extract `faf-engine-%s-linux-x64.tar.gz` into a folder of its own and start `./faf-launch`, which finds Forged Alliance and FAF's game data. `INSTALL.txt` inside lists the steps; it plays with the rebuilt engine on Windows or Linux, not with the original exe." % tag,

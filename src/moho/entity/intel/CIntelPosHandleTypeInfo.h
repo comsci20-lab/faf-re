@@ -50,7 +50,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CIntelPosHandleTypeInfo) == 0x64, "CIntelPosHandleTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CIntelPosHandleTypeInfo) == 0x64, "CIntelPosHandleTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDCC90 (FUN_00BDCC90, register_CIntelPosHandleTypeInfo)

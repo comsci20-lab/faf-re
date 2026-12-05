@@ -46,7 +46,7 @@ namespace moho
     float tExit{0.0f};   // +0x1C
   };
 
-  static_assert(sizeof(RaySlabState) == 0x20, "RaySlabState size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(RaySlabState) == 0x20, "RaySlabState size must be 0x20");
 
   /**
    * Address: 0x00473DF0 (FUN_00473DF0, sub_473DF0)

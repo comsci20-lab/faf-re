@@ -54,5 +54,5 @@ namespace moho
    */
   void register_IResourcesTypeInfo();
 
-  static_assert(sizeof(IResourcesTypeInfo) == 0x64, "IResourcesTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IResourcesTypeInfo) == 0x64, "IResourcesTypeInfo size must be 0x64");
 } // namespace moho

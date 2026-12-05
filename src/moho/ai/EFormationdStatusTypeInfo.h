@@ -13,7 +13,7 @@ namespace moho
     FORMATIONSTATUS_FormationAtGoal = 1,
   };
 
-  static_assert(sizeof(EFormationdStatus) == 0x4, "EFormationdStatus size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(EFormationdStatus) == 0x4, "EFormationdStatus size must be 0x4");
 
   class EFormationdStatusTypeInfo final : public gpg::REnumType
   {
@@ -48,7 +48,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EFormationdStatusTypeInfo) == 0x78, "EFormationdStatusTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EFormationdStatusTypeInfo) == 0x78, "EFormationdStatusTypeInfo size must be 0x78");
   /**
    * Address: 0x00BCAA80 (FUN_00BCAA80, sub_BCAA80)
    *

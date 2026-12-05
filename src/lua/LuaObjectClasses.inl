@@ -1738,14 +1738,14 @@ namespace
     std::byte pad00[68];
     std::uint32_t lane44;
   };
-  static_assert(offsetof(OwnerWordLaneAt68, lane44) == 68, "OwnerWordLaneAt68::lane44 offset must be 68");
+  FAF_LAYOUT_ASSERT(offsetof(OwnerWordLaneAt68, lane44) == 68, "OwnerWordLaneAt68::lane44 offset must be 68");
 
   struct OwnerWordWritePair
   {
     OwnerWordLaneAt68* owner;
     std::uint32_t value;
   };
-  static_assert(sizeof(OwnerWordWritePair) == 0x08, "OwnerWordWritePair size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(OwnerWordWritePair) == 0x08, "OwnerWordWritePair size must be 0x08");
 
   /**
    * Address: 0x009284D0 (FUN_009284D0)
@@ -2171,6 +2171,31 @@ LuaObject LuaObject::GetByName(
 ) const
 {
   return (*this)[name];
+}
+
+/**
+ * Engine addition (lua_FastBindings), see the declaration: `operator[](const char*)` without the
+ * result object.
+ */
+const TObject* LuaObject::RawSlotByName(
+  const char* const name
+) const
+{
+  Ensure(m_state != nullptr, "m_state");
+  Ensure(name != nullptr, "name");
+
+  lua_State* const lstate = GetActiveCState();
+  Ensure(lstate != nullptr, "active lua state");
+
+  if (m_object.tt != LUA_TTABLE) {
+    luaG_typeerror(lstate, &m_object, "index");
+  }
+
+  const TString* const internedKey = FindInternedString(lstate, name);
+  if (internedKey == nullptr) {
+    return nullptr;
+  }
+  return luaH_getstr(static_cast<Table*>(m_object.value.p), const_cast<TString*>(internedKey));
 }
 
 /**

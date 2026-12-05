@@ -2870,16 +2870,11 @@ namespace faf::editor
       int mUnitTestFrames = 0;
       int mUnitTestScript = 0; // `/unittestgame`: the step of the test run
 
-      /** One line of sim Lua (no line breaks: a console command). */
+      /** Sim Lua, run by the SimLua console command. */
       static void SimLine(
-        std::string lua
+        const std::string& lua
       )
       {
-        for (char& c : lua) {
-          if (c == '\n' || c == '\r') {
-            c = ' ';
-          }
-        }
         moho::CON_Execute(("SimLua " + lua).c_str());
       }
 

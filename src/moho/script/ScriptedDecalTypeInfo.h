@@ -36,5 +36,5 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(ScriptedDecalTypeInfo) == 0x64, "ScriptedDecalTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(ScriptedDecalTypeInfo) == 0x64, "ScriptedDecalTypeInfo size must be 0x64");
 } // namespace moho

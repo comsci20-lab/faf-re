@@ -200,7 +200,7 @@ namespace moho
     IFormationInstance* const instance = formation->mCurInstance;
     if (instance != nullptr) {
       const Wm3::Quaternionf orientation = formation->mDirection;
-      static_cast<CAiFormationInstance*>(instance)->SetOrientation(orientation);
+      instance->SetOrientation(orientation);
     }
   }
 

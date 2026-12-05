@@ -22,6 +22,7 @@
 #include "INetConnection.h"
 #include "lua/LuaObject.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/sim/FafGameVersion.h"
 #include "NetConVars.h"
 #include "SPeer.h"
 
@@ -262,8 +263,12 @@ CLobbyPeerFeatures::CLobbyPeerFeatures(
   const CLobby& lobby
 )
   : mLobby(lobby)
+  , mFlowField(FAF_FlowFieldWanted())
 {
   LoadKey();
+  if (mFlowField) {
+    gpg::Logf("PEERS: this lobby plays with flow-field pathing; players without it can't join");
+  }
 }
 
 CLobbyPeerFeatures::~CLobbyPeerFeatures()
@@ -354,12 +359,16 @@ void CLobbyPeerFeatures::PeerEstablished(
 )
 {
   mPeers[peer.uid] = SLobbyPeer{};
+  mPeers[peer.uid].established = std::chrono::steady_clock::now();
 
   if (net_LobbyPeerFeatures == 0 || peer.peerConnection == nullptr) {
     return;
   }
 
-  const std::uint64_t mask = PeerBuildMask() | (mKey != nullptr ? PeerFeatureBit(EPeerFeature::SignedStyle) : 0u);
+  std::uint64_t mask = PeerBuildMask() | (mKey != nullptr ? PeerFeatureBit(EPeerFeature::SignedStyle) : 0u);
+  if (mFlowField) {
+    mask |= PeerFeatureBit(EPeerFeature::FlowFieldPathing);
+  }
   CMessage message(ELobbyMsg::LOBMSG_PeerFeatures);
   CMessageStream stream(message);
   WritePeerAnnouncement(stream, mask);
@@ -451,6 +460,48 @@ bool CLobbyPeerFeatures::Receive(
   }
 
   return false;
+}
+
+CLobbyPeerFeatures::EFlowFieldAgreement CLobbyPeerFeatures::FlowFieldAgreement(
+  const std::int32_t uid
+) const
+{
+  const auto found = mPeers.find(uid);
+  if (found == mPeers.end() || !found->second.announced) {
+    return EFlowFieldAgreement::Unknown;
+  }
+  const bool peerHas = (found->second.announcement.mask & PeerFeatureBit(EPeerFeature::FlowFieldPathing)) != 0u;
+  return peerHas == mFlowField ? EFlowFieldAgreement::Agrees : EFlowFieldAgreement::Differs;
+}
+
+std::chrono::steady_clock::duration CLobbyPeerFeatures::SinceEstablished(
+  const std::int32_t uid
+) const
+{
+  const auto found = mPeers.find(uid);
+  if (found == mPeers.end()) {
+    return {};
+  }
+  return std::chrono::steady_clock::now() - found->second.established;
+}
+
+bool CLobbyPeerFeatures::TakeFlowFieldReport(
+  const std::int32_t uid
+)
+{
+  const auto found = mPeers.find(uid);
+  if (found == mPeers.end() || found->second.flowFieldReported) {
+    return false;
+  }
+  found->second.flowFieldReported = true;
+  return true;
+}
+
+std::string CLobbyPeerFeatures::CurrentStyleOf(
+  const std::int32_t uid
+)
+{
+  return sSlotStyles != nullptr ? sSlotStyles->StyleOf(uid) : std::string{};
 }
 
 std::string CLobbyPeerFeatures::StyleOf(

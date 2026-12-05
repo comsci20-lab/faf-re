@@ -83,7 +83,7 @@ const char* CMauiBitmapTypeInfo::GetName() const
  */
 void CMauiBitmapTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CMauiBitmap) == 0x18C, "moho::CMauiBitmap is 0x18C bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiBitmap) == 0x18C, "moho::CMauiBitmap is 0x18C bytes on x86");
   size_ = sizeof(moho::CMauiBitmap);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

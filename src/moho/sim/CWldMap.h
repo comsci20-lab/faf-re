@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -57,9 +58,12 @@ namespace moho
     fa::string mBlueprintPath; // +0x00
     VTransform mTransform;     // +0x1C
   };
-  static_assert(offsetof(CWldPropEntry, mBlueprintPath) == 0x00, "CWldPropEntry::mBlueprintPath offset must be 0x00");
-  static_assert(offsetof(CWldPropEntry, mTransform) == 0x1C, "CWldPropEntry::mTransform offset must be 0x1C");
-  static_assert(sizeof(CWldPropEntry) == 0x38, "CWldPropEntry size must be 0x38");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldPropEntry, mBlueprintPath) == 0x00,
+    "CWldPropEntry::mBlueprintPath offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CWldPropEntry, mTransform) == 0x1C, "CWldPropEntry::mTransform offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(CWldPropEntry) == 0x38, "CWldPropEntry size must be 0x38");
 
   struct CWldProps
   {
@@ -93,7 +97,7 @@ namespace moho
      */
     fa::vector<CWldPropEntry> mEntries; // +0x00
   };
-  static_assert(sizeof(CWldProps) == 0x10, "CWldProps size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(CWldProps) == 0x10, "CWldProps size must be 0x10");
 
   /**
    * Address: 0x00892210 (FUN_00892210, ?WLD_CreateProps@Moho@@YAPAVCWldProps@1@XZ)
@@ -224,23 +228,23 @@ namespace moho
     Wm3::Vector2f mPreviewSize;                          // +0x08
     fa::string mPreviewName;                             // +0x10
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(std::shared_ptr<ID3DTextureSheet>) == 0x08,
     "boost::shared_ptr<ID3DTextureSheet> size must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RWldMapPreviewChunk, mPreviewTexture) == 0x00,
     "RWldMapPreviewChunk::mPreviewTexture offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RWldMapPreviewChunk, mPreviewSize) == 0x08,
     "RWldMapPreviewChunk::mPreviewSize offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RWldMapPreviewChunk, mPreviewName) == 0x10,
     "RWldMapPreviewChunk::mPreviewName offset must be 0x10"
   );
-  static_assert(sizeof(RWldMapPreviewChunk) == 0x2C, "RWldMapPreviewChunk size must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(RWldMapPreviewChunk) == 0x2C, "RWldMapPreviewChunk size must be 0x2C");
 
   struct TerrainEnvironmentLookupEntry
   {
@@ -270,15 +274,15 @@ namespace moho
     fa::string mEnvironmentName;                     // +0x00
     std::shared_ptr<RD3DTextureResource> mTexture;   // +0x1C
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(TerrainEnvironmentLookupEntry, mEnvironmentName) == 0x00,
     "TerrainEnvironmentLookupEntry::mEnvironmentName offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(TerrainEnvironmentLookupEntry, mTexture) == 0x1C,
     "TerrainEnvironmentLookupEntry::mTexture offset must be 0x1C"
   );
-  static_assert(sizeof(TerrainEnvironmentLookupEntry) == 0x24, "TerrainEnvironmentLookupEntry size must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainEnvironmentLookupEntry) == 0x24, "TerrainEnvironmentLookupEntry size must be 0x24");
 
   /**
    * Address: 0x004CD320 (FUN_004CD320, compiler-generated
@@ -307,7 +311,7 @@ namespace moho
    * so the triple is 0x0C and the second template argument is `false`.
    */
   using TerrainNormalMapHandleArray = fa::vector<std::shared_ptr<CD3DDynamicTextureSheet>, false>;
-  static_assert(sizeof(TerrainNormalMapHandleArray) == 0x0C, "TerrainNormalMapHandleArray size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainNormalMapHandleArray) == 0x0C, "TerrainNormalMapHandleArray size must be 0x0C");
 
   /**
    * The environment-lookup cache at +0x9A4: a `std::map<std::string, entry>`
@@ -318,7 +322,7 @@ namespace moho
    * address-cited template member rather than a per-field reimplementation.
    */
   using TerrainEnvironmentLookupMap = fa::map<fa::string, TerrainEnvironmentLookupEntry>;
-  static_assert(sizeof(TerrainEnvironmentLookupMap) == 0x0C, "TerrainEnvironmentLookupMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainEnvironmentLookupMap) == 0x0C, "TerrainEnvironmentLookupMap size must be 0x0C");
 
   /**
    * The edit-mode word buffer at +0x9B0: the `{proxy, begin, end, capacity}`
@@ -326,19 +330,21 @@ namespace moho
    * `fa::detail::vector_bool_storage`.
    */
   using TerrainEditWordBuffer = fa::detail::vector_bool_storage;
-  static_assert(sizeof(TerrainEditWordBuffer) == 0x10, "TerrainEditWordBuffer size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainEditWordBuffer) == 0x10, "TerrainEditWordBuffer size must be 0x10");
 
   /**
    * The debug dirty-rect list at +0x9D8. `{proxy, head, size}` with
    * `{next, prev, value}` nodes is a VC8 `std::list`, i.e. `fa::list`:
    * a 0x0C header and 0x18 nodes for a 0x10-byte `gpg::Rect2i`.
    */
-  using TerrainDirtyRectList = fa::list<gpg::Rect2i>;
-  static_assert(sizeof(TerrainDirtyRectList) == 0x0C, "TerrainDirtyRectList size must be 0x0C");
+  // Engine change (64-bit): SyncTerrain walks the rectangles the player has not seen yet on every beat; one block of
+  // memory is faster to walk than a chain of nodes.
+  using TerrainDirtyRectList = std::conditional_t<sizeof(void*) == 4, fa::list<gpg::Rect2i>, fa::vector<gpg::Rect2i>>;
+  FAF_LAYOUT_ASSERT(sizeof(TerrainDirtyRectList) == 0x0C, "TerrainDirtyRectList size must be 0x0C");
 
   using TerrainEnvironmentLookupPair = std::pair<fa::string, fa::string>;
   using TerrainEnvironmentLookupPairs = fa::vector<TerrainEnvironmentLookupPair>;
-  static_assert(sizeof(TerrainEnvironmentLookupPair) == 0x38, "TerrainEnvironmentLookupPair size must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(TerrainEnvironmentLookupPair) == 0x38, "TerrainEnvironmentLookupPair size must be 0x38");
 
   struct SNormalMapInfo
   {
@@ -356,20 +362,32 @@ namespace moho
     float mWidth;                                        // +0x30
     float mHeight;                                       // +0x34
   };
-  static_assert(offsetof(SNormalMapInfo, mXResolution) == 0x00, "SNormalMapInfo::mXResolution offset must be 0x00");
-  static_assert(offsetof(SNormalMapInfo, mYResolution) == 0x04, "SNormalMapInfo::mYResolution offset must be 0x04");
-  static_assert(offsetof(SNormalMapInfo, mScaleBiasX) == 0x08, "SNormalMapInfo::mScaleBiasX offset must be 0x08");
-  static_assert(offsetof(SNormalMapInfo, mScaleBiasY) == 0x0C, "SNormalMapInfo::mScaleBiasY offset must be 0x0C");
-  static_assert(offsetof(SNormalMapInfo, mOffsetScaleX) == 0x10, "SNormalMapInfo::mOffsetScaleX offset must be 0x10");
-  static_assert(offsetof(SNormalMapInfo, mOffsetScaleY) == 0x14, "SNormalMapInfo::mOffsetScaleY offset must be 0x14");
-  static_assert(offsetof(SNormalMapInfo, mOffsetScaleZ) == 0x18, "SNormalMapInfo::mOffsetScaleZ offset must be 0x18");
-  static_assert(offsetof(SNormalMapInfo, mOffsetScaleW) == 0x1C, "SNormalMapInfo::mOffsetScaleW offset must be 0x1C");
-  static_assert(offsetof(SNormalMapInfo, mTexture) == 0x20, "SNormalMapInfo::mTexture offset must be 0x20");
-  static_assert(offsetof(SNormalMapInfo, mTileOriginX) == 0x28, "SNormalMapInfo::mTileOriginX offset must be 0x28");
-  static_assert(offsetof(SNormalMapInfo, mTileOriginY) == 0x2C, "SNormalMapInfo::mTileOriginY offset must be 0x2C");
-  static_assert(offsetof(SNormalMapInfo, mWidth) == 0x30, "SNormalMapInfo::mWidth offset must be 0x30");
-  static_assert(offsetof(SNormalMapInfo, mHeight) == 0x34, "SNormalMapInfo::mHeight offset must be 0x34");
-  static_assert(sizeof(SNormalMapInfo) == 0x38, "SNormalMapInfo size must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mXResolution) == 0x00, "SNormalMapInfo::mXResolution offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mYResolution) == 0x04, "SNormalMapInfo::mYResolution offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mScaleBiasX) == 0x08, "SNormalMapInfo::mScaleBiasX offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mScaleBiasY) == 0x0C, "SNormalMapInfo::mScaleBiasY offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SNormalMapInfo, mOffsetScaleX) == 0x10,
+    "SNormalMapInfo::mOffsetScaleX offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SNormalMapInfo, mOffsetScaleY) == 0x14,
+    "SNormalMapInfo::mOffsetScaleY offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SNormalMapInfo, mOffsetScaleZ) == 0x18,
+    "SNormalMapInfo::mOffsetScaleZ offset must be 0x18"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SNormalMapInfo, mOffsetScaleW) == 0x1C,
+    "SNormalMapInfo::mOffsetScaleW offset must be 0x1C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mTexture) == 0x20, "SNormalMapInfo::mTexture offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mTileOriginX) == 0x28, "SNormalMapInfo::mTileOriginX offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mTileOriginY) == 0x2C, "SNormalMapInfo::mTileOriginY offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mWidth) == 0x30, "SNormalMapInfo::mWidth offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SNormalMapInfo, mHeight) == 0x34, "SNormalMapInfo::mHeight offset must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(SNormalMapInfo) == 0x38, "SNormalMapInfo size must be 0x38");
 
   /**
    * The map's distance fog. WRenViewport::FogOn (0x007F8A30) reads +0x00..+0x08 times 255 as the colour's red, green
@@ -384,9 +402,9 @@ namespace moho
     float mEnd;                         // +0x10
     std::uint8_t mUnknown14_2F[0x1C]{}; // +0x14
   };
-  static_assert(sizeof(SFogInfo) == 0x30, "SFogInfo size must be 0x30");
-  static_assert(offsetof(SFogInfo, mColorR) == 0x00, "SFogInfo::mColorR offset must be 0x00");
-  static_assert(offsetof(SFogInfo, mEnd) == 0x10, "SFogInfo::mEnd offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SFogInfo) == 0x30, "SFogInfo size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SFogInfo, mColorR) == 0x00, "SFogInfo::mColorR offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SFogInfo, mEnd) == 0x10, "SFogInfo::mEnd offset must be 0x10");
 
   /**
    * Chart dimensions handed by value into `CWldTerrainRes::Reset`
@@ -404,9 +422,9 @@ namespace moho
     std::int32_t mWidth;  // +0x00
     std::int32_t mHeight; // +0x04
   };
-  static_assert(offsetof(SChartSize, mWidth) == 0x00, "SChartSize::mWidth offset must be 0x00");
-  static_assert(offsetof(SChartSize, mHeight) == 0x04, "SChartSize::mHeight offset must be 0x04");
-  static_assert(sizeof(SChartSize) == 0x08, "SChartSize size must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SChartSize, mWidth) == 0x00, "SChartSize::mWidth offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SChartSize, mHeight) == 0x04, "SChartSize::mHeight offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(SChartSize) == 0x08, "SChartSize size must be 0x08");
 
   /**
    * The terrain interface every consumer holds. Its vtable
@@ -462,7 +480,7 @@ namespace moho
     virtual void UpdateNormalMap(const gpg::Rect2i& rect) = 0;
     virtual void NotifyMapChange(const gpg::Rect2i& rect) = 0;
     [[nodiscard]] virtual gpg::BitArray2D* GetDebugDirtyTerrain() = 0;
-    [[nodiscard]] virtual const fa::list<gpg::Rect2i>& GetDebugDirtyRects() const = 0;
+    [[nodiscard]] virtual const TerrainDirtyRectList& GetDebugDirtyRects() const = 0;
     [[nodiscard]] virtual std::int32_t GetNormalMapCount() = 0;
     [[nodiscard]] virtual SNormalMapInfo GetNormalMapInfo(std::int32_t index) const = 0;
     virtual void UpdateStratumMask(
@@ -625,8 +643,8 @@ namespace moho
     IWldTerrainRes* mTerrainRes;           // +0x04
     CWldProps* mProps;                     // +0x08
   };
-  static_assert(offsetof(CWldMap, mMapPreviewChunk) == 0x00, "CWldMap::mMapPreviewChunk offset must be 0x00");
-  static_assert(offsetof(CWldMap, mTerrainRes) == 0x04, "CWldMap::mTerrainRes offset must be 0x04");
-  static_assert(offsetof(CWldMap, mProps) == 0x08, "CWldMap::mProps offset must be 0x08");
-  static_assert(sizeof(CWldMap) == 0x0C, "CWldMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CWldMap, mMapPreviewChunk) == 0x00, "CWldMap::mMapPreviewChunk offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CWldMap, mTerrainRes) == 0x04, "CWldMap::mTerrainRes offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CWldMap, mProps) == 0x08, "CWldMap::mProps offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CWldMap) == 0x0C, "CWldMap size must be 0x0C");
 } // namespace moho

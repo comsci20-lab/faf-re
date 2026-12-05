@@ -348,7 +348,7 @@ namespace
      */
     void Init() override
     {
-      static_assert(
+      FAF_LAYOUT_ASSERT(
         sizeof(moho::ManyToOneBroadcaster_EProjectileImpactEvent) == 0x08,
         "moho::ManyToOneBroadcaster_EProjectileImpactEvent is 0x08 bytes on x86"
       );
@@ -408,7 +408,7 @@ namespace
      */
     void Init() override
     {
-      static_assert(
+      FAF_LAYOUT_ASSERT(
         sizeof(moho::ManyToOneListener_EProjectileImpactEvent) == 0x08,
         "moho::ManyToOneListener_EProjectileImpactEvent is 0x08 bytes on x86"
       );

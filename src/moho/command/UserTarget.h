@@ -60,7 +60,7 @@ namespace moho
     Wm3::Vector3<float> position;                    // +0x0C
   };
 
-  static_assert(offsetof(UserTarget, targetEntity) == 0x04, "UserTarget::targetEntity offset must be 0x04");
-  static_assert(offsetof(UserTarget, position) == 0x0C, "UserTarget::position offset must be 0x0C");
-  static_assert(sizeof(UserTarget) == 0x18, "UserTarget size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(UserTarget, targetEntity) == 0x04, "UserTarget::targetEntity offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(UserTarget, position) == 0x0C, "UserTarget::position offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(UserTarget) == 0x18, "UserTarget size must be 0x18");
 } // namespace moho

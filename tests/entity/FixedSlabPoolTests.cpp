@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <print>
@@ -7,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include "moho/core/MemoryPool.h"
 #include "moho/entity/FixedSlabPool.h"
 #include "moho/entity/EntityMemoryManager.h"
 #include "moho/unit/core/Unit.h"
@@ -271,4 +274,41 @@ TEST(
 )
 {
   TestSwitchAndHybridSafety();
+}
+
+// The entity pool's blocks (MemoryPool): on a cache line in 64-bit builds, side by side on x86, never overlapping,
+// every one owned by the pool, also across chunks and for a block size that is no multiple of the alignment.
+TEST(
+  MemoryPool,
+  BlocksArePlacedAndOwned
+)
+{
+  constexpr std::size_t kBlockBytes = 2488;
+  constexpr std::size_t kPerChunk = 64;
+  moho::MemoryPool pool(kBlockBytes, kPerChunk);
+  std::vector<char*> blocks;
+  for (std::size_t i = 0; i < kPerChunk * 2 + 1; ++i) {
+    blocks.push_back(static_cast<char*>(pool.Allocate()));
+  }
+  for (char* const block : blocks) {
+    ASSERT_NE(block, nullptr);
+    EXPECT_TRUE(pool.Owns(block));
+    EXPECT_TRUE(pool.Owns(block + kBlockBytes - 1));
+#if FAFRE_ARCH_64BIT
+    EXPECT_EQ(reinterpret_cast<std::uintptr_t>(block) % 64u, 0u);
+#endif
+    std::memset(block, 0x5A, kBlockBytes);
+  }
+  std::vector<char*> sorted = blocks;
+  std::ranges::sort(sorted);
+  for (std::size_t i = 1; i < sorted.size(); ++i) {
+    EXPECT_GE(static_cast<std::size_t>(sorted[i] - sorted[i - 1]), kBlockBytes);
+  }
+  int outside = 0;
+  EXPECT_FALSE(pool.Owns(&outside));
+
+  // A freed block comes back first.
+  char* const freed = blocks[kPerChunk];
+  pool.Deallocate(freed);
+  EXPECT_EQ(pool.Allocate(), freed);
 }

@@ -70,34 +70,37 @@ namespace moho
     std::uint8_t pad_31[3];           // +0x31
   };
 
-  static_assert(offsetof(SUnitConstructionParams, mArmy) == 0x00, "SUnitConstructionParams::mArmy offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SUnitConstructionParams, mArmy) == 0x00,
+    "SUnitConstructionParams::mArmy offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mBlueprint) == 0x04,
     "SUnitConstructionParams::mBlueprint offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mTransform) == 0x08,
     "SUnitConstructionParams::mTransform offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mUseLayerOverride) == 0x24,
     "SUnitConstructionParams::mUseLayerOverride offset must be 0x24"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mFixElevation) == 0x25,
     "SUnitConstructionParams::mFixElevation offset must be 0x25"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mLayer) == 0x28,
     "SUnitConstructionParams::mLayer offset must be 0x28"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mLinkSourceUnit) == 0x2C,
     "SUnitConstructionParams::mLinkSourceUnit offset must be 0x2C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mComplete) == 0x30,
     "SUnitConstructionParams::mComplete offset must be 0x30"
   );
-  static_assert(sizeof(SUnitConstructionParams) == 0x34, "SUnitConstructionParams size must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(SUnitConstructionParams) == 0x34, "SUnitConstructionParams size must be 0x34");
 } // namespace moho

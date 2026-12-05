@@ -24,7 +24,7 @@ namespace moho
     WldTerrainDecalType_ForceDword = 0x7FFFFFFF,
   };
 
-  static_assert(sizeof(EWldTerrainDecalType) == 0x4, "EWldTerrainDecalType size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(EWldTerrainDecalType) == 0x4, "EWldTerrainDecalType size must be 0x4");
 
   /**
    * Owns reflected metadata for `CWldTerrainDecal::TYPE`.
@@ -74,7 +74,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(CWldTerrainDecalTYPETypeInfo) == 0x78, "CWldTerrainDecalTYPETypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(CWldTerrainDecalTYPETypeInfo) == 0x78, "CWldTerrainDecalTYPETypeInfo size must be 0x78");
 
   /**
    * Address: 0x0089C8A0 (FUN_0089C8A0, static-init lane)

@@ -49,7 +49,7 @@ namespace moho
     static void AddBase_CColPrimitiveBase(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(DColPrimSphereTypeInfo) == 0x64, "DColPrimSphereTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(DColPrimSphereTypeInfo) == 0x64, "DColPrimSphereTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC7550 (FUN_00BC7550, register_DColPrimSphereTypeInfo)

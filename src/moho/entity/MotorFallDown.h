@@ -107,17 +107,17 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MotorFallDown, mFallDirectionRadians) == 0x38,
     "MotorFallDown::mFallDirectionRadians offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(MotorFallDown, mFallAngleRadians) == 0x3C,
     "MotorFallDown::mFallAngleRadians offset must be 0x3C"
   );
-  static_assert(offsetof(MotorFallDown, mFallDepth) == 0x40, "MotorFallDown::mFallDepth offset must be 0x40");
-  static_assert(offsetof(MotorFallDown, mBreakOnWhack) == 0x44, "MotorFallDown::mBreakOnWhack offset must be 0x44");
-  static_assert(sizeof(MotorFallDown) == 0x48, "MotorFallDown size must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(MotorFallDown, mFallDepth) == 0x40, "MotorFallDown::mFallDepth offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(MotorFallDown, mBreakOnWhack) == 0x44, "MotorFallDown::mBreakOnWhack offset must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(MotorFallDown) == 0x48, "MotorFallDown size must be 0x48");
 
   template <>
   class CScrLuaMetatableFactory<MotorFallDown> final : public CScrLuaObjectFactory
@@ -136,7 +136,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<MotorFallDown>) == 0x08,
     "CScrLuaMetatableFactory<MotorFallDown> size must be 0x08"
   );
@@ -176,7 +176,7 @@ namespace moho
     static void AddBase_Motor(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(MotorFallDownTypeInfo) == 0x64, "MotorFallDownTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(MotorFallDownTypeInfo) == 0x64, "MotorFallDownTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD5BE0 (FUN_00BD5BE0, register_MotorFallDownTypeInfo)

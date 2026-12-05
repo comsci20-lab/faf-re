@@ -44,5 +44,8 @@ namespace moho
    */
   void register_SAiReservedTransportBoneTypeInfo();
 
-  static_assert(sizeof(SAiReservedTransportBoneTypeInfo) == 0x64, "SAiReservedTransportBoneTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(
+    sizeof(SAiReservedTransportBoneTypeInfo) == 0x64,
+    "SAiReservedTransportBoneTypeInfo size must be 0x64"
+  );
 } // namespace moho

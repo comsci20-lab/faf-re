@@ -91,6 +91,9 @@ namespace faf::server
     // and an organised lobby's host has no swap (plan WP17.6's screen); only an organised lobby's slots are the
     // control service's.
     std::vector<std::pair<std::int32_t, int>> seats;
+    // (OwnerID, Country) from the same messages: the player's country code (the lobby's flag), as their own game set it
+    // from /country (FAF's lobby script); upper case, 2 or 3 letters. A slot without one says nothing.
+    std::vector<std::pair<std::int32_t, std::string>> countries;
   };
   [[nodiscard]] SLobbyFacts ReadLobbyFacts(std::span<const std::uint8_t> payload);
 

@@ -12,6 +12,7 @@
 namespace moho
 {
   struct HPathCell;
+  struct SFlowFieldKey;
 
   /**
    * PathQueue traveler interface used by CAiPathFinder.
@@ -142,7 +143,19 @@ namespace moho
      * Address: 0x00A82547 (_purecall in FA binary)
      */
     virtual void GetResultCell(HPathCell* outCell) const = 0;
+
+    // Engine additions (experimental flow-field pathing, FlowField.h), after the binary's slots. A traveler that
+    // keeps the defaults never shares a field: its searches run as the original A*.
+
+    /// Fills what this traveler's field depends on; false when this search should not use a field.
+    [[nodiscard]] virtual bool GetFlowFieldKey(SFlowFieldKey& outKey) const;
+
+    /// `CanTraverseCell` without the answers that change from one moment to the next (other units).
+    [[nodiscard]] virtual bool CanTraverseCellStatic(const SOCellPos& cellPos) const;
+
+    /// `ShouldSearchRect` with only the goal as the place of interest.
+    [[nodiscard]] virtual bool ShouldSearchGoalRect(const gpg::Rect2i& rect) const;
   };
 
-  static_assert(sizeof(IPathTraveler) == 0x0C, "IPathTraveler size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(IPathTraveler) == 0x0C, "IPathTraveler size must be 0x0C");
 } // namespace moho

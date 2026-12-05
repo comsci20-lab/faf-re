@@ -31,5 +31,5 @@ namespace moho
     const WeakSet<UserEntity>* mRemovedEntities;   // +0x0C
   };
 
-  static_assert(sizeof(SSelectionEvent) == 0x10, "SSelectionEvent size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SSelectionEvent) == 0x10, "SSelectionEvent size must be 0x10");
 } // namespace moho

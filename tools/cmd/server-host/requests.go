@@ -43,14 +43,16 @@ type PlayerRequest struct {
 
 // RequestView is a request as its player sees it.
 type RequestView struct {
-	ID       string      `json:"id"`
-	Key      string      `json:"key"`
-	Player   string      `json:"player"`
-	State    string      `json:"state"` // queued, starting, lobby, game, ended, refused, cancelled
-	Position *int        `json:"position"`
-	Reason   *string     `json:"reason"`
-	Lobby    *ClaimLobby `json:"lobby"`
-	Created  string      `json:"created"`
+	ID       string `json:"id"`
+	Key      string `json:"key"`
+	Player   string `json:"player"`
+	State    string `json:"state"` // queued, starting, lobby, game, ended, refused, cancelled
+	Position *int   `json:"position"`
+	// While queued: what it waits for now (games, cores, memory, network or ports; "" when it fits and starts next).
+	WaitingFor *string     `json:"waiting_for"`
+	Reason     *string     `json:"reason"`
+	Lobby      *ClaimLobby `json:"lobby"`
+	Created    string      `json:"created"`
 }
 
 // ClaimLobby is a player's lobby as its host player sees it: every human seat's join line to hand out.
@@ -69,9 +71,23 @@ type ClaimLobby struct {
 }
 
 const (
+	// minPoolPlayers is the human players a player's game needs: our servers host players against players (AI seats
+	// may fill the rest), not one player against the AI.
+	minPoolPlayers    = 2
 	requestsPerMinute = 6
 	requestKeep       = 6 * time.Hour // ended requests are forgotten after this
 )
+
+// humanSeats counts the seats players take (named, or open for whoever gets the join line).
+func humanSeats(seats []Seat) int {
+	n := 0
+	for _, s := range seats {
+		if s.Kind == "human" {
+			n++
+		}
+	}
+	return n
+}
 
 func terminal(state string) bool {
 	return state == "ended" || state == "refused" || state == "cancelled"
@@ -194,13 +210,16 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 	}
 	seats := append([]Seat(nil), body.Seats...)
 	if len(seats) == 0 {
-		seats = []Seat{{Kind: "human"}}
+		seats = []Seat{{Kind: "human"}, {Kind: "human"}} // the player and one open seat
 	}
 	if len(seats) > pool.MaxPlayers {
 		return nil, http.StatusBadRequest, fmt.Errorf("player games take up to %d players here, not %d", pool.MaxPlayers, len(seats))
 	}
 	if seats[0].Kind != "human" {
 		return nil, http.StatusBadRequest, errors.New("seat 1 is the requesting player's: a human")
+	}
+	if humans := humanSeats(seats); humans < minPoolPlayers {
+		return nil, http.StatusBadRequest, fmt.Errorf("a game on this server is for %d or more players (AI seats may fill the rest); this one has %d", minPoolPlayers, humans)
 	}
 	if seats[0].Name == "" {
 		seats[0].Name = player
@@ -291,12 +310,20 @@ var errNoRequest = errors.New("no request with this id and key")
 
 func (m *manager) getRequest(id, key string) (*RequestView, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	r := m.requestByKey(id, key)
 	if r == nil {
+		m.mu.Unlock()
 		return nil, errNoRequest
 	}
-	return m.requestView(r), nil
+	v, queueID := m.requestView(r), r.queueID
+	m.mu.Unlock()
+	if v.State == "queued" {
+		if q, ok := m.queueItem(queueID); ok { // the fit check takes mu itself
+			waiting := q.WaitingFor
+			v.WaitingFor = &waiting
+		}
+	}
+	return v, nil
 }
 
 // cancelRequest is the player's cancel: out of the queue, or its lobby stopped before the game starts.

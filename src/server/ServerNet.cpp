@@ -706,6 +706,12 @@ namespace faf::server
         state.ready = *ready ? "yes" : "no";
       }
       state.lobbySlot = mLobby.LobbySlotOf(uid);
+      state.country = mLobby.CountryOf(uid);
+      if (state.country != seat.country) {
+        seat.country = state.country;
+        Say(seat.name + "'s flag in the lobby: " + (state.country.empty() ? std::string("none") : state.country));
+      }
+      state.address = seat.address;
       state.speedLimit = seat.gone ? std::nullopt : seat.speedLimit;
       state.cameraUpdates = seat.cameraUpdates;
       // Plan WP10.7: the views the peer has acked whole leave the list; the oldest left is the first it lacks.
@@ -776,6 +782,19 @@ namespace faf::server
       }
       if (!anyone && !mSeats.empty()) {
         mNobodyCame.store(true, std::memory_order_relaxed);
+      }
+    }
+    if (!mSeats.empty() && !mEveryoneGone.load(std::memory_order_relaxed)) {
+      bool anyoneJoined = false;
+      bool allGone = true;
+      for (const auto& [uid, seat] : mSeats) {
+        anyoneJoined = anyoneJoined || seat.joinedEver;
+        // A seat nobody took doesn't keep it going: a lobby's seats wait as long as it is open (--join-seconds), so
+        // a host who left a lobby nobody else joined would otherwise hold the server until the lobby's time ran out.
+        allGone = allGone && (seat.gone || !seat.joinedEver);
+      }
+      if (anyoneJoined && allGone) {
+        mEveryoneGone.store(true, std::memory_order_relaxed);
       }
     }
   }
@@ -1113,6 +1132,7 @@ namespace faf::server
         mPresence.push_back(SPresence{uid, false});
       }
     }
+    seat.address = from.Text();
     Say(
       seat.name + (returning ? " is back, from " : " joined, from ") + from.Text() +
       (returning ? "; their view comes whole with the next beat" : "")

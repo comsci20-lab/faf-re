@@ -96,9 +96,9 @@ namespace moho
     fa::mutex mLock; // +0x08
   };
 
-  static_assert(offsetof(Stats<StatItem>, mItem) == 0x04, "Stats<StatItem>::mItem offset must be 0x04");
-  static_assert(offsetof(Stats<StatItem>, mLock) == 0x08, "Stats<StatItem>::mLock offset must be 0x08");
-  static_assert(sizeof(Stats<StatItem>) == 0x10, "Stats<StatItem> size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(Stats<StatItem>, mItem) == 0x04, "Stats<StatItem>::mItem offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Stats<StatItem>, mLock) == 0x08, "Stats<StatItem>::mLock offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(Stats<StatItem>) == 0x10, "Stats<StatItem> size must be 0x10");
   using Stats_StatItem = Stats<StatItem>;
 
 #if FAF_SERVER_MODE
@@ -176,14 +176,14 @@ namespace moho
     std::uint8_t mPad4D[3];          // +0x4D
   };
 
-  static_assert(offsetof(EngineStats, mLogFileName) == 0x10, "EngineStats::mLogFileName offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(EngineStats, mLogFileName) == 0x10, "EngineStats::mLogFileName offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(EngineStats, mResolvedLogFilePath) == 0x2C,
     "EngineStats::mResolvedLogFilePath offset must be 0x2C"
   );
-  static_assert(offsetof(EngineStats, mLogFrameCount) == 0x48, "EngineStats::mLogFrameCount offset must be 0x48");
-  static_assert(offsetof(EngineStats, mIsLogging) == 0x4C, "EngineStats::mIsLogging offset must be 0x4C");
-  static_assert(sizeof(EngineStats) == 0x50, "EngineStats size must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(EngineStats, mLogFrameCount) == 0x48, "EngineStats::mLogFrameCount offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(EngineStats, mIsLogging) == 0x4C, "EngineStats::mIsLogging offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(sizeof(EngineStats) == 0x50, "EngineStats size must be 0x50");
 
   /**
    * The engine-stats singleton. `GetEngineStats` creates it on first use.
@@ -1012,9 +1012,9 @@ namespace moho
     fa::mutex mLock; // +0x08
   };
 
-  static_assert(offsetof(Stats<CArmyStatItem>, mItem) == 0x04, "Stats<CArmyStatItem>::mItem offset must be 0x04");
-  static_assert(offsetof(Stats<CArmyStatItem>, mLock) == 0x08, "Stats<CArmyStatItem>::mLock offset must be 0x08");
-  static_assert(sizeof(Stats<CArmyStatItem>) == 0x10, "Stats<CArmyStatItem> size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(Stats<CArmyStatItem>, mItem) == 0x04, "Stats<CArmyStatItem>::mItem offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Stats<CArmyStatItem>, mLock) == 0x08, "Stats<CArmyStatItem>::mLock offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(Stats<CArmyStatItem>) == 0x10, "Stats<CArmyStatItem> size must be 0x10");
 
   template <class T>
   class StatsRType;

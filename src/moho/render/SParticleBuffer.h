@@ -21,7 +21,7 @@ namespace moho
     {
       std::uint8_t data[0x5C];
     };
-    static_assert(sizeof(Instanced) == 0x5C, "ParticleBuffer::Instanced size must be 0x5C");
+    FAF_LAYOUT_ASSERT(sizeof(Instanced) == 0x5C, "ParticleBuffer::Instanced size must be 0x5C");
 
     /**
      * Address: 0x0048E250 (FUN_0048E250)
@@ -128,20 +128,26 @@ namespace moho
     [[nodiscard]] bool Initialize();
   };
 
-  static_assert(offsetof(ParticleBuffer, mMaxParticles) == 0x04, "ParticleBuffer::mMaxParticles offset must be 0x04");
-  static_assert(offsetof(ParticleBuffer, mInitialized) == 0x08, "ParticleBuffer::mInitialized offset must be 0x08");
-  static_assert(offsetof(ParticleBuffer, mVertexFormat) == 0x0C, "ParticleBuffer::mVertexFormat offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(ParticleBuffer, mMaxParticles) == 0x04,
+    "ParticleBuffer::mMaxParticles offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(ParticleBuffer, mInitialized) == 0x08, "ParticleBuffer::mInitialized offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ParticleBuffer, mVertexFormat) == 0x0C,
+    "ParticleBuffer::mVertexFormat offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mQuadVertexBuffer) == 0x14,
     "ParticleBuffer::mQuadVertexBuffer offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mInstanceVertexBuffer) == 0x1C,
     "ParticleBuffer::mInstanceVertexBuffer offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mQuadIndexBuffer) == 0x24,
     "ParticleBuffer::mQuadIndexBuffer offset must be 0x24"
   );
-  static_assert(sizeof(ParticleBuffer) == 0x2C, "ParticleBuffer size must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(ParticleBuffer) == 0x2C, "ParticleBuffer size must be 0x2C");
 } // namespace moho

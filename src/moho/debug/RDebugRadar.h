@@ -70,5 +70,5 @@ namespace moho
     void Tick(Sim* sim) override;
   };
 
-  static_assert(sizeof(RDebugRadar) == 0x0C, "RDebugRadar size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(RDebugRadar) == 0x0C, "RDebugRadar size must be 0x0C");
 } // namespace moho

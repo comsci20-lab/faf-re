@@ -49,7 +49,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(MotorTypeInfo) == 0x64, "MotorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(MotorTypeInfo) == 0x64, "MotorTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E28F64

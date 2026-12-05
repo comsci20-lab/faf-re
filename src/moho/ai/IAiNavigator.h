@@ -88,11 +88,11 @@ namespace moho
     void AppendCell(const SOCellPos& cell);
   };
 
-  static_assert(sizeof(SNavPath) == 0x10, "SNavPath size must be 0x10");
-  static_assert(offsetof(SNavPath, reserved0) == 0x00, "SNavPath::reserved0 offset must be 0x00");
-  static_assert(offsetof(SNavPath, start) == 0x04, "SNavPath::start offset must be 0x04");
-  static_assert(offsetof(SNavPath, finish) == 0x08, "SNavPath::finish offset must be 0x08");
-  static_assert(offsetof(SNavPath, capacity) == 0x0C, "SNavPath::capacity offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SNavPath) == 0x10, "SNavPath size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SNavPath, reserved0) == 0x00, "SNavPath::reserved0 offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SNavPath, start) == 0x04, "SNavPath::start offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SNavPath, finish) == 0x08, "SNavPath::finish offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SNavPath, capacity) == 0x0C, "SNavPath::capacity offset must be 0x0C");
 
   /**
    * VFTABLE: 0x00E1BD9C
@@ -362,7 +362,7 @@ namespace moho
   void register_RListenerRType_EAiNavigatorEvent();
 
   // 0x10, not the 0x0C `IAiNavigatorTypeInfo::Init` registers: see `mPad0C`.
-  static_assert(sizeof(IAiNavigator) == 0x10, "IAiNavigator size must be 0x10");
-  static_assert(offsetof(IAiNavigator, mListeners) == 0x04, "IAiNavigator::mListeners offset must be 0x04");
-  static_assert(offsetof(IAiNavigator, mPad0C) == 0x0C, "IAiNavigator::mPad0C offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(IAiNavigator) == 0x10, "IAiNavigator size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(IAiNavigator, mListeners) == 0x04, "IAiNavigator::mListeners offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(IAiNavigator, mPad0C) == 0x0C, "IAiNavigator::mPad0C offset must be 0x0C");
 } // namespace moho

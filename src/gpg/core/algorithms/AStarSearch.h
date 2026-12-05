@@ -26,6 +26,7 @@
  * +0x28..+0x4C, leaving the derived class's own state to start at +0x4C.
  */
 
+#include <atomic>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -42,6 +43,14 @@
 
 namespace gpg
 {
+  /**
+   * Engine addition, `sim_PathFastSearch` (PathTables.cpp): the faster forms of the path search - the open heap
+   * moves an entry once instead of swapping it at every step, the unit's edge tests are called directly, and a
+   * cluster's edges are walked without a counted handle. Every one of them gives the same paths; off, the search
+   * runs the binary's way.
+   */
+  inline bool gAStarFastSearch = true;
+
   /**
    * Per-cell visitation state.
    *
@@ -227,12 +236,19 @@ namespace gpg
       }
 
       const std::size_t lastIndex = count - 1;
+      std::int32_t releasedHandle = mEntries[0].mHandle;
       if (count != 1) {
-        SwapEntries(lastIndex, 0);
-        SiftDown(0, lastIndex);
+        if (gAStarFastSearch) {
+          // The binary swaps the last entry into the root and sifts it down; this moves it straight to where that
+          // ends (the same comparisons), and the root's handle is released either way.
+          SiftDownFrom(0, lastIndex, mEntries[lastIndex]);
+        } else {
+          SwapEntries(lastIndex, 0);
+          SiftDownSwap(0, lastIndex);
+          releasedHandle = mEntries[lastIndex].mHandle;
+        }
       }
 
-      const std::int32_t releasedHandle = mEntries[lastIndex].mHandle;
       mIndexByHandle[static_cast<std::size_t>(releasedHandle)] = mFreeHandle;
       mFreeHandle = releasedHandle;
 
@@ -324,19 +340,30 @@ namespace gpg
      * What it does:
      * Walks one entry toward the root while it outranks its parent,
      * swapping as it goes.
+     *
+     * Engine addition: the binary swaps at every step (`SiftUpSwap`); with `gAStarFastSearch` this holds the moving
+     * entry aside, shifts each parent it passes down one slot and writes the entry once where it stops. The
+     * comparisons are the binary's, made against the same moving entry, so every entry and handle ends in the slot
+     * the swaps would have left it in.
      */
     void SiftUp(
       std::size_t index
     )
     {
+      if (!gAStarFastSearch) {
+        SiftUpSwap(index);
+        return;
+      }
+      const Entry moving = mEntries[index];
       while (index != 0) {
         const std::size_t parent = (index - 1) / 2;
-        if (mEntries[index].mPriority > mEntries[parent].mPriority) {
+        if (moving.mPriority > mEntries[parent].mPriority) {
           break;
         }
-        SwapEntries(parent, index);
+        Place(index, mEntries[parent]);
         index = parent;
       }
+      Place(index, moving);
     }
 
     /**
@@ -351,6 +378,34 @@ namespace gpg
      * range, which is how `Pop` sifts over the array minus its last slot.
      */
     void SiftDown(
+      std::size_t index,
+      std::size_t count
+    )
+    {
+      if (!gAStarFastSearch) {
+        SiftDownSwap(index, count);
+        return;
+      }
+      SiftDownFrom(index, count, mEntries[index]);
+    }
+
+    /** The binary's `SiftUp` (0x00769600), one swap per step: `sim_PathFastSearch 0`. */
+    void SiftUpSwap(
+      std::size_t index
+    )
+    {
+      while (index != 0) {
+        const std::size_t parent = (index - 1) / 2;
+        if (mEntries[index].mPriority > mEntries[parent].mPriority) {
+          break;
+        }
+        SwapEntries(parent, index);
+        index = parent;
+      }
+    }
+
+    /** The binary's `SiftDown` (0x007696A0), one swap per step: `sim_PathFastSearch 0`. */
+    void SiftDownSwap(
       std::size_t index,
       std::size_t count
     )
@@ -379,6 +434,55 @@ namespace gpg
         index = smallest;
       }
     }
+
+    /**
+     * Engine addition: `SiftDown` for `moving` starting at `index`, holding it aside as `SiftUp` does: each smaller
+     * child moves up one slot and `moving` is written once where it stops. `moving` is a copy, so it may be read from
+     * any slot, the last one included.
+     */
+    void SiftDownFrom(
+      std::size_t index,
+      const std::size_t count,
+      const Entry moving
+    )
+    {
+      for (;;) {
+        const std::size_t left = 2 * index + 1;
+        if (left >= count) {
+          break;
+        }
+
+        std::size_t smallest = index;
+        float smallestPriority = moving.mPriority;
+        if (smallestPriority > mEntries[left].mPriority) {
+          smallest = left;
+          smallestPriority = mEntries[left].mPriority;
+        }
+
+        const std::size_t right = left + 1;
+        if (right < count && smallestPriority > mEntries[right].mPriority) {
+          smallest = right;
+        }
+
+        if (smallest == index) {
+          break;
+        }
+
+        Place(index, mEntries[smallest]);
+        index = smallest;
+      }
+      Place(index, moving);
+    }
+
+    /** Writes `entry` into slot `index` and points its handle there. */
+    void Place(
+      const std::size_t index,
+      const Entry entry
+    )
+    {
+      mEntries[index] = entry;
+      mIndexByHandle[static_cast<std::size_t>(entry.mHandle)] = static_cast<std::int32_t>(index);
+    }
   };
 
   /** One edge offered by the owner's expansion: where to, and at what cost. */
@@ -405,8 +509,25 @@ namespace gpg
    *   +0x28 : mOpen   (AStarOpenHeap, 0x24)
    *   sizeof == 0x4C
    */
-  /** False with `/astartable 0` or FAF_ASTARTABLE=0: A* keeps the binary's hash_map node table. */
-  [[nodiscard]] bool AStarFlatNodeTableEnabled() noexcept;
+  namespace detail
+  {
+    /// 0 until first asked, then 1 (flat table) or 2 (the binary's hash_map); AStarSearch.cpp.
+    extern std::atomic<int> gAStarFlatNodeTableState;
+    [[nodiscard]] int AStarFlatNodeTableDecide() noexcept;
+  } // namespace detail
+
+  /**
+   * False with `/astartable 0` or FAF_ASTARTABLE=0: A* keeps the binary's hash_map node table. Decided once; every
+   * node-table call asks, so after the first answer this is one load.
+   */
+  [[nodiscard]] inline bool AStarFlatNodeTableEnabled() noexcept
+  {
+    int state = detail::gAStarFlatNodeTableState.load(std::memory_order_relaxed);
+    if (state == 0) [[unlikely]] {
+      state = detail::AStarFlatNodeTableDecide();
+    }
+    return state == 1;
+  }
 
   /**
    * Engine addition: the A* node table as a FlatGenerationMap from the

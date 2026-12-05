@@ -95,5 +95,5 @@ namespace moho
    */
   void register_CBuilderArmManipulatorTypeInfo();
 
-  static_assert(sizeof(CBuilderArmManipulatorTypeInfo) == 0x64, "CBuilderArmManipulatorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CBuilderArmManipulatorTypeInfo) == 0x64, "CBuilderArmManipulatorTypeInfo size must be 0x64");
 } // namespace moho

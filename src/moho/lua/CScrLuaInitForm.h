@@ -94,14 +94,14 @@ namespace moho
 
     static CScrLuaInitFormSet* sSets;
   };
-  static_assert(offsetof(CScrLuaInitFormSet, mSetName) == 0x00, "CScrLuaInitFormSet::mSetName offset must be 0x00");
-  static_assert(offsetof(CScrLuaInitFormSet, mForms) == 0x04, "CScrLuaInitFormSet::mForms offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaInitFormSet, mSetName) == 0x00, "CScrLuaInitFormSet::mSetName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaInitFormSet, mForms) == 0x04, "CScrLuaInitFormSet::mForms offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(CScrLuaInitFormSet, mRegistered) == 0x08,
     "CScrLuaInitFormSet::mRegistered offset must be 0x08"
   );
-  static_assert(offsetof(CScrLuaInitFormSet, mNextSet) == 0x0C, "CScrLuaInitFormSet::mNextSet offset must be 0x0C");
-  static_assert(sizeof(CScrLuaInitFormSet) == 0x10, "CScrLuaInitFormSet size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaInitFormSet, mNextSet) == 0x0C, "CScrLuaInitFormSet::mNextSet offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CScrLuaInitFormSet) == 0x10, "CScrLuaInitFormSet size must be 0x10");
 
   class CScrLuaInitForm
   {
@@ -183,11 +183,11 @@ namespace moho
     const char* mDocString;      // +0x0C
     CScrLuaInitForm* mNextInSet; // +0x10
   };
-  static_assert(offsetof(CScrLuaInitForm, mName) == 0x04, "CScrLuaInitForm::mName offset must be 0x04");
-  static_assert(offsetof(CScrLuaInitForm, mGroupName) == 0x08, "CScrLuaInitForm::mGroupName offset must be 0x08");
-  static_assert(offsetof(CScrLuaInitForm, mDocString) == 0x0C, "CScrLuaInitForm::mDocString offset must be 0x0C");
-  static_assert(offsetof(CScrLuaInitForm, mNextInSet) == 0x10, "CScrLuaInitForm::mNextInSet offset must be 0x10");
-  static_assert(sizeof(CScrLuaInitForm) == 0x14, "CScrLuaInitForm size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaInitForm, mName) == 0x04, "CScrLuaInitForm::mName offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaInitForm, mGroupName) == 0x08, "CScrLuaInitForm::mGroupName offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaInitForm, mDocString) == 0x0C, "CScrLuaInitForm::mDocString offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CScrLuaInitForm, mNextInSet) == 0x10, "CScrLuaInitForm::mNextInSet offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(CScrLuaInitForm) == 0x14, "CScrLuaInitForm size must be 0x14");
 
   /**
    * Address context:

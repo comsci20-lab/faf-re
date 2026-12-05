@@ -54,7 +54,7 @@ namespace moho
     static void AddBase_Broadcaster_EAiNavigatorEvent(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(IAiNavigatorTypeInfo) == 0x64, "IAiNavigatorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(IAiNavigatorTypeInfo) == 0x64, "IAiNavigatorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCC6A0 (FUN_00BCC6A0)

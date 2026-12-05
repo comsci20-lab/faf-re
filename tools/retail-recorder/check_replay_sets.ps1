@@ -31,6 +31,10 @@ Copy-Item (Join-Path $BuildDir 'src\headless.pdb') (Join-Path $GameBin "${Tag}_t
 
 $env:RETAIL_RECORDER_SIM_ENTRY = '0x00749F40'
 $env:RETAIL_RECORDER_INJECT_DELAY_MS = '200'
+# Switches whose fast path skips a function the original calls, so its stored results would never
+# come back: they play with the original path (docs/SWITCHES.md). lua_FastBindings reads a Lua
+# object's userdata without LuaObject::IsUserData (0x00907320).
+$retailPath = 'lua_FastBindings=0'
 $allPassed = $true
 foreach ($line in Get-Content (Join-Path $golden 'replays.tsv')) {
   $id, $init, $beats = $line -split "`t"
@@ -46,7 +50,7 @@ foreach ($line in Get-Content (Join-Path $golden 'replays.tsv')) {
   $env:RETAIL_RECORDER_SIM_BEATS = $beats
   $log = Join-Path $work "$run.log"
   $console = Join-Path $work "$run.console"
-  & (Join-Path $here 'build\recorder.exe') (Join-Path $work "$run.out") $TimeoutSec $log $exe --replay (Join-Path $Pool "$id.scfareplay") /init (Join-Path $GameBin $init) /nosound /log $log /simworkers 0 --label replay 2>&1 | Out-File -Encoding ascii $console
+  & (Join-Path $here 'build\recorder.exe') (Join-Path $work "$run.out") $TimeoutSec $log $exe --replay (Join-Path $Pool "$id.scfareplay") /init (Join-Path $GameBin $init) /nosound /log $log /simworkers 0 /con $retailPath --label replay 2>&1 | Out-File -Encoding ascii $console
   $verdict = Select-String -Path $console -Pattern 'VERDICT' | Select-Object -Last 1
   Write-Host "$id $($verdict.Line)"
   $synced = $verdict -and $verdict.Line -match 'mismatches=0' -and $verdict.Line -match 'crash=False'

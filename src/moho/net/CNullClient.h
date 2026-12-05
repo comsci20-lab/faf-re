@@ -75,5 +75,5 @@ namespace moho
     void Debug() override;
   };
 
-  static_assert(sizeof(CNullClient) == 0xD8, "CNullClient size must be 0xD8");
+  FAF_LAYOUT_ASSERT(sizeof(CNullClient) == 0xD8, "CNullClient size must be 0xD8");
 } // namespace moho

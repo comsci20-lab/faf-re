@@ -101,38 +101,38 @@ namespace gpg::gal
     ID3D10BlendState* blendState2_ = nullptr;               // +0x24
   };
 
-  static_assert(offsetof(PipelineStateD3D10, device_) == 0x04, "PipelineStateD3D10::device_ offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(PipelineStateD3D10, device_) == 0x04, "PipelineStateD3D10::device_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, samplerFilterToken_) == 0x08,
     "PipelineStateD3D10::samplerFilterToken_ offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, rasterizerState1_) == 0x0C,
     "PipelineStateD3D10::rasterizerState1_ offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, depthStencilState1_) == 0x10,
     "PipelineStateD3D10::depthStencilState1_ offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, blendState1_) == 0x14,
     "PipelineStateD3D10::blendState1_ offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, samplerState1_) == 0x18,
     "PipelineStateD3D10::samplerState1_ offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, rasterizerState2_) == 0x1C,
     "PipelineStateD3D10::rasterizerState2_ offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, depthStencilState2_) == 0x20,
     "PipelineStateD3D10::depthStencilState2_ offset must be 0x20"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D10, blendState2_) == 0x24,
     "PipelineStateD3D10::blendState2_ offset must be 0x24"
   );
-  static_assert(sizeof(PipelineStateD3D10) == 0x28, "PipelineStateD3D10 size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(PipelineStateD3D10) == 0x28, "PipelineStateD3D10 size must be 0x28");
 } // namespace gpg::gal

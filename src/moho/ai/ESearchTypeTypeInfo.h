@@ -40,7 +40,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(ESearchTypeTypeInfo) == 0x78, "ESearchTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(ESearchTypeTypeInfo) == 0x78, "ESearchTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BCCCF0 (FUN_00BCCCF0, register_ESearchTypeTypeInfo)

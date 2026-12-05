@@ -87,6 +87,7 @@ namespace
     dst.mScale = src.mScale;
     dst.mLocalTransform = src.mLocalTransform;
     dst.mMaxOffset = src.mMaxOffset;
+    dst.ForgetKnownState();
 
     const moho::CAniPoseBone* const srcBegin = src.mBones.begin();
     const moho::CAniPoseBone* const srcEnd = src.mBones.end();
@@ -531,6 +532,15 @@ namespace moho
     const Wm3::Vector2f currentPosition(mVariableData.mCurTransform.pos_.x, mVariableData.mCurTransform.pos_.z);
     const Wm3::Vector2f previousPosition(mVariableData.mLastTransform.pos_.x, mVariableData.mLastTransform.pos_.z);
     mVisionHandle->Update(currentPosition, previousPosition, static_cast<float>(visionRange), alliedVisibility);
+  }
+
+  void UserEntity::PrepareEntityDataFinish(
+    const SEntityDataUpdate& update
+  ) const
+  {
+    if (mMeshInstance != nullptr && (update.mMeshBoundsDirty || update.mStanceOrSpatialUpdateNeeded)) {
+      static_cast<void>(mMeshInstance->GetSweptAlignedBox()); // kept in the instance until its next stance
+    }
   }
 
   bool UserEntity::EntityDataUpdateRunsLua(

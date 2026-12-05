@@ -23,15 +23,15 @@ namespace moho
     std::int32_t mBoneIndex; // +0x04
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SAniSkelBoneNameIndex, mBoneName) == 0x00,
     "SAniSkelBoneNameIndex::mBoneName offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SAniSkelBoneNameIndex, mBoneIndex) == 0x04,
     "SAniSkelBoneNameIndex::mBoneIndex offset must be 0x04"
   );
-  static_assert(sizeof(SAniSkelBoneNameIndex) == 0x08, "SAniSkelBoneNameIndex size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SAniSkelBoneNameIndex) == 0x08, "SAniSkelBoneNameIndex size must be 0x08");
 
   struct SAniSkelBone
   {
@@ -54,17 +54,23 @@ namespace moho
     float mBoundsMaxZ;          // +0x54
   };
 
-  static_assert(offsetof(SAniSkelBone, mBoneName) == 0x00, "SAniSkelBone::mBoneName offset must be 0x00");
-  static_assert(offsetof(SAniSkelBone, mParentBoneIndex) == 0x04, "SAniSkelBone::mParentBoneIndex offset must be 0x04");
-  static_assert(offsetof(SAniSkelBone, mLocalTransform) == 0x08, "SAniSkelBone::mLocalTransform offset must be 0x08");
-  static_assert(offsetof(SAniSkelBone, mBoneTransform) == 0x24, "SAniSkelBone::mBoneTransform offset must be 0x24");
-  static_assert(offsetof(SAniSkelBone, mBoundsMinX) == 0x40, "SAniSkelBone::mBoundsMinX offset must be 0x40");
-  static_assert(offsetof(SAniSkelBone, mBoundsMinY) == 0x44, "SAniSkelBone::mBoundsMinY offset must be 0x44");
-  static_assert(offsetof(SAniSkelBone, mBoundsMinZ) == 0x48, "SAniSkelBone::mBoundsMinZ offset must be 0x48");
-  static_assert(offsetof(SAniSkelBone, mBoundsMaxX) == 0x4C, "SAniSkelBone::mBoundsMaxX offset must be 0x4C");
-  static_assert(offsetof(SAniSkelBone, mBoundsMaxY) == 0x50, "SAniSkelBone::mBoundsMaxY offset must be 0x50");
-  static_assert(offsetof(SAniSkelBone, mBoundsMaxZ) == 0x54, "SAniSkelBone::mBoundsMaxZ offset must be 0x54");
-  static_assert(sizeof(SAniSkelBone) == 0x58, "SAniSkelBone size must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoneName) == 0x00, "SAniSkelBone::mBoneName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SAniSkelBone, mParentBoneIndex) == 0x04,
+    "SAniSkelBone::mParentBoneIndex offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SAniSkelBone, mLocalTransform) == 0x08,
+    "SAniSkelBone::mLocalTransform offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoneTransform) == 0x24, "SAniSkelBone::mBoneTransform offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinX) == 0x40, "SAniSkelBone::mBoundsMinX offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinY) == 0x44, "SAniSkelBone::mBoundsMinY offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinZ) == 0x48, "SAniSkelBone::mBoundsMinZ offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxX) == 0x4C, "SAniSkelBone::mBoundsMaxX offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxY) == 0x50, "SAniSkelBone::mBoundsMaxY offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxZ) == 0x54, "SAniSkelBone::mBoundsMaxZ offset must be 0x54");
+  FAF_LAYOUT_ASSERT(sizeof(SAniSkelBone) == 0x58, "SAniSkelBone size must be 0x58");
 
   class CAniSkel
   {
@@ -169,8 +175,8 @@ namespace moho
     CAniSkel() = default;
   };
 
-  static_assert(offsetof(CAniSkel, mFile) == 0x04, "CAniSkel::mFile offset must be 0x04");
-  static_assert(offsetof(CAniSkel, mBones) == 0x0C, "CAniSkel::mBones offset must be 0x0C");
-  static_assert(offsetof(CAniSkel, mBoneNameToIndex) == 0x1C, "CAniSkel::mBoneNameToIndex offset must be 0x1C");
-  static_assert(sizeof(CAniSkel) == 0x2C, "CAniSkel size must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(CAniSkel, mFile) == 0x04, "CAniSkel::mFile offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CAniSkel, mBones) == 0x0C, "CAniSkel::mBones offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CAniSkel, mBoneNameToIndex) == 0x1C, "CAniSkel::mBoneNameToIndex offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(CAniSkel) == 0x2C, "CAniSkel size must be 0x2C");
 } // namespace moho

@@ -56,7 +56,7 @@ namespace moho
     void AddBaseCScriptObject();
   };
 
-  static_assert(sizeof(CPlatoonTypeInfo) == 0x64, "CPlatoonTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CPlatoonTypeInfo) == 0x64, "CPlatoonTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDAC60 (FUN_00BDAC60, register_CPlatoonTypeInfo)

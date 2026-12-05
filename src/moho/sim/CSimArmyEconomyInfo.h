@@ -79,9 +79,9 @@ namespace moho
   // returns it. This header used to carry a second, field-for-field copy of
   // it named `CSimArmyEconomyInfo`; the binary has only the one type.
 
-  static_assert(sizeof(IntrusiveNode) == 0x8, "IntrusiveNode size must be 0x8");
-  static_assert(sizeof(SEconPair) == 0x8, "SEconPair size must be 0x8");
-  static_assert(sizeof(SEconStoragePair) == 0x10, "SEconStoragePair size must be 0x10");
-  static_assert(offsetof(SEconTotals, mMaxStorage) == 0x28, "SEconTotals::mMaxStorage offset must be 0x28");
-  static_assert(sizeof(SEconTotals) == 0x38, "SEconTotals size must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(IntrusiveNode) == 0x8, "IntrusiveNode size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(SEconPair) == 0x8, "SEconPair size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(SEconStoragePair) == 0x10, "SEconStoragePair size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SEconTotals, mMaxStorage) == 0x28, "SEconTotals::mMaxStorage offset must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(SEconTotals) == 0x38, "SEconTotals size must be 0x38");
 } // namespace moho

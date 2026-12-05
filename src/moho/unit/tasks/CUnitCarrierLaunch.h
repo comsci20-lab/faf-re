@@ -101,16 +101,16 @@ namespace moho
     EntitySetTemplate<Unit> mCarriedUnits; // 0x58
   };
 
-  static_assert(sizeof(CUnitCarrierLaunch) == 0x80, "CUnitCarrierLaunch size must be 0x80");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCarrierLaunch) == 0x80, "CUnitCarrierLaunch size must be 0x80");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLaunch, mLaunchGoal) == 0x30,
     "CUnitCarrierLaunch::mLaunchGoal offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLaunch, mHasCarrierTransportedUnit) == 0x54,
     "CUnitCarrierLaunch::mHasCarrierTransportedUnit offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLaunch, mCarriedUnits) == 0x58,
     "CUnitCarrierLaunch::mCarriedUnits offset must be 0x58"
   );

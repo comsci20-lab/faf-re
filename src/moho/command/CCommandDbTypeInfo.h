@@ -33,7 +33,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CCommandDBTypeInfo) == 0x64, "CCommandDBTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CCommandDBTypeInfo) == 0x64, "CCommandDBTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD8C40 (FUN_00BD8C40, sub_BD8C40)

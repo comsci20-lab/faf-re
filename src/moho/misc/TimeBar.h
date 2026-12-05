@@ -21,25 +21,28 @@ namespace moho
     std::uint32_t mColorTag;     // +0x14
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STimeBarEventRecord, mStartCycleLo) == 0x00,
     "STimeBarEventRecord::mStartCycleLo offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STimeBarEventRecord, mStartCycleHi) == 0x04,
     "STimeBarEventRecord::mStartCycleHi offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STimeBarEventRecord, mEndCycleLo) == 0x08,
     "STimeBarEventRecord::mEndCycleLo offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STimeBarEventRecord, mEndCycleHi) == 0x0C,
     "STimeBarEventRecord::mEndCycleHi offset must be 0x0C"
   );
-  static_assert(offsetof(STimeBarEventRecord, mName) == 0x10, "STimeBarEventRecord::mName offset must be 0x10");
-  static_assert(offsetof(STimeBarEventRecord, mColorTag) == 0x14, "STimeBarEventRecord::mColorTag offset must be 0x14");
-  static_assert(sizeof(STimeBarEventRecord) == 0x18, "STimeBarEventRecord size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(STimeBarEventRecord, mName) == 0x10, "STimeBarEventRecord::mName offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    offsetof(STimeBarEventRecord, mColorTag) == 0x14,
+    "STimeBarEventRecord::mColorTag offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(STimeBarEventRecord) == 0x18, "STimeBarEventRecord size must be 0x18");
 
   /**
    * Intrusive doubly-linked ring node: `mPrevNode`/`mNextNode` at +0x00/+0x04
@@ -54,12 +57,15 @@ namespace moho
     std::uint32_t mColorTag;          // +0x0C
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(STimeBarThreadInfo, mCurrentSection) == 0x08,
     "STimeBarThreadInfo::mCurrentSection offset must be 0x08"
   );
-  static_assert(offsetof(STimeBarThreadInfo, mColorTag) == 0x0C, "STimeBarThreadInfo::mColorTag offset must be 0x0C");
-  static_assert(sizeof(STimeBarThreadInfo) == 0x10, "STimeBarThreadInfo size must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    offsetof(STimeBarThreadInfo, mColorTag) == 0x0C,
+    "STimeBarThreadInfo::mColorTag offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(STimeBarThreadInfo) == 0x10, "STimeBarThreadInfo size must be 0x10");
 
   class CTimeBarSection
   {
@@ -97,18 +103,24 @@ namespace moho
     const char* mName;                 // +0x10
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CTimeBarSection, mPreviousSection) == 0x00,
     "CTimeBarSection::mPreviousSection offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CTimeBarSection, mStartCycleAlignPad) == 0x04,
     "CTimeBarSection::mStartCycleAlignPad offset must be 0x04"
   );
-  static_assert(offsetof(CTimeBarSection, mStartCycleLo) == 0x08, "CTimeBarSection::mStartCycleLo offset must be 0x08");
-  static_assert(offsetof(CTimeBarSection, mStartCycleHi) == 0x0C, "CTimeBarSection::mStartCycleHi offset must be 0x0C");
-  static_assert(offsetof(CTimeBarSection, mName) == 0x10, "CTimeBarSection::mName offset must be 0x10");
-  static_assert(sizeof(CTimeBarSection) == 0x14, "CTimeBarSection size must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CTimeBarSection, mStartCycleLo) == 0x08,
+    "CTimeBarSection::mStartCycleLo offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CTimeBarSection, mStartCycleHi) == 0x0C,
+    "CTimeBarSection::mStartCycleHi offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CTimeBarSection, mName) == 0x10, "CTimeBarSection::mName offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(CTimeBarSection) == 0x14, "CTimeBarSection size must be 0x14");
 
   /**
    * Address: 0x004E6FD0 (FUN_004E6FD0)

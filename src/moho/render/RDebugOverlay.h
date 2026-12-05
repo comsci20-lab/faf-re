@@ -63,5 +63,5 @@ namespace moho
     static gpg::RType* sType;
   };
 
-  static_assert(sizeof(RDebugOverlay) == 0x0C, "RDebugOverlay size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(RDebugOverlay) == 0x0C, "RDebugOverlay size must be 0x0C");
 } // namespace moho

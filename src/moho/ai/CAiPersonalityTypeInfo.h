@@ -36,7 +36,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CAiPersonalityTypeInfo) == 0x64, "CAiPersonalityTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiPersonalityTypeInfo) == 0x64, "CAiPersonalityTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCD600 (FUN_00BCD600, register_CAiPersonalityTypeInfo)

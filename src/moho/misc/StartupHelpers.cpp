@@ -41,6 +41,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
+#include "moho/misc/FafLuaOverrides.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/sim/CVFSImpl.h"
 #include "moho/misc/XFileError.h"
@@ -727,16 +728,43 @@ namespace
    * does this itself rather than through the init file because the init
    * files belong to the FAF client. Nothing happens when the folder is absent.
    */
-  void AppendEngineHookFolder(
-    fa::vector<moho::SVFSMountPoint>& mountPoints
-  )
+  /** Engine addition: the folder holding the running executable, or empty when it can't be read. */
+  [[nodiscard]] std::filesystem::path EngineExecutableDirectory()
   {
     std::array<wchar_t, MAX_PATH> modulePath{};
     const DWORD length = ::GetModuleFileNameW(nullptr, modulePath.data(), static_cast<DWORD>(modulePath.size()));
     if (length == 0U || length >= modulePath.size()) {
+      return {};
+    }
+    return std::filesystem::path(modulePath.data()).parent_path();
+  }
+
+  /**
+   * Engine addition: builds the file system over `mountPoints` and puts in the FAF UI Lua that
+   * faf-re ships (faf-re-lua.nx2 next to the executable, moho/misc/FafLuaOverrides.h).
+   */
+  [[nodiscard]] moho::CVirtualFileSystem* CreateEngineFileSystem(
+    const fa::vector<moho::SVFSMountPoint>& mountPoints,
+    const std::filesystem::path& launchDirectory
+  )
+  {
+    // VFS_Create makes a CVFSImpl (0x00467F90).
+    auto* const vfs = static_cast<moho::CVFSImpl*>(moho::VFS_Create(mountPoints, launchDirectory));
+    if (const std::filesystem::path executableDirectory = EngineExecutableDirectory(); !executableDirectory.empty()) {
+      moho::FAFLUA_Apply(*vfs, executableDirectory);
+    }
+    return vfs;
+  }
+
+  void AppendEngineHookFolder(
+    fa::vector<moho::SVFSMountPoint>& mountPoints
+  )
+  {
+    const std::filesystem::path executableDirectory = EngineExecutableDirectory();
+    if (executableDirectory.empty()) {
       return;
     }
-    const std::filesystem::path folder = std::filesystem::path(modulePath.data()).parent_path() / L"fafengine";
+    const std::filesystem::path folder = executableDirectory / L"fafengine";
     std::error_code error;
     if (!std::filesystem::is_directory(folder, error)) {
       return;
@@ -1635,12 +1663,13 @@ namespace moho
     return &mState;
   }
 
-  static_assert(sizeof(CUserPrefs) == 0x84, "CUserPrefs size must be 0x84");
+  FAF_LAYOUT_ASSERT(sizeof(CUserPrefs) == 0x84, "CUserPrefs size must be 0x84");
 } // namespace moho
 
 // Engine addition (dedicated-server plan WPL.4): set by the client before main
 // (moho/app/StartupClientHelpers.cpp); null in a headless build.
 moho::SimCreatedRenderHook moho::sSimCreatedRenderHook = nullptr;
+moho::MapHeightsRenderHook moho::sMapHeightsRenderHook = nullptr;
 moho::MovieManagerPresentHook moho::sMovieManagerPresent = nullptr;
 
 // Engine addition (dedicated-server plan WPL.4): the `graphics_Fidelity`
@@ -2037,6 +2066,71 @@ void moho::APP_SetAqtimeInstrumentationMode(
  * Finds a command-line option case-insensitively and optionally copies
  * its following positional arguments.
  */
+namespace
+{
+  // Engine addition (in-game launcher plan, WP4): a launcher match's switches (CFG_SetLaunchArgs). Function-local
+  // statics, as CFG_GetArgOption can run while other files' globals are still being made.
+  std::mutex& LaunchArgsLock()
+  {
+    static std::mutex lock;
+    return lock;
+  }
+
+  std::vector<std::string>& LaunchArgs()
+  {
+    static std::vector<std::string> args;
+    return args;
+  }
+
+  /** CFG_GetArgOption's search in the launcher match's switches: the same matching as on the command line. */
+  bool FindLaunchArgOption(
+    const gpg::StrArg option,
+    const std::uint32_t requiredArgCount,
+    fa::vector<fa::string>* const outArgs
+  )
+  {
+    std::lock_guard<std::mutex> lock(LaunchArgsLock());
+    const std::vector<std::string>& args = LaunchArgs();
+    for (std::size_t index = 0; index < args.size(); ++index) {
+      if (gpg::STR_CompareNoCase(args[index].c_str(), option) != 0) {
+        continue;
+      }
+      if (args.size() - index - 1 < requiredArgCount) {
+        continue;
+      }
+      if (outArgs != nullptr) {
+        outArgs->clear();
+        outArgs->reserve(requiredArgCount);
+        for (std::uint32_t argIndex = 0; argIndex < requiredArgCount; ++argIndex) {
+          outArgs->push_back(fa::string(args[index + 1 + argIndex].c_str()));
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+} // namespace
+
+void moho::CFG_SetLaunchArgs(
+  std::vector<std::string> args
+)
+{
+  std::lock_guard<std::mutex> lock(LaunchArgsLock());
+  LaunchArgs() = std::move(args);
+}
+
+void moho::CFG_ClearLaunchArgs()
+{
+  std::lock_guard<std::mutex> lock(LaunchArgsLock());
+  LaunchArgs().clear();
+}
+
+bool moho::CFG_HasLaunchArgs()
+{
+  std::lock_guard<std::mutex> lock(LaunchArgsLock());
+  return !LaunchArgs().empty();
+}
+
 bool moho::CFG_GetArgOption(
   const gpg::StrArg option,
   const std::uint32_t requiredArgCount,
@@ -2045,6 +2139,12 @@ bool moho::CFG_GetArgOption(
 {
   if (option == nullptr || option[0] == '\0') {
     return false;
+  }
+
+  // Engine addition (in-game launcher plan, WP4): a match the in-game launcher started reads its switches here
+  // first. Empty otherwise, so the loop below is the whole search, as in the binary.
+  if (FindLaunchArgOption(option, requiredArgCount, outArgs)) {
+    return true;
   }
 
   for (int index = 1; index < __argc; ++index) {
@@ -2296,10 +2396,10 @@ namespace
     std::uint32_t mOffset = 0;         // +0x20
   };
 
-  static_assert(offsetof(PathComponentCursor, mToken) == 0x00, "PathComponentCursor::mToken offset must be 0x00");
-  static_assert(offsetof(PathComponentCursor, mPath) == 0x1C, "PathComponentCursor::mPath offset must be 0x1C");
-  static_assert(offsetof(PathComponentCursor, mOffset) == 0x20, "PathComponentCursor::mOffset offset must be 0x20");
-  static_assert(sizeof(PathComponentCursor) == 0x24, "PathComponentCursor size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mToken) == 0x00, "PathComponentCursor::mToken offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mPath) == 0x1C, "PathComponentCursor::mPath offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mOffset) == 0x20, "PathComponentCursor::mOffset offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(PathComponentCursor) == 0x24, "PathComponentCursor size must be 0x24");
 
   [[nodiscard]] bool IsSlashToken(
     const char ch
@@ -3847,7 +3947,7 @@ bool moho::DISK_SetupDataAndSearchPaths(
   // it, and destroy whatever was mounted before.
   if (
     moho::CVirtualFileSystem* const previous =
-      moho::DISK_ExchangeVFS(moho::VFS_Create(mountPoints, absoluteLaunchDirectory));
+      moho::DISK_ExchangeVFS(CreateEngineFileSystem(mountPoints, absoluteLaunchDirectory));
     previous != nullptr
   ) {
     delete previous;
@@ -3882,12 +3982,59 @@ bool moho::DISK_MountDirectoriesNow(
     mountPoints = gMountedPoints;
     launchDirectory = gLaunchDirectory;
   }
-  moho::CVirtualFileSystem* const previous = moho::DISK_ExchangeVFS(moho::VFS_Create(mountPoints, launchDirectory));
+  moho::CVirtualFileSystem* const previous =
+    moho::DISK_ExchangeVFS(CreateEngineFileSystem(mountPoints, launchDirectory));
   if (previous != nullptr) {
     std::lock_guard<std::mutex> lock(gDiskPathStateLock);
     gRetiredFileSystems.push_back(previous);
   }
   return true;
+}
+
+int moho::DISK_UnmountNow(
+  const char* const mountpoint
+)
+{
+  const auto normal = [](std::string text) {
+    for (char& c : text) {
+      c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    while (text.size() > 1 && text.back() == '/') {
+      text.pop_back();
+    }
+    return text;
+  };
+  const std::string wanted = normal(mountpoint != nullptr ? mountpoint : "");
+  fa::vector<moho::SVFSMountPoint> mountPoints;
+  std::filesystem::path launchDirectory;
+  int removed = 0;
+  {
+    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+    if (!gMountTableKnown || wanted.empty() || wanted == "/") {
+      return 0;
+    }
+    fa::vector<moho::SVFSMountPoint> kept;
+    for (const moho::SVFSMountPoint& point : gMountedPoints) {
+      if (normal(point.mMountpoint.c_str()) == wanted) {
+        ++removed;
+      } else {
+        kept.push_back(point);
+      }
+    }
+    if (removed == 0) {
+      return 0;
+    }
+    gMountedPoints = kept;
+    mountPoints = gMountedPoints;
+    launchDirectory = gLaunchDirectory;
+  }
+  moho::CVirtualFileSystem* const previous =
+    moho::DISK_ExchangeVFS(CreateEngineFileSystem(mountPoints, launchDirectory));
+  if (previous != nullptr) {
+    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+    gRetiredFileSystems.push_back(previous);
+  }
+  return removed;
 }
 
 /**

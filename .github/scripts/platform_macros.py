@@ -40,9 +40,9 @@ SKIPPED = (
 )
 
 _DIRECTIVE = re.compile(r"^\s*#\s*(if|elif|ifdef|ifndef|elifdef|elifndef)\b(?P<rest>.*)$")
-_COMPILER = re.compile(r"\b(_WIN32|_WIN64|__linux__|__linux|__APPLE__|__MACH__|__unix__|__unix)\b")
+_COMPILER = re.compile(r"\b(_WIN32|_WIN64|__linux__|__linux|__ANDROID__|__APPLE__|__MACH__|__unix__|__unix)\b")
 _COMPILER_ARCH = re.compile(r"\b(_M_IX86|__i386__|_M_X64|_M_AMD64|__x86_64__|_M_ARM64|__aarch64__|__arm64__)\b")
-_ONE_POSIX = re.compile(r"\bFAFRE_PLATFORM_(LINUX|MACOS)\b")
+_ONE_POSIX = re.compile(r"\bFAFRE_PLATFORM_(LINUX|MACOS|ANDROID)\b")
 _COMMENT = re.compile(r"(//|/\*)\s*\S")
 
 
@@ -64,7 +64,7 @@ def check_line(line):
     condition = rest[: comment.start()] if comment else rest
     found = _COMPILER.search(condition)
     if found:
-        return ("tests the compiler macro %s; use FAFRE_PLATFORM_WINDOWS / _POSIX / _LINUX / _MACOS "
+        return ("tests the compiler macro %s; use FAFRE_PLATFORM_WINDOWS / _POSIX / _LINUX / _MACOS / _ANDROID "
                 "(src/platform/PlatformDefines.h)" % found.group(1))
     found = _COMPILER_ARCH.search(condition)
     if found:
@@ -74,7 +74,7 @@ def check_line(line):
     if found and comment is None:
         return ("tests FAFRE_PLATFORM_%s alone: code every POSIX system shares tests FAFRE_PLATFORM_POSIX; "
                 "for an API only %s has, name it in a comment on this line"
-                % (found.group(1), {"LINUX": "Linux", "MACOS": "macOS"}[found.group(1)]))
+                % (found.group(1), {"LINUX": "Linux", "MACOS": "macOS", "ANDROID": "Android"}[found.group(1)]))
     return None
 
 

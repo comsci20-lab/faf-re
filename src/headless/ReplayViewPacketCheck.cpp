@@ -98,8 +98,10 @@ namespace faf::headless
       for (const moho::SSTIEntityAttachInfo& child : data.mAuxValueVector) {
         digest.Add(child.mAttachedEntityId);
       }
-      digest.Add(data.mScrollBeatStart);
-      digest.Add(data.mScrollBeatEnd);
+      digest.Add(data.mScrollBeatStart.x);
+      digest.Add(data.mScrollBeatStart.y);
+      digest.Add(data.mScrollBeatEnd.x);
+      digest.Add(data.mScrollBeatEnd.y);
       digest.Add(data.mVisibilityHidden);
       digest.Add(data.mVisibilityMode);
       digest.Add(data.mLayerMask);

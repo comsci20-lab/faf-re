@@ -39,7 +39,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* enumType);
   };
 
-  static_assert(sizeof(EUIActionTypeTypeInfo) == 0x78, "EUIActionTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EUIActionTypeTypeInfo) == 0x78, "EUIActionTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BE3A50 (FUN_00BE3A50, register_EUIActionTypeTypeInfoStartup)

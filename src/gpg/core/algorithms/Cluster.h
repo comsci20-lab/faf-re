@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 
 #include <memory>
 #include "gpg/core/containers/BitArray2D.h"
@@ -68,7 +69,7 @@ namespace gpg::HaStar
   {
     std::uint16_t mRows[9];
   };
-  static_assert(sizeof(OccupationData) == 0x12, "OccupationData size must be 0x12");
+  FAF_LAYOUT_ASSERT(sizeof(OccupationData) == 0x12, "OccupationData size must be 0x12");
 
   class Cluster
   {
@@ -93,7 +94,7 @@ namespace gpg::HaStar
        */
       [[nodiscard]] static std::int8_t CostTo(const Node& from, const Node& to, float cost);
     };
-    static_assert(sizeof(Node) == 0x02, "Cluster::Node size must be 0x02");
+    FAF_LAYOUT_ASSERT(sizeof(Node) == 0x02, "Cluster::Node size must be 0x02");
 
     /**
      * Cluster edge bucket: one quantized `QuantizeEdgeCost` bucket value
@@ -105,7 +106,7 @@ namespace gpg::HaStar
     {
       std::int8_t cost;
     };
-    static_assert(sizeof(Edge) == 0x01, "Cluster::Edge size must be 0x01");
+    FAF_LAYOUT_ASSERT(sizeof(Edge) == 0x01, "Cluster::Edge size must be 0x01");
 
     /**
      * Number of edges between `n` nodes, `n(n-1)/2`. The name is the
@@ -165,8 +166,8 @@ namespace gpg::HaStar
         return reinterpret_cast<const Edge*>(mNodes + mNodeCount);
       }
     };
-    static_assert(offsetof(Data, mNodeCount) == 0x0C, "Cluster::Data::mNodeCount offset must be 0x0C");
-    static_assert(offsetof(Data, mNodes) == 0x0D, "Cluster::Data::mNodes offset must be 0x0D");
+    FAF_LAYOUT_ASSERT(offsetof(Data, mNodeCount) == 0x0C, "Cluster::Data::mNodeCount offset must be 0x0C");
+    FAF_LAYOUT_ASSERT(offsetof(Data, mNodes) == 0x0D, "Cluster::Data::mNodes offset must be 0x0D");
 
     /**
      * Address: 0x00F32C60 (?sDefaultConstructData@Cluster@HaStar@gpg@@0UData@123@B)
@@ -439,7 +440,8 @@ namespace gpg::HaStar
    */
   inline constexpr std::uint8_t sClusterSizeLog2[4] = {0u, 3u, 5u, 7u};
 
-  [[nodiscard]] gpg::Rect2i ClusterRect(int worldX, int worldZ, std::uint8_t level, int maxClusterX, int maxClusterZ);
+  [[nodiscard]] inline gpg::Rect2i
+  ClusterRect(int worldX, int worldZ, std::uint8_t level, int maxClusterX, int maxClusterZ);
 
   /**
    * Address: 0x00954340 (FUN_00954340,
@@ -449,7 +451,7 @@ namespace gpg::HaStar
    * Computes one clamped cluster-index rectangle from world-space `(x,z)`
    * coordinates, level shift, and per-axis cluster limits.
    */
-  [[nodiscard]] gpg::Rect2i
+  [[nodiscard]] inline gpg::Rect2i
   ClusterIndexRect(int worldX, int worldZ, std::uint8_t level, int maxClusterX, int maxClusterZ);
 
   class ClusterMap
@@ -569,18 +571,177 @@ namespace gpg::HaStar
     gpg::Rect2i mArea;
   };
 
-  static_assert(sizeof(ICache) == 0x04, "ICache size must be 0x04");
-  static_assert(sizeof(Cluster) == 0x04, "Cluster size must be 0x04");
-  static_assert(sizeof(SubclusterData) == 0x44, "SubclusterData size must be 0x44");
-  static_assert(sizeof(Subcluster) == 0x0C, "Subcluster size must be 0x0C");
-  static_assert(sizeof(IOccupationSource) == 0x04, "IOccupationSource size must be 0x04");
-  static_assert(sizeof(ClusterCache) == 0x08, "ClusterCache size must be 0x08");
-  static_assert(sizeof(ClusterMap) == 0xA0, "ClusterMap size must be 0xA0");
+  FAF_LAYOUT_ASSERT(sizeof(ICache) == 0x04, "ICache size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(Cluster) == 0x04, "Cluster size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(SubclusterData) == 0x44, "SubclusterData size must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(Subcluster) == 0x0C, "Subcluster size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(IOccupationSource) == 0x04, "IOccupationSource size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(ClusterCache) == 0x08, "ClusterCache size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(ClusterMap) == 0xA0, "ClusterMap size must be 0xA0");
 
-  static_assert(offsetof(ClusterMap, mCache) == 0x10, "ClusterMap::mCache offset must be 0x10");
-  static_assert(offsetof(ClusterMap, mLevels) == 0x18, "ClusterMap::mLevels offset must be 0x18");
-  static_assert(offsetof(ClusterMap, mCheckLevels) == 0x48, "ClusterMap::mCheckLevels offset must be 0x48");
-  static_assert(offsetof(ClusterMap, mIsDone) == 0x88, "ClusterMap::mIsDone offset must be 0x88");
-  static_assert(offsetof(ClusterMap, mProgress) == 0x8C, "ClusterMap::mProgress offset must be 0x8C");
-  static_assert(offsetof(ClusterMap, mArea) == 0x90, "ClusterMap::mArea offset must be 0x90");
+  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mCache) == 0x10, "ClusterMap::mCache offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mLevels) == 0x18, "ClusterMap::mLevels offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mCheckLevels) == 0x48, "ClusterMap::mCheckLevels offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mIsDone) == 0x88, "ClusterMap::mIsDone offset must be 0x88");
+  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mProgress) == 0x8C, "ClusterMap::mProgress offset must be 0x8C");
+  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mArea) == 0x90, "ClusterMap::mArea offset must be 0x90");
+  // Engine addition: the helpers the path search calls on every edge are defined here, inline, so the path
+  // queue's search loop doesn't pay a call into this file for each one (same code as before).
+
+  /**
+   * Address: 0x009542D0 (FUN_009542D0,
+   * ?ClusterRect@HaStar@gpg@@YA?AV?$Rect2@H@2@HHEHH@Z_0)
+   */
+  inline gpg::Rect2i ClusterRect(
+    const int worldX,
+    const int worldZ,
+    const std::uint8_t level,
+    const int maxClusterX,
+    const int maxClusterZ
+  )
+  {
+    const std::uint8_t clusterSize =
+      (level < std::size(sClusterSize)) ? sClusterSize[level] : sClusterSize[std::size(sClusterSize) - 1];
+    const int alignMask = -static_cast<int>(clusterSize);
+    const int clusterSizeSigned = static_cast<int>(clusterSize);
+
+    gpg::Rect2i out{};
+    out.z1 = (alignMask & (clusterSizeSigned + worldZ)) + 1;
+    if (out.z1 >= maxClusterZ) {
+      out.z1 = maxClusterZ;
+    }
+
+    out.x1 = (alignMask & (clusterSizeSigned + worldX)) + 1;
+    if (out.x1 >= maxClusterX) {
+      out.x1 = maxClusterX;
+    }
+
+    out.z0 = alignMask & (worldZ - 1);
+    if (out.z0 < 0) {
+      out.z0 = 0;
+    }
+
+    out.x0 = alignMask & (worldX - 1);
+    if (out.x0 < 0) {
+      out.x0 = 0;
+    }
+
+    return out;
+  }
+
+  /**
+   * Address: 0x00954340 (FUN_00954340,
+   * ?ClusterIndexRect@HaStar@gpg@@YA?AV?$Rect2@H@2@HHEHH@Z)
+   */
+  inline gpg::Rect2i ClusterIndexRect(
+    const int worldX,
+    const int worldZ,
+    const std::uint8_t level,
+    const int maxClusterX,
+    const int maxClusterZ
+  )
+  {
+    const std::uint8_t shift = (level < std::size(sClusterSizeLog2))
+      ? sClusterSizeLog2[level]
+      : sClusterSizeLog2[std::size(sClusterSizeLog2) - 1];
+
+    gpg::Rect2i out{};
+    out.z1 = (worldZ >> shift) + 1;
+    if (out.z1 >= maxClusterZ) {
+      out.z1 = maxClusterZ;
+    }
+
+    out.x1 = (worldX >> shift) + 1;
+    if (out.x1 >= maxClusterX) {
+      out.x1 = maxClusterX;
+    }
+
+    out.z0 = (worldZ - 1) >> shift;
+    if (out.z0 < 0) {
+      out.z0 = 0;
+    }
+
+    out.x0 = (worldX - 1) >> shift;
+    if (out.x0 < 0) {
+      out.x0 = 0;
+    }
+
+    return out;
+  }
+
+  /**
+   * Address: 0x008E33E0 (FUN_008E33E0,
+   * ?ClusterIndexRect@ClusterMap@HaStar@gpg@@QBE?AV?$Rect2@H@3@HHE@Z)
+   */
+  inline gpg::Rect2i ClusterMap::ClusterIndexRect(
+    const int worldX,
+    const int worldZ,
+    const std::uint8_t level
+  ) const
+  {
+    const std::uint8_t shift = (level < std::size(sClusterSizeLog2))
+      ? sClusterSizeLog2[level]
+      : sClusterSizeLog2[std::size(sClusterSizeLog2) - 1];
+
+    return gpg::HaStar::ClusterIndexRect(worldX, worldZ, level, (mWidth >> shift), (mHeight >> shift));
+  }
+
+  /**
+   * Address: 0x008E33B0 (FUN_008E33B0)
+   *
+   * What it does:
+   * Cluster-aligned world rectangle containing the single cell `(x, z)`.
+   */
+  inline gpg::Rect2i ClusterMap::ClusterRect(
+    const int worldX,
+    const int worldZ,
+    const std::uint8_t level
+  ) const
+  {
+    return gpg::HaStar::ClusterRect(worldX, worldZ, level, mWidth, mHeight);
+  }
+
+  /**
+   * Address: 0x0092D8E0 (?DequantizeEdgeCost@Cluster@HaStar@gpg@@SAMHM@Z)
+   *
+   * What it does:
+   * Inverts `QuantizeEdgeCost`. The 32 entries are `exp(q / 6)` for q in 0..31,
+   * copied bit for bit from the table at 0x00E35DA0. Entries 1, 2, 3, 6 and 7
+   * sit one to three ulps off the correctly rounded `exp(q / 6)`, so they are
+   * written as hex floats rather than decimal approximations.
+   */
+  inline float Cluster::DequantizeEdgeCost(
+    const int bucket,
+    const float distance
+  )
+  {
+    static constexpr float kBucketScale[32] = {
+      0x1p+0f,        0x1.2e6d9cp+0f, 0x1.6546d4p+0f, 0x1.a61294p+0f, 0x1.f29eb2p+0f, 0x1.268662p+1f, 0x1.5bf0aap+1f,
+      0x1.9b0aeep+1f, 0x1.e596eap+1f, 0x1.1ed3fep+2f, 0x1.52d8ecp+2f, 0x1.904d06p+2f, 0x1.d8e64cp+2f, 0x1.17551ap+3f,
+      0x1.49fe06p+3f, 0x1.85d6fep+3f, 0x1.cc8a94p+3f, 0x1.10085cp+4f, 0x1.415e5cp+4f, 0x1.7ba6f2p+4f, 0x1.c0818ap+4f,
+      0x1.08ec72p+5f, 0x1.38f864p+5f, 0x1.71bb0ep+5f, 0x1.b4c902p+5f, 0x1.020018p+6f, 0x1.30ca9cp+6f, 0x1.68118ap+6f,
+      0x1.a95ee6p+6f, 0x1.f6842p+6f,  0x1.28d38ap+7f, 0x1.5ea8acp+7f,
+    };
+
+    return kBucketScale[bucket] * distance;
+  }
+
+  /**
+   * Address: 0x007658D0 (FUN_007658D0)
+   *
+   * What it does:
+   * Octile distance between two of a cluster's boundary nodes.
+   */
+  inline float Cluster::NodeOctileDistance(
+    const Data& data,
+    const std::uint32_t lhs,
+    const std::uint32_t rhs
+  )
+  {
+    const float deltaX = std::fabs(static_cast<float>(data.mNodes[rhs].x) - static_cast<float>(data.mNodes[lhs].x));
+    const float deltaZ = std::fabs(static_cast<float>(data.mNodes[rhs].z) - static_cast<float>(data.mNodes[lhs].z));
+
+    return (deltaZ <= deltaX) ? (deltaZ * 0.41421354f) + deltaX : (deltaX * 0.41421354f) + deltaZ;
+  }
+
 } // namespace gpg::HaStar

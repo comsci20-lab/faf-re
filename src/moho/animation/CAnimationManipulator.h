@@ -235,7 +235,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CAnimationManipulator>) == 0x8,
     "CScrLuaMetatableFactory<CAnimationManipulator> size must be 0x8"
   );
@@ -597,40 +597,40 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(offsetof(CAnimationManipulator, mGoal) == 0x80, "CAnimationManipulator::mGoal offset must be 0x80");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAnimationManipulator, mGoal) == 0x80, "CAnimationManipulator::mGoal offset must be 0x80");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mBoneMask) == 0x88,
     "CAnimationManipulator::mBoneMask offset must be 0x88"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mAnimationRef) == 0x9C,
     "CAnimationManipulator::mAnimationRef offset must be 0x9C"
   );
-  static_assert(offsetof(CAnimationManipulator, mRate) == 0xA4, "CAnimationManipulator::mRate offset must be 0xA4");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAnimationManipulator, mRate) == 0xA4, "CAnimationManipulator::mRate offset must be 0xA4");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mAnimationTime) == 0xA8,
     "CAnimationManipulator::mAnimationTime offset must be 0xA8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mLastFramePosition) == 0xAC,
     "CAnimationManipulator::mLastFramePosition offset must be 0xAC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mLooping) == 0xB0,
     "CAnimationManipulator::mLooping offset must be 0xB0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mOverwriteMode) == 0xB3,
     "CAnimationManipulator::mOverwriteMode offset must be 0xB3"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mDisableOnSignal) == 0xB4,
     "CAnimationManipulator::mDisableOnSignal offset must be 0xB4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAnimationManipulator, mDirectionalAnim) == 0xB5,
     "CAnimationManipulator::mDirectionalAnim offset must be 0xB5"
   );
-  static_assert(sizeof(CAnimationManipulator) == 0xB8, "CAnimationManipulator size must be 0xB8");
-  static_assert(sizeof(CAnimationManipulatorTypeInfo) == 0x64, "CAnimationManipulatorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAnimationManipulator) == 0xB8, "CAnimationManipulator size must be 0xB8");
+  FAF_LAYOUT_ASSERT(sizeof(CAnimationManipulatorTypeInfo) == 0x64, "CAnimationManipulatorTypeInfo size must be 0x64");
 } // namespace moho

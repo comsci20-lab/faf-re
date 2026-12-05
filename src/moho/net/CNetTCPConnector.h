@@ -187,5 +187,5 @@ namespace moho
     TDatList<SPartialConnection, void> mPartials;                 // +0x14
     HANDLE mHandle{nullptr};                                      // +0x1C
   };
-  static_assert(sizeof(CNetTCPConnector) == 0x20, "CNetTCPConnector size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CNetTCPConnector) == 0x20, "CNetTCPConnector size must be 0x20");
 } // namespace moho

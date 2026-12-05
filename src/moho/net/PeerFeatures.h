@@ -37,6 +37,9 @@ namespace moho
     /// Built with server mode: this client can play a game whose only sim runs on a game server (`/connectserver`,
     /// a launcher's `JoinServer`). Also announced to a launcher that asks (`/gpgnetfeatures`).
     ServerSession = 5,
+    /// Experimental flow-field pathing (`path_FlowField`): this client plays its games with it. A game is played
+    /// only by players who all announce it or all don't (CLobby checks), since it changes what the sim computes.
+    FlowFieldPathing = 6,
   };
 
   /// The first payload byte of a peer features message; other values are feature traffic.

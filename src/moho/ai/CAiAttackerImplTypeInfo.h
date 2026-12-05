@@ -53,7 +53,7 @@ namespace moho
     static void AddBase_CScriptObject(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CAiAttackerImplTypeInfo) == 0x64, "CAiAttackerImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiAttackerImplTypeInfo) == 0x64, "CAiAttackerImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCE810 (FUN_00BCE810, register_CAiAttackerImplTypeInfo)

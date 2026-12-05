@@ -9,7 +9,7 @@
 
 namespace moho
 {
-  static_assert(sizeof(gpg::RListType<SNamedFootprint>) == 0x64, "RListType<SNamedFootprint> size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(gpg::RListType<SNamedFootprint>) == 0x64, "RListType<SNamedFootprint> size must be 0x64");
 
   SNamedFootprintTypeInfo::SNamedFootprintTypeInfo()
     : gpg::RType()

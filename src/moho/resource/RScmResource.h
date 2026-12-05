@@ -104,12 +104,12 @@ namespace moho
     float mSize;                      // +0x48
   };
 
-  static_assert(offsetof(RScmResource, mName) == 0x08, "RScmResource::mName offset must be 0x08");
-  static_assert(offsetof(RScmResource, mFile) == 0x24, "RScmResource::mFile offset must be 0x24");
-  static_assert(offsetof(RScmResource, mSkeleton) == 0x2C, "RScmResource::mSkeleton offset must be 0x2C");
-  static_assert(offsetof(RScmResource, mBounds) == 0x30, "RScmResource::mBounds offset must be 0x30");
-  static_assert(offsetof(RScmResource, mSize) == 0x48, "RScmResource::mSize offset must be 0x48");
-  static_assert(sizeof(RScmResource) == 0x4C, "RScmResource size must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mName) == 0x08, "RScmResource::mName offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mFile) == 0x24, "RScmResource::mFile offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mSkeleton) == 0x2C, "RScmResource::mSkeleton offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mBounds) == 0x30, "RScmResource::mBounds offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mSize) == 0x48, "RScmResource::mSize offset must be 0x48");
+  FAF_LAYOUT_ASSERT(sizeof(RScmResource) == 0x4C, "RScmResource size must be 0x4C");
 
   class CResourceWatcher;
 

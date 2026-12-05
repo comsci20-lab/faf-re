@@ -62,5 +62,5 @@ namespace moho
    */
   void register_CAniResourceSkelTypeInfo();
 
-  static_assert(sizeof(CAniResourceSkelTypeInfo) == 0x64, "CAniResourceSkelTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAniResourceSkelTypeInfo) == 0x64, "CAniResourceSkelTypeInfo size must be 0x64");
 } // namespace moho

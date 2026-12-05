@@ -281,63 +281,84 @@ namespace moho
     float mAlphaMultiplier = 1.0f;                                 // +0x120
   };
 
-  static_assert(sizeof(CD3DPrimBatcher) == 0x124, "moho::CD3DPrimBatcher size must be 0x124");
-  static_assert(sizeof(CD3DPrimBatcher::Vertex) == 0x18, "moho::CD3DPrimBatcher::Vertex size must be 0x18");
-  static_assert(offsetof(CD3DPrimBatcher::Vertex, mX) == 0x00, "moho::CD3DPrimBatcher::Vertex::mX offset must be 0x00");
-  static_assert(offsetof(CD3DPrimBatcher::Vertex, mY) == 0x04, "moho::CD3DPrimBatcher::Vertex::mY offset must be 0x04");
-  static_assert(offsetof(CD3DPrimBatcher::Vertex, mZ) == 0x08, "moho::CD3DPrimBatcher::Vertex::mZ offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CD3DPrimBatcher) == 0x124, "moho::CD3DPrimBatcher size must be 0x124");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DPrimBatcher::Vertex) == 0x18, "moho::CD3DPrimBatcher::Vertex size must be 0x18");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DPrimBatcher::Vertex, mX) == 0x00,
+    "moho::CD3DPrimBatcher::Vertex::mX offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DPrimBatcher::Vertex, mY) == 0x04,
+    "moho::CD3DPrimBatcher::Vertex::mY offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DPrimBatcher::Vertex, mZ) == 0x08,
+    "moho::CD3DPrimBatcher::Vertex::mZ offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher::Vertex, mColor) == 0x0C,
     "moho::CD3DPrimBatcher::Vertex::mColor offset must be 0x0C"
   );
-  static_assert(offsetof(CD3DPrimBatcher::Vertex, mU) == 0x10, "moho::CD3DPrimBatcher::Vertex::mU offset must be 0x10");
-  static_assert(offsetof(CD3DPrimBatcher::Vertex, mV) == 0x14, "moho::CD3DPrimBatcher::Vertex::mV offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DPrimBatcher::Vertex, mU) == 0x10,
+    "moho::CD3DPrimBatcher::Vertex::mU offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DPrimBatcher::Vertex, mV) == 0x14,
+    "moho::CD3DPrimBatcher::Vertex::mV offset must be 0x14"
+  );
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mTextureBatcher) == 0x00,
     "moho::CD3DPrimBatcher::mTextureBatcher offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mVertexSheets) == 0x04,
     "moho::CD3DPrimBatcher::mVertexSheets offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mCurVertexSheet) == 0x10,
     "moho::CD3DPrimBatcher::mCurVertexSheet offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mIndexSheet) == 0x14,
     "moho::CD3DPrimBatcher::mIndexSheet offset must be 0x14"
   );
-  static_assert(offsetof(CD3DPrimBatcher, mVertices) == 0x18, "moho::CD3DPrimBatcher::mVertices offset must be 0x18");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DPrimBatcher, mVertices) == 0x18,
+    "moho::CD3DPrimBatcher::mVertices offset must be 0x18"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mPrimitives) == 0x28,
     "moho::CD3DPrimBatcher::mPrimitives offset must be 0x28"
   );
-  static_assert(offsetof(CD3DPrimBatcher, mMode) == 0x38, "moho::CD3DPrimBatcher::mMode offset must be 0x38");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CD3DPrimBatcher, mMode) == 0x38, "moho::CD3DPrimBatcher::mMode offset must be 0x38");
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mDynamicTexSheet) == 0x3C,
     "moho::CD3DPrimBatcher::mDynamicTexSheet offset must be 0x3C"
   );
-  static_assert(offsetof(CD3DPrimBatcher, mTexture) == 0x44, "moho::CD3DPrimBatcher::mTexture offset must be 0x44");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CD3DPrimBatcher, mTexture) == 0x44, "moho::CD3DPrimBatcher::mTexture offset must be 0x44");
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mViewMatrix) == 0x5C,
     "moho::CD3DPrimBatcher::mViewMatrix offset must be 0x5C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mProjectionMatrix) == 0x9C,
     "moho::CD3DPrimBatcher::mProjectionMatrix offset must be 0x9C"
   );
-  static_assert(offsetof(CD3DPrimBatcher, mComposite) == 0xDC, "moho::CD3DPrimBatcher::mComposite offset must be 0xDC");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DPrimBatcher, mComposite) == 0xDC,
+    "moho::CD3DPrimBatcher::mComposite offset must be 0xDC"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mResetComposite) == 0x11C,
     "moho::CD3DPrimBatcher::mResetComposite offset must be 0x11C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mRebuildComposite) == 0x11D,
     "moho::CD3DPrimBatcher::mRebuildComposite offset must be 0x11D"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DPrimBatcher, mAlphaMultiplier) == 0x120,
     "moho::CD3DPrimBatcher::mAlphaMultiplier offset must be 0x120"
   );

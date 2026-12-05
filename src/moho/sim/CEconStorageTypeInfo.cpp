@@ -48,7 +48,7 @@ const char* CEconStorageTypeInfo::GetName() const
 
 void CEconStorageTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CEconStorage) == 0x0C, "moho::CEconStorage is 0x0C bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CEconStorage) == 0x0C, "moho::CEconStorage is 0x0C bytes on x86");
   size_ = sizeof(moho::CEconStorage);
   gpg::RType::Init();
   Finish();

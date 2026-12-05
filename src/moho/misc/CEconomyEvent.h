@@ -50,9 +50,9 @@ namespace moho
 
     static gpg::RType* sType;
   };
-  static_assert(sizeof(SEconValue) == 0x08, "SEconValue size must be 0x08");
-  static_assert(offsetof(SEconValue, energy) == 0x00, "SEconValue::energy offset must be 0x00");
-  static_assert(offsetof(SEconValue, mass) == 0x04, "SEconValue::mass offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(SEconValue) == 0x08, "SEconValue size must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SEconValue, energy) == 0x00, "SEconValue::energy offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SEconValue, mass) == 0x04, "SEconValue::mass offset must be 0x04");
 
   /**
    * Army economy queue node consumed by CEconomyEvent tick path.
@@ -115,10 +115,10 @@ namespace moho
 
     static gpg::RType* sType;
   };
-  static_assert(sizeof(CEconRequest) == 0x18, "CEconRequest size must be 0x18");
-  static_assert(offsetof(CEconRequest, mNode) == 0x00, "CEconRequest::mNode offset must be 0x00");
-  static_assert(offsetof(CEconRequest, mRequested) == 0x08, "CEconRequest::mRequested offset must be 0x08");
-  static_assert(offsetof(CEconRequest, mGranted) == 0x10, "CEconRequest::mGranted offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(CEconRequest) == 0x18, "CEconRequest size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CEconRequest, mNode) == 0x00, "CEconRequest::mNode offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CEconRequest, mRequested) == 0x08, "CEconRequest::mRequested offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CEconRequest, mGranted) == 0x10, "CEconRequest::mGranted offset must be 0x10");
 
   /**
    * VFTABLE: 0x00E36F88
@@ -371,25 +371,28 @@ namespace moho
   CEconomyEvent* func_GetCEconomyEvent(const LuaPlus::LuaObject& object, LuaPlus::LuaState* state);
 
 #if defined(MOHO_STRICT_LAYOUT_ASSERTS)
-  static_assert(offsetof(CEconomyEvent, mUnit) == 0x50, "CEconomyEvent::mUnit offset must be 0x50");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CEconomyEvent, mUnit) == 0x50, "CEconomyEvent::mUnit offset must be 0x50");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEconomyEvent, mRequestedPerTick) == 0x54,
     "CEconomyEvent::mRequestedPerTick offset must be 0x54"
   );
-  static_assert(offsetof(CEconomyEvent, mRequest) == 0x5C, "CEconomyEvent::mRequest offset must be 0x5C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CEconomyEvent, mRequest) == 0x5C, "CEconomyEvent::mRequest offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEconomyEvent, mProgressCallback) == 0x60,
     "CEconomyEvent::mProgressCallback offset must be 0x60"
   );
-  static_assert(offsetof(CEconomyEvent, mRemainingTicks) == 0x74, "CEconomyEvent::mRemainingTicks offset must be 0x74");
-  static_assert(offsetof(CEconomyEvent, mTotalTicks) == 0x78, "CEconomyEvent::mTotalTicks offset must be 0x78");
-  static_assert(sizeof(CEconomyEvent) == 0x7C, "CEconomyEvent size must be 0x7C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CEconomyEvent, mRemainingTicks) == 0x74,
+    "CEconomyEvent::mRemainingTicks offset must be 0x74"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CEconomyEvent, mTotalTicks) == 0x78, "CEconomyEvent::mTotalTicks offset must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(CEconomyEvent) == 0x7C, "CEconomyEvent size must be 0x7C");
 #endif
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CEconomyEvent>) == 0x08,
     "CScrLuaMetatableFactory<CEconomyEvent> size must be 0x08"
   );
-  static_assert(sizeof(CEconomyEventTypeInfo) == 0x64, "CEconomyEventTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CEconomyEventTypeInfo) == 0x64, "CEconomyEventTypeInfo size must be 0x64");
 } // namespace moho
 
 namespace gpg

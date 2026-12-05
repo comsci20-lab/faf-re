@@ -37,14 +37,14 @@ namespace moho
     float mTotalTime;            // +0x24
   };
 
-  static_assert(sizeof(BlinkyBox) == 0x28, "BlinkyBox size must be 0x28");
-  static_assert(offsetof(BlinkyBox, mUnit) == 0x08, "BlinkyBox::mUnit offset must be 0x08");
-  static_assert(offsetof(BlinkyBox, mIsOn) == 0x10, "BlinkyBox::mIsOn offset must be 0x10");
-  static_assert(offsetof(BlinkyBox, mCurDuration) == 0x14, "BlinkyBox::mCurDuration offset must be 0x14");
-  static_assert(offsetof(BlinkyBox, mCurCycleTime) == 0x18, "BlinkyBox::mCurCycleTime offset must be 0x18");
-  static_assert(offsetof(BlinkyBox, mOnTime) == 0x1C, "BlinkyBox::mOnTime offset must be 0x1C");
-  static_assert(offsetof(BlinkyBox, mOffTime) == 0x20, "BlinkyBox::mOffTime offset must be 0x20");
-  static_assert(offsetof(BlinkyBox, mTotalTime) == 0x24, "BlinkyBox::mTotalTime offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(BlinkyBox) == 0x28, "BlinkyBox size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(BlinkyBox, mUnit) == 0x08, "BlinkyBox::mUnit offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(BlinkyBox, mIsOn) == 0x10, "BlinkyBox::mIsOn offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(BlinkyBox, mCurDuration) == 0x14, "BlinkyBox::mCurDuration offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(BlinkyBox, mCurCycleTime) == 0x18, "BlinkyBox::mCurCycleTime offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(BlinkyBox, mOnTime) == 0x1C, "BlinkyBox::mOnTime offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(BlinkyBox, mOffTime) == 0x20, "BlinkyBox::mOffTime offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(BlinkyBox, mTotalTime) == 0x24, "BlinkyBox::mTotalTime offset must be 0x24");
 
   /**
    * Address: 0x00F5AC14 (`sBlinkyBoxes`)

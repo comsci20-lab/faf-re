@@ -22,5 +22,5 @@ namespace moho
     TRAIL_LASTPARAM = 6,
   };
 
-  static_assert(sizeof(ETrailParam) == 0x4, "ETrailParam size must be 4 bytes");
+  FAF_LAYOUT_ASSERT(sizeof(ETrailParam) == 0x4, "ETrailParam size must be 4 bytes");
 } // namespace moho

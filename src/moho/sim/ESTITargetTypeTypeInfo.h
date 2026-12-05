@@ -67,7 +67,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* enumType);
   };
 
-  static_assert(sizeof(ESTITargetTypeTypeInfo) == 0x78, "ESTITargetTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(ESTITargetTypeTypeInfo) == 0x78, "ESTITargetTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BCA290 (FUN_00BCA290, register_ESTITargetTypeTypeInfo)

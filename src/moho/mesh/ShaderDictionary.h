@@ -105,11 +105,11 @@ namespace moho
      */
     fa::map<fa::string, fa::string> mRemaps{}; // +0x10
 
-    static_assert(sizeof(fa::set<fa::string>) == 0x0C, "the legacy set head is 0x0C");
-    static_assert(sizeof(fa::map<fa::string, fa::string>) == 0x0C, "the legacy map head is 0x0C");
+    FAF_LAYOUT_ASSERT(sizeof(fa::set<fa::string>) == 0x0C, "the legacy set head is 0x0C");
+    FAF_LAYOUT_ASSERT(sizeof(fa::map<fa::string, fa::string>) == 0x0C, "the legacy map head is 0x0C");
   };
 
-  static_assert(sizeof(ShaderDictionary) == 0x1C, "ShaderDictionary size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(ShaderDictionary) == 0x1C, "ShaderDictionary size must be 0x1C");
 
   /**
    * Address: 0x007DBDB0 (FUN_007DBDB0, sub_7DBDB0)

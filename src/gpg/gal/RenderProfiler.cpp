@@ -146,6 +146,7 @@ namespace gpg::gal
   {
     if (region < mRegionCount) {
       mRegions[region].gpuMilliseconds += milliseconds;
+      mRegions[region].maxGpuMilliseconds = std::max(mRegions[region].maxGpuMilliseconds, milliseconds);
       ++mRegions[region].gpuSamples;
     }
   }
@@ -264,13 +265,14 @@ namespace gpg::gal
         // frames they cover: one sample set per call.
         const double gpuPerCall = totals.gpuSamples != 0U ? totals.gpuMilliseconds / totals.gpuSamples : 0.0;
         gpg::Logf(
-          "  pass %-22s %6.2f calls  CPU %7.3f ms  GPU %7.3f ms per frame, %7.1f draws, %8.1f KB",
+          "  pass %-22s %6.2f calls  CPU %7.3f ms  GPU %7.3f ms per frame, %7.1f draws, %8.1f KB, slowest GPU %7.3f ms",
           totals.name,
           static_cast<double>(totals.calls) / frames,
           TicksToMilliseconds(totals.cpuTicks) / frames,
           gpuPerCall * static_cast<double>(totals.calls) / frames,
           static_cast<double>(totals.draws) / frames,
-          static_cast<double>(totals.uploadBytes) / frames / 1024.0
+          static_cast<double>(totals.uploadBytes) / frames / 1024.0,
+          totals.maxGpuMilliseconds
         );
         if (totals.statisticsSamples != 0U) {
           // Averaged over the calls measured, then per frame like the GPU time.
@@ -287,6 +289,7 @@ namespace gpg::gal
       totals.cpuTicks = 0;
       totals.calls = 0U;
       totals.gpuMilliseconds = 0.0;
+      totals.maxGpuMilliseconds = 0.0;
       totals.gpuSamples = 0U;
       totals.draws = 0U;
       totals.uploadBytes = 0U;

@@ -90,9 +90,9 @@ namespace moho
     ~CConCommand();
   };
 
-  static_assert(sizeof(CConCommand) == 0x0C, "CConCommand size must be 0x0C");
-  static_assert(offsetof(CConCommand, mName) == 0x04, "CConCommand::mName offset must be 0x04");
-  static_assert(offsetof(CConCommand, mDescription) == 0x08, "CConCommand::mDescription offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CConCommand) == 0x0C, "CConCommand size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CConCommand, mName) == 0x04, "CConCommand::mName offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CConCommand, mDescription) == 0x08, "CConCommand::mDescription offset must be 0x08");
 
   // Address-backed startup convar payloads.
   extern bool con_TestVarBool;
@@ -145,6 +145,10 @@ namespace moho
   extern float ui_BuildPlaceTarmacAlpha;
   extern float ui_CommandClickScale;
   extern float ui_fuelbarHeight;
+  // Engine addition: planned factory ghost selection and pre-orders switch.
+  extern bool ui_FactoryPreOrders;
+  [[nodiscard]] bool IsFactoryPreOrdersEnabled();
+  void SetFactoryPreOrdersEnabled(bool enabled);
 
   /**
    * Address: 0x0041E390 (FUN_0041E390)
@@ -1069,11 +1073,11 @@ namespace moho
   template <>
   void TConVar<fa::string>::Handle(const fa::vector<fa::string>& args);
 
-  static_assert(sizeof(TConVar<bool>) == 0x10, "TConVar<bool> size must be 0x10");
-  static_assert(sizeof(TConVar<int>) == 0x10, "TConVar<int> size must be 0x10");
-  static_assert(sizeof(TConVar<std::uint8_t>) == 0x10, "TConVar<uint8_t> size must be 0x10");
-  static_assert(sizeof(TConVar<float>) == 0x10, "TConVar<float> size must be 0x10");
-  static_assert(sizeof(TConVar<std::uint32_t>) == 0x10, "TConVar<uint32_t> size must be 0x10");
-  static_assert(sizeof(TConVar<fa::string>) == 0x10, "TConVar<string> size must be 0x10");
-  static_assert(offsetof(TConVar<int>, mValue) == 0x0C, "TConVar<T>::mValue offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(TConVar<bool>) == 0x10, "TConVar<bool> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(TConVar<int>) == 0x10, "TConVar<int> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(TConVar<std::uint8_t>) == 0x10, "TConVar<uint8_t> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(TConVar<float>) == 0x10, "TConVar<float> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(TConVar<std::uint32_t>) == 0x10, "TConVar<uint32_t> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(TConVar<fa::string>) == 0x10, "TConVar<string> size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(TConVar<int>, mValue) == 0x0C, "TConVar<T>::mValue offset must be 0x0C");
 } // namespace moho

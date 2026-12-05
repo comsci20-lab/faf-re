@@ -37,19 +37,19 @@ namespace moho
     std::uint32_t mTickCreated;   // +0x08
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantData, mEntityId) == 0x00,
     "SSTIEntityConstantData::mEntityId offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantData, mBlueprint) == 0x04,
     "SSTIEntityConstantData::mBlueprint offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantData, mTickCreated) == 0x08,
     "SSTIEntityConstantData::mTickCreated offset must be 0x08"
   );
-  static_assert(sizeof(SSTIEntityConstantData) == 0x0C, "SSTIEntityConstantData size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityConstantData) == 0x0C, "SSTIEntityConstantData size must be 0x0C");
 
   /**
    * Address: 0x00557FC0 (FUN_00557FC0, preregister_SSTIEntityConstantDataTypeInfo)

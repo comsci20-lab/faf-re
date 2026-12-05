@@ -953,6 +953,29 @@ namespace
     EXPECT_NE(hash(a), hash(b));
   }
 
+  // A host name and port: the text is checked without a lookup; an address resolves to itself, "localhost" through
+  // the system's resolver (every system has it), a name under .invalid (RFC 6761) never.
+  void NamedEndpoints()
+  {
+    EXPECT_TRUE(IsEndpointText("games.example.org:27250"));
+    EXPECT_TRUE(IsEndpointText("192.0.2.7:27250"));
+    EXPECT_TRUE(IsEndpointText("[2001:db8::7]:27250"));
+    for (const char* const bad : {"games.example.org", "games.example.org:0", "1.2.3:80", "a_b:80", "a:b:80", ":80"}) {
+      EXPECT_FALSE(IsEndpointText(bad)) << bad;
+    }
+    const auto same = ResolveEndpoint("192.0.2.7:27250");
+    ASSERT_TRUE(same) << same.error();
+    EXPECT_EQ(*same, SEndpoint(0xC0000207u, 27250u));
+    const auto local = ResolveEndpoint("localhost:27250");
+    ASSERT_TRUE(local) << local.error();
+    EXPECT_EQ(local->port, 27250u);
+    EXPECT_TRUE(local->IsIpv4() ? local->Ipv4() == 0x7F000001u : AddressText(local->address) == "::1") << local->Text();
+    const auto missing = ResolveEndpoint("no-such-host.invalid:27250");
+    ASSERT_FALSE(missing);
+    EXPECT_NE(missing.error().find("no-such-host.invalid"), std::string::npos) << missing.error();
+    EXPECT_FALSE(ResolveEndpoint("a_b:80"));
+  }
+
   // A cookie is bound to the whole address and the port: a bit anywhere in them changes it.
   void CookiesBindTheWholeAddress()
   {
@@ -1151,6 +1174,13 @@ TEST(
 )
 {
   EndpointsIpv6();
+}
+TEST(
+  GameLink,
+  NamedEndpoints
+)
+{
+  NamedEndpoints();
 }
 TEST(
   GameLinkIpv6,

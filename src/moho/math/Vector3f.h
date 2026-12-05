@@ -170,5 +170,5 @@ namespace moho
   template <>
   [[nodiscard]] const Wm3::Quaternionf& Zeroed<Wm3::Quaternionf>();
 
-  static_assert(sizeof(Vector3f) == 0x0C, "moho::Vector3f size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(Vector3f) == 0x0C, "moho::Vector3f size must be 0x0C");
 } // namespace moho

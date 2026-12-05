@@ -257,10 +257,11 @@ namespace faf::remote::client
     /**
      * Plan WP10.9, with `SetNoSim`: a made-up beat's unit updates: every live unit whose last beat moved its pose, its
      * data as last given with the pose held (prior = current), so the session doesn't play that beat's motion again.
-     * A unit in `moved` (the made-up beat's entity updates) gets that pose's bones placed at its two transforms.
+     * A unit in `moved` (the made-up beat's entity updates) gets that pose's bones placed at its two transforms; one
+     * not in it gets an entity update where it stands, added to `moved` (a unit's poses reach its mesh only with one).
      */
     void HeldPoseUpdates(
-      const fa::vector<moho::SEntityVariableUpdateEntry>& moved,
+      fa::vector<moho::SEntityVariableUpdateEntry>& moved,
       fa::vector<moho::SUnitVariableUpdateEntry>& out
     ) const;
     /** Plan WP9.3: keep each frame's removed entities until the next frame (for `FindHeld`'s `orRemoved`). */
@@ -270,6 +271,9 @@ namespace faf::remote::client
     {
       mKeepRemoved = keep;
     }
+
+    /** The process's sound params for a session-table sound id (null when unknown); kept for later beats. */
+    [[nodiscard]] moho::CSndParams* ResolveSound(std::uint32_t id);
 
   private:
     /** The frame shown's record of `id`, or null. */
@@ -289,7 +293,6 @@ namespace faf::remote::client
       std::shared_ptr<moho::CD3DBatchTexture> texture;
     };
 
-    [[nodiscard]] moho::CSndParams* ResolveSound(std::uint32_t id);
     /** The client's own resource deposits from the session record, in place of the sim's. */
     void ApplyDeposits(moho::SSyncData& packet);
     /** The client's own height field and changed-terrain rectangles from the terrain edits. */
@@ -314,6 +317,7 @@ namespace faf::remote::client
     std::shared_ptr<moho::CSimResources> mResources;     // the client's deposits (WP11.2)
     std::shared_ptr<moho::CHeightField> mTerrain;        // the client's copy of the sim's heights (WP11.2)
     std::shared_ptr<moho::CHeightField> mSimTerrain;     // the sim's, for the check (a counted reference)
+    int mTerrainEditsLogged = 0;                         // ApplyTerrain logs the first few edits
     std::size_t mDepositsApplied = 0;
     wire::SViewFrame mShown;
     bool mHasShown = false;

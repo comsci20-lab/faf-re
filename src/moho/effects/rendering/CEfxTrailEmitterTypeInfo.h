@@ -50,7 +50,7 @@ namespace moho
     static void AddBase_CEffectImpl(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CEfxTrailEmitterTypeInfo) == 0x64, "CEfxTrailEmitterTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CEfxTrailEmitterTypeInfo) == 0x64, "CEfxTrailEmitterTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00671ED0 (FUN_00671ED0)

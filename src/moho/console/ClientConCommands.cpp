@@ -1253,7 +1253,7 @@ void moho::CON_CreateProp(
   CWldSession* const session = WLD_GetActiveSession();
   if (session == nullptr) {
     const fa::string noSessionText = Loc(USER_GetLuaState(), kNoSessionLocToken);
-    CON_Printf(noSessionText.c_str());
+    CON_Printf("%s", noSessionText.c_str());
     return;
   }
 
@@ -1877,7 +1877,7 @@ void moho::CON_TeleportSelectedUnits(
   CWldSession* const session = WLD_GetActiveSession();
   if (session == nullptr) {
     const fa::string noSessionText = Loc(USER_GetLuaState(), kNoSessionLocToken);
-    CON_Printf(noSessionText.c_str());
+    CON_Printf("%s", noSessionText.c_str());
     return;
   }
 
@@ -2628,6 +2628,11 @@ namespace moho
 
   extern bool ui_ArrowKeysScrollView;
 
+  extern bool ui_TransportPreOrders;
+
+  extern bool ui_QueueReorder;
+  extern bool ui_QueueTakeFirstKeepsRest;
+
   extern int ui_CommandGraphMaxNodeUnits;
 
   extern int ui_CurveSegments;
@@ -2886,6 +2891,25 @@ namespace moho
     "ui_ArrowKeysScrollView",
     kConsoleStartupUiArrowKeysScrollViewDescription,
     &moho::ui_ArrowKeysScrollView
+  );
+
+  TConVar<bool> gTConVar_ui_TransportPreOrders(
+    "ui_TransportPreOrders",
+    "Enable cargo pre-orders and drop ghosts for units inside transports",
+    &moho::ui_TransportPreOrders
+  );
+
+  TConVar<bool> gTConVar_ui_QueueReorder(
+    "ui_QueueReorder",
+    "Shift+Alt+right-click a queued order to do it first; Alt when dropping a dragged order on another reorders the "
+    "queue",
+    &moho::ui_QueueReorder
+  );
+
+  TConVar<bool> gTConVar_ui_QueueTakeFirstKeepsRest(
+    "ui_QueueTakeFirstKeepsRest",
+    "Doing a queued order first keeps the orders before it (1) or drops them for those units (0)",
+    &moho::ui_QueueTakeFirstKeepsRest
   );
 
   /**
@@ -4448,4 +4472,36 @@ namespace moho
    */
   CConFunc gCConFunc_ShowStats("ShowStats", kConsoleStartupShowStatsDescription, &moho::ShowStats);
 
+  /**
+   * Engine addition: planned factory ghost selection and pre-orders switch.
+   * Default: false (0). Allows selecting planned factories under construction
+   * to queue production orders, set rally points, and toggle repeat build ahead of time.
+   */
+  bool ui_FactoryPreOrders = false;
+
+  bool IsFactoryPreOrdersEnabled()
+  {
+    return ui_FactoryPreOrders;
+  }
+
+  void SetFactoryPreOrdersEnabled(
+    const bool enabled
+  )
+  {
+    ui_FactoryPreOrders = enabled;
+  }
+
 } // namespace moho
+
+namespace
+{
+  constexpr const char* kConsoleStartupUIFactoryPreOrdersDescription =
+    "Allow selecting planned factories under construction to queue production orders and set rally points ahead of "
+    "time";
+
+  TConVar<bool> gTConVar_ui_FactoryPreOrders(
+    "ui_FactoryPreOrders",
+    kConsoleStartupUIFactoryPreOrdersDescription,
+    &moho::ui_FactoryPreOrders
+  );
+} // namespace

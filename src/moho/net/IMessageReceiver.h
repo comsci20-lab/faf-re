@@ -73,8 +73,11 @@ namespace moho
     /// The receiver currently answering each message type.
     IMessageReceiver* mReceivers[256]; // +0x08
   };
-  static_assert(offsetof(CMessageDispatcher, mReceivers) == 0x08, "CMessageDispatcher::mReceivers offset must be 0x08");
-  static_assert(sizeof(CMessageDispatcher) == 0x408, "CMessageDispatcher size must be 0x408");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CMessageDispatcher, mReceivers) == 0x08,
+    "CMessageDispatcher::mReceivers offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CMessageDispatcher) == 0x408, "CMessageDispatcher size must be 0x408");
 
   /**
    * VFTABLE: 0x00E03BE4 (one slot, `ReceiveMessage`; no virtual destructor)
@@ -118,8 +121,8 @@ namespace moho
   public:
     gpg::DList<SMsgReceiverLinkage, IMessageReceiver> mLinkages; // +0x04
   };
-  static_assert(offsetof(IMessageReceiver, mLinkages) == 0x04, "IMessageReceiver::mLinkages offset must be 0x04");
-  static_assert(sizeof(IMessageReceiver) == 0x0C, "IMessageReceiver size should be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(IMessageReceiver, mLinkages) == 0x04, "IMessageReceiver::mLinkages offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(IMessageReceiver) == 0x0C, "IMessageReceiver size should be 0x0C");
 
   /**
    * One `[mLower, mUpper)` message-type range routed to `mReceiver`, linked
@@ -164,10 +167,10 @@ namespace moho
     IMessageReceiver* mReceiver;     // +0x1C
     CMessageDispatcher* mDispatcher; // +0x20
   };
-  static_assert(offsetof(SMsgReceiverLinkage, mLower) == 0x14, "SMsgReceiverLinkage::mLower offset must be 0x14");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SMsgReceiverLinkage, mLower) == 0x14, "SMsgReceiverLinkage::mLower offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
     offsetof(SMsgReceiverLinkage, mDispatcher) == 0x20,
     "SMsgReceiverLinkage::mDispatcher offset must be 0x20"
   );
-  static_assert(sizeof(SMsgReceiverLinkage) == 0x24, "SMsgReceiverLinkage size must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(SMsgReceiverLinkage) == 0x24, "SMsgReceiverLinkage size must be 0x24");
 } // namespace moho

@@ -261,23 +261,23 @@ namespace moho
     fa::vector<WeakPtr<CUnitCommand>> mFactoryCommands; // +0x24
   };
 
-  static_assert(sizeof(SBuilderRebuildMap) == 0x0C, "SBuilderRebuildMap size must be 0x0C");
-  static_assert(sizeof(SBuilderRebuildMap::value_type) == 0x08, "SBuilderRebuildMap::value_type size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SBuilderRebuildMap) == 0x0C, "SBuilderRebuildMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SBuilderRebuildMap::value_type) == 0x08, "SBuilderRebuildMap::value_type size must be 0x08");
 
-  static_assert(sizeof(CAiBuilderImpl) == 0x34, "CAiBuilderImpl size must be 0x34");
-  static_assert(offsetof(CAiBuilderImpl, mOwnerUnit) == 0x04, "CAiBuilderImpl::mOwnerUnit offset must be 0x04");
-  static_assert(offsetof(CAiBuilderImpl, mIsFactory) == 0x08, "CAiBuilderImpl::mIsFactory offset must be 0x08");
-  static_assert(offsetof(CAiBuilderImpl, mIsOnTarget) == 0x09, "CAiBuilderImpl::mIsOnTarget offset must be 0x09");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiBuilderImpl) == 0x34, "CAiBuilderImpl size must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mOwnerUnit) == 0x04, "CAiBuilderImpl::mOwnerUnit offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mIsFactory) == 0x08, "CAiBuilderImpl::mIsFactory offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mIsOnTarget) == 0x09, "CAiBuilderImpl::mIsOnTarget offset must be 0x09");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiBuilderImpl, mFactoryQueueDirty) == 0x0A,
     "CAiBuilderImpl::mFactoryQueueDirty offset must be 0x0A"
   );
-  static_assert(offsetof(CAiBuilderImpl, mAimTarget) == 0x0C, "CAiBuilderImpl::mAimTarget offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mAimTarget) == 0x0C, "CAiBuilderImpl::mAimTarget offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiBuilderImpl, mRebuildStructures) == 0x18,
     "CAiBuilderImpl::mRebuildStructures offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiBuilderImpl, mFactoryCommands) == 0x24,
     "CAiBuilderImpl::mFactoryCommands offset must be 0x24"
   );

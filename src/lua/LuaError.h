@@ -72,9 +72,9 @@ namespace lua
   // string), so L lands at +0x28 and code at +0x2C. The constructor at
   // 0x009140D0 confirms both - `mov [esi+0x2Ch], eax` for code and
   // `mov [esi+28h], edx` for L, either side of the vtable store.
-  static_assert(offsetof(lua_Error, L) == 0x28, "lua_Error::L offset must be 0x28");
-  static_assert(offsetof(lua_Error, code) == 0x2C, "lua_Error::code offset must be 0x2C");
-  static_assert(sizeof(lua_Error) == 0x30, "lua_Error size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(lua_Error, L) == 0x28, "lua_Error::L offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(lua_Error, code) == 0x2C, "lua_Error::code offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(lua_Error) == 0x30, "lua_Error size must be 0x30");
 } // namespace lua
 
 /**
@@ -108,7 +108,7 @@ public:
   ~lua_MemError() override;
 };
 
-static_assert(sizeof(lua_MemError) == 0x30, "lua_MemError size must be 0x30");
+FAF_LAYOUT_ASSERT(sizeof(lua_MemError) == 0x30, "lua_MemError size must be 0x30");
 
 /**
  * VFTABLE: `lua_RuntimeError::`vftable''
@@ -140,7 +140,7 @@ public:
   ~lua_RuntimeError() override;
 };
 
-static_assert(sizeof(lua_RuntimeError) == 0x30, "lua_RuntimeError size must be 0x30");
+FAF_LAYOUT_ASSERT(sizeof(lua_RuntimeError) == 0x30, "lua_RuntimeError size must be 0x30");
 
 /**
  * VFTABLE: `lua_ErrorError::`vftable''
@@ -172,7 +172,7 @@ public:
   ~lua_ErrorError() override;
 };
 
-static_assert(sizeof(lua_ErrorError) == 0x30, "lua_ErrorError size must be 0x30");
+FAF_LAYOUT_ASSERT(sizeof(lua_ErrorError) == 0x30, "lua_ErrorError size must be 0x30");
 
 /**
  * VFTABLE: `lua_SyntaxError::`vftable''
@@ -205,4 +205,4 @@ public:
   ~lua_SyntaxError() override;
 };
 
-static_assert(sizeof(lua_SyntaxError) == 0x30, "lua_SyntaxError size must be 0x30");
+FAF_LAYOUT_ASSERT(sizeof(lua_SyntaxError) == 0x30, "lua_SyntaxError size must be 0x30");

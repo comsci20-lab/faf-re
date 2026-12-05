@@ -5,6 +5,7 @@
 #include <memory>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -443,6 +444,7 @@ namespace faf::remote::client
         first[index].mSkipNextInterp = value.skipInterp ? 1u : 0u;
         ++mStats.poseBonesApplied;
       }
+      next->ForgetKnownState();
       held.pose = std::move(next);
       held.poseMoving = true;
       ++mStats.poseBeats;
@@ -573,9 +575,47 @@ namespace faf::remote::client
       }
       const std::ptrdiff_t rowCells = edit.cells.x1 - edit.cells.x0 + 1;
       auto height = edit.heights.begin();
+      std::size_t changed = 0;
+      int largest = 0;
+      std::int32_t sampleX = -1;
+      std::int32_t sampleZ = -1;
+      int sampleOld = 0;
+      int sampleNew = 0;
       for (std::int32_t z = edit.cells.z0; z <= edit.cells.z1; ++z, height += rowCells) {
         std::uint16_t* const row = mTerrain->data + static_cast<std::ptrdiff_t>(z) * mTerrain->width;
+        for (std::ptrdiff_t i = 0; i < rowCells; ++i) {
+          const int before = row[edit.cells.x0 + i];
+          const int after = height[i];
+          if (before != after) {
+            ++changed;
+            if (std::abs(after - before) > largest) {
+              largest = std::abs(after - before);
+              sampleX = edit.cells.x0 + static_cast<std::int32_t>(i);
+              sampleZ = z;
+              sampleOld = before;
+              sampleNew = after;
+            }
+          }
+        }
         std::copy_n(height, rowCells, row + edit.cells.x0);
+      }
+      // What an edit did to the client's heights (raw units, 1/128 of a world unit): the first few, to tell FAF's
+      // flattening (small changes) from heights in another scale or place.
+      if (mTerrainEditsLogged < 10) {
+        ++mTerrainEditsLogged;
+        gpg::Logf(
+          "server driver terrain edit: cells x %d-%d, z %d-%d, %zu changed, largest change %d (cell %d,%d: %d -> %d)",
+          static_cast<int>(edit.cells.x0),
+          static_cast<int>(edit.cells.x1),
+          static_cast<int>(edit.cells.z0),
+          static_cast<int>(edit.cells.z1),
+          changed,
+          largest,
+          static_cast<int>(sampleX),
+          static_cast<int>(sampleZ),
+          sampleOld,
+          sampleNew
+        );
       }
       ++mStats.terrainEdits;
     }
@@ -896,7 +936,24 @@ namespace faf::remote::client
       const bool moving = mCodec.deadReckoning &&
         (record.velocity != std::array<std::int32_t, 3>{} || record.verticalAcceleration != 0 || record.yawRate != 0);
       const bool settling = !created && !SameTransform(held.data.mCurTransform, held.data.mLastTransform);
-      if (!created && !fromPacket && !moving && !settling && !changed) {
+      // A unit's poses reach its mesh only with an entity update (`UserEntity::ApplyEntityDataUpdate` sets the mesh's
+      // pose pair; the unit update only stores it), and lockstep sends one with every unit update
+      // (`Unit::SyncInterface`, 0x006AC3A0). So a unit with bones this beat, or whose pose moved last beat (this beat
+      // gives it the still pair), gets one too: else a unit that stopped kept its last pair, frozen mid-stride or
+      // swinging between two poses every beat.
+      bool posing = false;
+      if (mNoSim && record.isUnit) {
+        posing = held.poseMoving;
+        if (!posing && mPoseLane != nullptr) {
+          const auto bones = std::lower_bound(
+            mPoseLane->begin(), mPoseLane->end(), record.id, [](const wire::SUnitPose& pose, const std::uint32_t id) {
+            return pose.id < id;
+          }
+          );
+          posing = bones != mPoseLane->end() && bones->id == record.id;
+        }
+      }
+      if (!created && !fromPacket && !moving && !settling && !changed && !posing) {
         continue;
       }
 
@@ -1151,14 +1208,14 @@ namespace faf::remote::client
   }
 
   void CSyncRebuilder::HeldPoseUpdates(
-    const fa::vector<moho::SEntityVariableUpdateEntry>& moved,
+    fa::vector<moho::SEntityVariableUpdateEntry>& moved,
     fa::vector<moho::SUnitVariableUpdateEntry>& out
   ) const
   {
-    std::unordered_map<std::uint32_t, const moho::SEntityVariableUpdateEntry*> movedById;
+    std::unordered_map<std::uint32_t, moho::SEntityVariableUpdateEntry> movedById;
     movedById.reserve(moved.size());
     for (const moho::SEntityVariableUpdateEntry& entry : moved) {
-      movedById.emplace(static_cast<std::uint32_t>(entry.mEntityId), &entry);
+      movedById.emplace(static_cast<std::uint32_t>(entry.mEntityId), entry);
     }
     for (const auto& [id, held] : mHeld) {
       if (!held.live || !held.poseMoving || !held.unit || !held.pose) {
@@ -1178,11 +1235,17 @@ namespace faf::remote::client
       entry.mVariableData.mSharedPose = held.pose;
       if (const auto it = movedById.find(id); it != movedById.end()) {
         std::shared_ptr<moho::CAniPose> prior(new moho::CAniPose(*held.pose));
-        prior->SetWorldTransform(it->second->mVariableData.mLastTransform);
+        prior->SetWorldTransform(it->second.mVariableData.mLastTransform);
         std::shared_ptr<moho::CAniPose> pose(new moho::CAniPose(*held.pose));
-        pose->SetWorldTransform(it->second->mVariableData.mCurTransform);
+        pose->SetWorldTransform(it->second.mVariableData.mCurTransform);
         entry.mVariableData.mPriorSharedPose = std::move(prior);
         entry.mVariableData.mSharedPose = std::move(pose);
+      } else {
+        // Its poses reach the mesh only with an entity update (see ApplyFrame): one where it stands.
+        moho::SEntityVariableUpdateEntry& standing = moved.emplace_back();
+        standing.mEntityId = static_cast<moho::EntId>(id);
+        standing.mVariableData = held.data;
+        standing.mVariableData.mLastTransform = held.data.mCurTransform;
       }
       entry.mReconFlags = record->unit.detail->reconFlags;
     }

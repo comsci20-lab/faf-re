@@ -73,6 +73,19 @@ namespace
     Fn&& fn
   )
   {
+    if (
+      const CEntityFlatList* const flat =
+        sim != nullptr && sim->mEntityDB != nullptr ? sim->mEntityDB->FlatUnits() : nullptr;
+      flat != nullptr
+    ) {
+      flat->Walk([&fn](Entity* const entity) {
+        if (entity != nullptr) {
+          fn(static_cast<Unit*>(entity));
+        }
+        return true;
+      });
+      return;
+    }
     for (CUnitIterAllArmies iter(sim); iter.mItr != iter.mEnd; iter.Next()) {
       if (Unit* const unit = iter.mCur; unit != nullptr) {
         fn(unit);

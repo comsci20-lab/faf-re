@@ -69,7 +69,7 @@ namespace moho
     size_t GetCount(void* obj) const override;
   };
 
-  static_assert(sizeof(RWeakPtrType<UnitWeapon>) == 0x68, "RWeakPtrType<UnitWeapon> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<UnitWeapon>) == 0x68, "RWeakPtrType<UnitWeapon> size must be 0x68");
 
   /**
    * Address: 0x00675AC0 (FUN_00675AC0, register_WeakPtr_UnitWeapon_Type_00)

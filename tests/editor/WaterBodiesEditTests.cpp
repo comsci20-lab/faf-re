@@ -143,6 +143,25 @@ string]],
     EXPECT_NE(log[0].find("can't read"), std::string::npos);
   }
 
+  // A river (the editor has no view of it yet) keeps its text when another body is edited.
+  TEST(
+    WaterBodiesEdit,
+    RiverIsKeptAsItsText
+  )
+  {
+    const std::string river =
+      "{ Elevation = 44, River = { Points = { { 28, 64, Level = 44, HalfWidth = 6 }, "
+      "{ 130, 76, Level = 39, HalfWidth = 7, Fall = true, Below = 31.5 }, { 205, 82, Level = 28, HalfWidth = 8 } } } }";
+    const std::string scenario =
+      "ScenarioInfo = {\n    WaterBodies = {\n        { Elevation = 20, Seed = { 1, 2 } },\n        " + river +
+      ",\n    },\n}\n";
+    faf::editor::WaterBodiesRead read = faf::editor::ReadWaterBodies(scenario);
+    ASSERT_EQ(read.bodies.size(), 2u);
+    EXPECT_FALSE(read.bodies[1].raw.empty());
+    read.bodies[0].elevation = 22.0f;
+    EXPECT_TRUE(faf::editor::WithWaterBodies(scenario, read.bodies).contains(river));
+  }
+
   TEST(
     WaterBodiesEdit,
     WrittenBackReadsTheSame

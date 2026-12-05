@@ -129,6 +129,6 @@ namespace moho
     virtual ~ISoundManager();
   };
 
-  static_assert(sizeof(ISoundManager) == 0x4, "ISoundManager size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(ISoundManager) == 0x4, "ISoundManager size must be 0x4");
   static_assert(std::is_polymorphic<ISoundManager>::value, "ISoundManager must remain polymorphic");
 } // namespace moho

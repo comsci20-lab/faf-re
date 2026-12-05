@@ -30,6 +30,33 @@
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/Logging.h"
 #include "lua/LuaTableIterator.h"
+#include "moho/console/CConCommand.h"
+
+#if FAFRE_ARCH_X64
+#include <emmintrin.h>
+#endif
+
+namespace moho
+{
+  bool map_HeightErrorWide = true;
+  bool map_FieldRevisions = true;
+
+  /** Engine addition: see HeightFieldRevision(field). */
+  TConVar<bool> gTConVar_map_FieldRevisions(
+    "map_FieldRevisions",
+    "Results the renderer keeps from the terrain's heights are rebuilt when the drawn heights change (1, the default), "
+    "or when any copy of them does, the simulation's included (0).",
+    &map_FieldRevisions
+  );
+
+  /** Engine addition: see MaxPlaneDistance. */
+  TConVar<bool> gTConVar_map_HeightErrorWide(
+    "map_HeightErrorWide",
+    "x64: the terrain's detail levels are recomputed four samples at a time after the ground changes (1, the default), "
+    "or one at a time (0). The same numbers either way.",
+    &map_HeightErrorWide
+  );
+} // namespace moho
 
 namespace
 {
@@ -542,6 +569,32 @@ namespace
     return capsMask;
   }
 
+  /**
+   * Engine addition (rivers): whether the cells `[x0, x1) x [z0, z1)` of a footprint include a fall of a
+   * river. A fall has no occupancy caps at all: nothing on the ground or the water crosses the step in the
+   * surface and nothing is built on it. One load and a branch for a map without falls.
+   */
+  [[nodiscard]] bool FootprintTouchesFall(
+    const moho::CWaterBodies& bodies,
+    const std::int32_t x0,
+    const std::int32_t z0,
+    const std::int32_t x1,
+    const std::int32_t z1
+  ) noexcept
+  {
+    if (!bodies.HasFalls()) {
+      return false;
+    }
+    for (std::int32_t z = z0; z < z1; ++z) {
+      for (std::int32_t x = x0; x < x1; ++x) {
+        if (bodies.IsFallCell(x, z)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   [[nodiscard]] std::uint16_t ClampWordFromFloat(
     float value
   ) noexcept
@@ -647,6 +700,54 @@ namespace
     }
   }
 
+#if FAFRE_ARCH_X64
+  /**
+   * The largest plane distance of the samples `x0..x1` of a row, at least `best`: four at a time, each with
+   * PlaneDistanceAbs's operations in its order, so the result has the same bits.
+   */
+  [[nodiscard]] float MaxPlaneDistance(
+    const std::uint16_t* const samples,
+    const std::int32_t x0,
+    const std::int32_t x1,
+    const PlaneEquation& plane,
+    const std::int32_t row,
+    float best
+  ) noexcept
+  {
+    const __m128 normalX = _mm_set1_ps(plane.normal.x);
+    const __m128 normalY = _mm_set1_ps(plane.normal.y);
+    const __m128 planeZ = _mm_set1_ps(plane.normal.z * static_cast<float>(row));
+    const __m128 planeDistance = _mm_set1_ps(plane.distance);
+    const __m128 scale = _mm_set1_ps(kHeightWordScale);
+    const __m128 signBit = _mm_set1_ps(-0.0f);
+    __m128 bestWide = _mm_set1_ps(best);
+    std::int32_t x = x0;
+    for (; x + 3 <= x1; x += 4) {
+      const __m128i words = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(samples + x));
+      const __m128 height = _mm_mul_ps(_mm_cvtepi32_ps(_mm_unpacklo_epi16(words, _mm_setzero_si128())), scale);
+      const __m128 column = _mm_cvtepi32_ps(_mm_setr_epi32(x, x + 1, x + 2, x + 3));
+      const __m128 sum = _mm_add_ps(_mm_mul_ps(normalX, column), _mm_mul_ps(normalY, height));
+      const __m128 distance = _mm_andnot_ps(signBit, _mm_sub_ps(_mm_add_ps(sum, planeZ), planeDistance));
+      bestWide = _mm_max_ps(distance, bestWide); // keeps the best for a NaN distance, as the comparison does
+    }
+    alignas(16) float lanes[4];
+    _mm_store_ps(lanes, bestWide);
+    for (const float lane : lanes) {
+      if (lane > best) {
+        best = lane;
+      }
+    }
+    for (; x <= x1; ++x) {
+      const float height = static_cast<float>(samples[x]) * kHeightWordScale;
+      const float distance = PlaneDistanceAbs(plane, static_cast<float>(x), height, static_cast<float>(row));
+      if (distance > best) {
+        best = distance;
+      }
+    }
+    return best;
+  }
+#endif
+
   void UpdateErrorKernel(
     moho::CHeightField& field,
     moho::CBackgroundTaskControl* const loadControl,
@@ -664,6 +765,9 @@ namespace
     if (tierCount <= 0) {
       return;
     }
+#if FAFRE_ARCH_X64
+    const bool wide = moho::map_HeightErrorWide;
+#endif
 
     for (std::int32_t tier = 1; tier <= tierCount; ++tier) {
       minX >>= 1;
@@ -709,27 +813,37 @@ namespace
             while (true) {
               const std::int32_t split = (zSpan != 0) ? (splitAccum / zSpan) : 0;
 
-              for (std::int32_t x = clampedX0; x <= split; ++x) {
-                const std::int32_t sampleX = ClampIndex(x, field.width - 1);
-                const std::int32_t sampleZ = ClampIndex(row, field.height - 1);
-                const float sampleH =
-                  static_cast<float>(field.data[sampleX + sampleZ * field.width]) * kHeightWordScale;
-                const float distance =
-                  PlaneDistanceAbs(lowerPlane, static_cast<float>(x), sampleH, static_cast<float>(row));
-                if (distance > maxDistance) {
-                  maxDistance = distance;
+#if FAFRE_ARCH_X64
+              if (wide) {
+                // Both corners of a cell are clamped to the field, so no sample of a row needs clamping.
+                const std::uint16_t* const samples = field.data + row * field.width;
+                maxDistance = MaxPlaneDistance(samples, clampedX0, split, lowerPlane, row, maxDistance);
+                maxDistance = MaxPlaneDistance(samples, clampedX0 + split, clampedX1, upperPlane, row, maxDistance);
+              } else
+#endif
+              {
+                for (std::int32_t x = clampedX0; x <= split; ++x) {
+                  const std::int32_t sampleX = ClampIndex(x, field.width - 1);
+                  const std::int32_t sampleZ = ClampIndex(row, field.height - 1);
+                  const float sampleH =
+                    static_cast<float>(field.data[sampleX + sampleZ * field.width]) * kHeightWordScale;
+                  const float distance =
+                    PlaneDistanceAbs(lowerPlane, static_cast<float>(x), sampleH, static_cast<float>(row));
+                  if (distance > maxDistance) {
+                    maxDistance = distance;
+                  }
                 }
-              }
 
-              for (std::int32_t x = clampedX0 + split; x <= clampedX1; ++x) {
-                const std::int32_t sampleX = ClampIndex(x, field.width - 1);
-                const std::int32_t sampleZ = ClampIndex(row, field.height - 1);
-                const float sampleH =
-                  static_cast<float>(field.data[sampleX + sampleZ * field.width]) * kHeightWordScale;
-                const float distance =
-                  PlaneDistanceAbs(upperPlane, static_cast<float>(x), sampleH, static_cast<float>(row));
-                if (distance > maxDistance) {
-                  maxDistance = distance;
+                for (std::int32_t x = clampedX0 + split; x <= clampedX1; ++x) {
+                  const std::int32_t sampleX = ClampIndex(x, field.width - 1);
+                  const std::int32_t sampleZ = ClampIndex(row, field.height - 1);
+                  const float sampleH =
+                    static_cast<float>(field.data[sampleX + sampleZ * field.width]) * kHeightWordScale;
+                  const float distance =
+                    PlaneDistanceAbs(upperPlane, static_cast<float>(x), sampleH, static_cast<float>(row));
+                  if (distance > maxDistance) {
+                    maxDistance = distance;
+                  }
                 }
               }
 
@@ -1138,9 +1252,32 @@ namespace moho
   {
     std::atomic<std::uint64_t> sHeightFieldRevision{0U};
 
-    void BumpHeightFieldRevision() noexcept
+    // The revision of each field, found by its address: a slot is claimed once and kept. A new field at the address of
+    // a freed one takes its slot over with a higher revision (InitField). With no slot left, a field reads as the
+    // counter of all fields.
+    struct FieldRevisionSlot
     {
-      sHeightFieldRevision.fetch_add(1U, std::memory_order_relaxed);
+      std::atomic<const CHeightField*> field{nullptr};
+      std::atomic<std::uint64_t> revision{0U};
+    };
+    constexpr std::size_t kFieldRevisionSlots = 64U;
+    FieldRevisionSlot sFieldRevisions[kFieldRevisionSlots];
+
+    void BumpHeightFieldRevision(
+      const CHeightField* const field
+    ) noexcept
+    {
+      const std::uint64_t revision = sHeightFieldRevision.fetch_add(1U, std::memory_order_relaxed) + 1U;
+      for (FieldRevisionSlot& slot : sFieldRevisions) {
+        const CHeightField* owner = slot.field.load(std::memory_order_acquire);
+        if (owner == nullptr && slot.field.compare_exchange_strong(owner, field, std::memory_order_acq_rel)) {
+          owner = field;
+        }
+        if (owner == field) {
+          slot.revision.store(revision, std::memory_order_release);
+          return;
+        }
+      }
     }
   } // namespace
 
@@ -1149,12 +1286,30 @@ namespace moho
     return sHeightFieldRevision.load(std::memory_order_relaxed);
   }
 
+  std::uint64_t HeightFieldRevision(
+    const CHeightField* const field
+  ) noexcept
+  {
+    if (map_FieldRevisions) {
+      for (const FieldRevisionSlot& slot : sFieldRevisions) {
+        const CHeightField* const owner = slot.field.load(std::memory_order_acquire);
+        if (owner == field) {
+          return slot.revision.load(std::memory_order_acquire);
+        }
+        if (owner == nullptr) {
+          return 0U; // never changed
+        }
+      }
+    }
+    return sHeightFieldRevision.load(std::memory_order_relaxed);
+  }
+
   void CHeightField::InitField(
     const std::int32_t widthArg,
     const std::int32_t heightArg
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     width = widthArg;
     height = heightArg;
 
@@ -1548,7 +1703,7 @@ namespace moho
     gpg::Rect2i rect
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1584,7 +1739,7 @@ namespace moho
     gpg::Rect2i rect
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1622,7 +1777,7 @@ namespace moho
     const std::int32_t z1
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     UpdateErrorKernel(*this, &loadControl, x0, z0, x1, z1);
   }
 
@@ -1636,7 +1791,7 @@ namespace moho
     gpg::Rect2i rect
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1749,7 +1904,7 @@ namespace moho
     const float* const sourceHeights
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1808,7 +1963,7 @@ namespace moho
     const std::int32_t sourceRowStride
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1856,7 +2011,7 @@ namespace moho
     const float scale
   )
   {
-    BumpHeightFieldRevision(); // engine addition, see HeightFieldRevision
+    BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
     if (!data) {
       return;
     }
@@ -2667,6 +2822,10 @@ namespace moho
     ) {
       return static_cast<EOccupancyCaps>(0u);
     }
+    // Engine addition (rivers): the cell is a fall.
+    if (mWaterBodies && mWaterBodies->IsFallCell(static_cast<std::int32_t>(x), static_cast<std::int32_t>(z))) {
+      return static_cast<EOccupancyCaps>(0u);
+    }
 
     const float waterElevation = (mWaterEnabled != 0u) ? mWaterElevation : kNoWaterElevation;
     const std::size_t row0 = static_cast<std::size_t>(z) * static_cast<std::size_t>(field->width);
@@ -2805,6 +2964,20 @@ namespace moho
       const std::size_t index =
         static_cast<std::size_t>(x) + static_cast<std::size_t>(z) * static_cast<std::size_t>(mTerrainType.width);
       terrainType = mTerrainType.data[index];
+
+      // Engine addition (rivers): a fall reports the first blocking terrain type, so a navigation mesh
+      // built from `GetTerrainType(x, z).Blocking` (FAF's NavGenerator) agrees with the occupancy check.
+      if (
+        mWaterBodies && mWaterBodies->HasFalls() &&
+        mWaterBodies->IsFallCell(static_cast<std::int32_t>(x), static_cast<std::int32_t>(z))
+      ) {
+        for (std::size_t type = 0; type < kTerrainTypeCount; ++type) {
+          if (mBlocking[type] != 0u) {
+            terrainType = static_cast<std::uint8_t>(type);
+            break;
+          }
+        }
+      }
     }
 
     return GetTerrainType(terrainType);
@@ -3043,9 +3216,104 @@ namespace moho
         waterResult = hit;
       }
     };
+    // A river's surface is not a plane: the line is followed over the river's cells until it goes under
+    // the surface there (fixed steps of half a unit across the ground, then a bisection; float
+    // arithmetic only, as the sim needs).
+    const auto tryRiver = [&](const std::uint8_t number) {
+      const SWaterBody& body = mWaterBodies->Body(number);
+      if (body.cellCount == 0u) {
+        return;
+      }
+      float ta = line.closest;
+      // A hit at or beyond the ground does not count (below), so the march ends at it.
+      float tb = terrainFound ? std::min(line.farthest, terrainResult.distance) : line.farthest;
+      const auto clip = [&](const float start, const float direction, const float low, const float high) {
+        if (direction == 0.0f) {
+          if (!(start >= low && start <= high)) {
+            tb = -std::numeric_limits<float>::infinity();
+          }
+          return;
+        }
+        const float t0 = (low - start) / direction;
+        const float t1 = (high - start) / direction;
+        ta = std::max(ta, std::min(t0, t1));
+        tb = std::min(tb, std::max(t0, t1));
+      };
+      // A unit beyond the river's levels at both ends: the stored levels are rounded (to 1/128), so a line cut exactly
+      // at the lowest level could stop short of the surface and go on to the bed.
+      constexpr float kLevelSlack = 1.0f;
+      clip(line.pos.y, line.dir.y, body.levelMin - kLevelSlack, body.levelMax + kLevelSlack);
+      clip(line.pos.x, line.dir.x, static_cast<float>(body.x0), static_cast<float>(body.x1));
+      clip(line.pos.z, line.dir.z, static_cast<float>(body.z0), static_cast<float>(body.z1));
+      if (!std::isfinite(ta) || !std::isfinite(tb) || ta > tb) {
+        return;
+      }
+      const float cellsX = static_cast<float>(mWaterBodies->CellWidth());
+      const float cellsZ = static_cast<float>(mWaterBodies->CellHeight());
+      const auto under = [&](const float t) {
+        const Wm3::Vec3f point = PointOnLine(line, t);
+        if (!(point.x >= 0.0f && point.x < cellsX && point.z >= 0.0f && point.z < cellsZ)) {
+          return false;
+        }
+        if (
+          mWaterBodies->BodyOfCell(static_cast<std::int32_t>(point.x), static_cast<std::int32_t>(point.z)) != number
+        ) {
+          return false;
+        }
+        return point.y <= mWaterBodies->LevelAt(point.x, point.z, kWaterBodyNoWater);
+      };
+
+      constexpr float kHorizontalStep = 0.5f;
+      constexpr std::int32_t kMaxSteps = 8192;
+      const float horizontal = std::sqrt((line.dir.x * line.dir.x) + (line.dir.z * line.dir.z));
+      const float length = tb - ta;
+      const float wanted = std::ceil((length * horizontal) / kHorizontalStep);
+      const std::int32_t steps =
+        wanted >= static_cast<float>(kMaxSteps) ? kMaxSteps : std::max(1, static_cast<std::int32_t>(wanted));
+
+      float hitT = 0.0f;
+      bool hit = false;
+      float previous = ta;
+      for (std::int32_t index = 0; index <= steps; ++index) {
+        const float t = index == steps ? tb : ta + (length * (static_cast<float>(index) / static_cast<float>(steps)));
+        if (under(t)) {
+          hit = true;
+          float outside = previous;
+          float inside = t;
+          for (std::int32_t pass = 0; index != 0 && pass < 20; ++pass) {
+            const float middle = outside + ((inside - outside) * 0.5f);
+            if (under(middle)) {
+              inside = middle;
+            } else {
+              outside = middle;
+            }
+          }
+          hitT = inside;
+          break;
+        }
+        previous = t;
+      }
+      if (!hit) {
+        return;
+      }
+      if (terrainFound && !(hitT < terrainResult.distance)) {
+        return;
+      }
+      if (!waterFound || hitT < waterResult.distance) {
+        waterFound = true;
+        waterHit = PointOnLine(line, hitT);
+        waterResult = {};
+        waterResult.distance = hitT;
+      }
+    };
+
     tryLevel(mWaterEnabled != 0u ? mWaterElevation : kWaterBodyNoWater);
     for (std::size_t number = 1; number <= mWaterBodies->BodyCount(); ++number) {
-      tryLevel(mWaterBodies->Body(static_cast<std::uint8_t>(number)).elevation);
+      if (mWaterBodies->IsRiver(static_cast<std::uint8_t>(number))) {
+        tryRiver(static_cast<std::uint8_t>(number));
+      } else {
+        tryLevel(mWaterBodies->Body(static_cast<std::uint8_t>(number)).elevation);
+      }
     }
 
     if (waterFound) {
@@ -3270,6 +3538,10 @@ namespace moho
 
     std::uint8_t capsMask = OccupancyMask(footprint.mOccupancyCaps);
     if (map.mWaterBodies) {
+      // Engine addition (rivers): the footprint covers a fall.
+      if (FootprintTouchesFall(*map.mWaterBodies, x0, z0, x1, z1)) {
+        return static_cast<EOccupancyCaps>(0u);
+      }
       // Engine addition: each vertex under its own water level.
       const WaterDepthRange depth = WaterDepthUnder(map, x0, z0, x1 - x0, z1 - z0);
       capsMask = ApplyWaterDepthRange(capsMask, footprint, depth);
@@ -3847,6 +4119,19 @@ namespace moho
         ~(std::to_underlying(LAYER_Seabed) | std::to_underlying(LAYER_Sub) | std::to_underlying(LAYER_Water));
     }
     if (layerCaps == 0) {
+      return false;
+    }
+    // Engine addition (rivers): nothing is built on a fall.
+    if (
+      map.mWaterBodies &&
+      FootprintTouchesFall(
+        *map.mWaterBodies,
+        originCell.x,
+        originCell.z,
+        originCell.x + blueprint.mFootprint.mSizeX,
+        originCell.z + blueprint.mFootprint.mSizeZ
+      )
+    ) {
       return false;
     }
     dest.layers = layerCaps;

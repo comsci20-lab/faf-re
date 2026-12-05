@@ -58,10 +58,10 @@ namespace moho
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WeaponExtractor, mRangeCategory) == 0x04,
     "WeaponExtractor::mRangeCategory offset must be 0x04"
   );
-  static_assert(sizeof(WeaponExtractor) == 0x08, "WeaponExtractor size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(WeaponExtractor) == 0x08, "WeaponExtractor size must be 0x08");
 #endif
 } // namespace moho

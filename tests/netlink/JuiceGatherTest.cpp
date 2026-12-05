@@ -94,7 +94,7 @@ int main(
   }
   char sdp[JUICE_MAX_SDP_STRING_LEN];
   juice_get_local_description(agent, sdp, sizeof(sdp));
-  std::print("local description:\n{}", sdp);
+  std::print("local description:\n{}", static_cast<const char*>(sdp)); // a char array would print whole
   juice_gather_candidates(agent);
 
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);

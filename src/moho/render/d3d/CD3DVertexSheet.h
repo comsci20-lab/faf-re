@@ -204,21 +204,24 @@ namespace moho
     SBitStorage32 mOwnedStreamMask;            // +0x2C
   };
 
-  static_assert(offsetof(CD3DVertexSheet, mLink) == 0x04, "CD3DVertexSheet::mLink offset must be 0x04");
-  static_assert(offsetof(CD3DVertexSheet, mDevice) == 0x0C, "CD3DVertexSheet::mDevice offset must be 0x0C");
-  static_assert(offsetof(CD3DVertexSheet, mVertexFormat) == 0x10, "CD3DVertexSheet::mVertexFormat offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexSheet, mLink) == 0x04, "CD3DVertexSheet::mLink offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexSheet, mDevice) == 0x0C, "CD3DVertexSheet::mDevice offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DVertexSheet, mVertexFormat) == 0x10,
+    "CD3DVertexSheet::mVertexFormat offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DVertexSheet, mStreamFrequencyToken) == 0x14,
     "CD3DVertexSheet::mStreamFrequencyToken offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DVertexSheet, mStreamUsageToken) == 0x18,
     "CD3DVertexSheet::mStreamUsageToken offset must be 0x18"
   );
-  static_assert(offsetof(CD3DVertexSheet, mStreams) == 0x1C, "CD3DVertexSheet::mStreams offset must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexSheet, mStreams) == 0x1C, "CD3DVertexSheet::mStreams offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DVertexSheet, mOwnedStreamMask) == 0x2C,
     "CD3DVertexSheet::mOwnedStreamMask offset must be 0x2C"
   );
-  static_assert(sizeof(CD3DVertexSheet) == 0x40, "CD3DVertexSheet size must be 0x40");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DVertexSheet) == 0x40, "CD3DVertexSheet size must be 0x40");
 } // namespace moho

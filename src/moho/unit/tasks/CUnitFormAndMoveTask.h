@@ -134,12 +134,12 @@ namespace moho
     std::uint8_t mPad0065_0068[3];           // 0x65
   };
 
-  static_assert(sizeof(CUnitFormAndMoveTask) == 0x68, "CUnitFormAndMoveTask size must be 0x68");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitFormAndMoveTask) == 0x68, "CUnitFormAndMoveTask size must be 0x68");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitFormAndMoveTask, mFormation) == 0x60,
     "CUnitFormAndMoveTask::mFormation offset must be 0x60"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitFormAndMoveTask, mFormationArrivalSatisfied) == 0x64,
     "CUnitFormAndMoveTask::mFormationArrivalSatisfied offset must be 0x64"
   );

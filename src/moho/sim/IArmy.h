@@ -133,9 +133,9 @@ namespace moho
     SSTIArmyVariableData mVarDat;   // +0x080
   };
 
-  static_assert(offsetof(IArmy, mConstDat) == 0x000, "IArmy::mConstDat offset must be 0x000");
-  static_assert(offsetof(IArmy, mVarDat) == 0x080, "IArmy::mVarDat offset must be 0x080");
-  static_assert(sizeof(IArmy) == 0x1E0, "IArmy size must be 0x1E0");
+  FAF_LAYOUT_ASSERT(offsetof(IArmy, mConstDat) == 0x000, "IArmy::mConstDat offset must be 0x000");
+  FAF_LAYOUT_ASSERT(offsetof(IArmy, mVarDat) == 0x080, "IArmy::mVarDat offset must be 0x080");
+  FAF_LAYOUT_ASSERT(sizeof(IArmy) == 0x1E0, "IArmy size must be 0x1E0");
   static_assert(alignof(IArmy) == 8, "IArmy must be 8-byte aligned so SimArmy places it at +0x08");
 
 } // namespace moho

@@ -72,5 +72,5 @@ namespace moho
    */
   void register_CUnitCallTeleportTypeInfo();
 
-  static_assert(sizeof(CUnitCallTeleportTypeInfo) == 0x64, "CUnitCallTeleportTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCallTeleportTypeInfo) == 0x64, "CUnitCallTeleportTypeInfo size must be 0x64");
 } // namespace moho

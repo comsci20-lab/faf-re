@@ -62,5 +62,5 @@ namespace moho
    */
   void register_HSoundTypeInfo();
 
-  static_assert(sizeof(HSoundTypeInfo) == 0x64, "HSoundTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(HSoundTypeInfo) == 0x64, "HSoundTypeInfo size must be 0x64");
 } // namespace moho

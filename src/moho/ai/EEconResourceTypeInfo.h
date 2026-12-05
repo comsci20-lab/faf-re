@@ -13,7 +13,7 @@ namespace moho
     ECON_MASS = 1,
   };
 
-  static_assert(sizeof(EEconResource) == 0x4, "EEconResource size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(EEconResource) == 0x4, "EEconResource size must be 0x4");
 
   class EEconResourceTypeInfo final : public gpg::REnumType
   {
@@ -48,7 +48,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EEconResourceTypeInfo) == 0x78, "EEconResourceTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EEconResourceTypeInfo) == 0x78, "EEconResourceTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00563980 (FUN_00563980, static-init lane)

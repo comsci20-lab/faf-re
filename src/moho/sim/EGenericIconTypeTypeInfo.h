@@ -21,7 +21,7 @@ namespace moho
     GIT_StructureHL = 7,
   };
 
-  static_assert(sizeof(EGenericIconType) == 0x04, "EGenericIconType size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EGenericIconType) == 0x04, "EGenericIconType size must be 0x04");
 
   /**
    * Owns reflected metadata for the `EGenericIconType` enum.
@@ -71,7 +71,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EGenericIconTypeTypeInfo) == 0x78, "EGenericIconTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EGenericIconTypeTypeInfo) == 0x78, "EGenericIconTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x0085B120 (FUN_0085B120, static-init lane)

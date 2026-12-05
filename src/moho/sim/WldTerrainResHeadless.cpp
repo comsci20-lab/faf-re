@@ -409,7 +409,7 @@ namespace
     {
       return nullptr;
     }
-    const fa::list<gpg::Rect2i>& GetDebugDirtyRects() const override
+    const moho::TerrainDirtyRectList& GetDebugDirtyRects() const override
     {
       return mDebugDirtyRects;
     }
@@ -623,7 +623,7 @@ namespace
   private:
     fa::string mSkycubeFile;
     fa::string mBackgroundFile;
-    fa::list<gpg::Rect2i> mDebugDirtyRects;
+    moho::TerrainDirtyRectList mDebugDirtyRects;
   };
 
   /**

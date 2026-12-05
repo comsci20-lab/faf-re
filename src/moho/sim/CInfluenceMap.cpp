@@ -159,7 +159,7 @@ namespace gpg
      */
     void SetCount(void* obj, int count) const override;
   };
-  static_assert(sizeof(RVectorType_InfluenceGrid) == 0x68, "RVectorType_InfluenceGrid size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RVectorType_InfluenceGrid) == 0x68, "RVectorType_InfluenceGrid size must be 0x68");
 
   /**
    * VFTABLE (gpg::RIndexed subobject @ +0x64): 0x00E31890
@@ -225,7 +225,7 @@ namespace gpg
      */
     void SetCount(void* obj, int count) const override;
   };
-  static_assert(sizeof(RVectorType_SThreat) == 0x68, "RVectorType_SThreat size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RVectorType_SThreat) == 0x68, "RVectorType_SThreat size must be 0x68");
 } // namespace gpg
 
 namespace
@@ -737,7 +737,7 @@ fa::string gpg::RMapType_uint_int::GetLexical(
  */
 void gpg::RMapType_uint_int::Init()
 {
-  static_assert(sizeof(fa::map<unsigned int, int>) == 0x0C, "fa::map<unsigned int, int> is 0x0C bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(fa::map<unsigned int, int>) == 0x0C, "fa::map<unsigned int, int> is 0x0C bytes on x86");
   size_ = sizeof(fa::map<unsigned int, int>);
   version_ = 1;
   serLoadFunc_ = &LoadUIntIntMap;
@@ -787,7 +787,7 @@ fa::string gpg::RMapType_uint_InfluenceMapEntry::GetLexical(
  */
 void gpg::RMapType_uint_InfluenceMapEntry::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(fa::map<unsigned int, moho::InfluenceMapEntry>) == 0x0C,
     "fa::map<unsigned int, moho::InfluenceMapEntry> is 0x0C bytes on x86"
   );
@@ -900,7 +900,7 @@ fa::string gpg::RVectorType_InfluenceGrid::GetLexical(
  */
 void gpg::RVectorType_InfluenceGrid::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::InfluenceGrid>) == 0x10, "fa::vector<moho::InfluenceGrid> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::InfluenceGrid>);

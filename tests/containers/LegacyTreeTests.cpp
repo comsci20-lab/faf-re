@@ -1250,18 +1250,31 @@ TEST(
   }
   std::vector<std::uint64_t*> nodes;
   nodes.push_back(alloc.allocate(1)); // head, from the heap
-  for (int i = 0; i < 32; ++i) {
-    nodes.push_back(alloc.allocate(1));
+  const auto allocateNodes = [&](const int count) {
+    for (int i = 0; i < count; ++i) {
+      nodes.push_back(alloc.allocate(1));
+    }
+  };
+  allocateNodes(4);
+  EXPECT_EQ(alloc.total_slabs(), 1u) << "4 nodes fit the first slab";
+  allocateNodes(1);
+  EXPECT_EQ(alloc.total_slabs(), 2u) << "the 5th node opens the second, of 8";
+  allocateNodes(7 + 16 + 32);
+  EXPECT_EQ(alloc.total_slabs(), 4u) << "slabs of 4, 8, 16 and 32";
+  allocateNodes(1 + 31);
+  EXPECT_EQ(alloc.total_slabs(), 5u) << "a slab stays at 32";
+  for (std::size_t i = 1; i < nodes.size(); ++i) {
+    *nodes[i] = i; // no two nodes overlap
   }
-  EXPECT_EQ(alloc.total_slabs(), 1u) << "32 nodes fit one slab";
-  nodes.push_back(alloc.allocate(1));
-  EXPECT_EQ(alloc.total_slabs(), 2u) << "the 33rd node opens a second slab";
+  for (std::size_t i = 1; i < nodes.size(); ++i) {
+    EXPECT_EQ(*nodes[i], i);
+  }
 
   std::uint64_t* const freed = nodes[5];
   alloc.deallocate(freed, 1);
   std::uint64_t* const again = alloc.allocate(1);
   EXPECT_EQ(again, freed) << "a freed node is the next one handed out";
-  EXPECT_EQ(alloc.total_slabs(), 2u);
+  EXPECT_EQ(alloc.total_slabs(), 5u);
   nodes[5] = again;
   EXPECT_EQ(alloc.active_allocations(), nodes.size());
 

@@ -45,7 +45,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CAiNavigatorLandTypeInfo) == 0x64, "CAiNavigatorLandTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiNavigatorLandTypeInfo) == 0x64, "CAiNavigatorLandTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCC780 (FUN_00BCC780)

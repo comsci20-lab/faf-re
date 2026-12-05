@@ -151,20 +151,20 @@ namespace moho
     std::uint32_t mHead;                                   // +0xA8
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBloomRenderer, mRenderTargets) == 0x08,
     "moho::CBloomRenderer::mRenderTargets offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBloomRenderer, mExtractFrame) == 0x18,
     "moho::CBloomRenderer::mExtractFrame offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CBloomRenderer, mCompositeFrame) == 0x60,
     "moho::CBloomRenderer::mCompositeFrame offset must be 0x60"
   );
-  static_assert(offsetof(CBloomRenderer, mHead) == 0xA8, "moho::CBloomRenderer::mHead offset must be 0xA8");
-  static_assert(sizeof(CBloomRenderer) == 0xAC, "moho::CBloomRenderer size must be 0xAC");
+  FAF_LAYOUT_ASSERT(offsetof(CBloomRenderer, mHead) == 0xA8, "moho::CBloomRenderer::mHead offset must be 0xA8");
+  FAF_LAYOUT_ASSERT(sizeof(CBloomRenderer) == 0xAC, "moho::CBloomRenderer size must be 0xAC");
 
   /**
    * One world view the game viewport draws: the view, the head it draws on,
@@ -180,9 +180,9 @@ namespace moho
     std::shared_ptr<TerrainCommon> mTerrain;   // +0x0C
   };
 
-  static_assert(offsetof(SWorldViewInfo, mDepth) == 0x08, "moho::SWorldViewInfo::mDepth offset must be 0x08");
-  static_assert(offsetof(SWorldViewInfo, mTerrain) == 0x0C, "moho::SWorldViewInfo::mTerrain offset must be 0x0C");
-  static_assert(sizeof(SWorldViewInfo) == 0x14, "moho::SWorldViewInfo size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldViewInfo, mDepth) == 0x08, "moho::SWorldViewInfo::mDepth offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldViewInfo, mTerrain) == 0x0C, "moho::SWorldViewInfo::mTerrain offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SWorldViewInfo) == 0x14, "moho::SWorldViewInfo size must be 0x14");
 
   /**
    * The game viewport: the D3D window the world is rendered into, with every
@@ -532,74 +532,86 @@ namespace moho
     DECLARE_EVENT_TABLE()
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mBloomRenderers) == 0x128,
     "moho::WRenViewport::mBloomRenderers offset must be 0x128"
   );
-  static_assert(offsetof(WRenViewport, mFrame) == 0x280, "moho::WRenViewport::mFrame offset must be 0x280");
-  static_assert(offsetof(WRenViewport, mDebugCanvas) == 0x2C8, "moho::WRenViewport::mDebugCanvas offset must be 0x2C8");
-  static_assert(offsetof(WRenViewport, mScreenPos) == 0x308, "moho::WRenViewport::mScreenPos offset must be 0x308");
-  static_assert(offsetof(WRenViewport, mFullScreen) == 0x318, "moho::WRenViewport::mFullScreen offset must be 0x318");
-  static_assert(offsetof(WRenViewport, mHead) == 0x320, "moho::WRenViewport::mHead offset must be 0x320");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mFrame) == 0x280, "moho::WRenViewport::mFrame offset must be 0x280");
+  FAF_LAYOUT_ASSERT(
+    offsetof(WRenViewport, mDebugCanvas) == 0x2C8,
+    "moho::WRenViewport::mDebugCanvas offset must be 0x2C8"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mScreenPos) == 0x308, "moho::WRenViewport::mScreenPos offset must be 0x308");
+  FAF_LAYOUT_ASSERT(
+    offsetof(WRenViewport, mFullScreen) == 0x318,
+    "moho::WRenViewport::mFullScreen offset must be 0x318"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mHead) == 0x320, "moho::WRenViewport::mHead offset must be 0x320");
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mHasSecondaryHead) == 0x324,
     "moho::WRenViewport::mHasSecondaryHead offset must be 0x324"
   );
-  static_assert(offsetof(WRenViewport, mNumHeads) == 0x328, "moho::WRenViewport::mNumHeads offset must be 0x328");
-  static_assert(offsetof(WRenViewport, mMapImager) == 0x32C, "moho::WRenViewport::mMapImager offset must be 0x32C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mNumHeads) == 0x328, "moho::WRenViewport::mNumHeads offset must be 0x328");
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mMapImager) == 0x32C, "moho::WRenViewport::mMapImager offset must be 0x32C");
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mThumbnailRenderer) == 0x340,
     "moho::WRenViewport::mThumbnailRenderer offset must be 0x340"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mRangeRenderer) == 0x37C,
     "moho::WRenViewport::mRangeRenderer offset must be 0x37C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mVisionRenderer) == 0x410,
     "moho::WRenViewport::mVisionRenderer offset must be 0x410"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mBoundaryRenderer) == 0x488,
     "moho::WRenViewport::mBoundaryRenderer offset must be 0x488"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mShadowRenderer) == 0x4F0,
     "moho::WRenViewport::mShadowRenderer offset must be 0x4F0"
   );
-  static_assert(offsetof(WRenViewport, mClutter) == 0x808, "moho::WRenViewport::mClutter offset must be 0x808");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mClutter) == 0x808, "moho::WRenViewport::mClutter offset must be 0x808");
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mSilhouetteRenderer) == 0x2134,
     "moho::WRenViewport::mSilhouetteRenderer offset must be 0x2134"
   );
-  static_assert(offsetof(WRenViewport, mSession) == 0x2140, "moho::WRenViewport::mSession offset must be 0x2140");
-  static_assert(offsetof(WRenViewport, mWorldViews) == 0x2144, "moho::WRenViewport::mWorldViews offset must be 0x2144");
-  static_assert(offsetof(WRenViewport, mTexBatcher) == 0x2154, "moho::WRenViewport::mTexBatcher offset must be 0x2154");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mSession) == 0x2140, "moho::WRenViewport::mSession offset must be 0x2140");
+  FAF_LAYOUT_ASSERT(
+    offsetof(WRenViewport, mWorldViews) == 0x2144,
+    "moho::WRenViewport::mWorldViews offset must be 0x2144"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(WRenViewport, mTexBatcher) == 0x2154,
+    "moho::WRenViewport::mTexBatcher offset must be 0x2154"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mPrimBatcher) == 0x215C,
     "moho::WRenViewport::mPrimBatcher offset must be 0x215C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mPrimaryTargetLocks) == 0x2164,
     "moho::WRenViewport::mPrimaryTargetLocks offset must be 0x2164"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mSecondaryTargetLocks) == 0x2174,
     "moho::WRenViewport::mSecondaryTargetLocks offset must be 0x2174"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mDepthStencilLocks) == 0x2184,
     "moho::WRenViewport::mDepthStencilLocks offset must be 0x2184"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WRenViewport, mDynamicTextureSheet) == 0x2194,
     "moho::WRenViewport::mDynamicTextureSheet offset must be 0x2194"
   );
-  static_assert(offsetof(WRenViewport, mCam) == 0x219C, "moho::WRenViewport::mCam offset must be 0x219C");
-  static_assert(offsetof(WRenViewport, mFont) == 0x21A0, "moho::WRenViewport::mFont offset must be 0x21A0");
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mCam) == 0x219C, "moho::WRenViewport::mCam offset must be 0x219C");
+  FAF_LAYOUT_ASSERT(offsetof(WRenViewport, mFont) == 0x21A0, "moho::WRenViewport::mFont offset must be 0x21A0");
   // mFont ends at +0x21A4; the last four bytes are tail padding (nothing in the
   // binary touches +0x21A4). Shadow makes the class 8-byte aligned.
-  static_assert(sizeof(WRenViewport) == 0x21A8, "moho::WRenViewport size must be 0x21A8");
+  FAF_LAYOUT_ASSERT(sizeof(WRenViewport) == 0x21A8, "moho::WRenViewport size must be 0x21A8");
 
   // 0x010A6428 in FA.
   extern WRenViewport* ren_Viewport;

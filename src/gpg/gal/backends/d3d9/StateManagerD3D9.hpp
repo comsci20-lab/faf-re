@@ -262,24 +262,27 @@ namespace gpg::gal
 
   struct StateManagerD3D9LayoutVerifier
   {
-    static_assert(offsetof(StateManagerD3D9, device_) == 0x08, "StateManagerD3D9::device_ offset must be 0x08");
-    static_assert(
+    FAF_LAYOUT_ASSERT(offsetof(StateManagerD3D9, device_) == 0x08, "StateManagerD3D9::device_ offset must be 0x08");
+    FAF_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, renderStateCache_) == 0x0C,
       "StateManagerD3D9::renderStateCache_ offset must be 0x0C"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, samplerStateCache_) == 0x1C,
       "StateManagerD3D9::samplerStateCache_ offset must be 0x1C"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, textureStageStateCache_) == 0x11C,
       "StateManagerD3D9::textureStageStateCache_ offset must be 0x11C"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, activeVertexShader_) == 0x19C,
       "StateManagerD3D9::activeVertexShader_ offset must be 0x19C"
     );
-    static_assert(offsetof(StateManagerD3D9, activeFvf_) == 0x1A4, "StateManagerD3D9::activeFvf_ offset must be 0x1A4");
-    static_assert(sizeof(StateManagerD3D9) == 0x1A8, "StateManagerD3D9 size must be 0x1A8");
+    FAF_LAYOUT_ASSERT(
+      offsetof(StateManagerD3D9, activeFvf_) == 0x1A4,
+      "StateManagerD3D9::activeFvf_ offset must be 0x1A4"
+    );
+    FAF_LAYOUT_ASSERT(sizeof(StateManagerD3D9) == 0x1A8, "StateManagerD3D9 size must be 0x1A8");
   };
 } // namespace gpg::gal

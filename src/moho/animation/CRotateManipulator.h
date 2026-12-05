@@ -123,25 +123,31 @@ namespace moho
     std::int32_t mFollowBone = -1; // +0xA4
   };
 
-  static_assert(offsetof(CRotateManipulator, mHasGoal) == 0x80, "CRotateManipulator::mHasGoal offset must be 0x80");
-  static_assert(offsetof(CRotateManipulator, mSpinDown) == 0x81, "CRotateManipulator::mSpinDown offset must be 0x81");
-  static_assert(offsetof(CRotateManipulator, mAxis) == 0x84, "CRotateManipulator::mAxis offset must be 0x84");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mHasGoal) == 0x80, "CRotateManipulator::mHasGoal offset must be 0x80");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CRotateManipulator, mSpinDown) == 0x81,
+    "CRotateManipulator::mSpinDown offset must be 0x81"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mAxis) == 0x84, "CRotateManipulator::mAxis offset must be 0x84");
+  FAF_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mCurrentAngle) == 0x90,
     "CRotateManipulator::mCurrentAngle offset must be 0x90"
   );
-  static_assert(offsetof(CRotateManipulator, mGoalAngle) == 0x94, "CRotateManipulator::mGoalAngle offset must be 0x94");
-  static_assert(offsetof(CRotateManipulator, mSpeed) == 0x98, "CRotateManipulator::mSpeed offset must be 0x98");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CRotateManipulator, mGoalAngle) == 0x94,
+    "CRotateManipulator::mGoalAngle offset must be 0x94"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mSpeed) == 0x98, "CRotateManipulator::mSpeed offset must be 0x98");
+  FAF_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mTargetSpeed) == 0x9C,
     "CRotateManipulator::mTargetSpeed offset must be 0x9C"
   );
-  static_assert(offsetof(CRotateManipulator, mAccel) == 0xA0, "CRotateManipulator::mAccel offset must be 0xA0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mAccel) == 0xA0, "CRotateManipulator::mAccel offset must be 0xA0");
+  FAF_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mFollowBone) == 0xA4,
     "CRotateManipulator::mFollowBone offset must be 0xA4"
   );
-  static_assert(sizeof(CRotateManipulator) == 0xA8, "CRotateManipulator size must be 0xA8");
+  FAF_LAYOUT_ASSERT(sizeof(CRotateManipulator) == 0xA8, "CRotateManipulator size must be 0xA8");
 
   /**
    * VFTABLE: 0x00E22B30
@@ -251,7 +257,7 @@ namespace moho
     static CRotateManipulatorTypeInfo* ConfigureDtorCallbacks(CRotateManipulatorTypeInfo* typeInfo);
   };
 
-  static_assert(sizeof(CRotateManipulatorTypeInfo) == 0x64, "CRotateManipulatorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CRotateManipulatorTypeInfo) == 0x64, "CRotateManipulatorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00643D80 (FUN_00643D80, cfunc_CreateRotator)
@@ -407,7 +413,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CRotateManipulator>) == 0x08,
     "CScrLuaMetatableFactory<CRotateManipulator> size must be 0x8"
   );

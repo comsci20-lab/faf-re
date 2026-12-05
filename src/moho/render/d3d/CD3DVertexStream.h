@@ -88,9 +88,9 @@ namespace moho
     BufferHandle mBuffer;                   // +0x1C
   };
 
-  static_assert(sizeof(CD3DVertexStream::BufferHandle) == 0x08, "CD3DVertexStream::BufferHandle size must be 0x08");
-  static_assert(offsetof(CD3DVertexStream, mDevice) == 0x04, "CD3DVertexStream::mDevice offset must be 0x04");
-  static_assert(offsetof(CD3DVertexStream, mContext) == 0x08, "CD3DVertexStream::mContext offset must be 0x08");
-  static_assert(offsetof(CD3DVertexStream, mBuffer) == 0x1C, "CD3DVertexStream::mBuffer offset must be 0x1C");
-  static_assert(sizeof(CD3DVertexStream) == 0x24, "CD3DVertexStream size must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DVertexStream::BufferHandle) == 0x08, "CD3DVertexStream::BufferHandle size must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mDevice) == 0x04, "CD3DVertexStream::mDevice offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mContext) == 0x08, "CD3DVertexStream::mContext offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mBuffer) == 0x1C, "CD3DVertexStream::mBuffer offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DVertexStream) == 0x24, "CD3DVertexStream size must be 0x24");
 } // namespace moho

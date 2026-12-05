@@ -2,6 +2,7 @@
 #include "platform/Interlocked.h"
 #include "EntityDb.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <list>
 #include <limits>
@@ -20,6 +21,7 @@
 #include "gpg/core/reflection/Reflection.h"
 #include "Entity.h"
 #include "legacy/containers/Tree.h"
+#include "moho/console/CConCommand.h"
 #include "moho/containers/BVIntSet.h"
 #include "moho/entity/Prop.h"
 #include "moho/command/SSTITarget.h"
@@ -127,20 +129,20 @@ namespace moho
       return lhs.mBoundedTick < rhs.mBoundedTick;
     }
   };
-  static_assert(sizeof(CEntityDbBoundedPropQueueNode) == 0x14, "CEntityDbBoundedPropQueueNode size must be 0x14");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueueNode) == 0x14, "CEntityDbBoundedPropQueueNode size must be 0x14");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mPriority) == 0x00,
     "CEntityDbBoundedPropQueueNode::mPriority offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mBoundedTick) == 0x04,
     "CEntityDbBoundedPropQueueNode::mBoundedTick offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mOwnerLink) == 0x08,
     "CEntityDbBoundedPropQueueNode::mOwnerLink offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mHandleId) == 0x10,
     "CEntityDbBoundedPropQueueNode::mHandleId offset must be 0x10"
   );
@@ -385,7 +387,7 @@ namespace
     BackRefListNode* next;
     BackRefListNode** backRef;
   };
-  static_assert(sizeof(BackRefListNode) == 0x08, "BackRefListNode size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(BackRefListNode) == 0x08, "BackRefListNode size must be 0x08");
 
   struct BackRefListOwner
   {
@@ -393,7 +395,7 @@ namespace
     BackRefListNode* head;
     std::uint32_t size;
   };
-  static_assert(sizeof(BackRefListOwner) == 0x0C, "BackRefListOwner size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(BackRefListOwner) == 0x0C, "BackRefListOwner size must be 0x0C");
 
   void PurgeRegisteredEntitySets(
     moho::EntityDB& entityDb
@@ -483,7 +485,7 @@ namespace
       Finish();
     }
   };
-  static_assert(sizeof(EntityDbTypeInfo) == 0x64, "EntityDbTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EntityDbTypeInfo) == 0x64, "EntityDbTypeInfo size must be 0x64");
 
   /**
    * Address: 0x006848C0 (FUN_006848C0, EntityDBTypeInfo non-deleting cleanup body)
@@ -659,7 +661,7 @@ namespace
      */
     static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
   };
-  static_assert(sizeof(EntityDbIdPoolMapTypeInfo) == 0x64, "EntityDbIdPoolMapTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EntityDbIdPoolMapTypeInfo) == 0x64, "EntityDbIdPoolMapTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00688FA0 (FUN_00688FA0, EntityDbIdPoolMapTypeInfo non-deleting cleanup body)
@@ -1050,7 +1052,94 @@ namespace moho
     const std::uint32_t entityId = requestedFamilySourceBits | serial;
     UpdateEntityCountStats(entityId, 1u);
     (void)mAllUnits.insert(std::pair<const std::uint32_t, Entity*>(entityId, nullptr));
+    if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
+      flat->Insert(entityId, nullptr);
+    }
     return entityId;
+  }
+
+  bool sim_EntityFlatLists = true;
+  TConVar<bool> gTConVar_sim_EntityFlatLists(
+    "sim_EntityFlatLists",
+    "Walks over all units and recon blips read flat lists instead of the entity-id tree (same order).",
+    &sim_EntityFlatLists
+  );
+
+  std::size_t CEntityFlatList::PlaceOf(
+    const std::uint32_t id
+  ) const
+  {
+    return static_cast<std::size_t>(std::ranges::lower_bound(mEntries, id, {}, &SEntry::mId) - mEntries.begin());
+  }
+
+  std::size_t CEntityFlatList::PlaceAfter(
+    const std::uint32_t id
+  ) const
+  {
+    return static_cast<std::size_t>(std::ranges::upper_bound(mEntries, id, {}, &SEntry::mId) - mEntries.begin());
+  }
+
+  void CEntityFlatList::Insert(
+    const std::uint32_t id,
+    Entity* const entity
+  )
+  {
+    const std::size_t place = PlaceOf(id);
+    if (place < mEntries.size() && mEntries[place].mId == id) {
+      return; // the tree keeps its entry too
+    }
+    ++mVersion;
+    mEntries.insert(mEntries.begin() + static_cast<std::ptrdiff_t>(place), SEntry{id, entity});
+  }
+
+  void CEntityFlatList::Assign(
+    const std::uint32_t id,
+    Entity* const entity
+  )
+  {
+    if (const std::size_t place = PlaceOf(id); place < mEntries.size() && mEntries[place].mId == id) {
+      mEntries[place].mEntity = entity;
+    }
+  }
+
+  void CEntityFlatList::Erase(
+    const std::uint32_t id
+  )
+  {
+    if (const std::size_t place = PlaceOf(id); place < mEntries.size() && mEntries[place].mId == id) {
+      ++mVersion;
+      mEntries.erase(mEntries.begin() + static_cast<std::ptrdiff_t>(place));
+    }
+  }
+
+  CEntityFlatList* EntityDB::FlatListOf(
+    const std::uint32_t id
+  ) noexcept
+  {
+#if FAF_RETAIL_LAYOUT
+    (void)id;
+    return nullptr;
+#else
+    switch (id >> 28) {
+    case 0x0u:
+      return &mFlatUnits;
+    case 0x3u:
+      return &mFlatBlips;
+    default:
+      return nullptr;
+    }
+#endif
+  }
+
+  void EntityDB::StoreEntity(
+    const std::uint32_t id,
+    Entity* const entity
+  )
+  {
+    mAllUnits.find(id)->second = entity;
+    if (CEntityFlatList* const flat = FlatListOf(id); flat != nullptr) {
+      flat->Assign(id, entity);
+    }
   }
 
   /**
@@ -1069,6 +1158,9 @@ namespace moho
     UpdateEntityCountStats(releasedId, static_cast<std::uint32_t>(-1));
 
     (void)mAllUnits.erase(mAllUnits.find(releasedId));
+    if (CEntityFlatList* const flat = FlatListOf(releasedId); flat != nullptr) {
+      flat->Erase(releasedId);
+    }
 
     IdPool& pool = mIdPoolTree[releasedId & kEntityIdFamilySourceMaskRaw];
     return pool.QueueReleasedLowId(releasedId & kEntityIdSerialMask);
@@ -1391,6 +1483,9 @@ namespace moho
 
       Entity* const entity = ReadOwnedEntityPointer(archive);
       (void)mAllUnits.insert({entityId, entity});
+      if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
+        flat->Insert(entityId, entity);
+      }
     }
   }
 

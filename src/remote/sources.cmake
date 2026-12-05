@@ -32,6 +32,7 @@ set(FAF_REMOTE_SOURCES
   remote/wire/LuaSyncLane.cpp
   remote/wire/BitStream.cpp
   remote/wire/CommandLane.cpp
+  remote/wire/DecalSoundLanes.cpp
   remote/wire/EffectLane.cpp
   remote/wire/EntityFrame.cpp
   remote/wire/IntelGridDelta.cpp

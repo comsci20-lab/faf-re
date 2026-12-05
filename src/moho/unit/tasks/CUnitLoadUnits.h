@@ -114,31 +114,37 @@ namespace moho
     std::uint8_t mPadding83_87[5];           // 0x83
   };
 
-  static_assert(sizeof(CUnitLoadUnits) == 0x88, "CUnitLoadUnits size must be 0x88");
-  static_assert(offsetof(CUnitLoadUnits, mPickupQueue) == 0x30, "CUnitLoadUnits::mPickupQueue offset must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitLoadUnits) == 0x88, "CUnitLoadUnits size must be 0x88");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitLoadUnits, mPickupQueue) == 0x30, "CUnitLoadUnits::mPickupQueue offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mRequestedUnits) == 0x40,
     "CUnitLoadUnits::mRequestedUnits offset must be 0x40"
   );
-  static_assert(offsetof(CUnitLoadUnits, mPickupCenter) == 0x68, "CUnitLoadUnits::mPickupCenter offset must be 0x68");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitLoadUnits, mPickupCenter) == 0x68,
+    "CUnitLoadUnits::mPickupCenter offset must be 0x68"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mReadyUnitCount) == 0x74,
     "CUnitLoadUnits::mReadyUnitCount offset must be 0x74"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mLoadedUnitCount) == 0x78,
     "CUnitLoadUnits::mLoadedUnitCount offset must be 0x78"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mProcessingTicks) == 0x7C,
     "CUnitLoadUnits::mProcessingTicks offset must be 0x7C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mIsStagingPlatform) == 0x80,
     "CUnitLoadUnits::mIsStagingPlatform offset must be 0x80"
   );
-  static_assert(offsetof(CUnitLoadUnits, mIsTeleporter) == 0x81, "CUnitLoadUnits::mIsTeleporter offset must be 0x81");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitLoadUnits, mIsTeleporter) == 0x81,
+    "CUnitLoadUnits::mIsTeleporter offset must be 0x81"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mCompletedSuccessfully) == 0x82,
     "CUnitLoadUnits::mCompletedSuccessfully offset must be 0x82"
   );

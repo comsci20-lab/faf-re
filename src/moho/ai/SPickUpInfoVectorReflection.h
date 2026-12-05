@@ -85,7 +85,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RVectorType_SPickUpInfo) == 0x68, "RVectorType_SPickUpInfo size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RVectorType_SPickUpInfo) == 0x68, "RVectorType_SPickUpInfo size must be 0x68");
 } // namespace gpg
 
 namespace moho

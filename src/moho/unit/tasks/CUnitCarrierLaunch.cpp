@@ -397,15 +397,15 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc;
     gpg::RType::save_func_t mSerSaveFunc;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLaunchSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "CUnitCarrierLaunchSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLaunchSerializerHelperNode, mSerSaveFunc) == 0x10,
     "CUnitCarrierLaunchSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CUnitCarrierLaunchSerializerHelperNode) == 0x14,
     "CUnitCarrierLaunchSerializerHelperNode size must be 0x14"
   );

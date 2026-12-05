@@ -1199,6 +1199,20 @@ select:disabled {
   color: var(--seraphim);
 }
 
+.seat-profile {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.country-flag {
+  margin-right: 0.4em;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
 .seat-uid {
   font-size: 0.76rem;
   color: var(--muted);

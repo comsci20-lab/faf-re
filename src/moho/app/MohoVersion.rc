@@ -35,6 +35,10 @@ BEGIN
       VALUE "OriginalFilename", FAF_EXE_NAME
       VALUE "ProductName", "faf-re"
       VALUE "ProductVersion", FAF_BUILD_SHOWN
+      // The FAF game versions this build's replay parity checks play, "3835,3840"
+      // (cmake/FafBuildInfo.cmake): a launcher can tell from the file whether this build was
+      // tested on the game version FAF plays.
+      VALUE "FafTestedGameVersions", FAF_TESTED_GAME_VERSIONS
     END
   END
   BLOCK "VarFileInfo"

@@ -110,13 +110,13 @@ namespace gpg::gal
     std::uint32_t colorWriteEnable_ = 0x0F;    // +0x08
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D9, stateManager_) == 0x04,
     "PipelineStateD3D9::stateManager_ offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PipelineStateD3D9, colorWriteEnable_) == 0x08,
     "PipelineStateD3D9::colorWriteEnable_ offset must be 0x08"
   );
-  static_assert(sizeof(PipelineStateD3D9) == 0x0C, "PipelineStateD3D9 size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(PipelineStateD3D9) == 0x0C, "PipelineStateD3D9 size must be 0x0C");
 } // namespace gpg::gal

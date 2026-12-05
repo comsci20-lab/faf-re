@@ -98,8 +98,11 @@ namespace
       return CoverageAt(cellX, cellZ) != 0 ? color : 0u;
     }
   };
-  static_assert(sizeof(ReconCoverageDecalPass) == 0x0C, "ReconCoverageDecalPass size must be 0x0C");
-  static_assert(offsetof(ReconCoverageDecalPass, color) == 0x08, "ReconCoverageDecalPass::color offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(ReconCoverageDecalPass) == 0x0C, "ReconCoverageDecalPass size must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ReconCoverageDecalPass, color) == 0x08,
+    "ReconCoverageDecalPass::color offset must be 0x08"
+  );
 
   /**
    * Address: 0x0064F400 (FUN_0064F400, sub_64F400)

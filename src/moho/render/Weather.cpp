@@ -1,0 +1,532 @@
+#include "moho/render/Weather.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+#include "gpg/core/utils/Logging.h"
+#include "gpg/gal/Device.hpp"
+#include "gpg/gal/DeviceContext.hpp"
+#include "gpg/gal/GpuDriven.h"
+#include "gpg/gal/RenderProfiler.h"
+#include "moho/console/CConCommand.h"
+#include "moho/math/VMatrix4.h"
+#include "moho/render/BoundDepthSupport.h"
+#include "moho/render/SkyDome.h"
+#include "moho/render/WeatherShader.h"
+#include "moho/render/camera/EyeRelative.h"
+#include "moho/render/camera/GeomCamera3.h"
+#include "moho/sim/CWldMap.h"
+#include "moho/sim/STIMap.h"
+
+namespace moho
+{
+  int ren_Weather = 0;
+  float ren_WeatherRampSeconds = 60.0f;
+  float ren_WeatherAmount = 1.0f;
+
+  namespace
+  {
+    TConVar<int> gTConVar_ren_Weather(
+      "ren_Weather",
+      "Direct3D 12 and Vulkan: weather drawn by this client on any map: 1 rain, 2 snow, 3 storm (heavy rain with "
+      "lightning), 0 none (default). Wet ground and snow fade over ren_WeatherRampSeconds after it stops.",
+      &ren_Weather
+    );
+    TConVar<float> gTConVar_ren_WeatherRampSeconds(
+      "ren_WeatherRampSeconds",
+      "ren_Weather: seconds of wall-clock time for the ground to become fully wet or snowed over (60 the default); it "
+      "dries or thaws over twice that. 0 at once.",
+      &ren_WeatherRampSeconds
+    );
+    TConVar<float> gTConVar_ren_WeatherAmount(
+      "ren_WeatherAmount",
+      "ren_Weather: how many drops or flakes fall, 0.1 to 3 (1 the default).",
+      &ren_WeatherAmount
+    );
+
+    struct WeatherConstants
+    {
+      VMatrix4 viewProjection;
+      VMatrix4 inverseViewProjection;
+      float viewRect[4];
+      float eye[4];
+      float box[4];
+      float fall[4];
+      float particle[4];
+      float sun[4];
+      float sunColor[4];
+      float ambient[4];
+      float skyTint[4];
+      float grid[4];
+    };
+    static_assert(sizeof(WeatherConstants) == 288, "WeatherConstants matches the shader's cbuffer");
+
+    constexpr int kRain = 1;
+    constexpr int kSnow = 2;
+    constexpr int kStorm = 3;
+
+    /** Drops or flakes in the box at ren_WeatherAmount 1. */
+    constexpr std::uint32_t kRainParticles = 30000U;
+    constexpr std::uint32_t kSnowParticles = 16000U;
+
+    /** The scene's light from the map (as Atmosphere.cpp reads it), with the sky's colour for puddles. */
+    struct MapLight
+    {
+      float sun[3]{0.0f, 1.0f, 0.0f};
+      float sunColor[3]{1.0f, 1.0f, 1.0f};
+      float ambient[3]{0.3f, 0.3f, 0.3f};
+      float sky[3]{0.56f, 0.67f, 0.89f};
+    };
+  } // namespace
+
+  // Defined in moho/app/WxRuntimeTypes.cpp (0x007FA170).
+  [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
+
+  namespace
+  {
+    MapLight ReadMapLight()
+    {
+      MapLight light{};
+      IWldTerrainRes* const terrain = REN_GetTerrainRes();
+      if (terrain == nullptr) {
+        return light;
+      }
+      Wm3::Vector3f sun = terrain->GetSunDirection();
+      sun.Normalize();
+      const float multiplier = std::max(terrain->GetLightingMultiplier(), 0.0f);
+      const Wm3::Vector3f sunColor = terrain->GetSunColor();
+      const Wm3::Vector3f ambience = terrain->GetSunAmbience();
+      const SkyDome& dome = terrain->GetSkyDome();
+      light.sun[0] = sun.X();
+      light.sun[1] = sun.Y();
+      light.sun[2] = sun.Z();
+      // The map's light reaches display values of about this much on lit ground.
+      light.sunColor[0] = std::clamp(sunColor.X() * multiplier * 0.5f, 0.0f, 1.0f);
+      light.sunColor[1] = std::clamp(sunColor.Y() * multiplier * 0.5f, 0.0f, 1.0f);
+      light.sunColor[2] = std::clamp(sunColor.Z() * multiplier * 0.5f, 0.0f, 1.0f);
+      light.ambient[0] = std::clamp(ambience.X() + 0.2f, 0.0f, 1.0f);
+      light.ambient[1] = std::clamp(ambience.Y() + 0.2f, 0.0f, 1.0f);
+      light.ambient[2] = std::clamp(ambience.Z() + 0.2f, 0.0f, 1.0f);
+      light.sky[0] = dome.mHorizonColor.X();
+      light.sky[1] = dome.mHorizonColor.Y();
+      light.sky[2] = dome.mHorizonColor.Z();
+      return light;
+    }
+  } // namespace
+
+  Weather& Weather::Get()
+  {
+    static Weather sWeather;
+    return sWeather;
+  }
+
+  bool Weather::IsSupported()
+  {
+    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    if (device == nullptr) {
+      return false;
+    }
+    if (device != mDevice) {
+      const float wetness = mWetness;
+      const float snow = mSnow;
+      *this = Weather();
+      mWetness = wetness;
+      mSnow = snow;
+      mDevice = device;
+      constexpr std::uint32_t kNeeded = gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute;
+      if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
+        gpg::gal::GpuProgramDesc surface{};
+        surface.name = "WeatherSurface";
+        surface.source = kWeatherShaderSource;
+        surface.sourceBytes = sizeof(kWeatherShaderSource) - 1U;
+        surface.computeEntry = "SurfaceCS";
+        mSurface = device->CreateGpuProgram(surface);
+        surface.name = "WeatherFieldInfo";
+        surface.computeEntry = "FieldInfoCS";
+        mFieldInfoProgram = device->CreateGpuProgram(surface);
+        surface.name = "WeatherWaterRain";
+        surface.computeEntry = "WaterRainCS";
+        mWaterRain = device->CreateGpuProgram(surface);
+
+        gpg::gal::GpuProgramDesc composite{};
+        composite.name = "WeatherComposite";
+        composite.source = kWeatherShaderSource;
+        composite.sourceBytes = sizeof(kWeatherShaderSource) - 1U;
+        composite.vertexEntry = "SurfaceCompositeVS";
+        composite.pixelEntry = "SurfaceCompositePS";
+        composite.blend = gpg::gal::GpuBlend::AlphaBlend;
+        composite.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
+        composite.depthTest = false;
+        composite.depthWrite = false;
+        composite.cullBackFaces = false;
+        mComposite = device->CreateGpuProgram(composite);
+        gpg::gal::GpuProgramDesc specular = composite;
+        specular.name = "WeatherSpecular";
+        specular.pixelEntry = "SurfaceSpecularPS";
+        specular.blend = gpg::gal::GpuBlend::Additive;
+        mSpecular = device->CreateGpuProgram(specular);
+
+        gpg::gal::GpuProgramDesc precipitation = composite;
+        precipitation.name = "WeatherPrecipitation";
+        precipitation.vertexEntry = "PrecipitationVS";
+        precipitation.pixelEntry = "PrecipitationPS";
+        precipitation.depthTest = true; // terrain and units hide what falls behind them
+        precipitation.depthWrite = false;
+        mPrecipitation = device->CreateGpuProgram(precipitation);
+
+        gpg::gal::GpuBufferDesc heights{};
+        heights.name = "WeatherHeights";
+        heights.stride = sizeof(std::uint32_t);
+        heights.capacity = 1U;
+        mHeights = device->CreateGpuBuffer(heights);
+        if (mHeights != nullptr) {
+          const std::uint32_t zero = 0U;
+          device->UpdateGpuBuffer(*mHeights, 0U, 1U, &zero);
+        }
+        gpg::gal::GpuBufferDesc info{};
+        info.name = "WeatherFieldInfo";
+        info.stride = 2U * sizeof(std::uint32_t);
+        info.capacity = 1U;
+        mFieldInfo = device->CreateGpuBuffer(info);
+        if (mFieldInfo != nullptr) {
+          const std::uint32_t flat[2] = {0U, 0U};
+          device->UpdateGpuBuffer(*mFieldInfo, 0U, 1U, flat);
+        }
+      }
+      mSupported = mSurface != nullptr && mWaterRain != nullptr && mFieldInfoProgram != nullptr &&
+        mComposite != nullptr && mSpecular != nullptr && mPrecipitation != nullptr && mHeights != nullptr;
+      if (mSupported) {
+        gpg::Logf("Weather: rain, snow and storms available on this renderer (ren_Weather %d)", ren_Weather);
+      }
+    }
+    return mSupported;
+  }
+
+  bool Weather::IsActive()
+  {
+    if (ren_Weather <= 0 && mWetness <= 0.0f && mSnow <= 0.0f) {
+      mLastSeconds = -1.0;
+      return false;
+    }
+    if (!IsSupported()) {
+      return false;
+    }
+    Advance();
+    return true;
+  }
+
+  void Weather::Advance()
+  {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (mLastSeconds < 0.0) {
+      mLastSeconds = now;
+      mNextFlash = now + 3.0;
+    }
+    const double elapsed = std::clamp(now - mLastSeconds, 0.0, 0.25);
+    if (elapsed <= 0.0) {
+      return; // the second view of a frame
+    }
+    mLastSeconds = now;
+    mSeconds += elapsed;
+
+    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    const float ramp = std::max(ren_WeatherRampSeconds, 0.0f);
+    const float rise = ramp <= 0.0f ? 1.0f : static_cast<float>(elapsed) / ramp;
+    const float fall = ramp <= 0.0f ? 1.0f : static_cast<float>(elapsed) / (2.0f * ramp);
+    const bool raining = kind == kRain || kind == kStorm;
+    mWetness = std::clamp(mWetness + (raining ? rise : -fall), 0.0f, 1.0f);
+    mSnow = std::clamp(mSnow + (kind == kSnow ? rise : -fall), 0.0f, 1.0f);
+
+    // Lightning: a flash every 5 to 14 seconds in a storm, with a second flicker.
+    mFlash = std::max(0.0f, mFlash - static_cast<float>(elapsed) * 5.0f);
+    if (kind == kStorm && now >= mNextFlash) {
+      mFlash = 1.0f;
+      std::uniform_real_distribution<double> gap(5.0, 14.0);
+      mNextFlash = now + gap(mRandom);
+    }
+  }
+
+  void Weather::PrepareHeights()
+  {
+    IWldTerrainRes* const terrain = REN_GetTerrainRes();
+    if (terrain == nullptr || terrain->mMap == nullptr) {
+      return;
+    }
+    CHeightField* const field = terrain->mMap->mHeightField.get();
+    if (field == nullptr || field->Width() < 2 || field->Height() < 2) {
+      return;
+    }
+    // The revision moves on every terrain change and map load (as Atmosphere.cpp uses it); the whole field is
+    // packed again, which a building's flattened ground does now and then.
+    const std::uint64_t revision = HeightFieldRevision(field);
+    if (field == mHeightsField && revision == mHeightsRevision) {
+      return;
+    }
+    const std::size_t samples = static_cast<std::size_t>(field->Width()) * static_cast<std::size_t>(field->Height());
+    const std::uint16_t* const heights = field->GetArrayAt(0, 0);
+    std::vector<std::uint32_t> packed((samples + 1U) / 2U, 0U);
+    for (std::size_t index = 0; index < samples; ++index) {
+      packed[index >> 1U] |= static_cast<std::uint32_t>(heights[index]) << ((index & 1U) * 16U);
+    }
+    gpg::gal::GpuBufferDesc desc{};
+    desc.name = "WeatherHeights";
+    desc.stride = sizeof(std::uint32_t);
+    desc.capacity = static_cast<std::uint32_t>(packed.size());
+    std::shared_ptr<gpg::gal::GpuBuffer> buffer = mDevice->CreateGpuBuffer(desc);
+    if (buffer == nullptr) {
+      return;
+    }
+    mDevice->UpdateGpuBuffer(*buffer, 0U, desc.capacity, packed.data());
+    mHeights = buffer;
+    mHeightsField = field;
+    mHeightsRevision = revision;
+    mFieldWidth = field->Width();
+    mFieldHeight = field->Height();
+
+    // The slope and hollowness grid, from the new heights.
+    const auto across = static_cast<std::uint32_t>((mFieldWidth + 1) / 2);
+    const auto down = static_cast<std::uint32_t>((mFieldHeight + 1) / 2);
+    gpg::gal::GpuBufferDesc infoDesc{};
+    infoDesc.name = "WeatherFieldInfo";
+    infoDesc.stride = 2U * sizeof(std::uint32_t);
+    infoDesc.capacity = across * down;
+    infoDesc.shaderWrite = true;
+    mFieldInfo = mDevice->CreateGpuBuffer(infoDesc);
+    if (mFieldInfo != nullptr) {
+      WeatherConstants constants{};
+      constants.grid[0] = static_cast<float>(mFieldWidth);
+      constants.grid[1] = static_cast<float>(mFieldHeight);
+      gpg::gal::GpuDispatch dispatch{};
+      dispatch.program = mFieldInfoProgram.get();
+      dispatch.bindings.constants = &constants;
+      dispatch.bindings.constantBytes = sizeof(constants);
+      dispatch.bindings.readBuffers[1] = mHeights.get();
+      dispatch.bindings.writeBuffers[1] = mFieldInfo.get();
+      dispatch.groupsX = (across + 7U) / 8U;
+      dispatch.groupsY = (down + 7U) / 8U;
+      mDevice->DispatchGpuProgram(dispatch);
+    }
+  }
+
+  void Weather::RenderSurface(
+    const GeomCamera3& camera,
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  )
+  {
+    if (!mSupported || width < 1 || height < 1) {
+      return;
+    }
+    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    const float dim = kind == kStorm ? 0.22f : kind == kRain ? 0.12f : 0.0f;
+    if (mWetness <= 0.0f && mSnow <= 0.0f && mFlash <= 0.0f && dim <= 0.0f) {
+      return;
+    }
+    const gpg::gal::RenderProfileScope profile("WeatherSurface"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    PrepareHeights();
+    const std::uint32_t needed = static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(height) * 2U;
+    if (mSurfaceBuffer == nullptr || needed > mSurfaceCapacity) {
+      gpg::gal::GpuBufferDesc desc{};
+      desc.name = "WeatherSurface";
+      desc.stride = sizeof(std::uint32_t);
+      desc.capacity = needed;
+      desc.shaderWrite = true;
+      mSurfaceBuffer = mDevice->CreateGpuBuffer(desc);
+      mSurfaceCapacity = mSurfaceBuffer != nullptr ? needed : 0U;
+      if (mSurfaceBuffer == nullptr) {
+        return;
+      }
+    }
+    const MapLight light = ReadMapLight();
+    WeatherConstants constants{};
+    constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
+    constants.viewRect[0] = static_cast<float>(x);
+    constants.viewRect[1] = static_cast<float>(y);
+    constants.viewRect[2] = static_cast<float>(width);
+    constants.viewRect[3] = static_cast<float>(height);
+    constants.eye[0] = camera.inverseView.r[3].x;
+    constants.eye[1] = camera.inverseView.r[3].y;
+    constants.eye[2] = camera.inverseView.r[3].z;
+    std::copy(light.sun, light.sun + 3, constants.sun);
+    constants.sun[3] = mFlash;
+    std::copy(light.sunColor, light.sunColor + 3, constants.sunColor);
+    constants.sunColor[3] = mWetness;
+    std::copy(light.ambient, light.ambient + 3, constants.ambient);
+    constants.ambient[3] = mSnow;
+    std::copy(light.sky, light.sky + 3, constants.skyTint);
+    constants.skyTint[3] = dim;
+    constants.fall[3] = kind == kRain || kind == kStorm
+      ? std::max(static_cast<float>(std::fmod(mSeconds, 3600.0)), 1.0e-3f)
+      : 0.0f; // the rain rings' clock; 0: no rings
+    constants.grid[0] = static_cast<float>(mFieldWidth);
+    constants.grid[1] = static_cast<float>(mFieldHeight);
+    IWldTerrainRes* const terrain = REN_GetTerrainRes();
+    constants.box[0] = (terrain != nullptr && terrain->IsWaterEnabled()) ? terrain->GetWaterElevation() : -1.0e9f;
+
+    static_assert(sizeof(constants) == sizeof(mLastSurface), "the kept constants fit");
+    std::memcpy(mLastSurface, static_cast<const void*>(&constants), sizeof(constants));
+    mLastSurfaceValid = true;
+
+    gpg::gal::GpuDispatch dispatch{};
+    dispatch.program = mSurface.get();
+    dispatch.bindings.constants = &constants;
+    dispatch.bindings.constantBytes = sizeof(constants);
+    dispatch.bindings.writeBuffers[0] = mSurfaceBuffer.get();
+    dispatch.bindings.readBuffers[1] = mHeights.get();
+    dispatch.bindings.readBuffers[2] = mFieldInfo.get();
+    dispatch.bindings.readBoundDepth = true;
+    dispatch.groupsX = (static_cast<std::uint32_t>(width) + 7U) / 8U;
+    dispatch.groupsY = (static_cast<std::uint32_t>(height) + 7U) / 8U;
+    mDevice->DispatchGpuProgram(dispatch);
+
+    gpg::gal::GpuDrawCall draw{};
+    draw.program = mComposite.get();
+    draw.bindings.constants = &constants;
+    draw.bindings.constantBytes = sizeof(constants);
+    draw.bindings.readBuffers[0] = mSurfaceBuffer.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
+    if (mWetness > 0.0f) {
+      draw.program = mSpecular.get();
+      mDevice->DrawGpuProgram(draw);
+    }
+  }
+
+  void Weather::RenderWaterRain(
+    const GeomCamera3& camera
+  )
+  {
+    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    if (
+      !mSupported || !mLastSurfaceValid || mSurfaceBuffer == nullptr || (kind != kRain && kind != kStorm) ||
+      mWetness <= 0.0f
+    ) {
+      return;
+    }
+    WeatherConstants constants{};
+    std::memcpy(static_cast<void*>(&constants), mLastSurface, sizeof(constants));
+    if (constants.box[0] <= -1.0e8f) {
+      return; // no water on this map
+    }
+    const gpg::gal::RenderProfileScope profile("WeatherWaterRain"); // FAF instrumentation
+    constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
+    gpg::gal::GpuDispatch dispatch{};
+    dispatch.program = mWaterRain.get();
+    dispatch.bindings.constants = &constants;
+    dispatch.bindings.constantBytes = sizeof(constants);
+    dispatch.bindings.writeBuffers[0] = mSurfaceBuffer.get();
+    dispatch.bindings.readBuffers[1] = mHeights.get();
+    dispatch.bindings.readBoundDepth = true;
+    const auto width = static_cast<std::uint32_t>(constants.viewRect[2]);
+    const auto height = static_cast<std::uint32_t>(constants.viewRect[3]);
+    dispatch.groupsX = (width + 7U) / 8U;
+    dispatch.groupsY = (height + 7U) / 8U;
+    mDevice->DispatchGpuProgram(dispatch);
+
+    gpg::gal::GpuDrawCall draw{};
+    draw.program = mSpecular.get();
+    draw.bindings.constants = &constants;
+    draw.bindings.constantBytes = sizeof(constants);
+    draw.bindings.readBuffers[0] = mSurfaceBuffer.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
+  }
+
+  void Weather::RenderPrecipitation(
+    const GeomCamera3& camera,
+    const float zoom,
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  )
+  {
+    const int kind = std::clamp(ren_Weather, 0, kStorm);
+    if (!mSupported || kind == 0 || width < 1 || height < 1) {
+      return;
+    }
+    // Strategic zoom: the particles fade out between 450 and 800 units from the focus, so units stay readable.
+    const float show = std::clamp((800.0f - zoom) / 350.0f, 0.0f, 1.0f);
+    if (show <= 0.0f) {
+      return;
+    }
+    const gpg::gal::RenderProfileScope profile("WeatherPrecipitation"); // FAF instrumentation
+    const MapLight light = ReadMapLight();
+    const bool snow = kind == kSnow;
+
+    // The box: sized by the camera's distance to its focus, centred along the view, so drops look the same size on
+    // screen at every zoom and their count stays fixed.
+    const float size = std::clamp(zoom * 0.9f, 25.0f, 420.0f);
+    const gpg::gal::Matrix inverse = EyeRelativeInverseViewProjection(camera);
+    const float centre[4] = {
+      0.5f * inverse.r[2].x + inverse.r[3].x,
+      0.5f * inverse.r[2].y + inverse.r[3].y,
+      0.5f * inverse.r[2].z + inverse.r[3].z,
+      0.5f * inverse.r[2].w + inverse.r[3].w,
+    };
+    float forward[3] = {centre[0] / centre[3], centre[1] / centre[3], centre[2] / centre[3]};
+    const float length = std::sqrt(forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2]);
+    for (float& axis : forward) {
+      axis = length > 1.0e-6f ? axis / length : 0.0f;
+    }
+    const float eye[3] = {camera.inverseView.r[3].x, camera.inverseView.r[3].y, camera.inverseView.r[3].z};
+
+    WeatherConstants constants{};
+    constants.viewProjection = camera.viewProjection;
+    constants.viewRect[0] = static_cast<float>(x);
+    constants.viewRect[1] = static_cast<float>(y);
+    constants.viewRect[2] = static_cast<float>(width);
+    constants.viewRect[3] = static_cast<float>(height);
+    constants.eye[0] = eye[0];
+    constants.eye[1] = eye[1];
+    constants.eye[2] = eye[2];
+    constants.eye[3] = show;
+    for (int axis = 0; axis < 3; ++axis) {
+      constants.box[axis] = eye[axis] + forward[axis] * size * 0.6f - size * 0.5f;
+    }
+    constants.box[3] = size;
+    const float time = static_cast<float>(std::fmod(mSeconds, 3600.0));
+    if (snow) {
+      constants.fall[0] = 0.6f;
+      constants.fall[1] = -2.2f;
+      constants.fall[2] = 0.3f;
+    } else {
+      // Rain falls at about 9 m/s; a world unit is about 20 m, but the streaks read better faster on screen.
+      constants.fall[0] = kind == kStorm ? 4.0f : 1.5f;
+      constants.fall[1] = -32.0f;
+      constants.fall[2] = kind == kStorm ? 1.5f : 0.6f;
+    }
+    constants.fall[3] = time;
+    constants.particle[0] = snow ? 2.0f : 1.0f;
+    constants.particle[1] = snow ? 2.0f : 1.0f;
+    constants.particle[2] = 0.035f;
+    constants.particle[3] = snow ? 0.85f : (kind == kStorm ? 0.38f : 0.3f);
+    std::copy(light.sun, light.sun + 3, constants.sun);
+    constants.sun[3] = mFlash;
+    std::copy(light.sunColor, light.sunColor + 3, constants.sunColor);
+    std::copy(light.ambient, light.ambient + 3, constants.ambient);
+    std::copy(light.sky, light.sky + 3, constants.skyTint);
+    const float amount = std::clamp(ren_WeatherAmount, 0.1f, 3.0f) * (kind == kStorm ? 1.5f : 1.0f);
+    const auto count = static_cast<std::uint32_t>(static_cast<float>(snow ? kSnowParticles : kRainParticles) * amount);
+    constants.grid[0] = static_cast<float>(mFieldWidth);
+    constants.grid[1] = static_cast<float>(mFieldHeight);
+    constants.grid[2] = static_cast<float>(count);
+    constants.grid[3] = std::fabs(camera.projection.r[1].y);
+
+    gpg::gal::GpuDrawCall draw{};
+    draw.program = mPrecipitation.get();
+    draw.bindings.constants = &constants;
+    draw.bindings.constantBytes = sizeof(constants);
+    draw.vertexCountPerInstance = 6U;
+    draw.instanceCount = count;
+    mDevice->DrawGpuProgram(draw);
+  }
+} // namespace moho

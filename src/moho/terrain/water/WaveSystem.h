@@ -141,7 +141,7 @@ namespace moho
     float mStripCount = 1.0f;                    // +0x84 (default 1.0 when nil)
   };
 
-  static_assert(sizeof(WaveParameters) == 0x88, "WaveParameters size must be 0x88");
+  FAF_LAYOUT_ASSERT(sizeof(WaveParameters) == 0x88, "WaveParameters size must be 0x88");
 
   /**
    * Address: 0x008876F0 (FUN_008876F0, default constructor -- zero-initializes
@@ -223,7 +223,7 @@ namespace moho
     fa::vector<WaveParameters> mWaves; // +0x3C ("parameters")
   };
 
-  static_assert(sizeof(WavePattern) == 0x4C, "WavePattern size must be 0x4C");
+  FAF_LAYOUT_ASSERT(sizeof(WavePattern) == 0x4C, "WavePattern size must be 0x4C");
 
   class WaveGenerator
   {
@@ -430,13 +430,13 @@ namespace moho
     gpg::fastvector_n<WaveGenerator*, 100> mGeneratorCache; // +0xA8
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaveSystem, mSpatialMeshInstance) == 0x08,
     "WaveSystem::mSpatialMeshInstance offset must be 0x08"
   );
-  static_assert(offsetof(WaveSystem, mWaveGenerators) == 0x9C, "WaveSystem::mWaveGenerators offset must be 0x9C");
-  static_assert(offsetof(WaveSystem, mGeneratorCache) == 0xA8, "WaveSystem::mGeneratorCache offset must be 0xA8");
-  static_assert(sizeof(WaveSystem) == 0x248, "WaveSystem size must be 0x248");
+  FAF_LAYOUT_ASSERT(offsetof(WaveSystem, mWaveGenerators) == 0x9C, "WaveSystem::mWaveGenerators offset must be 0x9C");
+  FAF_LAYOUT_ASSERT(offsetof(WaveSystem, mGeneratorCache) == 0xA8, "WaveSystem::mGeneratorCache offset must be 0xA8");
+  FAF_LAYOUT_ASSERT(sizeof(WaveSystem) == 0x248, "WaveSystem size must be 0x248");
 
   struct WaveGeneratorLayoutVerifier
   {

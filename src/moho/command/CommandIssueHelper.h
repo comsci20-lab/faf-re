@@ -76,31 +76,31 @@ namespace moho
     UserCommandIssueLocalEvent(CmdId cmdId, ECommandIssueEvent type);
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mType) == 0x04,
     "UserCommandIssueLocalEvent::mType offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mUnits) == 0x08,
     "UserCommandIssueLocalEvent::mUnits offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mCount) == 0x14,
     "UserCommandIssueLocalEvent::mCount offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mTarget) == 0x18,
     "UserCommandIssueLocalEvent::mTarget offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mCommandType) == 0x30,
     "UserCommandIssueLocalEvent::mCommandType offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mCells) == 0x38,
     "UserCommandIssueLocalEvent::mCells offset must be 0x38"
   );
-  static_assert(sizeof(UserCommandIssueLocalEvent) == 0x50, "UserCommandIssueLocalEvent size must be 0x50");
+  FAF_LAYOUT_ASSERT(sizeof(UserCommandIssueLocalEvent) == 0x50, "UserCommandIssueLocalEvent size must be 0x50");
 
   /**
    * The UI's record of one issued command. It can be weakly referenced: the
@@ -161,37 +161,37 @@ namespace moho
     ~UserCommandIssueHelper() noexcept;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mConstantData) == 0x004,
     "UserCommandIssueHelper::mConstantData offset must be 0x004"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mVariableData) == 0x040,
     "UserCommandIssueHelper::mVariableData offset must be 0x040"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mReservedB0) == 0x0B0,
     "UserCommandIssueHelper::mReservedB0 offset must be 0x0B0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mDeleteWhenDue) == 0x0B1,
     "UserCommandIssueHelper::mDeleteWhenDue offset must be 0x0B1"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mVariableDataDirty) == 0x0B2,
     "UserCommandIssueHelper::mVariableDataDirty offset must be 0x0B2"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mDueSeqNo) == 0x0B4,
     "UserCommandIssueHelper::mDueSeqNo offset must be 0x0B4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mLocalQueue) == 0x0B8,
     "UserCommandIssueHelper::mLocalQueue offset must be 0x0B8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mCursorEntitySet) == 0x0CC,
     "UserCommandIssueHelper::mCursorEntitySet offset must be 0x0CC"
   );
-  static_assert(sizeof(UserCommandIssueHelper) == 0x0D8, "UserCommandIssueHelper size must be 0x0D8");
+  FAF_LAYOUT_ASSERT(sizeof(UserCommandIssueHelper) == 0x0D8, "UserCommandIssueHelper size must be 0x0D8");
 } // namespace moho

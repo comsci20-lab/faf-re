@@ -102,9 +102,9 @@ namespace moho
    */
   CSndVar* SND_FindOrCreateVariable(const fa::string& variableName);
 
-  static_assert(offsetof(CSndVar, mState) == 0x00, "CSndVar::mState offset must be 0x00");
-  static_assert(offsetof(CSndVar, mResolved) == 0x02, "CSndVar::mResolved offset must be 0x02");
-  static_assert(offsetof(CSndVar, mName) == 0x04, "CSndVar::mName offset must be 0x04");
-  static_assert(sizeof(CSndVar) == 0x20, "CSndVar size must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CSndVar, mState) == 0x00, "CSndVar::mState offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CSndVar, mResolved) == 0x02, "CSndVar::mResolved offset must be 0x02");
+  FAF_LAYOUT_ASSERT(offsetof(CSndVar, mName) == 0x04, "CSndVar::mName offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CSndVar) == 0x20, "CSndVar size must be 0x20");
 
 } // namespace moho

@@ -109,10 +109,10 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SOCellPosTypeInfo) == 0x64, "SOCellPosTypeInfo size must be 0x64");
-  static_assert(sizeof(SOCellPos) == 0x04, "SOCellPos size must be 0x04");
-  static_assert(offsetof(SOCellPos, x) == 0x00, "SOCellPos::x offset must be 0x00");
-  static_assert(offsetof(SOCellPos, z) == 0x02, "SOCellPos::z offset must be 0x02");
+  FAF_LAYOUT_ASSERT(sizeof(SOCellPosTypeInfo) == 0x64, "SOCellPosTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SOCellPos) == 0x04, "SOCellPos size must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SOCellPos, x) == 0x00, "SOCellPos::x offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SOCellPos, z) == 0x02, "SOCellPos::z offset must be 0x02");
 
   /**
    * Address: 0x0050AEB0 (FUN_0050AEB0, Moho::Invalid<Moho::SOCellPos>)

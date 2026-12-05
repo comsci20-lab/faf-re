@@ -58,35 +58,35 @@ namespace moho
     float mSunReflectionAmount{};  // +0x78  "sunReflectionAmount"
     float mSunGlow{};              // +0x7C  "SunGlow"
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaterShaderNumericState, mWaterLerp) == 0x0C,
     "WaterShaderNumericState::mWaterLerp offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaterShaderNumericState, mNormalRepeatRate) == 0x28,
     "WaterShaderNumericState::mNormalRepeatRate offset must be 0x28"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaterShaderNumericState, mNormal1Movement) == 0x38,
     "WaterShaderNumericState::mNormal1Movement offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaterShaderNumericState, mSunShininess) == 0x58,
     "WaterShaderNumericState::mSunShininess offset must be 0x58"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaterShaderNumericState, mSunDirection) == 0x60,
     "WaterShaderNumericState::mSunDirection offset must be 0x60"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaterShaderNumericState, mSunColor) == 0x6C,
     "WaterShaderNumericState::mSunColor offset must be 0x6C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WaterShaderNumericState, mSunGlow) == 0x7C,
     "WaterShaderNumericState::mSunGlow offset must be 0x7C"
   );
-  static_assert(sizeof(WaterShaderNumericState) == 0x80, "WaterShaderNumericState size must be 0x80");
+  FAF_LAYOUT_ASSERT(sizeof(WaterShaderNumericState) == 0x80, "WaterShaderNumericState size must be 0x80");
 
   /**
    * Water shader parameters and texture handles for the high-fidelity water
@@ -221,26 +221,26 @@ namespace moho
     void copy(const CWaterShaderProperties& rhs);
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWaterShaderProperties, mNumericState) == 0x04,
     "CWaterShaderProperties::mNumericState offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWaterShaderProperties, mShaderNames) == 0x84,
     "CWaterShaderProperties::mShaderNames offset must be 0x84"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWaterShaderProperties, mWaterCubemap) == 0xF4,
     "CWaterShaderProperties::mWaterCubemap offset must be 0xF4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWaterShaderProperties, mWaterRamp) == 0x110,
     "CWaterShaderProperties::mWaterRamp offset must be 0x110"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWaterShaderProperties, mTextures) == 0x12C,
     "CWaterShaderProperties::mTextures offset must be 0x12C"
   );
-  static_assert(sizeof(CWaterShaderProperties) == 0x15C, "CWaterShaderProperties size must be 0x15C");
+  FAF_LAYOUT_ASSERT(sizeof(CWaterShaderProperties) == 0x15C, "CWaterShaderProperties size must be 0x15C");
 
 } // namespace moho

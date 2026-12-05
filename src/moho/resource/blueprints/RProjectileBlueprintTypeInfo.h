@@ -68,5 +68,5 @@ namespace moho
    */
   void register_RProjectileBlueprintTypeInfo();
 
-  static_assert(sizeof(RProjectileBlueprintTypeInfo) == 0x64, "RProjectileBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RProjectileBlueprintTypeInfo) == 0x64, "RProjectileBlueprintTypeInfo size must be 0x64");
 } // namespace moho

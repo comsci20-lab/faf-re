@@ -116,7 +116,7 @@ namespace
     InvokeFn invoke;   // +0x00
     void* boundObject; // +0x04
   };
-  static_assert(sizeof(BoundThiscallInvoker) == 0x08, "BoundThiscallInvoker size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(BoundThiscallInvoker) == 0x08, "BoundThiscallInvoker size must be 0x08");
 
   /**
    * Address: 0x00541900 (FUN_00541900, FA), 0x1012F280 (MohoEngine)
@@ -286,7 +286,7 @@ const gpg::RIndexed* moho::RWeakPtrType<moho::IUnit>::IsPointer() const
 
 void moho::RWeakPtrType<moho::IUnit>::Init()
 {
-  static_assert(sizeof(moho::WeakPtr<moho::IUnit>) == 0x08, "moho::WeakPtr<moho::IUnit> is 0x08 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::WeakPtr<moho::IUnit>) == 0x08, "moho::WeakPtr<moho::IUnit> is 0x08 bytes on x86");
   size_ = sizeof(moho::WeakPtr<moho::IUnit>);
   version_ = 1;
   serLoadFunc_ = &LoadWeakPtrIUnit;
@@ -361,7 +361,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::WeakPtr<moho::IUnit>>::IsIndexed
 
 void gpg::RFastVectorType<moho::WeakPtr<moho::IUnit>>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::WeakPtr<moho::IUnit>>) == 0x10,
     "gpg::core::FastVectorInline<moho::WeakPtr<moho::IUnit>> is 0x10 bytes on x86"
   );

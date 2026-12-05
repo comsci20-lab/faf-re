@@ -63,8 +63,8 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RVectorType<moho::SBlackListInfo>) == 0x68, "RVectorType<SBlackListInfo> size must be 0x68");
-  static_assert(sizeof(fa::vector<moho::SBlackListInfo>) == 0x10, "fa::vector<SBlackListInfo> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(RVectorType<moho::SBlackListInfo>) == 0x68, "RVectorType<SBlackListInfo> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(fa::vector<moho::SBlackListInfo>) == 0x10, "fa::vector<SBlackListInfo> size must be 0x10");
 
   /**
    * Address: 0x006DE830 (FUN_006DE830, gpg::RRef_SBlackListInfo)

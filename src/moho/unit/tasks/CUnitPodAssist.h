@@ -139,9 +139,15 @@ namespace moho
     WeakPtr<Unit> mAssistTarget; // 0x34
   };
 
-  static_assert(sizeof(CUnitPodAssist) == 0x3C, "CUnitPodAssist size must be 0x3C");
-  static_assert(offsetof(CUnitPodAssist, mDispatchTask) == 0x30, "CUnitPodAssist::mDispatchTask offset must be 0x30");
-  static_assert(offsetof(CUnitPodAssist, mAssistTarget) == 0x34, "CUnitPodAssist::mAssistTarget offset must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitPodAssist) == 0x3C, "CUnitPodAssist size must be 0x3C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitPodAssist, mDispatchTask) == 0x30,
+    "CUnitPodAssist::mDispatchTask offset must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitPodAssist, mAssistTarget) == 0x34,
+    "CUnitPodAssist::mAssistTarget offset must be 0x34"
+  );
 } // namespace moho
 
 namespace gpg

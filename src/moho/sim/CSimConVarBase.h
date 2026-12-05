@@ -71,13 +71,13 @@ namespace moho
    */
   [[nodiscard]] std::uint32_t GetSimConVarIndexCounter() noexcept;
 
-  static_assert(sizeof(CSimConVarBase) == 0x10, "CSimConVarBase size must be 0x10");
-  static_assert(offsetof(CSimConVarBase, mName) == 0x04, "CSimConVarBase::mName offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CSimConVarBase) == 0x10, "CSimConVarBase size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CSimConVarBase, mName) == 0x04, "CSimConVarBase::mName offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(CSimConVarBase, mAllowWithoutCheats) == 0x08,
     "CSimConVarBase::mAllowWithoutCheats offset must be 0x08"
   );
-  static_assert(offsetof(CSimConVarBase, mIndex) == 0x0C, "CSimConVarBase::mIndex offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CSimConVarBase, mIndex) == 0x0C, "CSimConVarBase::mIndex offset must be 0x0C");
 
   template <typename T>
   class TSimConVar : public CSimConVarBase
@@ -172,20 +172,23 @@ namespace moho
   template <>
   CSimConVarInstanceBase* TSimConVar<fa::string>::CreateInstance();
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(TSimConVar<bool>, mDefaultValue) == 0x10,
     "TSimConVar<bool>::mDefaultValue offset must be 0x10"
   );
-  static_assert(offsetof(TSimConVar<int>, mDefaultValue) == 0x10, "TSimConVar<int>::mDefaultValue offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(TSimConVar<int>, mDefaultValue) == 0x10,
+    "TSimConVar<int>::mDefaultValue offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(TSimConVar<float>, mDefaultValue) == 0x10,
     "TSimConVar<float>::mDefaultValue offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(TSimConVar<std::uint8_t>, mDefaultValue) == 0x10,
     "TSimConVar<uint8_t>::mDefaultValue offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(TSimConVar<fa::string>, mDefaultValue) == 0x10,
     "TSimConVar<string>::mDefaultValue offset must be 0x10"
   );

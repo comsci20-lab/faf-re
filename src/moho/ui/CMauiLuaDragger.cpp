@@ -1,5 +1,44 @@
 #include "moho/ui/UiPrivate.h"
+#include "moho/entity/REntityBlueprint.h"
+#include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/sim/SFootprint.h"
+#include "moho/sim/SOCellPos.h"
+#include "moho/ui/UserQueueReorder.h"
 #include <utility>
+
+namespace
+{
+  /**
+   * Engine addition (`ui_FactoryPreOrders`): a planned factory's build order dropped back on its own cell is
+   * a click on the planned factory, which selects it (with shift, adds or removes it), as a click on any
+   * other part of it does (`SelectionDragger::DragRelease`). The order stays where it is.
+   */
+  [[nodiscard]] bool SelectPlannedFactoryOnOwnOrderClick(
+    moho::CWldSession& session,
+    const moho::CmdId commandId,
+    const Wm3::Vector3f& surfacePoint,
+    const moho::SMauiEventData& eventData
+  )
+  {
+    if (!moho::IsFactoryPreOrdersEnabled() || !moho::IsValidVector3f(surfacePoint)) {
+      return false;
+    }
+    moho::PlannedUnitProxy* const proxy =
+      moho::PlannedFactoryManager::Get().FindByBuildCommand(static_cast<std::int32_t>(commandId));
+    if (proxy == nullptr || proxy->mBlueprint == nullptr || proxy->mUserUnit == nullptr) {
+      return false;
+    }
+    const moho::SFootprint& footprint = proxy->mBlueprint->mFootprint;
+    const Wm3::Vec3f plannedAt{proxy->mPosition.x, proxy->mPosition.y, proxy->mPosition.z};
+    if (!(footprint.ToCellPos(surfacePoint) == footprint.ToCellPos(plannedAt))) {
+      return false;
+    }
+    moho::PlannedFactoryManager::SelectByClick(
+      session, *proxy, (std::to_underlying(eventData.mModifiers) & moho::MEM_Shift) != 0u
+    );
+    return true;
+  }
+} // namespace
 
 namespace
 {
@@ -337,8 +376,24 @@ void moho::UICommandDragger::DragRelease(
 )
 {
   const Wm3::Vector2f mousePos(eventData->mMousePos.x, eventData->mMousePos.y);
-  const Wm3::Vector3f surfacePoint = mCam->CameraScreenToSurface(mousePos);
-  moho::ProcessCommandDrag(surfacePoint, *mGraph, mCommandId, true);
+
+  // Engine addition (`ui_QueueReorder`): Alt held when the order is dropped on another order node
+  // reorders the queue instead of moving the order (moho/ui/UserQueueReorder.h). The drag preview
+  // goes back to the order's own position, as when a drag is cancelled.
+  const bool altHeld = (std::to_underlying(eventData->mModifiers) & moho::MEM_Alt) != 0u;
+  if (
+    altHeld &&
+    moho::QUEUE_DropCommandOnNode(*mSession, *mGraph, mCam->CameraGetView(), mousePos.x, mousePos.y, mCommandId)
+  ) {
+    moho::ReanchorCommandGraphDrawNode(*mGraph, mCommandId);
+  } else {
+    const Wm3::Vector3f surfacePoint = mCam->CameraScreenToSurface(mousePos);
+    if (SelectPlannedFactoryOnOwnOrderClick(*mSession, mCommandId, surfacePoint, *eventData)) {
+      moho::ReanchorCommandGraphDrawNode(*mGraph, mCommandId);
+    } else {
+      moho::ProcessCommandDrag(surfacePoint, *mGraph, mCommandId, true);
+    }
+  }
   func_OnCommandDragEnd(const_cast<moho::SMauiEventData*>(eventData), mCommandId, mSession->mState);
   delete this;
 }

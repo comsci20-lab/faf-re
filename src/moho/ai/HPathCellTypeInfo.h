@@ -43,7 +43,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(HPathCellTypeInfo) == 0x64, "HPathCellTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(HPathCellTypeInfo) == 0x64, "HPathCellTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDC610 (FUN_00BDC610, register_HPathCellTypeInfo)

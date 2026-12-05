@@ -67,5 +67,5 @@ namespace moho
     static void AddBase_RDebugOverlay(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(RDebugWeaponsTypeInfo) == 0xA8, "RDebugWeaponsTypeInfo size must be 0xA8");
+  FAF_LAYOUT_ASSERT(sizeof(RDebugWeaponsTypeInfo) == 0xA8, "RDebugWeaponsTypeInfo size must be 0xA8");
 } // namespace moho

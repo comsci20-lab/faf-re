@@ -61,7 +61,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  static_assert(sizeof(EntityCategoryTypeInfo) == 0x64, "EntityCategoryTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryTypeInfo) == 0x64, "EntityCategoryTypeInfo size must be 0x64");
 
   /** Address: 0x00BC9ED0 (FUN_00BC9ED0) */
   void register_EntityCategoryTypeInfoStartup();

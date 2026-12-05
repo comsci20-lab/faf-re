@@ -49,5 +49,5 @@ namespace moho
    */
   void register_CColPrimitiveBaseTypeInfo();
 
-  static_assert(sizeof(CColPrimitiveBaseTypeInfo) == 0x64, "CColPrimitiveBaseTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CColPrimitiveBaseTypeInfo) == 0x64, "CColPrimitiveBaseTypeInfo size must be 0x64");
 } // namespace moho

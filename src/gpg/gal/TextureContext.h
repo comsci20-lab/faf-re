@@ -99,13 +99,16 @@ namespace gpg::gal
     std::uint32_t reserved0x50_ = 0;          // +0x50
   };
 
-  static_assert(offsetof(TextureContext, source_) == 0x04, "TextureContext::source_ offset must be 0x04");
-  static_assert(offsetof(TextureContext, location_) == 0x08, "TextureContext::location_ offset must be 0x08");
-  static_assert(offsetof(TextureContext, dataBuffer_) == 0x24, "TextureContext::dataBuffer_ offset must be 0x24");
-  static_assert(sizeof(gpg::MemBuffer<const char>) == 0x10, "TextureContext data buffer size must be 0x10");
-  static_assert(offsetof(TextureContext, type_) == 0x34, "TextureContext::type_ offset must be 0x34");
-  static_assert(offsetof(TextureContext, mipmapLevels_) == 0x40, "TextureContext::mipmapLevels_ offset must be 0x40");
-  static_assert(offsetof(TextureContext, width_) == 0x48, "TextureContext::width_ offset must be 0x48");
-  static_assert(offsetof(TextureContext, height_) == 0x4C, "TextureContext::height_ offset must be 0x4C");
-  static_assert(sizeof(TextureContext) == 0x54, "TextureContext size must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(TextureContext, source_) == 0x04, "TextureContext::source_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(TextureContext, location_) == 0x08, "TextureContext::location_ offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(TextureContext, dataBuffer_) == 0x24, "TextureContext::dataBuffer_ offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(gpg::MemBuffer<const char>) == 0x10, "TextureContext data buffer size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(TextureContext, type_) == 0x34, "TextureContext::type_ offset must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(TextureContext, mipmapLevels_) == 0x40,
+    "TextureContext::mipmapLevels_ offset must be 0x40"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(TextureContext, width_) == 0x48, "TextureContext::width_ offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(TextureContext, height_) == 0x4C, "TextureContext::height_ offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(sizeof(TextureContext) == 0x54, "TextureContext size must be 0x54");
 } // namespace gpg::gal

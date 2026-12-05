@@ -140,19 +140,22 @@ namespace gpg::gal
     int contextFormatBackup_ = 0;                            // +0x70
   };
 
-  static_assert(offsetof(TextureD3D10, context_) == 0x04, "TextureD3D10::context_ offset must be 0x04");
-  static_assert(offsetof(TextureD3D10, texture_) == 0x58, "TextureD3D10::texture_ offset must be 0x58");
-  static_assert(offsetof(TextureD3D10, stagingTexture_) == 0x5C, "TextureD3D10::stagingTexture_ offset must be 0x5C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D10, context_) == 0x04, "TextureD3D10::context_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D10, texture_) == 0x58, "TextureD3D10::texture_ offset must be 0x58");
+  FAF_LAYOUT_ASSERT(
+    offsetof(TextureD3D10, stagingTexture_) == 0x5C,
+    "TextureD3D10::stagingTexture_ offset must be 0x5C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(TextureD3D10, shaderResourceView_) == 0x60,
     "TextureD3D10::shaderResourceView_ offset must be 0x60"
   );
-  static_assert(offsetof(TextureD3D10, lockActive_) == 0x64, "TextureD3D10::lockActive_ offset must be 0x64");
-  static_assert(offsetof(TextureD3D10, lockLevel_) == 0x68, "TextureD3D10::lockLevel_ offset must be 0x68");
-  static_assert(offsetof(TextureD3D10, lockHistory_) == 0x6C, "TextureD3D10::lockHistory_ offset must be 0x6C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D10, lockActive_) == 0x64, "TextureD3D10::lockActive_ offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D10, lockLevel_) == 0x68, "TextureD3D10::lockLevel_ offset must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(TextureD3D10, lockHistory_) == 0x6C, "TextureD3D10::lockHistory_ offset must be 0x6C");
+  FAF_LAYOUT_ASSERT(
     offsetof(TextureD3D10, contextFormatBackup_) == 0x70,
     "TextureD3D10::contextFormatBackup_ offset must be 0x70"
   );
-  static_assert(sizeof(TextureD3D10) == 0x74, "TextureD3D10 size must be 0x74");
+  FAF_LAYOUT_ASSERT(sizeof(TextureD3D10) == 0x74, "TextureD3D10 size must be 0x74");
 } // namespace gpg::gal

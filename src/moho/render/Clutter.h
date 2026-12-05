@@ -57,16 +57,16 @@ namespace moho
     float uniformScale = 1.0f;               // +0x08
     RMeshBlueprint* meshBlueprint = nullptr; // +0x0C
   };
-  static_assert(sizeof(ClutterSurfaceElement) == 0x10, "ClutterSurfaceElement size must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(ClutterSurfaceElement) == 0x10, "ClutterSurfaceElement size must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(ClutterSurfaceElement, selectionWeight) == 0x04,
     "ClutterSurfaceElement::selectionWeight offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(ClutterSurfaceElement, uniformScale) == 0x08,
     "ClutterSurfaceElement::uniformScale offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(ClutterSurfaceElement, meshBlueprint) == 0x0C,
     "ClutterSurfaceElement::meshBlueprint offset must be 0x0C"
   );
@@ -109,9 +109,9 @@ namespace moho
     std::int32_t density = 0;                 // +0x04
     fa::vector<ClutterSurfaceElement> mSeeds; // +0x08 (16 bytes: myProxy_/first_/last_/end_)
   };
-  static_assert(sizeof(ClutterSurfaceEntry) == 0x18, "ClutterSurfaceEntry size must be 0x18");
-  static_assert(offsetof(ClutterSurfaceEntry, density) == 0x04, "ClutterSurfaceEntry::density offset must be 0x04");
-  static_assert(offsetof(ClutterSurfaceEntry, mSeeds) == 0x08, "ClutterSurfaceEntry::mSeeds offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(ClutterSurfaceEntry) == 0x18, "ClutterSurfaceEntry size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterSurfaceEntry, density) == 0x04, "ClutterSurfaceEntry::density offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterSurfaceEntry, mSeeds) == 0x08, "ClutterSurfaceEntry::mSeeds offset must be 0x08");
 
   // The three clutter lists are all MSVC8 `list` heads -- `{proxy, head, size}`
   // at 0x0C with a `{next, prev, value}` node at 0x0C. `mList1` holds the
@@ -159,9 +159,9 @@ namespace moho
     std::int32_t mX = 0; // +0x04
     std::int32_t mZ = 0; // +0x08
   };
-  static_assert(sizeof(ClutterRegionKey) == 0x0C, "ClutterRegionKey size must be 0x0C");
-  static_assert(offsetof(ClutterRegionKey, mX) == 0x04, "ClutterRegionKey::mX offset must be 0x04");
-  static_assert(offsetof(ClutterRegionKey, mZ) == 0x08, "ClutterRegionKey::mZ offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(ClutterRegionKey) == 0x0C, "ClutterRegionKey size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegionKey, mX) == 0x04, "ClutterRegionKey::mX offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegionKey, mZ) == 0x08, "ClutterRegionKey::mZ offset must be 0x08");
 
   /**
    * Ordering for `Clutter::mKeys`: x, then z.
@@ -178,7 +178,7 @@ namespace moho
   };
 
   using ClutterRegionKeySet = fa::set<ClutterRegionKey, ClutterRegionKeyLess>;
-  static_assert(sizeof(ClutterRegionKeySet) == 0x0C, "ClutterRegionKeySet size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ClutterRegionKeySet) == 0x0C, "ClutterRegionKeySet size must be 0x0C");
 
   /**
    * `Moho::Clutter::Region`. Polymorphic: its constructor and destructor
@@ -221,13 +221,13 @@ namespace moho
      */
     void ResetState();
   };
-  static_assert(sizeof(ClutterRegion) == 0x38, "ClutterRegion size must be 0x38");
-  static_assert(offsetof(ClutterRegion, mNext) == 0x04, "ClutterRegion::mNext offset must be 0x04");
-  static_assert(offsetof(ClutterRegion, mPrev) == 0x08, "ClutterRegion::mPrev offset must be 0x08");
-  static_assert(offsetof(ClutterRegion, mX) == 0x0C, "ClutterRegion::mX offset must be 0x0C");
-  static_assert(offsetof(ClutterRegion, mZ) == 0x10, "ClutterRegion::mZ offset must be 0x10");
-  static_assert(offsetof(ClutterRegion, mBox) == 0x14, "ClutterRegion::mBox offset must be 0x14");
-  static_assert(offsetof(ClutterRegion, mMap) == 0x2C, "ClutterRegion::mMap offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(ClutterRegion) == 0x38, "ClutterRegion size must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegion, mNext) == 0x04, "ClutterRegion::mNext offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegion, mPrev) == 0x08, "ClutterRegion::mPrev offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegion, mX) == 0x0C, "ClutterRegion::mX offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegion, mZ) == 0x10, "ClutterRegion::mZ offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegion, mBox) == 0x14, "ClutterRegion::mBox offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(ClutterRegion, mMap) == 0x2C, "ClutterRegion::mMap offset must be 0x2C");
 
   class WRenViewport;
 
@@ -405,11 +405,11 @@ namespace moho
     ClutterRegion* mCurRegion;          // +0x1928
   };
 
-  static_assert(offsetof(Clutter, mList1) == 0x04, "Clutter::mList1 offset must be 0x04");
-  static_assert(offsetof(Clutter, mList2) == 0x10, "Clutter::mList2 offset must be 0x10");
-  static_assert(offsetof(Clutter, mBuffer) == 0x1C, "Clutter::mBuffer offset must be 0x1C");
-  static_assert(offsetof(Clutter, mSurfaces) == 0x11C, "Clutter::mSurfaces offset must be 0x11C");
-  static_assert(offsetof(Clutter, mKeys) == 0x191C, "Clutter::mKeys offset must be 0x191C");
-  static_assert(offsetof(Clutter, mCurRegion) == 0x1928, "Clutter::mCurRegion offset must be 0x1928");
-  static_assert(sizeof(Clutter) == 0x192C, "Clutter size must be 0x192C");
+  FAF_LAYOUT_ASSERT(offsetof(Clutter, mList1) == 0x04, "Clutter::mList1 offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Clutter, mList2) == 0x10, "Clutter::mList2 offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(Clutter, mBuffer) == 0x1C, "Clutter::mBuffer offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(Clutter, mSurfaces) == 0x11C, "Clutter::mSurfaces offset must be 0x11C");
+  FAF_LAYOUT_ASSERT(offsetof(Clutter, mKeys) == 0x191C, "Clutter::mKeys offset must be 0x191C");
+  FAF_LAYOUT_ASSERT(offsetof(Clutter, mCurRegion) == 0x1928, "Clutter::mCurRegion offset must be 0x1928");
+  FAF_LAYOUT_ASSERT(sizeof(Clutter) == 0x192C, "Clutter size must be 0x192C");
 } // namespace moho

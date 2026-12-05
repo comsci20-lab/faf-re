@@ -154,5 +154,5 @@ namespace moho
     static gpg::RType* sType;
   };
 
-  static_assert(sizeof(IAiSteering) == 0x04, "IAiSteering size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(IAiSteering) == 0x04, "IAiSteering size must be 0x04");
 } // namespace moho

@@ -89,10 +89,16 @@ namespace moho
     WeakPtr<Unit> mUpgradedUnit;        // 0x78
   };
 
-  static_assert(sizeof(CUnitUpgradeTask) == 0x80, "CUnitUpgradeTask size must be 0x80");
-  static_assert(offsetof(CUnitUpgradeTask, mToBlueprint) == 0x30, "CUnitUpgradeTask::mToBlueprint offset must be 0x30");
-  static_assert(offsetof(CUnitUpgradeTask, mBuildHelper) == 0x34, "CUnitUpgradeTask::mBuildHelper offset must be 0x34");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitUpgradeTask) == 0x80, "CUnitUpgradeTask size must be 0x80");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitUpgradeTask, mToBlueprint) == 0x30,
+    "CUnitUpgradeTask::mToBlueprint offset must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitUpgradeTask, mBuildHelper) == 0x34,
+    "CUnitUpgradeTask::mBuildHelper offset must be 0x34"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitUpgradeTask, mUpgradedUnit) == 0x78,
     "CUnitUpgradeTask::mUpgradedUnit offset must be 0x78"
   );

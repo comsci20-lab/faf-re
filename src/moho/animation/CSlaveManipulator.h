@@ -84,16 +84,16 @@ namespace moho
     float mMaxRate = -1.0f;              // +0x94
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CSlaveManipulator, mSourceBoneIndex) == 0x80,
     "CSlaveManipulator::mSourceBoneIndex offset must be 0x80"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CSlaveManipulator, mCurrentRotation) == 0x84,
     "CSlaveManipulator::mCurrentRotation offset must be 0x84"
   );
-  static_assert(offsetof(CSlaveManipulator, mMaxRate) == 0x94, "CSlaveManipulator::mMaxRate offset must be 0x94");
-  static_assert(sizeof(CSlaveManipulator) == 0x98, "CSlaveManipulator size must be 0x98");
+  FAF_LAYOUT_ASSERT(offsetof(CSlaveManipulator, mMaxRate) == 0x94, "CSlaveManipulator::mMaxRate offset must be 0x94");
+  FAF_LAYOUT_ASSERT(sizeof(CSlaveManipulator) == 0x98, "CSlaveManipulator size must be 0x98");
 
   /**
    * VFTABLE: 0x00E22D48
@@ -222,7 +222,7 @@ namespace moho
     static CSlaveManipulatorTypeInfo* ConfigureDtorCallbacks(CSlaveManipulatorTypeInfo* typeInfo);
   };
 
-  static_assert(sizeof(CSlaveManipulatorTypeInfo) == 0x64, "CSlaveManipulatorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CSlaveManipulatorTypeInfo) == 0x64, "CSlaveManipulatorTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E22D60
@@ -255,7 +255,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CSlaveManipulator>) == 0x8,
     "CScrLuaMetatableFactory<CSlaveManipulator> size must be 0x8"
   );

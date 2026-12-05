@@ -142,7 +142,7 @@ namespace moho
     [[nodiscard]] static CUIManager* Create();
   };
 
-  static_assert(sizeof(IUIManager) == 0x4, "moho::IUIManager size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(IUIManager) == 0x4, "moho::IUIManager size must be 0x4");
 
   extern CUIManager* g_UIManager;
 
@@ -177,8 +177,11 @@ namespace moho
     ~UICommandModeData();
   };
 
-  static_assert(sizeof(UICommandModeData) == 0x30, "moho::UICommandModeData size must be 0x30");
-  static_assert(offsetof(UICommandModeData, mPayload) == 0x1C, "moho::UICommandModeData::mPayload offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(UICommandModeData) == 0x30, "moho::UICommandModeData size must be 0x30");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UICommandModeData, mPayload) == 0x1C,
+    "moho::UICommandModeData::mPayload offset must be 0x1C"
+  );
 
   /**
    * Address: 0x0084C5E0 (FUN_0084C5E0)

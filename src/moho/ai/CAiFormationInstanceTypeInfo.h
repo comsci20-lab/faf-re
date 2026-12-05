@@ -87,7 +87,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  static_assert(sizeof(CAiFormationInstanceTypeInfo) == 0x64, "CAiFormationInstanceTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiFormationInstanceTypeInfo) == 0x64, "CAiFormationInstanceTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCC130 (FUN_00BCC130, register_CAiFormationInstanceTypeInfo)

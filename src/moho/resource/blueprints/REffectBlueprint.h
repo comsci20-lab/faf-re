@@ -84,10 +84,25 @@ namespace moho
     [[nodiscard]] virtual REmitterBlueprint* IsEmitter();
   };
 
-  static_assert(offsetof(REffectBlueprint, mOwnerRules) == 0x04, "REffectBlueprint::mOwnerRules offset must be 0x04");
-  static_assert(offsetof(REffectBlueprint, BlueprintId) == 0x08, "REffectBlueprint::BlueprintId offset must be 0x08");
-  static_assert(offsetof(REffectBlueprint, HighFidelity) == 0x24, "REffectBlueprint::HighFidelity offset must be 0x24");
-  static_assert(offsetof(REffectBlueprint, MedFidelity) == 0x25, "REffectBlueprint::MedFidelity offset must be 0x25");
-  static_assert(offsetof(REffectBlueprint, LowFidelity) == 0x26, "REffectBlueprint::LowFidelity offset must be 0x26");
-  static_assert(sizeof(REffectBlueprint) == 0x28, "REffectBlueprint size must be 0x28");
+  FAF_LAYOUT_ASSERT(
+    offsetof(REffectBlueprint, mOwnerRules) == 0x04,
+    "REffectBlueprint::mOwnerRules offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(REffectBlueprint, BlueprintId) == 0x08,
+    "REffectBlueprint::BlueprintId offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(REffectBlueprint, HighFidelity) == 0x24,
+    "REffectBlueprint::HighFidelity offset must be 0x24"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(REffectBlueprint, MedFidelity) == 0x25,
+    "REffectBlueprint::MedFidelity offset must be 0x25"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(REffectBlueprint, LowFidelity) == 0x26,
+    "REffectBlueprint::LowFidelity offset must be 0x26"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(REffectBlueprint) == 0x28, "REffectBlueprint size must be 0x28");
 } // namespace moho

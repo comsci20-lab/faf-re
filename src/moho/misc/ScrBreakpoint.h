@@ -55,8 +55,8 @@ namespace moho
     int line;        // +0x24
   };
 
-  static_assert(offsetof(ScrBreakpoint, enabled) == 0x04, "ScrBreakpoint::enabled offset must be 0x04");
-  static_assert(offsetof(ScrBreakpoint, name) == 0x08, "ScrBreakpoint::name offset must be 0x08");
-  static_assert(offsetof(ScrBreakpoint, line) == 0x24, "ScrBreakpoint::line offset must be 0x24");
-  static_assert(sizeof(ScrBreakpoint) == 0x28, "ScrBreakpoint size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(ScrBreakpoint, enabled) == 0x04, "ScrBreakpoint::enabled offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ScrBreakpoint, name) == 0x08, "ScrBreakpoint::name offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(ScrBreakpoint, line) == 0x24, "ScrBreakpoint::line offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(ScrBreakpoint) == 0x28, "ScrBreakpoint size must be 0x28");
 } // namespace moho

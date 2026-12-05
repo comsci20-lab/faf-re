@@ -41,7 +41,7 @@ namespace
       Finish();
     }
   };
-  static_assert(sizeof(SSTIUnitConstantDataTypeInfo) == 0x64, "SSTIUnitConstantDataTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIUnitConstantDataTypeInfo) == 0x64, "SSTIUnitConstantDataTypeInfo size must be 0x64");
 
   [[nodiscard]] gpg::RRef NullOwnerRef() noexcept
   {

@@ -64,6 +64,6 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SMinMaxFloatTypeInfo) == 0x64, "SMinMaxFloatTypeInfo size must be 0x64");
-  static_assert(sizeof(SMinMaxUint32TypeInfo) == 0x64, "SMinMaxUint32TypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SMinMaxFloatTypeInfo) == 0x64, "SMinMaxFloatTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SMinMaxUint32TypeInfo) == 0x64, "SMinMaxUint32TypeInfo size must be 0x64");
 } // namespace moho

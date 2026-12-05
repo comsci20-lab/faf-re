@@ -21,7 +21,7 @@ namespace
     std::uint32_t lane6;
   };
 
-  static_assert(sizeof(DwordLane) == 0x1C, "DwordLane size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(DwordLane) == 0x1C, "DwordLane size must be 0x1C");
 
 } // namespace
 

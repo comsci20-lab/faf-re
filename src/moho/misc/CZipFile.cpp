@@ -113,8 +113,11 @@ namespace
     return walks;
   }
 
-  static_assert(sizeof(SZipCentralDirectoryFileHeader) == 0x2E, "SZipCentralDirectoryFileHeader size must be 0x2E");
-  static_assert(sizeof(SZipEndOfCentralDirectoryRecord) == 0x16, "SZipEndOfCentralDirectoryRecord size must be 0x16");
+  FAF_LAYOUT_ASSERT(sizeof(SZipCentralDirectoryFileHeader) == 0x2E, "SZipCentralDirectoryFileHeader size must be 0x2E");
+  FAF_LAYOUT_ASSERT(
+    sizeof(SZipEndOfCentralDirectoryRecord) == 0x16,
+    "SZipEndOfCentralDirectoryRecord size must be 0x16"
+  );
 
   struct ZipFileEntrySharedDeleter
   {

@@ -47,7 +47,7 @@ namespace moho
     static void AddBase_EntitySetBaseVariant2(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(UnitSetTypeInfo) == 0x64, "UnitSetTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(UnitSetTypeInfo) == 0x64, "UnitSetTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD8460 (FUN_00BD8460, sub_BD8460)

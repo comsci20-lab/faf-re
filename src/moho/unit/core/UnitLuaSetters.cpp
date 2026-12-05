@@ -3501,6 +3501,9 @@ int moho::cfunc_UnitHideBoneL(
         (void)poseBone->SetVisibleRecur(false);
       } else {
         poseBone->mVisible = 0u;
+        if (poseBone->mPose != nullptr) {
+          poseBone->mPose->NoteBoneHidden();
+        }
       }
     }
   }

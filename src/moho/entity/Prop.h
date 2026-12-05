@@ -46,9 +46,9 @@ namespace moho
     static gpg::RType* sType;
   };
 
-  static_assert(sizeof(SPropPriorityInfo) == 0x08, "SPropPriorityInfo size must be 0x08");
-  static_assert(offsetof(SPropPriorityInfo, mPriority) == 0x00, "SPropPriorityInfo::mPriority offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SPropPriorityInfo) == 0x08, "SPropPriorityInfo size must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SPropPriorityInfo, mPriority) == 0x00, "SPropPriorityInfo::mPriority offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
     offsetof(SPropPriorityInfo, mBoundedTick) == 0x04,
     "SPropPriorityInfo::mBoundedTick offset must be 0x04"
   );
@@ -72,7 +72,7 @@ namespace moho
    * - Parent/attach ownership is inherited from `Entity::mAttachInfo`
    *   (`SEntAttachInfo` + `WeakPtr<Entity>` intrusive owner chain).
    */
-  class Prop : public Entity, public InstanceCounter<Prop>
+  class Prop final : public Entity, public InstanceCounter<Prop>
   {
   public:
     static gpg::RType* sType;
@@ -204,12 +204,12 @@ namespace moho
     std::int32_t mHandleIndex;       // +0x284
   };
 
-  static_assert(offsetof(Prop, mReclaimMass) == 0x270, "Prop::mReclaimMass offset must be 0x270");
-  static_assert(offsetof(Prop, mReclaimEnergy) == 0x274, "Prop::mReclaimEnergy offset must be 0x274");
-  static_assert(offsetof(Prop, mTracksReclaimArea) == 0x278, "Prop::mTracksReclaimArea offset must be 0x278");
-  static_assert(offsetof(Prop, mPriorityInfo) == 0x27C, "Prop::mPriorityInfo offset must be 0x27C");
-  static_assert(offsetof(Prop, mHandleIndex) == 0x284, "Prop::mHandleIndex offset must be 0x284");
-  static_assert(sizeof(Prop) == 0x288, "Prop size must be 0x288");
+  FAF_LAYOUT_ASSERT(offsetof(Prop, mReclaimMass) == 0x270, "Prop::mReclaimMass offset must be 0x270");
+  FAF_LAYOUT_ASSERT(offsetof(Prop, mReclaimEnergy) == 0x274, "Prop::mReclaimEnergy offset must be 0x274");
+  FAF_LAYOUT_ASSERT(offsetof(Prop, mTracksReclaimArea) == 0x278, "Prop::mTracksReclaimArea offset must be 0x278");
+  FAF_LAYOUT_ASSERT(offsetof(Prop, mPriorityInfo) == 0x27C, "Prop::mPriorityInfo offset must be 0x27C");
+  FAF_LAYOUT_ASSERT(offsetof(Prop, mHandleIndex) == 0x284, "Prop::mHandleIndex offset must be 0x284");
+  FAF_LAYOUT_ASSERT(sizeof(Prop) == 0x288, "Prop size must be 0x288");
 
   template <>
   class CScrLuaMetatableFactory<Prop> final : public CScrLuaObjectFactory
@@ -228,7 +228,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(sizeof(CScrLuaMetatableFactory<Prop>) == 0x08, "CScrLuaMetatableFactory<Prop> size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CScrLuaMetatableFactory<Prop>) == 0x08, "CScrLuaMetatableFactory<Prop> size must be 0x08");
 
   /**
    * Address: 0x0067F140 (FUN_0067F140, func_GetPropFactory)

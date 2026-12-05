@@ -35,6 +35,7 @@
 #endif
 #include "gpg/gal/Effect.hpp"
 #include "gpg/gal/EffectTechnique.hpp"
+#include "moho/resource/ResourceManager.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/ID3DDeviceResources.h"
@@ -2005,6 +2006,7 @@ namespace moho
    */
   void D3D_Exit()
   {
+    RES_DropKept(); // engine addition (res_KeepSeconds): kept textures go before the device
     sIndexSheet.reset();
     DestroyWorldParticlesSingleton();
     DestroySharedTrailQuadIndexSheet();

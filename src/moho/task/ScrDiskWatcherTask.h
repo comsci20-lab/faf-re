@@ -120,12 +120,18 @@ namespace moho
     static void AddBase_CTask(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(ScrDiskWatcherTask) == 0x50, "ScrDiskWatcherTask size must be 0x50");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(ScrDiskWatcherTask) == 0x50, "ScrDiskWatcherTask size must be 0x50");
+  FAF_LAYOUT_ASSERT(
     offsetof(ScrDiskWatcherTask, mReserved18) == 0x18,
     "ScrDiskWatcherTask::mReserved18 offset must be 0x18"
   );
-  static_assert(offsetof(ScrDiskWatcherTask, mLuaState) == 0x1C, "ScrDiskWatcherTask::mLuaState offset must be 0x1C");
-  static_assert(offsetof(ScrDiskWatcherTask, mListener) == 0x20, "ScrDiskWatcherTask::mListener offset must be 0x20");
-  static_assert(sizeof(ScrDiskWatcherTaskTypeInfo) == 0x64, "ScrDiskWatcherTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ScrDiskWatcherTask, mLuaState) == 0x1C,
+    "ScrDiskWatcherTask::mLuaState offset must be 0x1C"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(ScrDiskWatcherTask, mListener) == 0x20,
+    "ScrDiskWatcherTask::mListener offset must be 0x20"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(ScrDiskWatcherTaskTypeInfo) == 0x64, "ScrDiskWatcherTaskTypeInfo size must be 0x64");
 } // namespace moho

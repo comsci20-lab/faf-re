@@ -338,7 +338,7 @@ const gpg::RIndexed* gpg::RVectorType<moho::SDelayedSubVizInfo>::IsIndexed() con
  */
 void gpg::RVectorType<moho::SDelayedSubVizInfo>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::SDelayedSubVizInfo>) == 0x10, "fa::vector<moho::SDelayedSubVizInfo> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::SDelayedSubVizInfo>);

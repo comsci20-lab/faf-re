@@ -1,5 +1,6 @@
 #pragma once
 
+#include "moho/core/PartSlab.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -33,7 +34,8 @@ namespace moho
   class CIntelPosHandle : public EntityPositionWatchEntry
   {
   public:
-    [[nodiscard]] static gpg::RType* StaticGetClass();
+    FAF_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
+      [[nodiscard]] static gpg::RType* StaticGetClass();
 
     static gpg::RType* sType;
 
@@ -152,7 +154,7 @@ namespace moho
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(CIntelPosHandle) == 0x24, "CIntelPosHandle size must be 0x24");
-  static_assert(offsetof(CIntelPosHandle, mGrid) == 0x1C, "CIntelPosHandle::mGrid offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(CIntelPosHandle) == 0x24, "CIntelPosHandle size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CIntelPosHandle, mGrid) == 0x1C, "CIntelPosHandle::mGrid offset must be 0x1C");
 #endif
 } // namespace moho

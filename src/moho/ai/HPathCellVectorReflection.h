@@ -64,8 +64,8 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RVectorType<moho::HPathCell>) == 0x68, "RVectorType<HPathCell> size must be 0x68");
-  static_assert(sizeof(fa::vector<moho::HPathCell>) == 0x10, "fa::vector<HPathCell> size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(RVectorType<moho::HPathCell>) == 0x68, "RVectorType<HPathCell> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(fa::vector<moho::HPathCell>) == 0x10, "fa::vector<HPathCell> size must be 0x10");
 } // namespace gpg
 
 namespace moho

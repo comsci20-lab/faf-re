@@ -27,11 +27,14 @@ namespace moho
     std::uint32_t mUnknown20 = 0;             // +0x20
   };
 
-  static_assert(sizeof(CD3DFontCharInfo) == 0x24, "moho::CD3DFontCharInfo size must be 0x24");
-  static_assert(offsetof(CD3DFontCharInfo, mTex) == 0x00, "moho::CD3DFontCharInfo::mTex offset must be 0x00");
-  static_assert(offsetof(CD3DFontCharInfo, mV2) == 0x08, "moho::CD3DFontCharInfo::mV2 offset must be 0x08");
-  static_assert(offsetof(CD3DFontCharInfo, mV3) == 0x0C, "moho::CD3DFontCharInfo::mV3 offset must be 0x0C");
-  static_assert(offsetof(CD3DFontCharInfo, mV4) == 0x10, "moho::CD3DFontCharInfo::mV4 offset must be 0x10");
-  static_assert(offsetof(CD3DFontCharInfo, mV5) == 0x14, "moho::CD3DFontCharInfo::mV5 offset must be 0x14");
-  static_assert(offsetof(CD3DFontCharInfo, mAdvance) == 0x18, "moho::CD3DFontCharInfo::mAdvance offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DFontCharInfo) == 0x24, "moho::CD3DFontCharInfo size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DFontCharInfo, mTex) == 0x00, "moho::CD3DFontCharInfo::mTex offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DFontCharInfo, mV2) == 0x08, "moho::CD3DFontCharInfo::mV2 offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DFontCharInfo, mV3) == 0x0C, "moho::CD3DFontCharInfo::mV3 offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DFontCharInfo, mV4) == 0x10, "moho::CD3DFontCharInfo::mV4 offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DFontCharInfo, mV5) == 0x14, "moho::CD3DFontCharInfo::mV5 offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DFontCharInfo, mAdvance) == 0x18,
+    "moho::CD3DFontCharInfo::mAdvance offset must be 0x18"
+  );
 } // namespace moho

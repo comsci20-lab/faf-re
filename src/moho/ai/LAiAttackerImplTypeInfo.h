@@ -72,7 +72,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  static_assert(sizeof(LAiAttackerImplTypeInfo) == 0x64, "LAiAttackerImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(LAiAttackerImplTypeInfo) == 0x64, "LAiAttackerImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCE830 (FUN_00BCE830, register_LAiAttackerImplTypeInfo)

@@ -29,16 +29,16 @@ namespace moho
     std::int32_t mCachedDataOffset = -1;    // +0x30
   };
 
-  static_assert(offsetof(CZipFileEntry, mName) == 0x10, "CZipFileEntry::mName offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CZipFileEntry, mName) == 0x10, "CZipFileEntry::mName offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(CZipFileEntry, mLocalHeaderOffset) == 0x2C,
     "CZipFileEntry::mLocalHeaderOffset offset must be 0x2C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CZipFileEntry, mCachedDataOffset) == 0x30,
     "CZipFileEntry::mCachedDataOffset offset must be 0x30"
   );
-  static_assert(sizeof(CZipFileEntry) == 0x34, "CZipFileEntry size must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(CZipFileEntry) == 0x34, "CZipFileEntry size must be 0x34");
 
   struct SZipFileCachedEntry
   {
@@ -46,8 +46,8 @@ namespace moho
     std::shared_ptr<const char> mData{};     // +0x08
   };
 
-  static_assert(offsetof(SZipFileCachedEntry, mData) == 0x08, "SZipFileCachedEntry::mData offset must be 0x08");
-  static_assert(sizeof(SZipFileCachedEntry) == 0x10, "SZipFileCachedEntry size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SZipFileCachedEntry, mData) == 0x08, "SZipFileCachedEntry::mData offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SZipFileCachedEntry) == 0x10, "SZipFileCachedEntry size must be 0x10");
 
   /**
    * Zip entry names compare case-insensitively: every descent in the binary's
@@ -76,8 +76,11 @@ namespace moho
    */
   using SZipFileNameIndexMap = fa::map<fa::string, std::uint32_t, ZipEntryNameLess>;
 
-  static_assert(sizeof(SZipFileNameIndexMap) == 0x0C, "SZipFileNameIndexMap size must be 0x0C");
-  static_assert(sizeof(SZipFileNameIndexMap::value_type) == 0x20, "SZipFileNameIndexMap::value_type size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SZipFileNameIndexMap) == 0x0C, "SZipFileNameIndexMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    sizeof(SZipFileNameIndexMap::value_type) == 0x20,
+    "SZipFileNameIndexMap::value_type size must be 0x20"
+  );
 
 #pragma pack(push, 1)
   struct SZipLocalFileHeader
@@ -96,15 +99,15 @@ namespace moho
   };
 #pragma pack(pop)
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SZipLocalFileHeader, mFileNameLength) == 0x1A,
     "SZipLocalFileHeader::mFileNameLength offset must be 0x1A"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SZipLocalFileHeader, mExtraFieldLength) == 0x1C,
     "SZipLocalFileHeader::mExtraFieldLength offset must be 0x1C"
   );
-  static_assert(sizeof(SZipLocalFileHeader) == 0x1E, "SZipLocalFileHeader size must be 0x1E");
+  FAF_LAYOUT_ASSERT(sizeof(SZipLocalFileHeader) == 0x1E, "SZipLocalFileHeader size must be 0x1E");
 
   /**
    * Engine addition (`res_ZipKeepOpen`): while one of these lives on a thread, that thread's
@@ -255,11 +258,11 @@ namespace moho
 #endif
   };
 
-  static_assert(offsetof(CZipFile, mEntries) == 0x1C, "CZipFile::mEntries offset must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CZipFile, mEntries) == 0x1C, "CZipFile::mEntries offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CZipFile, mEntryByCanonicalPath) == 0x2C,
     "CZipFile::mEntryByCanonicalPath offset must be 0x2C"
   );
-  static_assert(sizeof(CZipFile) == 0x38, "CZipFile size must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(CZipFile) == 0x38, "CZipFile size must be 0x38");
 
 } // namespace moho

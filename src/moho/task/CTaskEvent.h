@@ -45,8 +45,11 @@ namespace moho
     ~STaskEventLinkage();
   };
 
-  static_assert(sizeof(STaskEventLinkage) == 0x14, "STaskEventLinkage size must be 0x14");
-  static_assert(offsetof(STaskEventLinkage, mThreadRef) == 0x0C, "STaskEventLinkage::mThreadRef offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(STaskEventLinkage) == 0x14, "STaskEventLinkage size must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(STaskEventLinkage, mThreadRef) == 0x0C,
+    "STaskEventLinkage::mThreadRef offset must be 0x0C"
+  );
 
   /**
    * Wrapper namespace for free helpers operating on `WeakPtr<STaskEventLinkage>`
@@ -316,9 +319,9 @@ namespace moho
     TDatList<STaskEventLinkage, void> mWaitLinks; // 0x08
   };
 
-  static_assert(sizeof(CTaskEvent) == 0x10, "CTaskEvent size must be 0x10");
-  static_assert(offsetof(CTaskEvent, mTriggered) == 0x04, "CTaskEvent::mTriggered offset must be 0x04");
-  static_assert(offsetof(CTaskEvent, mWaitLinks) == 0x08, "CTaskEvent::mWaitLinks offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CTaskEvent) == 0x10, "CTaskEvent size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskEvent, mTriggered) == 0x04, "CTaskEvent::mTriggered offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CTaskEvent, mWaitLinks) == 0x08, "CTaskEvent::mWaitLinks offset must be 0x08");
 
   class CTaskEventTypeInfo : public gpg::RType
   {
@@ -351,9 +354,12 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(STaskEventLinkageTypeInfo) == 0x64, "STaskEventLinkageTypeInfo size must be 0x64");
-  static_assert(sizeof(RWeakPtrType<STaskEventLinkage>) == 0x68, "RWeakPtrType<STaskEventLinkage> size must be 0x68");
-  static_assert(sizeof(CTaskEventTypeInfo) == 0x64, "CTaskEventTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(STaskEventLinkageTypeInfo) == 0x64, "STaskEventLinkageTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(
+    sizeof(RWeakPtrType<STaskEventLinkage>) == 0x68,
+    "RWeakPtrType<STaskEventLinkage> size must be 0x68"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CTaskEventTypeInfo) == 0x64, "CTaskEventTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC2ED0 (FUN_00BC2ED0, register_STaskEventLinkageTypeInfo)

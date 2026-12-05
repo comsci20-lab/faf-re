@@ -11,8 +11,8 @@
 #include <objbase.h>
 #else
 #include <csignal>
-#include <execinfo.h>
 
+#include "platform/posix/Backtrace.h"
 #include "platform/posix/SystemPosix.h"
 #endif
 
@@ -40,6 +40,7 @@
 #include "headless/ReplayLaunchCheck.h"
 #include "headless/HeadlessMain.h"
 #include "headless/ReplayRunner.h"
+#include "moho/path/FlowField.h"
 #include "moho/animation/CAniActor.h"
 #if FAF_SERVER_MODE
 #include "remote/SyncRouting.h"
@@ -122,7 +123,7 @@ namespace
     );
     std::fflush(stdout);
     void* frames[64];
-    ::backtrace_symbols_fd(frames, ::backtrace(frames, 64), 1);
+    platform::posix::BacktraceSymbolsFd(frames, platform::posix::Backtrace(frames, 64), 1);
     std::printf(
       "[%s] VERDICT ended=False mismatches=%d crash=True\n", gLabel.c_str(), faf::headless::ChecksumMismatchCount()
     );
@@ -195,7 +196,8 @@ namespace
       "army's view (fog of war as its UI shows it) and its player's\n                            commands, one JSON "
       "line per sample (bot training data; docs/SWITCHES.md lists the\n                            switches it can't "
       "be combined with)\n  --bot-obs-every <beats>   with --bot-obs: one sample every <beats> (default 10, one second "
-      "of game time)\n  --fpu-report              at beat 1, every thread's x87 control word and MXCSR (sampled)\n  "
+      "of game time)\n  --fpu-report              at beat 1, every thread's floating-point control state (sampled): "
+      "x87 control word and MXCSR, FPCR on arm64\n  "
       "--keyframe-every <beats>  save the sim between beats every <beats>, as a saved game; size, zlib size, md5, "
       "time\n  --keyframe-first <beat>   with --keyframe-every: the first save at this beat instead of at <beats>\n  "
       "--keyframe-dir <dir>      where the keyframe files go (default: keyframes)\n  --keyframe-keep           keep "
@@ -557,7 +559,7 @@ int HEADLESS_Main(
   ) {
     std::println(
       "[{}] --wire-stats, --loopback, --command-check, --seats, --oracle-check, --changeset-check, --view-packets, "
-      "--view-frames and --view-bench need a server-mode build (FAF_SERVER_MODE, the *-server presets)",
+      "--view-frames and --view-bench need a server-mode build (FAF_SERVER_MODE, on unless built without it)",
       gLabel
     );
     return kExitBadInput;
@@ -731,6 +733,8 @@ int HEADLESS_Main(
     result.loadSeconds,
     result.playSeconds
   );
+  // What the path queues did (moho/path/FlowField.h): headless exits without tearing the sim down.
+  moho::FLOW_LogStats("replay end");
   // The players' clients recorded their checksums at the game's period; any other period
   // digests different spans of hashed data, so those comparisons say nothing.
   const bool recordedChecksumsComparable =

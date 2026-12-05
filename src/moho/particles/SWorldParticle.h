@@ -125,31 +125,37 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(offsetof(SWorldParticle, mDragEnabled) == 0x00, "SWorldParticle::mDragEnabled offset must be 0x00");
-  static_assert(offsetof(SWorldParticle, mResistance) == 0x04, "SWorldParticle::mResistance offset must be 0x04");
-  static_assert(offsetof(SWorldParticle, mPos) == 0x08, "SWorldParticle::mPos offset must be 0x08");
-  static_assert(offsetof(SWorldParticle, mDir) == 0x14, "SWorldParticle::mDir offset must be 0x14");
-  static_assert(offsetof(SWorldParticle, mAccel) == 0x20, "SWorldParticle::mAccel offset must be 0x20");
-  static_assert(offsetof(SWorldParticle, mInterop) == 0x2C, "SWorldParticle::mInterop offset must be 0x2C");
-  static_assert(offsetof(SWorldParticle, mLifetime) == 0x30, "SWorldParticle::mLifetime offset must be 0x30");
-  static_assert(offsetof(SWorldParticle, mFramerate) == 0x34, "SWorldParticle::mFramerate offset must be 0x34");
-  static_assert(offsetof(SWorldParticle, mValue1) == 0x38, "SWorldParticle::mValue1 offset must be 0x38");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mDragEnabled) == 0x00, "SWorldParticle::mDragEnabled offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mResistance) == 0x04, "SWorldParticle::mResistance offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mPos) == 0x08, "SWorldParticle::mPos offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mDir) == 0x14, "SWorldParticle::mDir offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mAccel) == 0x20, "SWorldParticle::mAccel offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mInterop) == 0x2C, "SWorldParticle::mInterop offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mLifetime) == 0x30, "SWorldParticle::mLifetime offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mFramerate) == 0x34, "SWorldParticle::mFramerate offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mValue1) == 0x38, "SWorldParticle::mValue1 offset must be 0x38");
+  FAF_LAYOUT_ASSERT(
     offsetof(SWorldParticle, mTextureSelection) == 0x3C,
     "SWorldParticle::mTextureSelection offset must be 0x3C"
   );
-  static_assert(offsetof(SWorldParticle, mValue3) == 0x40, "SWorldParticle::mValue3 offset must be 0x40");
-  static_assert(offsetof(SWorldParticle, mRampSelection) == 0x44, "SWorldParticle::mRampSelection offset must be 0x44");
-  static_assert(offsetof(SWorldParticle, mBeginSize) == 0x48, "SWorldParticle::mBeginSize offset must be 0x48");
-  static_assert(offsetof(SWorldParticle, mEndSize) == 0x4C, "SWorldParticle::mEndSize offset must be 0x4C");
-  static_assert(offsetof(SWorldParticle, mAngle) == 0x50, "SWorldParticle::mAngle offset must be 0x50");
-  static_assert(offsetof(SWorldParticle, mRotationCurve) == 0x54, "SWorldParticle::mRotationCurve offset must be 0x54");
-  static_assert(offsetof(SWorldParticle, mReserved54) == 0x58, "SWorldParticle::mReserved54 offset must be 0x58");
-  static_assert(offsetof(SWorldParticle, mTexture) == 0x5C, "SWorldParticle::mTexture offset must be 0x5C");
-  static_assert(offsetof(SWorldParticle, mRampTexture) == 0x60, "SWorldParticle::mRampTexture offset must be 0x60");
-  static_assert(offsetof(SWorldParticle, mTypeTag) == 0x64, "SWorldParticle::mTypeTag offset must be 0x64");
-  static_assert(offsetof(SWorldParticle, mArmyIndex) == 0x80, "SWorldParticle::mArmyIndex offset must be 0x80");
-  static_assert(offsetof(SWorldParticle, mBlendMode) == 0x84, "SWorldParticle::mBlendMode offset must be 0x84");
-  static_assert(offsetof(SWorldParticle, mZMode) == 0x88, "SWorldParticle::mZMode offset must be 0x88");
-  static_assert(sizeof(SWorldParticle) == 0x8C, "SWorldParticle size must be 0x8C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mValue3) == 0x40, "SWorldParticle::mValue3 offset must be 0x40");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SWorldParticle, mRampSelection) == 0x44,
+    "SWorldParticle::mRampSelection offset must be 0x44"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mBeginSize) == 0x48, "SWorldParticle::mBeginSize offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mEndSize) == 0x4C, "SWorldParticle::mEndSize offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mAngle) == 0x50, "SWorldParticle::mAngle offset must be 0x50");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SWorldParticle, mRotationCurve) == 0x54,
+    "SWorldParticle::mRotationCurve offset must be 0x54"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mReserved54) == 0x58, "SWorldParticle::mReserved54 offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mTexture) == 0x5C, "SWorldParticle::mTexture offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mRampTexture) == 0x60, "SWorldParticle::mRampTexture offset must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mTypeTag) == 0x64, "SWorldParticle::mTypeTag offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mArmyIndex) == 0x80, "SWorldParticle::mArmyIndex offset must be 0x80");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mBlendMode) == 0x84, "SWorldParticle::mBlendMode offset must be 0x84");
+  FAF_LAYOUT_ASSERT(offsetof(SWorldParticle, mZMode) == 0x88, "SWorldParticle::mZMode offset must be 0x88");
+  FAF_LAYOUT_ASSERT(sizeof(SWorldParticle) == 0x8C, "SWorldParticle size must be 0x8C");
 } // namespace moho

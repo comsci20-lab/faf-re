@@ -43,7 +43,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SContinueInfoTypeInfo) == 0x64, "SContinueInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SContinueInfoTypeInfo) == 0x64, "SContinueInfoTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCD2D0 (FUN_00BCD2D0, register_SContinueInfoTypeInfo)

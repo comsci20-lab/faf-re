@@ -77,7 +77,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::CountedPtr_CParticleTexture>) == 0x68,
     "RFastVectorType<CountedPtr<CParticleTexture>> size must be 0x68"
   );
@@ -551,7 +551,7 @@ namespace gpg
    */
   void RFastVectorType<moho::CountedPtr_CParticleTexture>::Init()
   {
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       sizeof(gpg::core::FastVectorInline<moho::CountedPtr_CParticleTexture>) == 0x10,
       "gpg::core::FastVectorInline<moho::CountedPtr_CParticleTexture> is 0x10 bytes on x86"
     );

@@ -161,6 +161,14 @@ namespace faf::server
       const auto found = mLobbySlots.find(uid);
       return found == mLobbySlots.end() ? 0 : found->second;
     }
+    /** A participant's country code as the host's lobby last said it (`SLobbyFacts::countries`); empty before. */
+    [[nodiscard]] std::string CountryOf(
+      const std::int32_t uid
+    ) const
+    {
+      const auto found = mCountries.find(uid);
+      return found == mCountries.end() ? std::string() : found->second;
+    }
     /** The ready states that changed since the last call, in order. */
     [[nodiscard]] std::vector<std::pair<std::int32_t, bool>> TakeReadyChanges()
     {
@@ -186,6 +194,7 @@ namespace faf::server
     std::uint64_t mPlayerOptionsLimited = 0;
     std::map<std::int32_t, bool> mReady;
     std::map<std::int32_t, int> mLobbySlots;
+    std::map<std::int32_t, std::string> mCountries;
     std::vector<std::pair<std::int32_t, bool>> mReadyChanges;
     std::uint64_t mCounts[static_cast<std::size_t>(ELobbyRelayVerdict::Count)]{};
   };

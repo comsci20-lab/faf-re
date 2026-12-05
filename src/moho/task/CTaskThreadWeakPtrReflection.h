@@ -90,7 +90,7 @@ namespace moho
     [[nodiscard]] size_t GetCount(void* obj) const override;
   };
 
-  static_assert(sizeof(RWeakPtrType<CTaskThread>) == 0x68, "RWeakPtrType<CTaskThread> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<CTaskThread>) == 0x68, "RWeakPtrType<CTaskThread> size must be 0x68");
 
   /**
    * Address: 0x00BC3120 (FUN_00BC3120, register_RWeakPtrType_CTaskThread)

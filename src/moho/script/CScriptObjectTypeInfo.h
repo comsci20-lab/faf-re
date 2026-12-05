@@ -55,5 +55,5 @@ namespace moho
    */
   void register_CScriptObjectTypeInfo();
 
-  static_assert(sizeof(CScriptObjectTypeInfo) == 0x64, "CScriptObjectTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CScriptObjectTypeInfo) == 0x64, "CScriptObjectTypeInfo size must be 0x64");
 } // namespace moho

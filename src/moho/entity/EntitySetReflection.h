@@ -53,7 +53,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(EntitySetBaseTypeInfo) == 0x64, "EntitySetBaseTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EntitySetBaseTypeInfo) == 0x64, "EntitySetBaseTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E2D56C
@@ -99,7 +99,7 @@ namespace moho
     friend void add_EntitySetBaseBase(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(EntitySetTypeInfo) == 0x64, "EntitySetTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(EntitySetTypeInfo) == 0x64, "EntitySetTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E2D55C
@@ -145,7 +145,7 @@ namespace moho
     friend void add_EntitySetBaseWeakBase(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(WeakEntitySetTypeInfo) == 0x64, "WeakEntitySetTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(WeakEntitySetTypeInfo) == 0x64, "WeakEntitySetTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD5770 (FUN_00BD5770, sub_BD5770)

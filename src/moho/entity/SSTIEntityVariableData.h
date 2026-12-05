@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include <memory>
+#include "platform/FieldOrder.h"
 #include "gpg/core/containers/FastVector.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "moho/entity/EntityAttributes.h"
@@ -31,7 +32,7 @@ namespace moho
     const REntityBlueprint* mBlueprint = nullptr; // 0x04
     std::uint32_t mTickCreated = 0;               // 0x08
   };
-  static_assert(sizeof(SCreateEntityParams) == 0x0C, "SCreateEntityParams size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SCreateEntityParams) == 0x0C, "SCreateEntityParams size must be 0x0C");
 
   /**
    * Attachment entity-id record for `Moho::SSTIEntityAttachInfo`, used by
@@ -54,8 +55,8 @@ namespace moho
     std::int32_t mAttachedEntityId{};
   };
 
-  static_assert(sizeof(SSTIEntityAttachInfo) == 0x04, "SSTIEntityAttachInfo size must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityAttachInfo) == 0x04, "SSTIEntityAttachInfo size must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityAttachInfo, mAttachedEntityId) == 0x00,
     "SSTIEntityAttachInfo::mAttachedEntityId offset must be 0x00"
   );
@@ -87,6 +88,11 @@ namespace moho
      * Seeds default replicated variable state for new entities.
      */
     SSTIEntityVariableData();
+
+    /// Engine addition: asks for a payload whose plain fields are left for an assignment to write.
+    struct SUnfilled
+    {};
+    explicit SSTIEntityVariableData(SUnfilled);
 
     /**
      * Address: 0x00560310 (FUN_00560310, ??1SSTIEntityVariableData@Moho@@QAE@XZ)
@@ -162,21 +168,33 @@ namespace moho
 
     [[nodiscard]] bool UsesUnderwaterReconGrid() const noexcept;
 
-    std::shared_ptr<RScmResource> mScmResource;   // 0x00
-    const RMeshBlueprint* mMeshBlueprint;         // 0x08
-    Wm3::Vec3f mScale;                            // 0x0C
+    // Engine change (64-bit): the members read most, first (platform/FieldOrder.h).
+    FAF_PACKED_PLACE(const RMeshBlueprint* mMeshBlueprint);
+    FAF_RETAIL_PLACE(std::shared_ptr<RScmResource> mScmResource); // 0x00
+    FAF_RETAIL_PLACE(const RMeshBlueprint* mMeshBlueprint);       // 0x08
+    FAF_RETAIL_PLACE(Wm3::Vec3f mScale);                          // 0x0C
     float mHealth;                                // 0x18
     float mMaxHealth;                             // 0x1C
     std::uint8_t mIsBeingBuilt;                   // 0x20
     std::uint8_t mIsDead;                         // 0x21
     std::uint8_t mRequestRefreshUI;               // 0x22
     /** Set by `Entity::Kill` so the client can tell a kill from an ordinary death. */
-    std::uint8_t mDestroyedByKill;                              // 0x23
-    VTransform mCurTransform;                                   // 0x24
-    VTransform mLastTransform;                                  // 0x40
-    float mCurImpactValue;                                      // 0x5C
-    float mFractionComplete;                                    // 0x60
-    std::uint32_t mAttachmentParentRef;                         // 0x64
+    std::uint8_t mDestroyedByKill; // 0x23
+    FAF_PACKED_PLACE(float mFractionComplete);
+    FAF_PACKED_PLACE(ELayer mLayerMask);
+    FAF_PACKED_PLACE(std::uint8_t mUsingAltFootprint);
+    FAF_PACKED_PLACE(std::uint8_t mUsingAltFootprintSecondary);
+    FAF_PACKED_PLACE(std::uint8_t pad_00A6_00A7[0x02]);
+    VTransform mCurTransform;                  // 0x24
+    VTransform mLastTransform;                 // 0x40
+    float mCurImpactValue;                     // 0x5C
+    FAF_RETAIL_PLACE(float mFractionComplete); // 0x60
+    FAF_PACKED_PLACE(EUserEntityVisibilityMode mVisibilityMode);
+    FAF_PACKED_PLACE(std::uint8_t mVisibilityHidden);
+    FAF_PACKED_PLACE(std::uint8_t pad_0099_009B[0x03]);
+    std::uint32_t mAttachmentParentRef; // 0x64
+    FAF_PACKED_PLACE(Wm3::Vec3f mScale);
+    FAF_PACKED_PLACE(std::shared_ptr<RScmResource> mScmResource);
     gpg::fastvector_n<SSTIEntityAttachInfo, 1> mAuxValueVector; // 0x68, one inline attachment id
     /**
      * Texture-scroll UV at the start and at the end of the beat.
@@ -190,13 +208,13 @@ namespace moho
     CSndParams* mRumbleSound;       // 0x94
     // FUN_00558760 names this lane as "mNotVisibility"; semantics are still
     // being refined but this is a visibility-suppression byte.
-    std::uint8_t mVisibilityHidden; // 0x98
-    std::uint8_t pad_0099_009B[0x03];
-    EUserEntityVisibilityMode mVisibilityMode; // 0x9C
-    ELayer mLayerMask;                         // 0xA0
-    std::uint8_t mUsingAltFootprint;           // 0xA4
-    std::uint8_t mUsingAltFootprintSecondary;  // 0xA5
-    std::uint8_t pad_00A6_00A7[0x02];
+    FAF_RETAIL_PLACE(std::uint8_t mVisibilityHidden); // 0x98
+    FAF_RETAIL_PLACE(std::uint8_t pad_0099_009B[0x03]);
+    FAF_RETAIL_PLACE(EUserEntityVisibilityMode mVisibilityMode); // 0x9C
+    FAF_RETAIL_PLACE(ELayer mLayerMask);                         // 0xA0
+    FAF_RETAIL_PLACE(std::uint8_t mUsingAltFootprint);           // 0xA4
+    FAF_RETAIL_PLACE(std::uint8_t mUsingAltFootprintSecondary);  // 0xA5
+    FAF_RETAIL_PLACE(std::uint8_t pad_00A6_00A7[0x02]);
     std::shared_ptr<CD3DBatchTexture> mUnderlayTexture;   // 0xA8
     EntityAttributes mIntelAttributes;                    // 0xB0
   };
@@ -254,114 +272,117 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_SSTIEntityVariableDataTypeInfo();
 
-  static_assert(sizeof(SSTIIntelAttributes) == 0x20, "SSTIIntelAttributes size must be 0x20");
-  static_assert(sizeof(EUserEntityVisibilityMode) == 0x04, "EUserEntityVisibilityMode size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIIntelAttributes) == 0x20, "SSTIIntelAttributes size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(EUserEntityVisibilityMode) == 0x04, "EUserEntityVisibilityMode size must be 0x04");
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(decltype(SSTIEntityVariableData::mAuxValueVector), inlineVec_) == 0x10,
     "Entity attachment vector inline storage offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(decltype(SSTIEntityVariableData::mAuxValueVector)) == 0x18,
     "Entity attachment vector size must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mScmResource) == 0x00,
     "SSTIEntityVariableData::mScmResource offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mMeshBlueprint) == 0x08,
     "SSTIEntityVariableData::mMeshBlueprint offset must be 0x08"
   );
-  static_assert(offsetof(SSTIEntityVariableData, mScale) == 0x0C, "SSTIEntityVariableData::mScale offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SSTIEntityVariableData, mScale) == 0x0C,
+    "SSTIEntityVariableData::mScale offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mHealth) == 0x18,
     "SSTIEntityVariableData::mHealth offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mMaxHealth) == 0x1C,
     "SSTIEntityVariableData::mMaxHealth offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mIsBeingBuilt) == 0x20,
     "SSTIEntityVariableData::mIsBeingBuilt offset must be 0x20"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mIsDead) == 0x21,
     "SSTIEntityVariableData::mIsDead offset must be 0x21"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mRequestRefreshUI) == 0x22,
     "SSTIEntityVariableData::mRequestRefreshUI offset must be 0x22"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mDestroyedByKill) == 0x23,
     "SSTIEntityVariableData::mDestroyedByKill offset must be 0x23"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mCurTransform) == 0x24,
     "SSTIEntityVariableData::mCurTransform offset must be 0x24"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mLastTransform) == 0x40,
     "SSTIEntityVariableData::mLastTransform offset must be 0x40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mCurImpactValue) == 0x5C,
     "SSTIEntityVariableData::mCurImpactValue offset must be 0x5C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mFractionComplete) == 0x60,
     "SSTIEntityVariableData::mFractionComplete offset must be 0x60"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mAttachmentParentRef) == 0x64,
     "SSTIEntityVariableData::mAttachmentParentRef offset must be 0x64"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mAuxValueVector) == 0x68,
     "SSTIEntityVariableData::mAuxValueVector offset must be 0x68"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mScrollBeatStart) == 0x80,
     "SSTIEntityVariableData::mScrollBeatStart offset must be 0x80"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mScrollBeatEnd) == 0x88,
     "SSTIEntityVariableData::mScrollBeatEnd offset must be 0x88"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mAmbientSound) == 0x90,
     "SSTIEntityVariableData::mAmbientSound offset must be 0x90"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mRumbleSound) == 0x94,
     "SSTIEntityVariableData::mRumbleSound offset must be 0x94"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mVisibilityHidden) == 0x98,
     "SSTIEntityVariableData::mVisibilityHidden offset must be 0x98"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mVisibilityMode) == 0x9C,
     "SSTIEntityVariableData::mVisibilityMode offset must be 0x9C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mLayerMask) == 0xA0,
     "SSTIEntityVariableData::mLayerMask offset must be 0xA0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mUsingAltFootprint) == 0xA4,
     "SSTIEntityVariableData::mUsingAltFootprint offset must be 0xA4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mUnderlayTexture) == 0xA8,
     "SSTIEntityVariableData::mUnderlayTexture offset must be 0xA8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mIntelAttributes) == 0xB0,
     "SSTIEntityVariableData::mIntelAttributes offset must be 0xB0"
   );
-  static_assert(sizeof(SSTIEntityVariableData) == 0xD0, "SSTIEntityVariableData size must be 0xD0");
-  static_assert(sizeof(SSTIEntityVariableDataTypeInfo) == 0x64, "SSTIEntityVariableDataTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityVariableData) == 0xD0, "SSTIEntityVariableData size must be 0xD0");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityVariableDataTypeInfo) == 0x64, "SSTIEntityVariableDataTypeInfo size must be 0x64");
 } // namespace moho

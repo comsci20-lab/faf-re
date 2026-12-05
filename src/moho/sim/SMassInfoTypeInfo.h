@@ -40,7 +40,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SMassInfoTypeInfo) == 0x64, "SMassInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SMassInfoTypeInfo) == 0x64, "SMassInfoTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCB6E0 (FUN_00BCB6E0, register_SMassInfoTypeInfo)

@@ -986,7 +986,7 @@ namespace moho
     mTickCreated = constantData.mTickCreated;
     archive->Read(gpg::RTypeOf<CScriptObject>(), static_cast<CScriptObject*>(this), owner);
     archive->Read(gpg::CachedLookup<CTask>(CTask::sType), static_cast<CTask*>(this), owner);
-    archive->Read(gpg::RTypeOf<SSTIEntityVariableData>(), &mVarDat.mScmResource, owner);
+    archive->Read(gpg::RTypeOf<SSTIEntityVariableData>(), &mVarDat, owner);
 
     // Owning army (UNOWNED).
     auto* army = static_cast<SimArmy*>(ArmyRef);
@@ -1092,8 +1092,8 @@ namespace moho
     // CTask base subobject (+0x34).
     archive->Write(gpg::CachedLookup<CTask>(CTask::sType), static_cast<const CTask*>(this), owner);
 
-    // Variable-data sub-object (+0x78); modeled flat, first field is mMeshRef.
-    archive->Write(gpg::RTypeOf<SSTIEntityVariableData>(), &mVarDat.mScmResource, owner);
+    // Variable-data sub-object (+0x78).
+    archive->Write(gpg::RTypeOf<SSTIEntityVariableData>(), &mVarDat, owner);
 
     // Owning army pointer (UNOWNED). CArmyImpl derives from SimArmy.
     archive->WritePointer<moho::SimArmy>(static_cast<SimArmy*>(ArmyRef), gpg::TrackedPointerState::Unowned, owner);
@@ -1620,7 +1620,7 @@ namespace moho
 
     // 0x00678370: `std::map_EntId_Entity::find(&node, sim->mEntityDB, &id); node->second = this;`
     // -- the id node was inserted (null payload) by `EntityDB::DoReserveId`.
-    sim->mEntityDB->mAllUnits.find(entityId)->second = this;
+    sim->mEntityDB->StoreEntity(static_cast<std::uint32_t>(entityId), this);
 
     // 0x00678477: this is what makes an entity run at all. The binary pushes
     // the CTask subobject (`lea esi, [ebp+34h]`, matching RTTI's mdisp=52) onto
@@ -3466,6 +3466,7 @@ namespace moho
    */
   void Entity::AdvanceCoords()
   {
+    ++gUnitPlacesVersion; // engine addition, sim_ParallelTargetGather
 
     mVarDat.mLastTransform = mVarDat.mCurTransform;
     mVarDat.mCurTransform = mPendingTransform;

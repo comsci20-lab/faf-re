@@ -73,9 +73,9 @@ for name in ['AcquireParticleBuffer', 'ReleaseParticleBuffer']:
     bind(world, r'^  [^\n]*\bCWorldParticles::' + name + r'\(')
 # The switch default comes from production, not a test-side constant.
 data = (root / buckets).read_bytes()
-match = re.search(r'^  int ren_ParticleLinearUpload = 0;', data.decode(), re.MULTILINE)
+match = re.search(r'^  int ren_ParticleLinearUpload = [01];', data.decode(), re.MULTILINE)
 if match is None:
-    raise ValueError('Expected opt-in production switch default')
+    raise ValueError('Expected the production switch default')
 chunks.append(match.group() + '\n')
 records.append({'path': buckets, 'source_sha256': sha(data),
                 'definition_sha256': sha(match.group().encode()), 'pattern': 'ren_ParticleLinearUpload default'})

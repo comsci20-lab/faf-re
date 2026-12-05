@@ -30,6 +30,8 @@
 #include "INetNATTraversalProviderWeakPtrReflection.h"
 #include "legacy/containers/Set.h"
 #include "LobbyPeerFeatures.h"
+#include "moho/sim/FafGameVersion.h"
+#include "NetConVars.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/client/Localization.h"
@@ -851,7 +853,7 @@ void CLobby::OnJoin(
 
   LuaPlus::LuaState* l = mLuaObj.GetActiveState();
   const fa::string locMsg = Loc(l, "<LOC Engine0004>Connection to %s established.");
-  Msgf(locMsg.c_str(), player->playerName.c_str());
+  Msg(LocFormat(locMsg.c_str(), {player->playerName.c_str()}).c_str());
 
   if (peerConnection == nullptr && mHasNAT) {
     for (SPeer* it : peers.owners()) {
@@ -955,7 +957,7 @@ void CLobby::OnWelcome(
 
   LuaPlus::LuaState* l = mLuaObj.GetActiveState();
   const fa::string locMsg = Loc(l, "<LOC Engine0004>Connection to %s established.");
-  Msgf(locMsg.c_str(), peer->playerName.c_str());
+  Msg(LocFormat(locMsg.c_str(), {peer->playerName.c_str()}).c_str());
 }
 
 /**
@@ -1131,7 +1133,7 @@ void CLobby::OnPeerFeatures(
   INetConnection* connection
 )
 {
-  const SPeer* const peer = FindPeerByConnection(connection);
+  SPeer* const peer = FindPeerByConnection(connection);
   if (peer == nullptr || peer->state != ENetworkPlayerState::kEstablished) {
     LogDroppedLobbyMessage("LOBBY: ignoring peer features from conn=%p.", connection);
     return;
@@ -1140,6 +1142,102 @@ void CLobby::OnPeerFeatures(
   if (mPeerFeatures->Receive(*peer, localUid, *message)) {
     mPeerFeatures->PaintPeer(mLuaObj.GetActiveState()->m_state, peer->uid);
   }
+  CheckFlowField(*peer);
+}
+
+namespace
+{
+  /// How long a player has to announce, after their link, before a flow-field lobby treats them as without it.
+  constexpr std::chrono::seconds kFlowFieldAnnounceWait{6};
+
+  [[nodiscard]] std::string FlowFieldMismatchText(
+    const bool localFlowField,
+    const char* const name
+  )
+  {
+    return localFlowField
+      ? std::string(name) + " doesn't play with experimental flow-field pathing, which this game uses."
+      : std::string(name) + " plays with experimental flow-field pathing, which this game doesn't use.";
+  }
+} // namespace
+
+void CLobby::CheckFlowField(
+  SPeer& peer
+)
+{
+  using Agreement = CLobbyPeerFeatures::EFlowFieldAgreement;
+  if (
+    mPeerFeatures->FlowFieldAgreement(peer.uid) != Agreement::Differs || !mPeerFeatures->TakeFlowFieldReport(peer.uid)
+  ) {
+    return;
+  }
+  const std::string text = FlowFieldMismatchText(mPeerFeatures->FlowField(), peer.playerName.c_str());
+  gpg::Logf("LOBBY: %s", text.c_str());
+  if (peerConnection == nullptr) {
+    // The host: the player can't play here. The reason is what their lobby shows them.
+    const std::string reason = mPeerFeatures->FlowField()
+      ? "This game uses experimental flow-field pathing (path_FlowField 1); you play without it."
+      : "You play with experimental flow-field pathing (path_FlowField 1); this game doesn't use it.";
+    KickPeer(&peer, reason.c_str());
+    return;
+  }
+  Msg(text.c_str());
+}
+
+void CLobby::CheckSilentFlowFieldPeers()
+{
+  if (!mPeerFeatures->FlowField()) {
+    return;
+  }
+  using Agreement = CLobbyPeerFeatures::EFlowFieldAgreement;
+  for (SPeer* const peer : peers.owners_safe()) {
+    if (
+      peer->state != ENetworkPlayerState::kEstablished || peer->peerConnection == nullptr ||
+      mPeerFeatures->FlowFieldAgreement(peer->uid) != Agreement::Unknown ||
+      mPeerFeatures->SinceEstablished(peer->uid) < kFlowFieldAnnounceWait ||
+      !mPeerFeatures->TakeFlowFieldReport(peer->uid)
+    ) {
+      continue;
+    }
+    const std::string text = FlowFieldMismatchText(true, peer->playerName.c_str());
+    gpg::Logf("LOBBY: %s (announced nothing)", text.c_str());
+    if (peerConnection == nullptr) {
+      KickPeer(peer, "This game uses experimental flow-field pathing; your game doesn't have it.");
+    } else {
+      Msg(text.c_str());
+    }
+  }
+}
+
+bool CLobby::FlowFieldLaunchAllowed(
+  std::string& reason
+) const
+{
+  using Agreement = CLobbyPeerFeatures::EFlowFieldAgreement;
+  const bool local = mPeerFeatures->FlowField();
+  if (local && net_LobbyPeerFeatures == 0) {
+    reason = "Flow-field pathing needs the lobby's announcements (net_LobbyPeerFeatures 1) to check the players.";
+    return false;
+  }
+  std::string names;
+  for (const SPeer* const peer : peers.owners()) {
+    if (peer->state != ENetworkPlayerState::kEstablished || peer->uid == localUid) {
+      continue;
+    }
+    const Agreement agreement = mPeerFeatures->FlowFieldAgreement(peer->uid);
+    // Without it, a player who announced nothing (retail, an older build) is one without it too.
+    const bool fits = local ? agreement == Agreement::Agrees : agreement != Agreement::Differs;
+    if (!fits) {
+      names += names.empty() ? "" : ", ";
+      names += peer->playerName.c_str();
+    }
+  }
+  if (names.empty()) {
+    return true;
+  }
+  reason = local ? "This game uses experimental flow-field pathing; these players don't have it on: " + names
+                 : "These players have experimental flow-field pathing on, which this game doesn't use: " + names;
+  return false;
 }
 
 /**
@@ -1286,7 +1384,7 @@ void CLobby::Reconnect(
 
       LuaPlus::LuaState* l = mLuaObj.GetActiveState();
       const fa::string locMsg = Loc(l, "<LOC Engine0003>Lost connection to %s.");
-      Msgf(locMsg.c_str(), peer->playerName.c_str());
+      Msg(LocFormat(locMsg.c_str(), {peer->playerName.c_str()}).c_str());
 
       INetConnection* newConn;
       if (peer->uid < localUid && peerConnection != nullptr) {
@@ -1305,7 +1403,7 @@ void CLobby::Reconnect(
 
       LuaPlus::LuaState* l = mLuaObj.GetActiveState();
       const fa::string locMsg = Loc(l, "<LOC Engine0002>%s disconnected.");
-      Msgf(locMsg.c_str(), peer->playerName.c_str());
+      Msg(LocFormat(locMsg.c_str(), {peer->playerName.c_str()}).c_str());
 
       peer->state = ENetworkPlayerState::kDisconnected;
       peersDirty = true;
@@ -2968,7 +3066,7 @@ void CLobby::ConnectToPeer(
 
   LuaPlus::LuaState* l = mLuaObj.GetActiveState();
   const fa::string locMsg = Loc(l, "<LOC Engine0005>Connecting to %s...");
-  Msgf(locMsg.c_str(), peer->playerName.c_str());
+  Msg(LocFormat(locMsg.c_str(), {peer->playerName.c_str()}).c_str());
 }
 
 /**
@@ -3090,6 +3188,9 @@ void CLobby::PullTask()
   }
 
   connector->Pull();
+
+  // Engine addition (flow-field pathing): players who never announced.
+  CheckSilentFlowFieldPeers();
 }
 
 /**
@@ -3304,6 +3405,23 @@ void CLobby::LaunchGame(
   const LuaPlus::LuaObject& dat
 )
 {
+  // Engine addition (experimental flow-field pathing): every player of a game plays with the same choice, so a
+  // game with players who differ doesn't start. A game with it on says so in its options, which the launch (and
+  // the replay's header) carries to every sim that plays it (`FAF_BeginSession`).
+  if (std::string reason; !FlowFieldLaunchAllowed(reason)) {
+    gpg::Logf("LOBBY: launch refused: %s", reason.c_str());
+    Msg(reason.c_str());
+    const char* reasonText = reason.c_str();
+    CallbackStr("LaunchFailed", &reasonText);
+    return;
+  }
+  if (mPeerFeatures->FlowField()) {
+    LuaPlus::LuaObject options = dat["GameOptions"];
+    if (options.IsTable()) {
+      options.SetBoolean(kFafFlowFieldOption, true);
+    }
+  }
+
 #if FAF_SERVER_MODE
   // Engine addition, server mode (plan WP2.14, WPR.55): the server starts the match. The host's configuration goes
   // to it to be checked; every client, the host too, takes its launch from the server, never from the lobby's

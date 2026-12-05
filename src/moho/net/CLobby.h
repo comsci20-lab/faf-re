@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -137,6 +138,19 @@ namespace moho
      * Engine addition, not in the binary: takes a peer's `LOBMSG_PeerFeatures`.
      */
     void OnPeerFeatures(CMessage* message, INetConnection* connection);
+
+    /**
+     * Engine addition (experimental flow-field pathing): a player whose announcement says the other flow-field
+     * choice can't play in this game. The host removes them; a client tells its player.
+     */
+    void CheckFlowField(SPeer& peer);
+
+    /// Engine addition: with flow-field pathing on, a player who announced nothing within a few seconds of their
+    /// link (a retail client, an old build) is treated as one without it.
+    void CheckSilentFlowFieldPeers();
+
+    /// Engine addition: whether every player of this lobby has this client's flow-field choice; `reason` says who not.
+    [[nodiscard]] bool FlowFieldLaunchAllowed(std::string& reason) const;
 
     /**
      * Address: 0x007C5B60
@@ -369,7 +383,7 @@ namespace moho
     std::unique_ptr<CLobbyPeerFeatures> mPeerFeatures;
   };
   // 0xC8 in the binary, plus the engine's mPeerFeatures, 4 bytes.
-  static_assert(sizeof(CLobby) == 0xCC, "CLobby size must be 0xCC");
+  FAF_LAYOUT_ASSERT(sizeof(CLobby) == 0xCC, "CLobby size must be 0xCC");
 
   /**
    * Engine addition (issue #215): whether a lobby object exists, i.e. the lobby
@@ -384,21 +398,21 @@ namespace moho
    * is open, ends as a launched lobby does (its script's `GameLaunched`, which closes its screen and destroys it).
    */
   void LOBBY_ServerSessionLaunched();
-  static_assert(sizeof(CPushTask<CLobby>) == 0x1C, "CPushTask<CLobby> size must be 0x1C");
-  static_assert(sizeof(CPullTask<CLobby>) == 0x18, "CPullTask<CLobby> size must be 0x18");
-  static_assert(offsetof(CLobby, connector) == 0x78, "connector offset");
-  static_assert(offsetof(CLobby, maxConnections) == 0x7C, "maxConnections offset");
-  static_assert(offsetof(CLobby, event) == 0x80, "event offset");
-  static_assert(offsetof(CLobby, joinedLobby) == 0x84, "joinedLobby offset");
-  static_assert(offsetof(CLobby, peerConnection) == 0x88, "peerConnection offset");
-  static_assert(offsetof(CLobby, mHasNAT) == 0x8C, "mHasNAT offset");
-  static_assert(offsetof(CLobby, playerName) == 0x90, "playerName offset");
-  static_assert(offsetof(CLobby, localUid) == 0xAC, "localUid offset");
-  static_assert(offsetof(CLobby, peers) == 0xB0, "peers offset");
-  static_assert(offsetof(CLobby, peersDirty) == 0xB8, "peersDirty offset");
-  static_assert(offsetof(CLobby, mNextId) == 0xBC, "mNextId offset");
-  static_assert(offsetof(CLobby, mSocket) == 0xC0, "mSocket offset");
-  static_assert(offsetof(CLobby, hostedTime) == 0xC4, "hostedTime offset");
+  FAF_LAYOUT_ASSERT(sizeof(CPushTask<CLobby>) == 0x1C, "CPushTask<CLobby> size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(CPullTask<CLobby>) == 0x18, "CPullTask<CLobby> size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, connector) == 0x78, "connector offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, maxConnections) == 0x7C, "maxConnections offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, event) == 0x80, "event offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, joinedLobby) == 0x84, "joinedLobby offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, peerConnection) == 0x88, "peerConnection offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, mHasNAT) == 0x8C, "mHasNAT offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, playerName) == 0x90, "playerName offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, localUid) == 0xAC, "localUid offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, peers) == 0xB0, "peers offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, peersDirty) == 0xB8, "peersDirty offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, mNextId) == 0xBC, "mNextId offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, mSocket) == 0xC0, "mSocket offset");
+  FAF_LAYOUT_ASSERT(offsetof(CLobby, hostedTime) == 0xC4, "hostedTime offset");
 
   template <>
   class CScrLuaMetatableFactory<CLobby> final : public CScrLuaObjectFactory
@@ -413,7 +427,10 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(sizeof(CScrLuaMetatableFactory<CLobby>) == 0x08, "CScrLuaMetatableFactory<CLobby> size must be 0x08");
+  FAF_LAYOUT_ASSERT(
+    sizeof(CScrLuaMetatableFactory<CLobby>) == 0x08,
+    "CScrLuaMetatableFactory<CLobby> size must be 0x08"
+  );
 
   /**
    * Address: 0x007C0060 (FUN_007C0060, cfunc_InternalCreateDiscoveryService)

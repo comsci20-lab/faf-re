@@ -43,7 +43,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SDecalInfoTypeInfo) == 0x64, "SDecalInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SDecalInfoTypeInfo) == 0x64, "SDecalInfoTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDD800 (FUN_00BDD800, register_SDecalInfoTypeInfo)

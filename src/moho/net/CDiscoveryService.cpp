@@ -210,14 +210,17 @@ namespace
     }
   };
 
-  static_assert(sizeof(CDiscoveryServicePullTask) == 0x18, "CDiscoveryServicePullTask size must be 0x18");
-  static_assert(sizeof(CDiscoveryServicePushTask) == 0x1C, "CDiscoveryServicePushTask size must be 0x1C");
-  // Array-size checks, not static_assert: the x64 build compiles the x86 layout
-  // asserts out, and these two must hold there too.
-  using PullTaskFitsStorage =
-    char[sizeof(moho::CDiscoveryService::mPullTaskStorage) >= sizeof(CDiscoveryServicePullTask) ? 1 : -1];
-  using PushTaskFitsStorage =
-    char[sizeof(moho::CDiscoveryService::mPushTaskStorage) >= sizeof(CDiscoveryServicePushTask) ? 1 : -1];
+  FAF_LAYOUT_ASSERT(sizeof(CDiscoveryServicePullTask) == 0x18, "CDiscoveryServicePullTask size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CDiscoveryServicePushTask) == 0x1C, "CDiscoveryServicePushTask size must be 0x1C");
+  // The tasks are built in place in the service's storage, on every build.
+  static_assert(
+    sizeof(moho::CDiscoveryService::mPullTaskStorage) >= sizeof(CDiscoveryServicePullTask),
+    "CDiscoveryServicePullTask must fit mPullTaskStorage"
+  );
+  static_assert(
+    sizeof(moho::CDiscoveryService::mPushTaskStorage) >= sizeof(CDiscoveryServicePushTask),
+    "CDiscoveryServicePushTask must fit mPushTaskStorage"
+  );
 } // namespace
 
 /**

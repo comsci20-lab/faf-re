@@ -679,15 +679,15 @@ constexpr std::size_t kLuaLClosureFixedBytes = 0x1C; // LClosure, UpVal* upvalue
 constexpr std::size_t kLuaUdataFixedBytes = 0x10;    // sizeof(Udata)
 constexpr std::size_t kLuaThreadFixedBytes = 0x48;   // sizeof(lua_State)
 
-static_assert(sizeof(Table) == kLuaTableFixedBytes, "Table size must be 0x24");
-static_assert(sizeof(Udata) == kLuaUdataFixedBytes, "Udata size must be 0x10");
-static_assert(sizeof(lua_State) == kLuaThreadFixedBytes, "lua_State size must be 0x48");
-static_assert(offsetof(CClosure, nupvalues) == 0x08, "CClosure::nupvalues must be at +0x08");
-static_assert(offsetof(LClosure, nupvalues) == 0x08, "LClosure::nupvalues must be at +0x08");
-static_assert(offsetof(LClosure, upvals) == kLuaLClosureFixedBytes, "LClosure::upvals must be at +0x1C");
-static_assert(offsetof(lua_State, stacksize) == 0x20, "lua_State::stacksize must be at +0x20");
-static_assert(offsetof(lua_State, end_ci) == 0x24, "lua_State::end_ci must be at +0x24");
-static_assert(offsetof(lua_State, base_ci) == 0x28, "lua_State::base_ci must be at +0x28");
+FAF_LAYOUT_ASSERT(sizeof(Table) == kLuaTableFixedBytes, "Table size must be 0x24");
+FAF_LAYOUT_ASSERT(sizeof(Udata) == kLuaUdataFixedBytes, "Udata size must be 0x10");
+FAF_LAYOUT_ASSERT(sizeof(lua_State) == kLuaThreadFixedBytes, "lua_State size must be 0x48");
+FAF_LAYOUT_ASSERT(offsetof(CClosure, nupvalues) == 0x08, "CClosure::nupvalues must be at +0x08");
+FAF_LAYOUT_ASSERT(offsetof(LClosure, nupvalues) == 0x08, "LClosure::nupvalues must be at +0x08");
+FAF_LAYOUT_ASSERT(offsetof(LClosure, upvals) == kLuaLClosureFixedBytes, "LClosure::upvals must be at +0x1C");
+FAF_LAYOUT_ASSERT(offsetof(lua_State, stacksize) == 0x20, "lua_State::stacksize must be at +0x20");
+FAF_LAYOUT_ASSERT(offsetof(lua_State, end_ci) == 0x24, "lua_State::end_ci must be at +0x24");
+FAF_LAYOUT_ASSERT(offsetof(lua_State, base_ci) == 0x28, "lua_State::base_ci must be at +0x28");
 
 /**
  * Address: 0x00912360 (FUN_00912360, func_GetTObjectSize)
@@ -830,7 +830,7 @@ struct LuaProfileRecord
   std::uint8_t reserved08[0x18]; // +0x08 timing lanes; emitted as zero
   std::int64_t invocationCount;  // +0x20
 };
-static_assert(
+FAF_LAYOUT_ASSERT(
   offsetof(LuaProfileRecord, invocationCount) == 0x20,
   "LuaProfileRecord::invocationCount offset must be 0x20"
 );
@@ -839,8 +839,8 @@ static_assert(
 constexpr std::size_t kCClosureProfileOffset = 0x18;
 constexpr std::size_t kProtoProfileOffset = 0x48;
 
-static_assert(offsetof(Proto, reserved0) == kProtoProfileOffset, "Proto's profile record must start at +0x48");
-static_assert(
+FAF_LAYOUT_ASSERT(offsetof(Proto, reserved0) == kProtoProfileOffset, "Proto's profile record must start at +0x48");
+FAF_LAYOUT_ASSERT(
   offsetof(CClosure, upvalue_m1) == kCClosureProfileOffset + offsetof(LuaProfileRecord, invocationCount),
   "CClosure::upvalue_m1[0] must be the profile record's invocation counter"
 );

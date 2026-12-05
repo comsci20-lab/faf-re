@@ -172,15 +172,15 @@ namespace moho
    */
   void register_RProjectileBlueprintPhysicsTypeInfo();
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RProjectileBlueprintDisplayTypeInfo) == 0x64,
     "RProjectileBlueprintDisplayTypeInfo size must be 0x64"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RProjectileBlueprintEconomyTypeInfo) == 0x64,
     "RProjectileBlueprintEconomyTypeInfo size must be 0x64"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RProjectileBlueprintPhysicsTypeInfo) == 0x64,
     "RProjectileBlueprintPhysicsTypeInfo size must be 0x64"
   );

@@ -259,11 +259,11 @@ namespace moho
     [[nodiscard]] const wchar_t* SeverityPrefix() const noexcept;
   };
 
-  static_assert(offsetof(CWinLogLine, isReplayEntry) == 0x0, "moho::CWinLogLine::isReplayEntry offset must be 0x0");
-  static_assert(offsetof(CWinLogLine, sequenceIndex) == 0x4, "moho::CWinLogLine::sequenceIndex offset must be 0x4");
-  static_assert(offsetof(CWinLogLine, categoryMask) == 0x8, "moho::CWinLogLine::categoryMask offset must be 0x8");
-  static_assert(offsetof(CWinLogLine, text) == 0xC, "moho::CWinLogLine::text offset must be 0xC");
-  static_assert(sizeof(CWinLogLine) == 0x28, "moho::CWinLogLine size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, isReplayEntry) == 0x0, "moho::CWinLogLine::isReplayEntry offset must be 0x0");
+  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, sequenceIndex) == 0x4, "moho::CWinLogLine::sequenceIndex offset must be 0x4");
+  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, categoryMask) == 0x8, "moho::CWinLogLine::categoryMask offset must be 0x8");
+  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, text) == 0xC, "moho::CWinLogLine::text offset must be 0xC");
+  FAF_LAYOUT_ASSERT(sizeof(CWinLogLine) == 0x28, "moho::CWinLogLine size must be 0x28");
 
   /**
    * Runtime owner for the global log-window target (`sLogWindowTarget`).
@@ -353,17 +353,17 @@ namespace moho
     void AppendPendingLine(const CWinLogLine& line);
   };
 
-  static_assert(offsetof(CWinLogTarget, dialog) == 0x8, "moho::CWinLogTarget::dialog offset must be 0x8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWinLogTarget, dialog) == 0x8, "moho::CWinLogTarget::dialog offset must be 0x8");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWinLogTarget, mCommittedLines) == 0xC,
     "moho::CWinLogTarget::mCommittedLines offset must be 0xC"
   );
-  static_assert(offsetof(CWinLogTarget, lock) == 0x1C, "moho::CWinLogTarget::lock offset must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CWinLogTarget, lock) == 0x1C, "moho::CWinLogTarget::lock offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWinLogTarget, mPendingLines) == 0x24,
     "moho::CWinLogTarget::mPendingLines offset must be 0x24"
   );
-  static_assert(sizeof(CWinLogTarget) == 0x34, "moho::CWinLogTarget size must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(CWinLogTarget) == 0x34, "moho::CWinLogTarget size must be 0x34");
 
   /**
    * The log window (RTTI `.?AVWWinLogWindow@Moho@@`, 0x004F4270), a wx dialog in the binary: the

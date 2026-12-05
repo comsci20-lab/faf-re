@@ -3,6 +3,10 @@
 #include "lua/LuaArena.h"
 
 #include <Windows.h>
+#if FAFRE_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
+#include <cstdlib>
+#include <sys/mman.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -13,6 +17,7 @@
 #include <cstring>
 #include <cwchar>
 #include <new>
+#include <utility>
 #if !FAFRE_PLATFORM_WINDOWS
 #include <pthread.h>
 #endif
@@ -62,14 +67,14 @@ namespace
     std::int32_t count;
     std::int32_t lowWatermark;
   };
-  static_assert(sizeof(ThreadSmallBlockLane) == 0x0C, "ThreadSmallBlockLane size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ThreadSmallBlockLane) == 0x0C, "ThreadSmallBlockLane size must be 0x0C");
 
   struct ThreadHeapCache
   {
     ThreadSmallBlockLane lanes[kSmallBlockClassCount];
     std::int32_t cachedBytes;
   };
-  static_assert(sizeof(ThreadHeapCache) == 0x214, "ThreadHeapCache size must be 0x214");
+  FAF_LAYOUT_ASSERT(sizeof(ThreadHeapCache) == 0x214, "ThreadHeapCache size must be 0x214");
 
   struct HeapRecord
   {
@@ -84,23 +89,23 @@ namespace
     std::int32_t blocks;
     std::int32_t lowWatermark;
   };
-  static_assert(offsetof(HeapRecord, recordTag) == 0x00, "HeapRecord::recordTag offset must be 0x00");
-  static_assert(offsetof(HeapRecord, reservedBase) == 0x04, "HeapRecord::reservedBase offset must be 0x04");
-  static_assert(offsetof(HeapRecord, allocation) == 0x08, "HeapRecord::allocation offset must be 0x08");
-  static_assert(offsetof(HeapRecord, sizePages) == 0x0C, "HeapRecord::sizePages offset must be 0x0C");
-  static_assert(offsetof(HeapRecord, previous) == 0x10, "HeapRecord::previous offset must be 0x10");
-  static_assert(offsetof(HeapRecord, next) == 0x14, "HeapRecord::next offset must be 0x14");
-  static_assert(offsetof(HeapRecord, kind) == 0x18, "HeapRecord::kind offset must be 0x18");
-  static_assert(offsetof(HeapRecord, tail) == 0x1C, "HeapRecord::tail offset must be 0x1C");
-  static_assert(offsetof(HeapRecord, blocks) == 0x20, "HeapRecord::blocks offset must be 0x20");
-  static_assert(offsetof(HeapRecord, lowWatermark) == 0x24, "HeapRecord::lowWatermark offset must be 0x24");
-  static_assert(sizeof(HeapRecord) == 0x28, "HeapRecord size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, recordTag) == 0x00, "HeapRecord::recordTag offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, reservedBase) == 0x04, "HeapRecord::reservedBase offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, allocation) == 0x08, "HeapRecord::allocation offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, sizePages) == 0x0C, "HeapRecord::sizePages offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, previous) == 0x10, "HeapRecord::previous offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, next) == 0x14, "HeapRecord::next offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, kind) == 0x18, "HeapRecord::kind offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, tail) == 0x1C, "HeapRecord::tail offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, blocks) == 0x20, "HeapRecord::blocks offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, lowWatermark) == 0x24, "HeapRecord::lowWatermark offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(HeapRecord) == 0x28, "HeapRecord size must be 0x28");
 
   struct AllocatorLockToken
   {
     std::uint8_t hasLock;
   };
-  static_assert(sizeof(AllocatorLockToken) == 0x01, "AllocatorLockToken size must be 0x01");
+  FAF_LAYOUT_ASSERT(sizeof(AllocatorLockToken) == 0x01, "AllocatorLockToken size must be 0x01");
 
   struct SmallBlockRequestLane
   {
@@ -108,7 +113,7 @@ namespace
     std::int32_t count;
     std::int32_t lowWatermark;
   };
-  static_assert(sizeof(SmallBlockRequestLane) == 0x0C, "SmallBlockRequestLane size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SmallBlockRequestLane) == 0x0C, "SmallBlockRequestLane size must be 0x0C");
 
   /**
    * Address: 0x00957CF0 (FUN_00957CF0)
@@ -446,6 +451,7 @@ namespace
     constexpr std::size_t kMaxPooledBytes = 4096u;
     constexpr std::size_t kSpanBytes = 64u * 1024u;
     constexpr std::size_t kCommitChunkBytes = 1024u * 1024u;
+    constexpr std::size_t kHugePageBytes = 2u * 1024u * 1024u;
     constexpr std::size_t kReserveBytes = 64uz << 30;
     constexpr std::size_t kSpanCount = kReserveBytes / kSpanBytes;
     constexpr std::uint32_t kClassCount = 48u;
@@ -558,6 +564,21 @@ namespace
       return *cursor == L'0';
     }
 
+    /// Linux: the range is committed in 2 MB steps advised for huge pages, unless FAF_SMALLPOOL_HUGEPAGES=0. A
+    /// 1 MB step got small pages: the kernel gives a huge one only where all 2 MB of it may be used.
+    [[nodiscard]] bool HugePagesWanted() noexcept
+    {
+#if FAFRE_PLATFORM_LINUX // transparent huge pages are a Linux feature
+      static const bool wanted = [] {
+        const char* const value = std::getenv("FAF_SMALLPOOL_HUGEPAGES");
+        return value == nullptr || value[0] != '0';
+      }();
+      return wanted;
+#else
+      return false;
+#endif
+    }
+
     BOOL CALLBACK Reserve(
       PINIT_ONCE,
       PVOID,
@@ -568,8 +589,12 @@ namespace
         return TRUE;
       }
       // Top-down keeps the range above 4 GB, like everything else in FAF_HIGHMEM mode.
-      void* const base = ::VirtualAlloc(nullptr, kReserveBytes, MEM_RESERVE | MEM_TOP_DOWN, PAGE_NOACCESS);
-      gBase = reinterpret_cast<std::uintptr_t>(base);
+      const std::size_t alignment = HugePagesWanted() ? kHugePageBytes : 1u;
+      void* const base =
+        ::VirtualAlloc(nullptr, kReserveBytes + alignment - 1u, MEM_RESERVE | MEM_TOP_DOWN, PAGE_NOACCESS);
+      if (base != nullptr) {
+        gBase = (reinterpret_cast<std::uintptr_t>(base) + alignment - 1u) / alignment * alignment;
+      }
       return TRUE;
     }
 
@@ -616,12 +641,16 @@ namespace
       ::AcquireSRWLockExclusive(&gSpanLock);
       if (gNextSpanOffset + kSpanBytes <= kReserveBytes) {
         if (gNextSpanOffset + kSpanBytes > gCommittedBytes) {
+          const std::size_t stepBytes = HugePagesWanted() ? kHugePageBytes : kCommitChunkBytes;
           const std::size_t commitBytes =
-            (kReserveBytes - gCommittedBytes < kCommitChunkBytes) ? kReserveBytes - gCommittedBytes : kCommitChunkBytes;
-          if (
-            ::VirtualAlloc(reinterpret_cast<void*>(gBase + gCommittedBytes), commitBytes, MEM_COMMIT, PAGE_READWRITE) !=
-            nullptr
-          ) {
+            (kReserveBytes - gCommittedBytes < stepBytes) ? kReserveBytes - gCommittedBytes : stepBytes;
+          void* const commitStart = reinterpret_cast<void*>(gBase + gCommittedBytes);
+          if (::VirtualAlloc(commitStart, commitBytes, MEM_COMMIT, PAGE_READWRITE) != nullptr) {
+#if FAFRE_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
+            if (HugePagesWanted()) {
+              (void)::madvise(commitStart, commitBytes, MADV_HUGEPAGE);
+            }
+#endif
             gCommittedBytes += commitBytes;
           }
         }
@@ -1859,6 +1888,13 @@ void gpg::LogHighMemoryReservation()
 }
 #endif
 
+namespace
+{
+  // Set while HandleAssertFailure runs the die handler on this thread, until a crash report takes it
+  // (gpg::TakeAssertFailureReport).
+  thread_local bool tAssertReportPending = false;
+} // namespace
+
 // 0x0093EDE0
 void gpg::HandleAssertFailure(
   const char* msg,
@@ -1866,7 +1902,22 @@ void gpg::HandleAssertFailure(
   const char* file
 )
 {
+  // Engine addition: the crash report writer takes this (TakeAssertFailureReport). The previous value comes back,
+  // also if the handler throws, for an assertion that fails inside the die handler of another.
+  struct PendingScope
+  {
+    bool outer = std::exchange(tAssertReportPending, true);
+    ~PendingScope()
+    {
+      tAssertReportPending = outer;
+    }
+  } const scope;
   InvokeDieHandler(STR_Printf("Failed assertion: %s\nFile: %s\nLine: %d", msg, file, line).c_str());
+}
+
+bool gpg::TakeAssertFailureReport()
+{
+  return std::exchange(tAssertReportPending, false);
 }
 
 /**
@@ -1912,6 +1963,9 @@ void gpg::Die(
   va_start(va, args);
   const fa::string msg = STR_Va(args, va);
   va_end(va);
+  // Engine addition: a Die inside an assertion's die handler ends the process all the same, so its report is a
+  // fatal one (TakeAssertFailureReport).
+  tAssertReportPending = false;
   InvokeDieHandler(msg.c_str());
   __debugbreak();
   while (true) {}

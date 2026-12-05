@@ -48,10 +48,10 @@ namespace moho
     std::int32_t mTimeouts; // +0x20
   };
 
-  static_assert(offsetof(SSTICommandSource, mIndex) == 0x00, "SSTICommandSource::mIndex offset must be 0x00");
-  static_assert(offsetof(SSTICommandSource, mName) == 0x04, "SSTICommandSource::mName offset must be 0x04");
-  static_assert(offsetof(SSTICommandSource, mTimeouts) == 0x20, "SSTICommandSource::mTimeouts offset must be 0x20");
-  static_assert(sizeof(SSTICommandSource) == 0x24, "SSTICommandSource size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandSource, mIndex) == 0x00, "SSTICommandSource::mIndex offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandSource, mName) == 0x04, "SSTICommandSource::mName offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandSource, mTimeouts) == 0x20, "SSTICommandSource::mTimeouts offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SSTICommandSource) == 0x24, "SSTICommandSource size must be 0x24");
 
   /**
    * Address: 0x007C84D0 (FUN_007C84D0, func_vec_SSTICommandSource_Append)

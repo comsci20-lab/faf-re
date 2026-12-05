@@ -150,15 +150,15 @@ namespace moho
     static void AddBase_CTask(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CLuaTask) == 0x28, "CLuaTask size must be 0x28");
-  static_assert(offsetof(CLuaTask, mReserved18) == 0x18, "CLuaTask::mReserved18 offset must be 0x18");
-  static_assert(offsetof(CLuaTask, mLuaState) == 0x1C, "CLuaTask::mLuaState offset must be 0x1C");
-  static_assert(offsetof(CLuaTask, mResumeArgCount) == 0x20, "CLuaTask::mResumeArgCount offset must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CLuaTask) == 0x28, "CLuaTask size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CLuaTask, mReserved18) == 0x18, "CLuaTask::mReserved18 offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CLuaTask, mLuaState) == 0x1C, "CLuaTask::mLuaState offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CLuaTask, mResumeArgCount) == 0x20, "CLuaTask::mResumeArgCount offset must be 0x20");
+  FAF_LAYOUT_ASSERT(
     offsetof(CLuaTask, mExecuteDestroyedFlag) == 0x24,
     "CLuaTask::mExecuteDestroyedFlag offset must be 0x24"
   );
-  static_assert(sizeof(CLuaTaskTypeInfo) == 0x64, "CLuaTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CLuaTaskTypeInfo) == 0x64, "CLuaTaskTypeInfo size must be 0x64");
 
   /**
    * Address: 0x004CA890 (FUN_004CA890, cfunc_WaitFor)

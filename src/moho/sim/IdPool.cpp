@@ -48,8 +48,8 @@ namespace
     std::uint32_t mReserved04;
     moho::IdPool mPayload; // +0x08
   };
-  static_assert(offsetof(IdPoolMapLaneCopy, mKey) == 0x00, "IdPoolMapLaneCopy::mKey offset must be 0x00");
-  static_assert(offsetof(IdPoolMapLaneCopy, mPayload) == 0x08, "IdPoolMapLaneCopy::mPayload offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(IdPoolMapLaneCopy, mKey) == 0x00, "IdPoolMapLaneCopy::mKey offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(IdPoolMapLaneCopy, mPayload) == 0x08, "IdPoolMapLaneCopy::mPayload offset must be 0x08");
 
 } // namespace
 

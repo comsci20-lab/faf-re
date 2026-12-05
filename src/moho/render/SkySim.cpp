@@ -1,0 +1,478 @@
+#include "moho/render/SkySim.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+#include "gpg/core/utils/Logging.h"
+#include "gpg/gal/Device.hpp"
+#include "gpg/gal/DeviceContext.hpp"
+#include "gpg/gal/GpuDriven.h"
+#include "gpg/gal/RenderProfiler.h"
+#include "moho/console/CConCommand.h"
+#include "moho/math/VMatrix4.h"
+#include "moho/render/HdrRenderer.h"
+#include "moho/render/SkyDome.h"
+#include "moho/render/SkySimShader.h"
+#include "moho/render/camera/EyeRelative.h"
+#include "moho/render/camera/GeomCamera3.h"
+#include "moho/sim/CWldMap.h"
+
+namespace moho
+{
+  int ren_SkySim = 0;
+  float ren_SkySimTint = 0.7f;
+  float ren_SkySimBrightness = 1.0f;
+  float ren_SkySimSunSize = 1.0f;
+  int ren_Clouds = 0;
+  int ren_SkySimDecals = 1;
+  float ren_CloudsCoverage = 0.45f;
+  float ren_CloudsDensity = 12.0f;
+  int ren_CloudsSteps = 48;
+  int ren_CloudsHalf = 1;
+  float ren_CloudShadows = 0.45f;
+
+  namespace
+  {
+    TConVar<int> gTConVar_ren_SkySim(
+      "ren_SkySim",
+      "Direct3D 12 and Vulkan: a computed sky (air, haze and ozone lit by the map's sun) in place of the sky dome's "
+      "colour gradient; the map's clouds still draw over it. 1 on, 0 off (default).",
+      &ren_SkySim
+    );
+    TConVar<float> gTConVar_ren_SkySimTint(
+      "ren_SkySimTint",
+      "ren_SkySim: how far the sky's colour is taken towards the map's own sky and horizon colours, 0 (the computed "
+      "colour) to 1 (the map's colours with the computed brightness); 0.7 the default.",
+      &ren_SkySimTint
+    );
+    TConVar<float> gTConVar_ren_SkySimBrightness(
+      "ren_SkySimBrightness",
+      "ren_SkySim: brightness of the sky, 1 (the default) puts it at the map's own colours 20 degrees over the "
+      "horizon; "
+      "0.1 to 4.",
+      &ren_SkySimBrightness
+    );
+    TConVar<float> gTConVar_ren_SkySimSunSize(
+      "ren_SkySimSunSize",
+      "ren_SkySim: size of the sun's disc, 1 (the default) about two degrees across, 0 none; up to 4.",
+      &ren_SkySimSunSize
+    );
+
+    TConVar<int> gTConVar_ren_Clouds(
+      "ren_Clouds",
+      "ren_SkySim: a ray-marched layer of clouds in the computed sky, above the horizon only, so it never covers the "
+      "ground or units. 1 on, 0 off (default).",
+      &ren_Clouds
+    );
+    TConVar<int> gTConVar_ren_SkySimDecals(
+      "ren_SkySimDecals",
+      "ren_SkySim: 1 (the default) still draws the map's sky decals over the computed sky, 0 leaves them out.",
+      &ren_SkySimDecals
+    );
+    TConVar<int> gTConVar_ren_CloudsHalf(
+      "ren_CloudsHalf",
+      "ren_Clouds: 1 (the default) marches the clouds at half resolution and blends them up (a quarter of the cost), "
+      "0 marches every pixel.",
+      &ren_CloudsHalf
+    );
+    TConVar<float> gTConVar_ren_CloudShadows(
+      "ren_CloudShadows",
+      "ren_Clouds: how dark the clouds' shadows on the ground are, 0 (none) to 1 (0.45 the default).",
+      &ren_CloudShadows
+    );
+    TConVar<float> gTConVar_ren_CloudsCoverage(
+      "ren_CloudsCoverage",
+      "ren_Clouds: share of the sky the clouds cover, 0 to 1 (0.45 the default).",
+      &ren_CloudsCoverage
+    );
+    TConVar<float> gTConVar_ren_CloudsDensity(
+      "ren_CloudsDensity",
+      "ren_Clouds: the clouds' density, light lost per kilometre inside them (12 the default), 1 to 100.",
+      &ren_CloudsDensity
+    );
+    TConVar<int> gTConVar_ren_CloudsSteps(
+      "ren_CloudsSteps",
+      "ren_Clouds: samples per pixel through the cloud layer, 4 to 64 (48 the default).",
+      &ren_CloudsSteps
+    );
+
+    struct SkySimConstants
+    {
+      VMatrix4 inverseViewProjection;
+      float viewRect[4];
+      float sun[4];
+      float skyColor[4];
+      float horizonColor[4];
+      float output[4];
+      float clouds[4];
+      float world[4];
+      float sunTint[4];
+    };
+    static_assert(sizeof(SkySimConstants) == 192, "SkySimConstants matches the shader's cbuffer");
+
+    // Table sizes, as in SkySimShader.h.
+    constexpr std::uint32_t kTransmittanceWidth = 256U;
+    constexpr std::uint32_t kTransmittanceHeight = 64U;
+    constexpr std::uint32_t kMultiScatterWidth = 32U;
+    constexpr std::uint32_t kMultiScatterHeight = 32U;
+    constexpr std::uint32_t kSkyViewWidth = 192U;
+    constexpr std::uint32_t kSkyViewHeight = 108U;
+    constexpr std::uint32_t kNoiseSize = 64U;
+
+    /** The cloud layer, km over the ground. */
+    constexpr float kCloudBottom = 1.5f;
+    constexpr float kCloudTop = 3.2f;
+    constexpr float kKilometresPerUnit = 0.02f;
+
+    /** The sun's angular radius at ren_SkySimSunSize 1, radians (about 1 degree, larger than the real 0.27). */
+    constexpr float kSunRadius = 0.0175f;
+  } // namespace
+
+  // Defined in moho/app/WxRuntimeTypes.cpp (0x007FA170).
+  [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
+
+  SkySim& SkySim::Get()
+  {
+    static SkySim sSky;
+    return sSky;
+  }
+
+  bool SkySim::IsSupported()
+  {
+    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    if (device == nullptr) {
+      return false;
+    }
+    if (device != mDevice) {
+      *this = SkySim();
+      mDevice = device;
+      gpg::gal::DeviceContext* const context = device->GetDeviceContext();
+      const bool modern = context != nullptr &&
+        (context->mDeviceType == gpg::gal::DeviceApi::Direct3D12 ||
+         context->mDeviceType == gpg::gal::DeviceApi::Vulkan);
+      constexpr std::uint32_t kNeeded = gpg::gal::kGpuFeatureVertexPulling | gpg::gal::kGpuFeatureCompute;
+      if (modern && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
+        gpg::gal::GpuProgramDesc compute{};
+        compute.name = "SkySimTransmittance";
+        compute.source = kSkySimShaderSource;
+        compute.sourceBytes = sizeof(kSkySimShaderSource) - 1U;
+        compute.computeEntry = "TransmittanceCS";
+        mTransmittanceProgram = device->CreateGpuProgram(compute);
+        compute.name = "SkySimMultiScatter";
+        compute.computeEntry = "MultiScatterCS";
+        mMultiScatterProgram = device->CreateGpuProgram(compute);
+        compute.name = "SkySimSkyView";
+        compute.computeEntry = "SkyViewCS";
+        mSkyViewProgram = device->CreateGpuProgram(compute);
+        compute.name = "SkySimNoise";
+        compute.computeEntry = "NoiseCS";
+        mNoiseProgram = device->CreateGpuProgram(compute);
+
+        gpg::gal::GpuProgramDesc draw{};
+        draw.name = "SkySim";
+        draw.source = kSkySimShaderSource;
+        draw.sourceBytes = sizeof(kSkySimShaderSource) - 1U;
+        draw.vertexEntry = "SkyVS";
+        draw.pixelEntry = "SkyPS";
+        draw.blend = gpg::gal::GpuBlend::Opaque;
+        draw.colorWriteMask = 0x0FU; // alpha is the glow amount: the sun's disc glows, the sky is 0 as the clear
+        draw.depthTest = false;
+        draw.depthWrite = false;
+        draw.cullBackFaces = false;
+        mSkyProgram = device->CreateGpuProgram(draw);
+        draw.name = "SkySimClouds";
+        draw.pixelEntry = "CloudsPS";
+        draw.blend = gpg::gal::GpuBlend::AlphaBlend;
+        draw.colorWriteMask = 0x07U; // the glow under a cloud stays: the bloom of a sun behind thin cloud
+        mCloudsProgram = device->CreateGpuProgram(draw);
+        draw.name = "SkySimCloudsUp";
+        draw.pixelEntry = "CloudsUpPS";
+        mCloudsUpProgram = device->CreateGpuProgram(draw);
+        compute.name = "SkySimCloudShadow";
+        compute.computeEntry = "CloudShadowCS";
+        mShadowProgram = device->CreateGpuProgram(compute);
+        draw.name = "SkySimCloudShadowBlend";
+        draw.pixelEntry = "CloudShadowPS";
+        draw.blend = gpg::gal::GpuBlend::AlphaBlend;
+        draw.colorWriteMask = 0x07U;
+        mShadowBlendProgram = device->CreateGpuProgram(draw);
+        compute.name = "SkySimCloudsHalf";
+        compute.computeEntry = "CloudsHalfCS";
+        mCloudsHalfProgram = device->CreateGpuProgram(compute);
+
+        const auto table = [&](const char* name, const std::uint32_t elements) {
+          gpg::gal::GpuBufferDesc desc{};
+          desc.name = name;
+          desc.stride = 4U * sizeof(float);
+          desc.capacity = elements;
+          desc.shaderWrite = true;
+          return device->CreateGpuBuffer(desc);
+        };
+        mTransmittance = table("SkySimTransmittance", kTransmittanceWidth * kTransmittanceHeight);
+        mMultiScatter = table("SkySimMultiScatter", kMultiScatterWidth * kMultiScatterHeight);
+        mSkyView = table("SkySimSkyView", kSkyViewWidth * kSkyViewHeight);
+        mNoise = table("SkySimNoise", kNoiseSize * kNoiseSize * kNoiseSize);
+      }
+      mSupported = mTransmittanceProgram != nullptr && mMultiScatterProgram != nullptr && mSkyViewProgram != nullptr &&
+        mSkyProgram != nullptr && mNoiseProgram != nullptr && mCloudsProgram != nullptr && mTransmittance != nullptr &&
+        mMultiScatter != nullptr && mSkyView != nullptr && mNoise != nullptr;
+      if (mSupported) {
+        gpg::Logf("SkySim: computed sky available on this renderer (ren_SkySim %d)", ren_SkySim);
+      }
+    }
+    return mSupported;
+  }
+
+  bool SkySim::Render(
+    const GeomCamera3& camera,
+    const SkyDome& dome,
+    const float seconds,
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  )
+  {
+    if (ren_SkySim == 0 || width < 1 || height < 1 || !IsSupported()) {
+      return false;
+    }
+    IWldTerrainRes* const terrain = REN_GetTerrainRes();
+    if (terrain == nullptr) {
+      return false;
+    }
+    Wm3::Vector3f sunVector = terrain->GetSunDirection();
+    sunVector.Normalize();
+    const float sun[3] = {sunVector.X(), sunVector.Y(), sunVector.Z()};
+
+    const gpg::gal::RenderProfileScope profile("SkySim"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    SkySimConstants constants{};
+    constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
+    constants.viewRect[0] = static_cast<float>(x);
+    constants.viewRect[1] = static_cast<float>(y);
+    constants.viewRect[2] = static_cast<float>(width);
+    constants.viewRect[3] = static_cast<float>(height);
+    constants.sun[0] = sun[0];
+    constants.sun[1] = sun[1];
+    constants.sun[2] = sun[2];
+    constants.sun[3] = kSunRadius * std::clamp(ren_SkySimSunSize, 0.0f, 4.0f);
+    constants.skyColor[0] = dome.mSkyColor.X();
+    constants.skyColor[1] = dome.mSkyColor.Y();
+    constants.skyColor[2] = dome.mSkyColor.Z();
+    constants.skyColor[3] = std::clamp(ren_SkySimTint, 0.0f, 1.0f);
+    constants.horizonColor[0] = dome.mHorizonColor.X();
+    constants.horizonColor[1] = dome.mHorizonColor.Y();
+    constants.horizonColor[2] = dome.mHorizonColor.Z();
+    constants.horizonColor[3] = std::clamp(ren_SkySimBrightness, 0.1f, 4.0f);
+    constants.output[0] = HdrRenderer::Get().InView() ? 1.0f : 0.0f;
+    constants.output[1] = ren_Clouds != 0 ? 1.0f : 0.0f;
+    constants.output[2] = std::fmod(std::max(seconds, 0.0f), 100000.0f);
+    constants.output[3] = std::clamp(ren_CloudsCoverage, 0.0f, 1.0f);
+    constants.clouds[0] = static_cast<float>(std::clamp(ren_CloudsSteps, 4, 64));
+    constants.clouds[1] = std::clamp(ren_CloudsDensity, 1.0f, 100.0f);
+    constants.clouds[2] = kCloudBottom;
+    constants.clouds[3] = kCloudTop;
+    // A world unit is about 20 m (a 5 km map is 256 units across).
+    constants.world[0] = camera.inverseView.r[3].x * kKilometresPerUnit;
+    constants.world[1] = camera.inverseView.r[3].z * kKilometresPerUnit;
+    constants.world[2] = camera.inverseView.r[3].y;
+    constants.world[3] = std::clamp(ren_CloudShadows, 0.0f, 1.0f);
+    const Wm3::Vector3f sunColor = terrain->GetSunColor();
+    const float brightest = std::max({sunColor.X(), sunColor.Y(), sunColor.Z(), 1.0e-4f});
+    constants.sunTint[0] = std::max(sunColor.X(), 0.0f) / brightest;
+    constants.sunTint[1] = std::max(sunColor.Y(), 0.0f) / brightest;
+    constants.sunTint[2] = std::max(sunColor.Z(), 0.0f) / brightest;
+
+    if (!mTablesBuilt) {
+      gpg::gal::GpuDispatch transmittance{};
+      transmittance.program = mTransmittanceProgram.get();
+      transmittance.bindings.constants = &constants;
+      transmittance.bindings.constantBytes = sizeof(constants);
+      transmittance.bindings.writeBuffers[0] = mTransmittance.get();
+      transmittance.groupsX = (kTransmittanceWidth + 7U) / 8U;
+      transmittance.groupsY = (kTransmittanceHeight + 7U) / 8U;
+      mDevice->DispatchGpuProgram(transmittance);
+
+      gpg::gal::GpuDispatch multiScatter{};
+      multiScatter.program = mMultiScatterProgram.get();
+      multiScatter.bindings.constants = &constants;
+      multiScatter.bindings.constantBytes = sizeof(constants);
+      multiScatter.bindings.readBuffers[0] = mTransmittance.get();
+      multiScatter.bindings.writeBuffers[1] = mMultiScatter.get();
+      multiScatter.groupsX = (kMultiScatterWidth + 7U) / 8U;
+      multiScatter.groupsY = (kMultiScatterHeight + 7U) / 8U;
+      mDevice->DispatchGpuProgram(multiScatter);
+
+      gpg::gal::GpuDispatch noise{};
+      noise.program = mNoiseProgram.get();
+      noise.bindings.constants = &constants;
+      noise.bindings.constantBytes = sizeof(constants);
+      noise.bindings.writeBuffers[1] = mNoise.get();
+      noise.groupsX = kNoiseSize / 4U;
+      noise.groupsY = kNoiseSize / 4U;
+      noise.groupsZ = kNoiseSize / 4U;
+      mDevice->DispatchGpuProgram(noise);
+      mTablesBuilt = true;
+      gpg::Logf("SkySim: transmittance, multiple-scattering and cloud noise tables built (ren_SkySim)");
+    }
+    if (sun[0] != mSkyViewSun[0] || sun[1] != mSkyViewSun[1] || sun[2] != mSkyViewSun[2]) {
+      gpg::gal::GpuDispatch skyView{};
+      skyView.program = mSkyViewProgram.get();
+      skyView.bindings.constants = &constants;
+      skyView.bindings.constantBytes = sizeof(constants);
+      skyView.bindings.readBuffers[0] = mTransmittance.get();
+      skyView.bindings.readBuffers[1] = mMultiScatter.get();
+      skyView.bindings.writeBuffers[0] = mSkyView.get();
+      skyView.groupsX = (kSkyViewWidth + 7U) / 8U;
+      skyView.groupsY = (kSkyViewHeight + 7U) / 8U;
+      mDevice->DispatchGpuProgram(skyView);
+      std::copy(sun, sun + 3, mSkyViewSun);
+      gpg::Logf(
+        "SkySim: sky-view table built for the sun at (%.3f, %.3f, %.3f); map sky (%.3f, %.3f, %.3f), horizon (%.3f, "
+        "%.3f, %.3f) (ren_SkySim)",
+        sun[0],
+        sun[1],
+        sun[2],
+        dome.mSkyColor.X(),
+        dome.mSkyColor.Y(),
+        dome.mSkyColor.Z(),
+        dome.mHorizonColor.X(),
+        dome.mHorizonColor.Y(),
+        dome.mHorizonColor.Z()
+      );
+    }
+
+    const auto* const bytes = reinterpret_cast<const std::uint8_t*>(&constants);
+    mLastConstants.assign(bytes, bytes + sizeof(constants));
+
+    gpg::gal::GpuDrawCall draw{};
+    draw.program = mSkyProgram.get();
+    draw.bindings.constants = &constants;
+    draw.bindings.constantBytes = sizeof(constants);
+    draw.bindings.readBuffers[0] = mTransmittance.get();
+    draw.bindings.readBuffers[2] = mSkyView.get();
+    draw.bindings.readBuffers[3] = mNoise.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
+    return true;
+  }
+
+  void SkySim::RenderCloudShadows(
+    const GeomCamera3& camera
+  )
+  {
+    if (
+      ren_Clouds == 0 || ren_SkySim == 0 || ren_CloudShadows <= 0.0f || !mSupported || mShadowProgram == nullptr ||
+      mShadowBlendProgram == nullptr || mLastConstants.size() != sizeof(SkySimConstants)
+    ) {
+      return;
+    }
+    SkySimConstants constants{};
+    std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
+    // This frame's camera (the sky pass ran with the same one).
+    constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
+    const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
+    const auto halfHeight = static_cast<std::uint32_t>(std::ceil(constants.viewRect[3] * 0.5f));
+    if (halfWidth == 0U || halfHeight == 0U) {
+      return;
+    }
+    const std::uint32_t needed = halfWidth * halfHeight;
+    if (mShadowTerms == nullptr || needed > mShadowTermsCapacity) {
+      gpg::gal::GpuBufferDesc desc{};
+      desc.name = "SkySimCloudShadows";
+      desc.stride = 4U * sizeof(float);
+      desc.capacity = needed;
+      desc.shaderWrite = true;
+      mShadowTerms = mDevice->CreateGpuBuffer(desc);
+      mShadowTermsCapacity = mShadowTerms != nullptr ? needed : 0U;
+      if (mShadowTerms == nullptr) {
+        return;
+      }
+    }
+    const gpg::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
+    gpg::gal::GpuDispatch dispatch{};
+    dispatch.program = mShadowProgram.get();
+    dispatch.bindings.constants = &constants;
+    dispatch.bindings.constantBytes = sizeof(constants);
+    dispatch.bindings.readBuffers[3] = mNoise.get();
+    dispatch.bindings.writeBuffers[0] = mShadowTerms.get();
+    dispatch.bindings.readBoundDepth = true;
+    dispatch.groupsX = (halfWidth + 7U) / 8U;
+    dispatch.groupsY = (halfHeight + 7U) / 8U;
+    mDevice->DispatchGpuProgram(dispatch);
+
+    gpg::gal::GpuDrawCall draw{};
+    draw.program = mShadowBlendProgram.get();
+    draw.bindings.constants = &constants;
+    draw.bindings.constantBytes = sizeof(constants);
+    draw.bindings.readBuffers[1] = mShadowTerms.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
+  }
+
+  bool SkySim::RenderClouds()
+  {
+    if (ren_Clouds == 0 || !mSupported || mLastConstants.size() != sizeof(SkySimConstants)) {
+      return false;
+    }
+    const gpg::gal::RenderProfileScope profile("SkySimClouds"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    SkySimConstants constants{};
+    std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
+    const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
+    const auto halfHeight = static_cast<std::uint32_t>(std::ceil(constants.viewRect[3] * 0.5f));
+    if (
+      ren_CloudsHalf != 0 && mCloudsHalfProgram != nullptr && mCloudsUpProgram != nullptr && halfWidth > 0U &&
+      halfHeight > 0U
+    ) {
+      const std::uint32_t needed = halfWidth * halfHeight;
+      if (mCloudTerms == nullptr || needed > mCloudTermsCapacity) {
+        gpg::gal::GpuBufferDesc desc{};
+        desc.name = "SkySimCloudTerms";
+        desc.stride = 4U * sizeof(float);
+        desc.capacity = needed;
+        desc.shaderWrite = true;
+        mCloudTerms = mDevice->CreateGpuBuffer(desc);
+        mCloudTermsCapacity = mCloudTerms != nullptr ? needed : 0U;
+      }
+      if (mCloudTerms != nullptr) {
+        gpg::gal::GpuDispatch march{};
+        march.program = mCloudsHalfProgram.get();
+        march.bindings.constants = mLastConstants.data();
+        march.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
+        march.bindings.readBuffers[0] = mTransmittance.get();
+        march.bindings.readBuffers[2] = mSkyView.get();
+        march.bindings.readBuffers[3] = mNoise.get();
+        march.bindings.writeBuffers[0] = mCloudTerms.get();
+        march.groupsX = (halfWidth + 7U) / 8U;
+        march.groupsY = (halfHeight + 7U) / 8U;
+        mDevice->DispatchGpuProgram(march);
+
+        gpg::gal::GpuDrawCall up{};
+        up.program = mCloudsUpProgram.get();
+        up.bindings.constants = mLastConstants.data();
+        up.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
+        up.bindings.readBuffers[0] = mTransmittance.get();
+        up.bindings.readBuffers[1] = mCloudTerms.get();
+        up.bindings.readBuffers[2] = mSkyView.get();
+        up.vertexCountPerInstance = 3U;
+        up.instanceCount = 1U;
+        mDevice->DrawGpuProgram(up);
+        return true;
+      }
+    }
+    gpg::gal::GpuDrawCall draw{};
+    draw.program = mCloudsProgram.get();
+    draw.bindings.constants = mLastConstants.data();
+    draw.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
+    draw.bindings.readBuffers[0] = mTransmittance.get();
+    draw.bindings.readBuffers[2] = mSkyView.get();
+    draw.bindings.readBuffers[3] = mNoise.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
+    return true;
+  }
+} // namespace moho

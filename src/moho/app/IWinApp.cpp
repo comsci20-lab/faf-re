@@ -14,7 +14,9 @@
 #include "gpg/core/diagnostics/BuildInfo.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "gpg/core/utils/Global.h"
+#include "gpg/core/utils/BackgroundLogFile.h"
 #include "gpg/core/utils/Logging.h"
+#include "moho/console/CConCommand.h"
 #include "moho/core/Thread.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/resource/ResourceManager.h"
@@ -98,6 +100,18 @@ bool IWinApp::AppGetHelpText(
  * `/log <file>`, opens `<file>.sclog` and attaches it once as a static
  * stream log target.
  */
+namespace
+{
+  /// Engine addition: `log_Background` (gpg/core/utils/BackgroundLogFile.h). With the file opened by `/logsync`, the
+  /// writes stay in the logging thread whatever this says.
+  moho::TConVar<bool> gTConVar_log_Background(
+    "log_Background",
+    "The /log file is written on a thread of its own (1), or in the thread that logs at every message (0, as the "
+    "original; /logsync at startup). The same file either way.",
+    &gpg::log_Background
+  );
+} // namespace
+
 bool IWinApp::AppInitCommonServices()
 {
   THREAD_InitInvoke();
@@ -127,10 +141,23 @@ bool IWinApp::AppInitCommonServices()
     //   out-of-range-openmode exception path both _Fiopen emissions share.
     // DB-integrity fix: FUN_004F2B50 was marked `recovered` with a note
     // claiming this exact call site as its citation, but no `Address:`
-    std::ofstream* const logStream = new std::ofstream(logFileName.c_str(), std::ios::out | std::ios::trunc);
-    if ((logStream->rdstate() & (std::ios::failbit | std::ios::badbit)) != 0) {
-      delete logStream;
+    // Engine change (log_Background): the file is written on a thread of its own (BackgroundLogFile.h); with
+    // `/logsync` in the logging thread at every flush, the original's std::ofstream.
+    if (CFG_GetArgOption("/logsync", 0, nullptr)) {
+      gpg::log_Background = false;
+    }
+    std::ostream* logStream = nullptr;
+    if (gpg::log_Background) {
+      logStream = gpg::OpenBackgroundLogFile(logFileName.c_str());
     } else {
+      auto* const fileStream = new std::ofstream(logFileName.c_str(), std::ios::out | std::ios::trunc);
+      if ((fileStream->rdstate() & (std::ios::failbit | std::ios::badbit)) != 0) {
+        delete fileStream;
+      } else {
+        logStream = fileStream;
+      }
+    }
+    if (logStream != nullptr) {
       static gpg::StreamLogTarget sStartupLogTarget(*logStream, 3U);
     }
   }
@@ -138,6 +165,7 @@ bool IWinApp::AppInitCommonServices()
   // Engine addition (issue #215): the commit this exe was built from, as the log's
   // first line, after the `/log` target exists so the line lands in the .sclog.
   gpg::Logf("Engine build: %s", gpg::diag::BuildIdentity());
+  gpg::Logf("Engine replay-tested on FAF game versions: %s", gpg::diag::BuildTestedGameVersions());
 
 #if FAFRE_ARCH_64BIT
   // x64 port test mode, not in the binary; see gpg::LogHighMemoryReservation.

@@ -42,21 +42,21 @@ namespace moho
   };
 
 #if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_64BIT
-  static_assert(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
-  static_assert(offsetof(SPlatSymbolInfo, symbol) == 0x08, "SPlatSymbolInfo::symbol offset must be 0x08");
-  static_assert(offsetof(SPlatSymbolInfo, symDis) == 0x28, "SPlatSymbolInfo::symDis offset must be 0x28");
-  static_assert(offsetof(SPlatSymbolInfo, filename) == 0x30, "SPlatSymbolInfo::filename offset must be 0x30");
-  static_assert(offsetof(SPlatSymbolInfo, lineNum) == 0x50, "SPlatSymbolInfo::lineNum offset must be 0x50");
-  static_assert(offsetof(SPlatSymbolInfo, lineDis) == 0x54, "SPlatSymbolInfo::lineDis offset must be 0x54");
-  static_assert(sizeof(SPlatSymbolInfo) == 0x58, "SPlatSymbolInfo size must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symbol) == 0x08, "SPlatSymbolInfo::symbol offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symDis) == 0x28, "SPlatSymbolInfo::symDis offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, filename) == 0x30, "SPlatSymbolInfo::filename offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineNum) == 0x50, "SPlatSymbolInfo::lineNum offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineDis) == 0x54, "SPlatSymbolInfo::lineDis offset must be 0x54");
+  FAF_LAYOUT_ASSERT(sizeof(SPlatSymbolInfo) == 0x58, "SPlatSymbolInfo size must be 0x58");
 #else
-  static_assert(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
-  static_assert(offsetof(SPlatSymbolInfo, symbol) == 0x04, "SPlatSymbolInfo::symbol offset must be 0x04");
-  static_assert(offsetof(SPlatSymbolInfo, symDis) == 0x20, "SPlatSymbolInfo::symDis offset must be 0x20");
-  static_assert(offsetof(SPlatSymbolInfo, filename) == 0x24, "SPlatSymbolInfo::filename offset must be 0x24");
-  static_assert(offsetof(SPlatSymbolInfo, lineNum) == 0x40, "SPlatSymbolInfo::lineNum offset must be 0x40");
-  static_assert(offsetof(SPlatSymbolInfo, lineDis) == 0x44, "SPlatSymbolInfo::lineDis offset must be 0x44");
-  static_assert(sizeof(SPlatSymbolInfo) == 0x48, "SPlatSymbolInfo size must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symbol) == 0x04, "SPlatSymbolInfo::symbol offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symDis) == 0x20, "SPlatSymbolInfo::symDis offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, filename) == 0x24, "SPlatSymbolInfo::filename offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineNum) == 0x40, "SPlatSymbolInfo::lineNum offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineDis) == 0x44, "SPlatSymbolInfo::lineDis offset must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(SPlatSymbolInfo) == 0x48, "SPlatSymbolInfo size must be 0x48");
 #endif
 
   /**

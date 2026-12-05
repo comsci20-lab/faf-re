@@ -103,32 +103,32 @@ namespace moho
     Wm3::Vector3f mCarrierApproachPos; // +0x5C
   };
 
-  static_assert(sizeof(CUnitCarrierLand) == 0x68, "CUnitCarrierLand size must be 0x68");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCarrierLand) == 0x68, "CUnitCarrierLand size must be 0x68");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mTargetCarrier) == 0x30,
     "CUnitCarrierLand::mTargetCarrier offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mHasLoadedIntoCarrier) == 0x38,
     "CUnitCarrierLand::mHasLoadedIntoCarrier offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mReservationResult) == 0x3C,
     "CUnitCarrierLand::mReservationResult offset must be 0x3C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierHeight) == 0x40,
     "CUnitCarrierLand::mCarrierHeight offset must be 0x40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierAttachPos) == 0x44,
     "CUnitCarrierLand::mCarrierAttachPos offset must be 0x44"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierAttachDir) == 0x50,
     "CUnitCarrierLand::mCarrierAttachDir offset must be 0x50"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierApproachPos) == 0x5C,
     "CUnitCarrierLand::mCarrierApproachPos offset must be 0x5C"
   );

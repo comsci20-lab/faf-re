@@ -95,13 +95,13 @@ struct TString
   ) const
   {}
 };
-static_assert(offsetof(TString, tt) == 0x04, "TString::tt must be at +0x04");
-static_assert(offsetof(TString, marked) == 0x05, "TString::marked must be at +0x05");
-static_assert(offsetof(TString, reserved) == 0x08, "TString::reserved must be at +0x08");
-static_assert(offsetof(TString, hash) == 0x0C, "TString::hash must be at +0x0C");
-static_assert(offsetof(TString, len) == 0x10, "TString::len must be at +0x10");
+FAF_LAYOUT_ASSERT(offsetof(TString, tt) == 0x04, "TString::tt must be at +0x04");
+FAF_LAYOUT_ASSERT(offsetof(TString, marked) == 0x05, "TString::marked must be at +0x05");
+FAF_LAYOUT_ASSERT(offsetof(TString, reserved) == 0x08, "TString::reserved must be at +0x08");
+FAF_LAYOUT_ASSERT(offsetof(TString, hash) == 0x0C, "TString::hash must be at +0x0C");
+FAF_LAYOUT_ASSERT(offsetof(TString, len) == 0x10, "TString::len must be at +0x10");
 // `newlstr` allocates `len + 0x15`: a 20-byte header plus the NUL terminator.
-static_assert(offsetof(TString, str) == 0x14, "TString::str must be at +0x14");
+FAF_LAYOUT_ASSERT(offsetof(TString, str) == 0x14, "TString::str must be at +0x14");
 
 struct Node
 {
@@ -223,14 +223,12 @@ struct Node
 // so a Node is exactly 20 bytes, which also pins TObject at 8 (see
 // LuaPrimitives.h). The same function reads `lsizenode` at [esi+9] and `node`
 // at [esi+14h], both already asserted on Table below.
-#if INTPTR_MAX == INT32_MAX
-static_assert(offsetof(Node, i_key) == 0x00, "Node::i_key must be at +0x00");
-static_assert(offsetof(Node, i_val) == 0x08, "Node::i_val must be at +0x08");
-static_assert(offsetof(Node, next) == 0x10, "Node::next must be at +0x10");
-static_assert(sizeof(Node) == 0x14, "Node size must be 0x14");
-#else
-// static_assert is off on x64 (platform/LayoutAsserts.h), so this one is an array size.
-using NodeTakes16BytesOnX64 = char[sizeof(Node) == 0x10 ? 1 : -1];
+FAF_LAYOUT_ASSERT(offsetof(Node, i_key) == 0x00, "Node::i_key must be at +0x00");
+FAF_LAYOUT_ASSERT(offsetof(Node, i_val) == 0x08, "Node::i_val must be at +0x08");
+FAF_LAYOUT_ASSERT(offsetof(Node, next) == 0x10, "Node::next must be at +0x10");
+FAF_LAYOUT_ASSERT(sizeof(Node) == 0x14, "Node size must be 0x14");
+#if FAFRE_ARCH_64BIT
+static_assert(sizeof(Node) == 0x10, "Node size must be 0x10 on 64-bit");
 #endif
 
 struct Table
@@ -302,15 +300,15 @@ struct Table
 // (FUN_00927450) reads [esi+20h] for sizearray, [esi+10h] for array,
 // [esi+14h] for node and [esi+9] for lsizenode. flags is the
 // "mov byte ptr [esi+8], 0FFh" (t->flags = -1) at 0x00927350.
-static_assert(offsetof(Table, flags) == 0x08, "Table::flags must be at +0x08");
-static_assert(offsetof(Table, lsizenode) == 0x09, "Table::lsizenode must be at +0x09");
-static_assert(offsetof(Table, metatable) == 0x0C, "Table::metatable must be at +0x0C");
-static_assert(offsetof(Table, array) == 0x10, "Table::array must be at +0x10");
-static_assert(offsetof(Table, node) == 0x14, "Table::node must be at +0x14");
-static_assert(offsetof(Table, firstfree) == 0x18, "Table::firstfree must be at +0x18");
-static_assert(offsetof(Table, gclist) == 0x1C, "Table::gclist must be at +0x1C");
-static_assert(offsetof(Table, sizearray) == 0x20, "Table::sizearray must be at +0x20");
-static_assert(sizeof(Table) == 0x24, "Table size must be 0x24 (luaH_new allocates 0x24)");
+FAF_LAYOUT_ASSERT(offsetof(Table, flags) == 0x08, "Table::flags must be at +0x08");
+FAF_LAYOUT_ASSERT(offsetof(Table, lsizenode) == 0x09, "Table::lsizenode must be at +0x09");
+FAF_LAYOUT_ASSERT(offsetof(Table, metatable) == 0x0C, "Table::metatable must be at +0x0C");
+FAF_LAYOUT_ASSERT(offsetof(Table, array) == 0x10, "Table::array must be at +0x10");
+FAF_LAYOUT_ASSERT(offsetof(Table, node) == 0x14, "Table::node must be at +0x14");
+FAF_LAYOUT_ASSERT(offsetof(Table, firstfree) == 0x18, "Table::firstfree must be at +0x18");
+FAF_LAYOUT_ASSERT(offsetof(Table, gclist) == 0x1C, "Table::gclist must be at +0x1C");
+FAF_LAYOUT_ASSERT(offsetof(Table, sizearray) == 0x20, "Table::sizearray must be at +0x20");
+FAF_LAYOUT_ASSERT(sizeof(Table) == 0x24, "Table size must be 0x24 (luaH_new allocates 0x24)");
 
 struct Udata
 {
@@ -370,9 +368,9 @@ struct Udata
 
   static gpg::RType* sType;
 };
-static_assert(offsetof(Udata, metatable) == 0x08, "Udata::metatable offset must be 0x08");
-static_assert(offsetof(Udata, type) == 0x0C, "Udata::type offset must be 0x0C");
-static_assert(sizeof(Udata) == 0x10, "Udata size must be 0x10");
+FAF_LAYOUT_ASSERT(offsetof(Udata, metatable) == 0x08, "Udata::metatable offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(Udata, type) == 0x0C, "Udata::type offset must be 0x0C");
+FAF_LAYOUT_ASSERT(sizeof(Udata) == 0x10, "Udata size must be 0x10");
 
 struct CClosure
 {
@@ -488,16 +486,16 @@ struct Proto
 // `singlevaraux` (0x0091AFB0) resolves a local through the same object:
 //     mov ecx,[ebx]  / mov edi,[ecx+18h]   fs->f, then f->locvars
 //     lea ecx,[ecx+ecx*2] / [edi+ecx*4]    12-byte LocVar stride
-static_assert(offsetof(Proto, k) == 0x08, "Proto::k offset must be 0x08");
-static_assert(offsetof(Proto, p) == 0x10, "Proto::p offset must be 0x10");
-static_assert(offsetof(Proto, locvars) == 0x18, "Proto::locvars offset must be 0x18");
-static_assert(offsetof(Proto, upvalues) == 0x1C, "Proto::upvalues offset must be 0x1C");
-static_assert(offsetof(Proto, source) == 0x20, "Proto::source offset must be 0x20");
-static_assert(offsetof(Proto, sizeupvalues) == 0x24, "Proto::sizeupvalues offset must be 0x24");
-static_assert(offsetof(Proto, sizek) == 0x28, "Proto::sizek offset must be 0x28");
-static_assert(offsetof(Proto, sizep) == 0x34, "Proto::sizep offset must be 0x34");
-static_assert(offsetof(Proto, sizelocvars) == 0x38, "Proto::sizelocvars offset must be 0x38");
-static_assert(sizeof(LocVar) == 0x0C, "LocVar size must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(Proto, k) == 0x08, "Proto::k offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(Proto, p) == 0x10, "Proto::p offset must be 0x10");
+FAF_LAYOUT_ASSERT(offsetof(Proto, locvars) == 0x18, "Proto::locvars offset must be 0x18");
+FAF_LAYOUT_ASSERT(offsetof(Proto, upvalues) == 0x1C, "Proto::upvalues offset must be 0x1C");
+FAF_LAYOUT_ASSERT(offsetof(Proto, source) == 0x20, "Proto::source offset must be 0x20");
+FAF_LAYOUT_ASSERT(offsetof(Proto, sizeupvalues) == 0x24, "Proto::sizeupvalues offset must be 0x24");
+FAF_LAYOUT_ASSERT(offsetof(Proto, sizek) == 0x28, "Proto::sizek offset must be 0x28");
+FAF_LAYOUT_ASSERT(offsetof(Proto, sizep) == 0x34, "Proto::sizep offset must be 0x34");
+FAF_LAYOUT_ASSERT(offsetof(Proto, sizelocvars) == 0x38, "Proto::sizelocvars offset must be 0x38");
+FAF_LAYOUT_ASSERT(sizeof(LocVar) == 0x0C, "LocVar size must be 0x0C");
 
 // The chunk writer pins the rest of the object, and it is the only place that
 // reads every remaining field in one pass. `DumpFunction` (0x00914BC0) walks
@@ -516,15 +514,15 @@ static_assert(sizeof(LocVar) == 0x0C, "LocVar size must be 0x0C");
 // The two vector lanes are what tell `DumpLines` and `DumpCode` apart, so the
 // +0x30/+0x14 and +0x2C/+0x0C pairs have to stay exactly as they are; the
 // out-of-line `DumpLines` at 0x009149F0 reads the same +0x30/+0x14 pair.
-static_assert(offsetof(Proto, code) == 0x0C, "Proto::code offset must be 0x0C");
-static_assert(offsetof(Proto, lineinfo) == 0x14, "Proto::lineinfo offset must be 0x14");
-static_assert(offsetof(Proto, sizecode) == 0x2C, "Proto::sizecode offset must be 0x2C");
-static_assert(offsetof(Proto, sizelineinfo) == 0x30, "Proto::sizelineinfo offset must be 0x30");
-static_assert(offsetof(Proto, lineDefined) == 0x3C, "Proto::lineDefined offset must be 0x3C");
-static_assert(offsetof(Proto, nups) == 0x44, "Proto::nups offset must be 0x44");
-static_assert(offsetof(Proto, numparams) == 0x45, "Proto::numparams offset must be 0x45");
-static_assert(offsetof(Proto, is_vararg) == 0x46, "Proto::is_vararg offset must be 0x46");
-static_assert(offsetof(Proto, maxstacksize) == 0x47, "Proto::maxstacksize offset must be 0x47");
+FAF_LAYOUT_ASSERT(offsetof(Proto, code) == 0x0C, "Proto::code offset must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(Proto, lineinfo) == 0x14, "Proto::lineinfo offset must be 0x14");
+FAF_LAYOUT_ASSERT(offsetof(Proto, sizecode) == 0x2C, "Proto::sizecode offset must be 0x2C");
+FAF_LAYOUT_ASSERT(offsetof(Proto, sizelineinfo) == 0x30, "Proto::sizelineinfo offset must be 0x30");
+FAF_LAYOUT_ASSERT(offsetof(Proto, lineDefined) == 0x3C, "Proto::lineDefined offset must be 0x3C");
+FAF_LAYOUT_ASSERT(offsetof(Proto, nups) == 0x44, "Proto::nups offset must be 0x44");
+FAF_LAYOUT_ASSERT(offsetof(Proto, numparams) == 0x45, "Proto::numparams offset must be 0x45");
+FAF_LAYOUT_ASSERT(offsetof(Proto, is_vararg) == 0x46, "Proto::is_vararg offset must be 0x46");
+FAF_LAYOUT_ASSERT(offsetof(Proto, maxstacksize) == 0x47, "Proto::maxstacksize offset must be 0x47");
 
 struct UpVal
 {
@@ -571,9 +569,9 @@ struct UpVal
 
 // luaF_newupval (FUN_00914F40) allocates "push 14h" and stores
 // "lea eax,[esi+0Ch]" into [esi+8]: v at +0x08 points at value at +0x0C.
-static_assert(offsetof(UpVal, v) == 0x08, "UpVal::v must be at +0x08");
-static_assert(offsetof(UpVal, value) == 0x0C, "UpVal::value must be at +0x0C");
-static_assert(sizeof(UpVal) == 0x14, "UpVal size must be 0x14 (luaF_newupval allocates 0x14)");
+FAF_LAYOUT_ASSERT(offsetof(UpVal, v) == 0x08, "UpVal::v must be at +0x08");
+FAF_LAYOUT_ASSERT(offsetof(UpVal, value) == 0x0C, "UpVal::value must be at +0x0C");
+FAF_LAYOUT_ASSERT(sizeof(UpVal) == 0x14, "UpVal size must be 0x14 (luaF_newupval allocates 0x14)");
 
 // Shares its header with CClosure: tt/marked are single bytes like every other
 // collectable, and nupvalues/isC sit at +0x08/+0x09. The previous model made
@@ -832,11 +830,11 @@ template <class T>
 }
 
 #if INTPTR_MAX == INT32_MAX
-static_assert(offsetof(lua_State, l_G) == 0x10, "lua_State::l_G must be at +0x10 (x86)");
-static_assert(offsetof(lua_State, _gt) == 0x30, "lua_State::_gt must be at +0x30 (x86)");
-static_assert(offsetof(lua_State, stateUserData) == 0x44, "lua_State::stateUserData must be at +0x44 (x86)");
-static_assert(sizeof(lua_State) == 0x48, "lua_State must be 0x48 bytes (lua_open allocates 0x48)");
-static_assert(sizeof(CallInfo) == 0x28, "CallInfo must be 0x28 bytes (x86)");
+FAF_LAYOUT_ASSERT(offsetof(lua_State, l_G) == 0x10, "lua_State::l_G must be at +0x10 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(lua_State, _gt) == 0x30, "lua_State::_gt must be at +0x30 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(lua_State, stateUserData) == 0x44, "lua_State::stateUserData must be at +0x44 (x86)");
+FAF_LAYOUT_ASSERT(sizeof(lua_State) == 0x48, "lua_State must be 0x48 bytes (lua_open allocates 0x48)");
+FAF_LAYOUT_ASSERT(sizeof(CallInfo) == 0x28, "CallInfo must be 0x28 bytes (x86)");
 
 // LClosure. luaF_newLclosure (FUN_00914EF0) allocates "lea eax, ds:1Ch[ebx*4]"
 // - 0x1C plus four bytes per upvalue - so the upvalue array starts at 0x1C. It
@@ -844,11 +842,11 @@ static_assert(sizeof(CallInfo) == 0x28, "CallInfo must be 0x28 bytes (x86)");
 // "mov [esi+10h], ecx" / "mov [esi+14h], edx". p at 0x18 is confirmed twice
 // over: luaD_precall reads "mov edx,[ebp+4]" / "mov edi,[edx+18h]", and
 // luaF_getlocalname reads "mov ebx,[ecx+18h]".
-static_assert(offsetof(LClosure, nupvalues) == 0x08, "LClosure::nupvalues must be at +0x08 (x86)");
-static_assert(offsetof(LClosure, gclist) == 0x0C, "LClosure::gclist must be at +0x0C (x86)");
-static_assert(offsetof(LClosure, g) == 0x10, "LClosure::g must be at +0x10 (x86)");
-static_assert(offsetof(LClosure, p) == 0x18, "LClosure::p must be at +0x18 (x86)");
-static_assert(offsetof(LClosure, upvals) == 0x1C, "LClosure::upvals must be at +0x1C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(LClosure, nupvalues) == 0x08, "LClosure::nupvalues must be at +0x08 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(LClosure, gclist) == 0x0C, "LClosure::gclist must be at +0x0C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(LClosure, g) == 0x10, "LClosure::g must be at +0x10 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(LClosure, p) == 0x18, "LClosure::p must be at +0x18 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(LClosure, upvals) == 0x1C, "LClosure::upvals must be at +0x1C (x86)");
 
 // global_State head region. Each offset below is taken from a single named
 // instruction rather than inferred from neighbouring fields.
@@ -874,48 +872,63 @@ static_assert(offsetof(LClosure, upvals) == 0x1C, "LClosure::upvals must be at +
 //   _defaultmetatypes[12]
 //                     luaT_gettmbyobj (FUN_00928450) "lea eax,[ecx+eax*8+0D4h]";
 //                     markroot loops esi = 0xD8..0x138 step 8 over the value halves
-static_assert(offsetof(global_State, rootgc) == 0x0C, "global_State::rootgc must be at +0x0C (x86)");
-static_assert(offsetof(global_State, rootgc1) == 0x10, "global_State::rootgc1 must be at +0x10 (x86)");
-static_assert(offsetof(global_State, rootudata) == 0x14, "global_State::rootudata must be at +0x14 (x86)");
-static_assert(offsetof(global_State, tmudata) == 0x18, "global_State::tmudata must be at +0x18 (x86)");
-static_assert(offsetof(global_State, buff) == 0x1C, "global_State::buff must be at +0x1C (x86)");
-static_assert(offsetof(global_State, GCthreshold) == 0x24, "global_State::GCthreshold must be at +0x24 (x86)");
-static_assert(
+FAF_LAYOUT_ASSERT(offsetof(global_State, rootgc) == 0x0C, "global_State::rootgc must be at +0x0C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, rootgc1) == 0x10, "global_State::rootgc1 must be at +0x10 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, rootudata) == 0x14, "global_State::rootudata must be at +0x14 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, tmudata) == 0x18, "global_State::tmudata must be at +0x18 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, buff) == 0x1C, "global_State::buff must be at +0x1C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, GCthreshold) == 0x24, "global_State::GCthreshold must be at +0x24 (x86)");
+FAF_LAYOUT_ASSERT(
   offsetof(global_State, gcTraversalLockDepth) == 0x28,
   "global_State::gcTraversalLockDepth must be at +0x28 (x86)"
 );
-static_assert(offsetof(global_State, nblocks) == 0x2C, "global_State::nblocks must be at +0x2C (x86)");
-static_assert(offsetof(global_State, _registry) == 0x30, "global_State::_registry must be at +0x30 (x86)");
-static_assert(offsetof(global_State, _defaultmeta) == 0x38, "global_State::_defaultmeta must be at +0x38 (x86)");
-static_assert(offsetof(global_State, mainthread) == 0x40, "global_State::mainthread must be at +0x40 (x86)");
-static_assert(offsetof(global_State, lstate) == 0x44, "global_State::lstate must be at +0x44 (x86)");
-static_assert(offsetof(global_State, dummynode) == 0x48, "global_State::dummynode must be at +0x48 (x86)");
-static_assert(offsetof(global_State, tmname) == 0x5C, "global_State::tmname must be at +0x5C (x86)");
-static_assert(offsetof(global_State, typenames) == 0xA4, "global_State::typenames must be at +0xA4 (x86)");
-static_assert(
+FAF_LAYOUT_ASSERT(offsetof(global_State, nblocks) == 0x2C, "global_State::nblocks must be at +0x2C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, _registry) == 0x30, "global_State::_registry must be at +0x30 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, _defaultmeta) == 0x38, "global_State::_defaultmeta must be at +0x38 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, mainthread) == 0x40, "global_State::mainthread must be at +0x40 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, lstate) == 0x44, "global_State::lstate must be at +0x44 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, dummynode) == 0x48, "global_State::dummynode must be at +0x48 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, tmname) == 0x5C, "global_State::tmname must be at +0x5C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, typenames) == 0xA4, "global_State::typenames must be at +0xA4 (x86)");
+FAF_LAYOUT_ASSERT(
   offsetof(global_State, _defaultmetatypes) == 0xD4,
   "global_State::_defaultmetatypes must be at +0xD4 (x86)"
 );
-static_assert(offsetof(global_State, fatalErrorFunc) == 0x134, "global_State::fatalErrorFunc must be at +0x134 (x86)");
-static_assert(offsetof(global_State, memData) == 0x138, "global_State::memData must be at +0x138 (x86)");
-static_assert(offsetof(global_State, reallocFunc) == 0x13C, "global_State::reallocFunc must be at +0x13C (x86)");
-static_assert(offsetof(global_State, freeFunc) == 0x140, "global_State::freeFunc must be at +0x140 (x86)");
-static_assert(offsetof(global_State, minimumstrings) == 0x144, "global_State::minimumstrings must be at +0x144 (x86)");
-static_assert(offsetof(global_State, globalUserData) == 0x148, "global_State::globalUserData must be at +0x148 (x86)");
-static_assert(offsetof(global_State, userGCFunction) == 0x14C, "global_State::userGCFunction must be at +0x14C (x86)");
-static_assert(
+FAF_LAYOUT_ASSERT(
+  offsetof(global_State, fatalErrorFunc) == 0x134,
+  "global_State::fatalErrorFunc must be at +0x134 (x86)"
+);
+FAF_LAYOUT_ASSERT(offsetof(global_State, memData) == 0x138, "global_State::memData must be at +0x138 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, reallocFunc) == 0x13C, "global_State::reallocFunc must be at +0x13C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, freeFunc) == 0x140, "global_State::freeFunc must be at +0x140 (x86)");
+FAF_LAYOUT_ASSERT(
+  offsetof(global_State, minimumstrings) == 0x144,
+  "global_State::minimumstrings must be at +0x144 (x86)"
+);
+FAF_LAYOUT_ASSERT(
+  offsetof(global_State, globalUserData) == 0x148,
+  "global_State::globalUserData must be at +0x148 (x86)"
+);
+FAF_LAYOUT_ASSERT(
+  offsetof(global_State, userGCFunction) == 0x14C,
+  "global_State::userGCFunction must be at +0x14C (x86)"
+);
+FAF_LAYOUT_ASSERT(
   offsetof(global_State, allocationTrackingEnabled) == 0x150,
   "global_State::allocationTrackingEnabled must be at +0x150 (x86)"
 );
-static_assert(offsetof(global_State, hookmask) == 0x151, "global_State::hookmask must be at +0x151 (x86)");
-static_assert(offsetof(global_State, allowhook) == 0x152, "global_State::allowhook must be at +0x152 (x86)");
-static_assert(offsetof(global_State, basehookcount) == 0x154, "global_State::basehookcount must be at +0x154 (x86)");
-static_assert(offsetof(global_State, hookcount) == 0x158, "global_State::hookcount must be at +0x158 (x86)");
-static_assert(offsetof(global_State, hook) == 0x15C, "global_State::hook must be at +0x15C (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, hookmask) == 0x151, "global_State::hookmask must be at +0x151 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, allowhook) == 0x152, "global_State::allowhook must be at +0x152 (x86)");
+FAF_LAYOUT_ASSERT(
+  offsetof(global_State, basehookcount) == 0x154,
+  "global_State::basehookcount must be at +0x154 (x86)"
+);
+FAF_LAYOUT_ASSERT(offsetof(global_State, hookcount) == 0x158, "global_State::hookcount must be at +0x158 (x86)");
+FAF_LAYOUT_ASSERT(offsetof(global_State, hook) == 0x15C, "global_State::hook must be at +0x15C (x86)");
 // f_luaopen (FUN_00924470) allocates the object with
 // luaM_realloc(&thread, 0, 0, 0x160u), and its last field write is
 // "mov [ebp+15Ch], ebx" (hook). The struct therefore ends at 0x160. The same
 // function then stores sizeof(lua_State) + sizeof(global_State) into nblocks
 // as the literal 0x1A8, which cross-checks 0x160 against lua_State's 0x48.
-static_assert(sizeof(global_State) == 0x160, "global_State must be 0x160 bytes (f_luaopen allocates 0x160)");
+FAF_LAYOUT_ASSERT(sizeof(global_State) == 0x160, "global_State must be 0x160 bytes (f_luaopen allocates 0x160)");
 #endif

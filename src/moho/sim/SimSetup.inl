@@ -156,7 +156,7 @@ void Sim::Setup(
   // sound is not disabled.
   // Engine addition (plan WPL.4): the configuration is the client's, tested through
   // sSoundEnabled (CSimSoundManager.h).
-  if (sSoundEnabled != nullptr && sSoundEnabled()) {
+  if (sSimSoundsForClients || (sSoundEnabled != nullptr && sSoundEnabled())) {
     auto* const newSoundManager = new CSimSoundManager(this);
     CSimSoundManager* const previousSoundManager = mSoundManager;
     mSoundManager = newSoundManager;
@@ -258,6 +258,8 @@ Sim::~Sim()
 {
   // Engine addition (issue #216): a dump still owed is taken while the state it describes exists.
   CDesyncRecorder::Detach(*this);
+
+  lights::SimLightsOnSimDestroyed(this); // Lua dynamic lights (visual only, docs/DYNAMIC_LIGHTS.md)
 
   // Stop the three task stages (disk-watcher + two sim task stages).
   mDiskWatcherTaskStage.Teardown();

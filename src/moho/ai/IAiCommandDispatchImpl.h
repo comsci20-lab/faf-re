@@ -209,9 +209,12 @@ namespace moho
     CUnitCommandQueue* mCommandQueue; // +0x44
   };
 
-  static_assert(sizeof(IAiCommandDispatchImpl) == 0x48, "IAiCommandDispatchImpl size must be 0x48");
-  static_assert(offsetof(IAiCommandDispatchImpl, mState) == 0x40, "IAiCommandDispatchImpl::mState offset must be 0x40");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(IAiCommandDispatchImpl) == 0x48, "IAiCommandDispatchImpl size must be 0x48");
+  FAF_LAYOUT_ASSERT(
+    offsetof(IAiCommandDispatchImpl, mState) == 0x40,
+    "IAiCommandDispatchImpl::mState offset must be 0x40"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(IAiCommandDispatchImpl, mCommandQueue) == 0x44,
     "IAiCommandDispatchImpl::mCommandQueue offset must be 0x44"
   );

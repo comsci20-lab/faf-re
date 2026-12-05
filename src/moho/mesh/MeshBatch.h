@@ -112,19 +112,19 @@ namespace moho
     std::shared_ptr<gpg::gal::IndexBuffer> mIndexBuffer;     // +0x4C the batch's static index buffer
   };
 
-  static_assert(offsetof(MeshBatch, mUseBoneRemap) == 0x04, "MeshBatch::mUseBoneRemap offset must be 0x04");
-  static_assert(offsetof(MeshBatch, mCurrentResource) == 0x08, "MeshBatch::mCurrentResource offset must be 0x08");
-  static_assert(offsetof(MeshBatch, mVertexCount) == 0x10, "MeshBatch::mVertexCount offset must be 0x10");
-  static_assert(offsetof(MeshBatch, mBoneCount) == 0x1C, "MeshBatch::mBoneCount offset must be 0x1C");
-  static_assert(offsetof(MeshBatch, mAttachCount) == 0x20, "MeshBatch::mAttachCount offset must be 0x20");
-  static_assert(offsetof(MeshBatch, mBoneRemapIndices) == 0x2C, "MeshBatch::mBoneRemapIndices offset must be 0x2C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mUseBoneRemap) == 0x04, "MeshBatch::mUseBoneRemap offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mCurrentResource) == 0x08, "MeshBatch::mCurrentResource offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mVertexCount) == 0x10, "MeshBatch::mVertexCount offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mBoneCount) == 0x1C, "MeshBatch::mBoneCount offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mAttachCount) == 0x20, "MeshBatch::mAttachCount offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mBoneRemapIndices) == 0x2C, "MeshBatch::mBoneRemapIndices offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(
     offsetof(MeshBatch, mParameterAnnotation) == 0x40,
     "MeshBatch::mParameterAnnotation offset must be 0x40"
   );
-  static_assert(offsetof(MeshBatch, mVertexFormat) == 0x44, "MeshBatch::mVertexFormat offset must be 0x44");
-  static_assert(offsetof(MeshBatch, mIndexBuffer) == 0x4C, "MeshBatch::mIndexBuffer offset must be 0x4C");
-  static_assert(sizeof(MeshBatch) == 0x54, "MeshBatch size must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mVertexFormat) == 0x44, "MeshBatch::mVertexFormat offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(MeshBatch, mIndexBuffer) == 0x4C, "MeshBatch::mIndexBuffer offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(sizeof(MeshBatch) == 0x54, "MeshBatch size must be 0x54");
 
   /**
    * Hardware (GPU-instanced) mesh batch backend.
@@ -294,19 +294,19 @@ namespace moho
     void* mScratchVertexData = nullptr;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HardwareMeshBatch, mStaticVertexBuffer) == 0x54,
     "HardwareMeshBatch::mStaticVertexBuffer offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HardwareMeshBatch, mDynamicVertexBuffer) == 0x5C,
     "HardwareMeshBatch::mDynamicVertexBuffer offset must be 0x5C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HardwareMeshBatch, mScratchVertexData) == 0x64,
     "HardwareMeshBatch::mScratchVertexData offset must be 0x64"
   );
-  static_assert(sizeof(HardwareMeshBatch) == 0x68, "HardwareMeshBatch size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(HardwareMeshBatch) == 0x68, "HardwareMeshBatch size must be 0x68");
 
   class MeshInstance;
   /** ren_RayTracedShadows: `meshInstance`'s world transform per bone under `batch` (HardwareMeshBatch.cpp). */

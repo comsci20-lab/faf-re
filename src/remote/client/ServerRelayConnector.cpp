@@ -33,12 +33,14 @@ namespace faf::remote
       CServerRelayConnector& connector,
       const std::int32_t uid,
       const u_long address,
-      const u_short port
+      const u_short port,
+      const bool alreadyLost
     )
       : mConnector(connector)
       , mUid(uid)
       , mAddress(address)
       , mPort(port)
+      , mLostSent(alreadyLost)
     {}
 
     u_long GetAddr() override
@@ -135,6 +137,11 @@ namespace faf::remote
     {
       return mDestroy;
     }
+    /** It told the lobby `ConnLostEof`: the lobby asks for a new connection to that participant next. */
+    [[nodiscard]] bool LostSent() const noexcept
+    {
+      return mLostSent;
+    }
 
   private:
     CServerRelayConnector& mConnector;
@@ -162,6 +169,12 @@ namespace faf::remote
 
   void CServerRelayConnector::Destroy()
   {
+    if (mPulling) {
+      // The lobby goes while this delivers to it (a joiner's lobby closes on "host disconnected"): the pass stops,
+      // then this goes at its end; freed here, the pass would walk a freed map.
+      mDestroyAsked = true;
+      return;
+    }
     delete this;
   }
 
@@ -196,8 +209,17 @@ namespace faf::remote
   {
     const std::int32_t uid = UidForAddress(address, port);
     auto& slot = mConnections[uid];
+    if (slot != nullptr && !slot->Destroyed() && slot->LostSent()) {
+      // `CLobby::Reconnect` asks for the new connection before it schedules the lost one's destroy: the lost one is
+      // kept until then, else the peer's new connection would be the one about to go (a freed pointer once it went).
+      mRetired.push_back(std::move(slot));
+    }
     if (slot == nullptr || slot->Destroyed()) {
-      slot = std::make_unique<CRelayConnection>(*this, uid, address, port);
+      // A connection made after its participant left or the channel went waits quietly, as an accepted socket would:
+      // the lobby takes a loss on a pending connection as impossible (`CLobby::Reconnect`), and the server's signals
+      // or the session's end say what happens next.
+      const bool lost = mLost || std::find(mGoneUids.begin(), mGoneUids.end(), uid) != mGoneUids.end();
+      slot = std::make_unique<CRelayConnection>(*this, uid, address, port, lost);
     }
     // Whatever that participant sent before this side connected is its connection's.
     if (const auto pending = mPending.find(uid); pending != mPending.end()) {
@@ -251,6 +273,16 @@ namespace faf::remote
 
   void CServerRelayConnector::Pull()
   {
+    mPulling = true;
+    PullPass();
+    mPulling = false;
+    if (mDestroyAsked) {
+      delete this;
+    }
+  }
+
+  void CServerRelayConnector::PullPass()
+  {
     while (mChannel.TakeLobbyFrame(mFrame)) {
       if (mFrame.size() < 2u || mFrame[0] != static_cast<std::uint8_t>(net::ESeatMessage::Lobby)) {
         ++mDropped;
@@ -264,6 +296,7 @@ namespace faf::remote
         continue;
       }
       const auto uid = static_cast<std::int32_t>(from);
+      std::erase(mGoneUids, uid); // heard again: back (a reconnect)
       std::vector<std::uint8_t> message(mFrame.begin() + static_cast<std::ptrdiff_t>(at), mFrame.end());
       if (const auto found = mConnections.find(uid); found != mConnections.end() && !found->second->Destroyed()) {
         found->second->Queue(std::move(message));
@@ -277,6 +310,9 @@ namespace faf::remote
     mGone.clear();
     mChannel.TakeGone(mGone);
     for (const std::int32_t uid : mGone) {
+      if (std::find(mGoneUids.begin(), mGoneUids.end(), uid) == mGoneUids.end()) {
+        mGoneUids.push_back(uid);
+      }
       if (const auto found = mConnections.find(uid); found != mConnections.end()) {
         found->second->Gone();
       }
@@ -288,10 +324,16 @@ namespace faf::remote
 
     // A connection may close itself while it delivers (`CLobby` drops a rejected peer's): it goes after the pass.
     for (auto& [uid, connection] : mConnections) {
+      if (mDestroyAsked) {
+        return; // the lobby that would receive the rest is gone
+      }
       connection->Deliver();
     }
     std::erase_if(mConnections, [](const auto& entry) {
       return entry.second->Destroyed();
+    });
+    std::erase_if(mRetired, [](const std::unique_ptr<CRelayConnection>& connection) {
+      return connection->Destroyed();
     });
   }
 

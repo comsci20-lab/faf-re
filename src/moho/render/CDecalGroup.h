@@ -167,8 +167,8 @@ namespace moho
     fa::vector<std::int32_t> mDecals{}; // +0x24
   };
 
-  static_assert(offsetof(CDecalGroup, mIndex) == 0x04, "CDecalGroup::mIndex offset must be 0x04");
-  static_assert(offsetof(CDecalGroup, mName) == 0x08, "CDecalGroup::mName offset must be 0x08");
-  static_assert(offsetof(CDecalGroup, mDecals) == 0x24, "CDecalGroup::mDecals offset must be 0x24");
-  static_assert(sizeof(CDecalGroup) == 0x34, "CDecalGroup size must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalGroup, mIndex) == 0x04, "CDecalGroup::mIndex offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalGroup, mName) == 0x08, "CDecalGroup::mName offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalGroup, mDecals) == 0x24, "CDecalGroup::mDecals offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(CDecalGroup) == 0x34, "CDecalGroup size must be 0x34");
 } // namespace moho

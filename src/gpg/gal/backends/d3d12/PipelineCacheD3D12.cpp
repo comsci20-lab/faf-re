@@ -180,6 +180,10 @@ namespace gpg::gal::d3d12
 
   void PipelineCache::Close() noexcept
   {
+    // A save on another thread reads the library. At process exit that thread may be gone already, so the wait ends.
+    for (int waited = 0; mSaving && waited < 5000; ++waited) {
+      ::Sleep(1);
+    }
     const std::lock_guard<std::mutex> lock(mMutex);
     if (mLibrary != nullptr) {
       try {
@@ -266,8 +270,15 @@ namespace gpg::gal::d3d12
     mSaving = true;
     mUnsaved = 0U;
     lock.unlock();
-    Save(true);
-    mSaving = false;
+    // The library's serialization took 17 ms of a frame: it runs on a thread of its own, and Close waits for it.
+    try {
+      std::thread([this] {
+        Save(false);
+        mSaving = false;
+      }).detach();
+    } catch (...) {
+      mSaving = false;
+    }
   }
 
   void PipelineCache::Save(

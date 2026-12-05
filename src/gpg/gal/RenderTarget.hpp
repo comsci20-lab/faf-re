@@ -69,5 +69,5 @@ namespace gpg::gal
     virtual HDC GetDC() = 0;
   };
 
-  static_assert(sizeof(RenderTarget) == 0x04, "RenderTarget size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(RenderTarget) == 0x04, "RenderTarget size must be 0x04");
 } // namespace gpg::gal

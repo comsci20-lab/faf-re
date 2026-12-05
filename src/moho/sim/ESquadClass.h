@@ -21,5 +21,5 @@ namespace moho
     Scout = 5,
   };
 
-  static_assert(sizeof(ESquadClass) == 0x4, "ESquadClass size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(ESquadClass) == 0x4, "ESquadClass size must be 0x4");
 } // namespace moho

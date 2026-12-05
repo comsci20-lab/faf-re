@@ -196,34 +196,40 @@ namespace moho
     std::uint8_t mPad29C_29F[0x04];                     // +0x29C
   };
 
-  static_assert(sizeof(CollisionBeamEntity) == 0x2A0, "CollisionBeamEntity size must be 0x2A0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CollisionBeamEntity) == 0x2A0, "CollisionBeamEntity size must be 0x2A0");
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamEntity, mListener) == 0x270,
     "CollisionBeamEntity::mListener offset must be 0x270"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamEntity, mSerializedBeamState) == 0x278,
     "CollisionBeamEntity::mSerializedBeamState offset must be 0x278"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamEntity, mCollisionCheckInterval) == 0x27C,
     "CollisionBeamEntity::mCollisionCheckInterval offset must be 0x27C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamEntity, mLastBeamLength) == 0x280,
     "CollisionBeamEntity::mLastBeamLength offset must be 0x280"
   );
-  static_assert(offsetof(CollisionBeamEntity, mEffect) == 0x284, "CollisionBeamEntity::mEffect offset must be 0x284");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CollisionBeamEntity, mEffect) == 0x284,
+    "CollisionBeamEntity::mEffect offset must be 0x284"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamEntity, mLauncher) == 0x28C,
     "CollisionBeamEntity::mLauncher offset must be 0x28C"
   );
-  static_assert(offsetof(CollisionBeamEntity, mEnabled) == 0x294, "CollisionBeamEntity::mEnabled offset must be 0x294");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CollisionBeamEntity, mEnabled) == 0x294,
+    "CollisionBeamEntity::mEnabled offset must be 0x294"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamEntity, mCollisionListenerBound) == 0x295,
     "CollisionBeamEntity::mCollisionListenerBound offset must be 0x295"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CollisionBeamEntity, mCollisionCheckTickCounter) == 0x298,
     "CollisionBeamEntity::mCollisionCheckTickCounter offset must be 0x298"
   );
@@ -275,7 +281,7 @@ namespace moho
    */
   void register_CollisionBeamEntityTypeInfo();
 
-  static_assert(sizeof(CollisionBeamEntityTypeInfo) == 0x64, "CollisionBeamEntityTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CollisionBeamEntityTypeInfo) == 0x64, "CollisionBeamEntityTypeInfo size must be 0x64");
 
   /**
    * Metatable factory for `CollisionBeamEntity`. Declared beside the type so
@@ -296,7 +302,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CollisionBeamEntity>) == 0x08,
     "CScrLuaMetatableFactory<CollisionBeamEntity> size must be 0x8"
   );

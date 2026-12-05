@@ -434,6 +434,10 @@ func matchFile(l *Lobby, scenario string) string {
 	}
 	// Plan WPR.8: the published minimum each player needs down goes with the match; the server shows it.
 	rules := []string{fmt.Sprintf("MinConnectionKBps = %d", l.Hint.MinConnectionKBps)}
+	// A player's game on the pool is players against players: the server starts it only with that many in its lobby.
+	if l.Side == "pool" {
+		rules = append(rules, fmt.Sprintf("MinPlayers = %d", minPoolPlayers))
+	}
 	if len(l.Observers) > 0 {
 		rules = append(rules, "ObserverDelaySeconds = "+strconv.FormatFloat(l.ObserverDelay, 'f', -1, 64))
 	}

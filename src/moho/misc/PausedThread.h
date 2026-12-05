@@ -152,29 +152,38 @@ namespace moho
   };
 
 #if INTPTR_MAX == INT32_MAX
-  static_assert(sizeof(PausedThread) == 0x04, "PausedThread size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(PausedThread) == 0x04, "PausedThread size must be 0x04");
 
-  static_assert(offsetof(PausedMainThread, mResumeEvent) == 0x04, "PausedMainThread::mResumeEvent offset must be 0x04");
-  static_assert(offsetof(PausedMainThread, mThreadId) == 0x08, "PausedMainThread::mThreadId offset must be 0x08");
-  static_assert(offsetof(PausedMainThread, mLuaState) == 0x0C, "PausedMainThread::mLuaState offset must be 0x0C");
-  static_assert(offsetof(PausedMainThread, mDebugFrame) == 0x10, "PausedMainThread::mDebugFrame offset must be 0x10");
-  static_assert(sizeof(PausedMainThread) == 0x14, "PausedMainThread size must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(PausedMainThread, mResumeEvent) == 0x04,
+    "PausedMainThread::mResumeEvent offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(PausedMainThread, mThreadId) == 0x08, "PausedMainThread::mThreadId offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(PausedMainThread, mLuaState) == 0x0C, "PausedMainThread::mLuaState offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(PausedMainThread, mDebugFrame) == 0x10,
+    "PausedMainThread::mDebugFrame offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(PausedMainThread) == 0x14, "PausedMainThread size must be 0x14");
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PausedChildThread, mResumeEvent) == 0x04,
     "PausedChildThread::mResumeEvent offset must be 0x04"
   );
-  static_assert(offsetof(PausedChildThread, mThreadId) == 0x08, "PausedChildThread::mThreadId offset must be 0x08");
-  static_assert(offsetof(PausedChildThread, mLuaState) == 0x0C, "PausedChildThread::mLuaState offset must be 0x0C");
-  static_assert(offsetof(PausedChildThread, mDebugFrame) == 0x10, "PausedChildThread::mDebugFrame offset must be 0x10");
-  static_assert(sizeof(PausedChildThread) == 0x14, "PausedChildThread size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(PausedChildThread, mThreadId) == 0x08, "PausedChildThread::mThreadId offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(PausedChildThread, mLuaState) == 0x0C, "PausedChildThread::mLuaState offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(PausedChildThread, mDebugFrame) == 0x10,
+    "PausedChildThread::mDebugFrame offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(PausedChildThread) == 0x14, "PausedChildThread size must be 0x14");
 #else
-  static_assert(sizeof(PausedThread) == 0x08, "PausedThread native size must be 0x08");
-  static_assert(sizeof(PausedMainThread) == 0x28, "PausedMainThread native size must be 0x28");
-  static_assert(sizeof(PausedChildThread) == 0x28, "PausedChildThread native size must be 0x28");
-  static_assert(offsetof(PausedMainThread, mLuaState) == 0x18, "PausedMainThread native Lua pointer offset");
-  static_assert(offsetof(PausedMainThread, mDebugFrame) == 0x20, "PausedMainThread native debug pointer offset");
-  static_assert(offsetof(PausedChildThread, mLuaState) == 0x18, "PausedChildThread native Lua pointer offset");
-  static_assert(offsetof(PausedChildThread, mDebugFrame) == 0x20, "PausedChildThread native debug pointer offset");
+  FAF_LAYOUT_ASSERT(sizeof(PausedThread) == 0x08, "PausedThread native size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(PausedMainThread) == 0x28, "PausedMainThread native size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(PausedChildThread) == 0x28, "PausedChildThread native size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(PausedMainThread, mLuaState) == 0x18, "PausedMainThread native Lua pointer offset");
+  FAF_LAYOUT_ASSERT(offsetof(PausedMainThread, mDebugFrame) == 0x20, "PausedMainThread native debug pointer offset");
+  FAF_LAYOUT_ASSERT(offsetof(PausedChildThread, mLuaState) == 0x18, "PausedChildThread native Lua pointer offset");
+  FAF_LAYOUT_ASSERT(offsetof(PausedChildThread, mDebugFrame) == 0x20, "PausedChildThread native debug pointer offset");
 #endif
 } // namespace moho

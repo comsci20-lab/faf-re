@@ -52,6 +52,17 @@ export interface ServiceTournament {
   observers?: number[];
 }
 
+/** A player's FAF account as the control service read it (FAF's API, with the player's own sign-in). */
+export interface FafProfile {
+  uid: number;
+  login: string;
+  /** When the account was made (ISO time). */
+  since?: string;
+  /** Each leaderboard: FAF's shown rating, games and wins. */
+  ratings: { leaderboard: string; rating: number; games: number; won: number }[];
+  fetched: string;
+}
+
 export interface Me {
   user: ServiceUser;
   /** admin, organiser, player. */
@@ -401,6 +412,11 @@ export class ControlApi {
     const answer = await this.request("GET", `/api/v1/lobbies/${keyPath(key)}/armies`, undefined, signal);
     const armies = answer as unknown as Armies;
     return { ...armies, armies: Array.isArray(armies.armies) ? armies.armies : [] };
+  }
+
+  /** `GET /api/v1/players/<uid>`: the player's FAF profile as the service read it when they last used it; admins and organisers. */
+  async player(uid: number, signal?: AbortSignal): Promise<FafProfile> {
+    return (await this.request("GET", `/api/v1/players/${uid}`, undefined, signal)).profile as FafProfile;
   }
 
   async requests(signal?: AbortSignal): Promise<ServiceRequest[]> {

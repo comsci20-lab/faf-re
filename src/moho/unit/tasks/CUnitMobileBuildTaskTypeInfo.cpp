@@ -61,7 +61,7 @@ namespace moho
    */
   void CUnitMobileBuildTaskTypeInfo::Init()
   {
-    static_assert(sizeof(moho::CUnitMobileBuildTask) == 0xE8, "moho::CUnitMobileBuildTask is 0xE8 bytes on x86");
+    FAF_LAYOUT_ASSERT(sizeof(moho::CUnitMobileBuildTask) == 0xE8, "moho::CUnitMobileBuildTask is 0xE8 bytes on x86");
     size_ = sizeof(moho::CUnitMobileBuildTask);
     (void)gpg::BindRTypeLifecycleCallbacks(
       this,

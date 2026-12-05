@@ -11,7 +11,10 @@ namespace gpg::gal
 
   // vtable + map {proxy, head, size}; the constructor at 0x00948010 writes
   // [+0]=vtable, [+8]=head, [+0xC]=size and leaves the proxy at +4 unset.
-  static_assert(sizeof(StateCache<_D3DRENDERSTATETYPE, unsigned int>) == 0x10, "StateCache size must be 0x10");
-  static_assert(sizeof(StateCache<_D3DSAMPLERSTATETYPE, unsigned int>) == 0x10, "StateCache size must be 0x10");
-  static_assert(sizeof(StateCache<_D3DTEXTURESTAGESTATETYPE, unsigned int>) == 0x10, "StateCache size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(StateCache<_D3DRENDERSTATETYPE, unsigned int>) == 0x10, "StateCache size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(StateCache<_D3DSAMPLERSTATETYPE, unsigned int>) == 0x10, "StateCache size must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    sizeof(StateCache<_D3DTEXTURESTAGESTATETYPE, unsigned int>) == 0x10,
+    "StateCache size must be 0x10"
+  );
 } // namespace gpg::gal

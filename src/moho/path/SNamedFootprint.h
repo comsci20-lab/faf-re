@@ -35,7 +35,7 @@ namespace moho
     std::int32_t mIndex = -1; // +0x2C
   };
 
-  static_assert(offsetof(SNamedFootprint, mName) == 0x10, "SNamedFootprint::mName offset must be 0x10");
-  static_assert(offsetof(SNamedFootprint, mIndex) == 0x2C, "SNamedFootprint::mIndex offset must be 0x2C");
-  static_assert(sizeof(SNamedFootprint) == 0x30, "SNamedFootprint size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SNamedFootprint, mName) == 0x10, "SNamedFootprint::mName offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SNamedFootprint, mIndex) == 0x2C, "SNamedFootprint::mIndex offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(SNamedFootprint) == 0x30, "SNamedFootprint size must be 0x30");
 } // namespace moho

@@ -211,14 +211,9 @@ end
     const std::string& lua
   )
   {
-    // SimLua (a sim console command, the play's cheats on): one line, the unit found by its id.
-    std::string command =
-      "SimLua local u = GetEntityById(" + std::to_string(id) + ") if u and not u:IsDead() then " + lua + " end";
-    for (char& c : command) {
-      if (c == '\n' || c == '\r') {
-        c = ' ';
-      }
-    }
+    // SimLua (a sim console command, the play's cheats on): the unit found by its id.
+    const std::string command =
+      "SimLua local u = GetEntityById(" + std::to_string(id) + ") if u and not u:IsDead() then " + lua + "\nend";
     moho::CON_Execute(command.c_str());
     gpg::Logf("editor: live unit %u: %s", id, lua.c_str());
   }

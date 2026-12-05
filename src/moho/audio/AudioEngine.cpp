@@ -210,11 +210,17 @@ namespace
      */
     bool Load(gpg::StrArg soundBankPath);
   };
-  static_assert(offsetof(AudioSoundBankLoader, mBuffer) == 0x00, "AudioSoundBankLoader::mBuffer offset must be 0x00");
-  static_assert(offsetof(AudioSoundBankLoader, mBank) == 0x10, "AudioSoundBankLoader::mBank offset must be 0x10");
-  static_assert(offsetof(AudioSoundBankLoader, mName) == 0x14, "AudioSoundBankLoader::mName offset must be 0x14");
-  static_assert(offsetof(AudioSoundBankLoader, mEngine) == 0x30, "AudioSoundBankLoader::mEngine offset must be 0x30");
-  static_assert(sizeof(AudioSoundBankLoader) == 0x34, "AudioSoundBankLoader size must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(AudioSoundBankLoader, mBuffer) == 0x00,
+    "AudioSoundBankLoader::mBuffer offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mBank) == 0x10, "AudioSoundBankLoader::mBank offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mName) == 0x14, "AudioSoundBankLoader::mName offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(AudioSoundBankLoader, mEngine) == 0x30,
+    "AudioSoundBankLoader::mEngine offset must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(AudioSoundBankLoader) == 0x34, "AudioSoundBankLoader size must be 0x34");
 
   class AudioStreamingWaveBankLoader;
   class AudioInMemoryWaveBankLoader;
@@ -249,16 +255,19 @@ namespace
   // `RWaveBankResStreaming::LoadBank` reads the same engine lane at
   // `[esi+0x24]` (0x004DAE96) - which is where a 0x1C-byte `fa::string`
   // starting at +0x08 ends.
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioWaveBankLoaderBase, mWaveBank) == 0x04,
     "AudioWaveBankLoaderBase::mWaveBank offset must be 0x04"
   );
-  static_assert(offsetof(AudioWaveBankLoaderBase, mName) == 0x08, "AudioWaveBankLoaderBase::mName offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(AudioWaveBankLoaderBase, mName) == 0x08,
+    "AudioWaveBankLoaderBase::mName offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioWaveBankLoaderBase, mEngine) == 0x24,
     "AudioWaveBankLoaderBase::mEngine offset must be 0x24"
   );
-  static_assert(sizeof(AudioWaveBankLoaderBase) == 0x28, "AudioWaveBankLoaderBase size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(AudioWaveBankLoaderBase) == 0x28, "AudioWaveBankLoaderBase size must be 0x28");
 
   class AudioStreamingWaveBankLoader final : public AudioWaveBankLoaderBase
   {
@@ -287,7 +296,7 @@ namespace
     HANDLE mFileHandle; // +0x28
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioStreamingWaveBankLoader, mFileHandle) == 0x28,
     "AudioStreamingWaveBankLoader::mFileHandle offset must be 0x28"
   );
@@ -318,7 +327,7 @@ namespace
     gpg::MemBuffer<const char> mMappedBuffer; // +0x28
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioInMemoryWaveBankLoader, mMappedBuffer) == 0x28,
     "AudioInMemoryWaveBankLoader::mMappedBuffer offset must be 0x28"
   );
@@ -328,7 +337,7 @@ namespace
     offsetof(AudioStreamingWaveBankCreateParams, packetSize) == sizeof(HANDLE) + 8,
     "XACT streaming packet size offset mismatch"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(AudioStreamingWaveBankCreateParams) == (sizeof(void*) == 4 ? 0x10 : 0x18),
     "XACT streaming parameter size mismatch"
   );
@@ -1021,44 +1030,6 @@ namespace
     return QuaternionFromBasis(right, up, forward);
   }
 
-  /**
-   * Address: 0x004D82A0 (FUN_004D82A0, func_ApplySettingsToCue)
-   *
-   * What it does:
-   * Applies one X3DAudio matrix and per-cue runtime variables (`Distance`,
-   * `DopplerPitchScalar`, `OrientationAngle`) to the target cue.
-   */
-  int ApplySettingsToCue(
-    const moho::Audio3DDspSettings* settings,
-    moho::IXACTCue* cue
-  )
-  {
-    if (settings == nullptr || cue == nullptr) {
-      return static_cast<int>(0x80004003u);
-    }
-
-    int result =
-      cue->SetMatrixCoefficients(settings->mSrcChannelCount, settings->mDstChannelCount, settings->mMatrixCoefficients);
-    if (result < 0) {
-      return result;
-    }
-
-    const std::uint16_t distanceVariable = cue->GetVariableIndex("Distance");
-    result = cue->SetVariable(distanceVariable, settings->mEmitterToListenerDistance);
-    if (result < 0) {
-      return result;
-    }
-
-    const std::uint16_t dopplerVariable = cue->GetVariableIndex("DopplerPitchScalar");
-    result = cue->SetVariable(dopplerVariable, settings->mDopplerFactor);
-    if (result < 0) {
-      return result;
-    }
-
-    const std::uint16_t orientationVariable = cue->GetVariableIndex("OrientationAngle");
-    return cue->SetVariable(orientationVariable, settings->mEmitterToListenerAngle * 57.295776f);
-  }
-
 #if FAFRE_PLATFORM_WINDOWS
   /**
    * Engine addition (output recovery, see `SND_RecoverOutput`): what an engine needs, besides its
@@ -1227,15 +1198,15 @@ namespace moho
   /// startup on "Run-Time Check Failure #2 - Stack around the variable
   /// 'finalMixFormat' was corrupted". The asserts below are kept because that
   /// is the failure they catch.
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WAVEFORMATEXTENSIBLE, dwChannelMask) == 0x14,
     "WAVEFORMATEXTENSIBLE::dwChannelMask offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WAVEFORMATEXTENSIBLE, SubFormat) == 0x18,
     "WAVEFORMATEXTENSIBLE::SubFormat offset must be 0x18"
   );
-  static_assert(sizeof(WAVEFORMATEXTENSIBLE) == 0x28, "WAVEFORMATEXTENSIBLE size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(WAVEFORMATEXTENSIBLE) == 0x28, "WAVEFORMATEXTENSIBLE size must be 0x28");
 
   /**
    * Engine addition (issue #488): 3D sound as the original game played it, on the X3DAudio this
@@ -1248,11 +1219,12 @@ namespace moho
    * - The distance fade on outputs the speaker setting doesn't describe. The original sized the 3D
    *   settings from DirectSound's speaker setting (ResolveDstChannelCount); when the output had another
    *   channel count (7.1 or 5.1 "surround", which it read as stereo), SetMatrixCoefficients refused
-   *   the matrix, the apply stopped before `Distance` (ApplySettingsToCue) and every 3D sound played at
+   *   the matrix, the apply stopped before `Distance` (SND_Apply3DSettingsToCue) and every 3D sound played at
    *   full volume wherever it was; FAF's patch only logs that once ("SND: XACT3DApply failed").
    *   This engine sizes them from the real output (ConfigureEngineForOutput), so the apply works and
    *   the sound data's distance fade applies. With the switch on, the apply is skipped in that case,
-   *   as it failed in the original, without its write past the buffer.
+   *   as it failed in the original, without its write past the buffer. `snd_DistantSounds` above 0
+   *   applies its own fade there too (the matrix is sized from the real output, so XACT takes it).
    *
    * 0 keeps the fade on every output and no LFE send.
    */
@@ -1270,6 +1242,14 @@ namespace moho
     static const bool startupOff = CFG_GetArgOption("/nosndretailspatial", 0u, nullptr);
     return snd_RetailSpatial && !startupOff;
   }
+
+  float snd_DistantSounds = 0.0f;
+  TConVar<float> gTConVar_snd_DistantSounds(
+    "snd_DistantSounds",
+    "Minimum distance-attenuation gain in [0.0, 1.0] for 3D sounds outside camera LOD cutoff (still gated by "
+    "fog-of-war/LOS), or 0.0 for retail distance culling (default).",
+    &snd_DistantSounds
+  );
 
   // X3DAudio's SPEAKER_LOW_FREQUENCY and X3DAUDIO_CALCULATE_REDIRECT_TO_LFE.
   constexpr std::uint32_t kSpeakerLowFrequency = 0x8u;
@@ -2800,6 +2780,97 @@ namespace moho
     mImpl->mListener.mOrientTop.z = ((y * z) + (w * x)) * 2.0f;
   }
 
+  float SND_ComputeDistantSoundGain(
+    const float distance,
+    const float minGain
+  )
+  {
+    const float clampedMin = std::clamp(minGain, 0.0f, 1.0f);
+    constexpr float kDistantFadeStart = 50.0f;
+    constexpr float kDistantFadeEnd = 300.0f;
+    if (distance <= kDistantFadeStart) {
+      return 1.0f;
+    }
+    if (distance >= kDistantFadeEnd) {
+      return clampedMin;
+    }
+    const float t = (distance - kDistantFadeStart) / (kDistantFadeEnd - kDistantFadeStart);
+    return 1.0f - t * (1.0f - clampedMin);
+  }
+
+  /**
+   * Address: 0x004D82A0 (FUN_004D82A0, func_ApplySettingsToCue)
+   *
+   * What it does:
+   * Applies one X3DAudio matrix and per-cue runtime variables (`Distance`,
+   * `DopplerPitchScalar`, `OrientationAngle`) to the target cue.
+   *
+   * Engine addition (`snd_DistantSounds`): when `distantSoundMinGain` > 0, the
+   * matrix is scaled by `SND_ComputeDistantSoundGain` and XACT's `Distance` is
+   * set to 0. The sound data's own distance fade (SupCom.xgs's `Distance`
+   * curves, all of them on volume) is then replaced by that one fade, so a
+   * cue never drops below the floor however far away it is.
+   */
+  int SND_Apply3DSettingsToCue(
+    const Audio3DDspSettings* const settings,
+    IXACTCue* const cue,
+    const float distantSoundMinGain
+  )
+  {
+    if (settings == nullptr || cue == nullptr) {
+      return static_cast<int>(0x80004003u);
+    }
+
+    const bool distantEnabled = distantSoundMinGain > 0.0f;
+    int result = 0;
+    if (!distantEnabled) {
+      result = cue->SetMatrixCoefficients(
+        settings->mSrcChannelCount, settings->mDstChannelCount, settings->mMatrixCoefficients
+      );
+    } else if (
+      settings->mMatrixCoefficients != nullptr && settings->mSrcChannelCount > 0u && settings->mDstChannelCount > 0u
+    ) {
+      const float gain = SND_ComputeDistantSoundGain(settings->mEmitterToListenerDistance, distantSoundMinGain);
+      const std::size_t coeffCount =
+        static_cast<std::size_t>(settings->mSrcChannelCount) * static_cast<std::size_t>(settings->mDstChannelCount);
+      std::array<float, 64> stackScaled{};
+      std::vector<float> heapScaled;
+      float* scaledPtr = stackScaled.data();
+      if (coeffCount > stackScaled.size()) {
+        heapScaled.resize(coeffCount);
+        scaledPtr = heapScaled.data();
+      }
+      for (std::size_t i = 0; i < coeffCount; ++i) {
+        scaledPtr[i] = settings->mMatrixCoefficients[i] * gain;
+      }
+      result = cue->SetMatrixCoefficients(settings->mSrcChannelCount, settings->mDstChannelCount, scaledPtr);
+    } else {
+      result = cue->SetMatrixCoefficients(
+        settings->mSrcChannelCount, settings->mDstChannelCount, settings->mMatrixCoefficients
+      );
+    }
+
+    if (result < 0) {
+      return result;
+    }
+
+    const std::uint16_t distanceVariable = cue->GetVariableIndex("Distance");
+    const float xactDistance = distantEnabled ? 0.0f : settings->mEmitterToListenerDistance;
+    result = cue->SetVariable(distanceVariable, xactDistance);
+    if (result < 0) {
+      return result;
+    }
+
+    const std::uint16_t dopplerVariable = cue->GetVariableIndex("DopplerPitchScalar");
+    result = cue->SetVariable(dopplerVariable, settings->mDopplerFactor);
+    if (result < 0) {
+      return result;
+    }
+
+    const std::uint16_t orientationVariable = cue->GetVariableIndex("OrientationAngle");
+    return cue->SetVariable(orientationVariable, settings->mEmitterToListenerAngle * 57.295776f);
+  }
+
   /**
    * Address: 0x004D9A60 (FUN_004D9A60)
    * Address: 0x0128E866 (FUN_0128E866, patch_AudioEngine_Calculate3D)
@@ -2851,9 +2922,11 @@ namespace moho
     // output, its SetMatrixCoefficients refused them with E_INVALIDARG and nothing was applied (see the
     // switch). The same refusal here, without passing XACT a matrix of the wrong size.
     constexpr int kHresultInvalidArg = static_cast<int>(0x80070057u);
-    const bool retailRefuses =
-      RetailSpatialOn() && ResolveDstChannelCount(sSoundConfiguration.get()) != impl->mSettings.mDstChannelCount;
-    const int applyResult = retailRefuses ? kHresultInvalidArg : ApplySettingsToCue(&impl->mSettings, cue);
+    const bool distantEnabled = snd_DistantSounds > 0.0f;
+    const bool retailRefuses = !distantEnabled && RetailSpatialOn() &&
+      ResolveDstChannelCount(sSoundConfiguration.get()) != impl->mSettings.mDstChannelCount;
+    const int applyResult =
+      retailRefuses ? kHresultInvalidArg : SND_Apply3DSettingsToCue(&impl->mSettings, cue, snd_DistantSounds);
     if (applyResult < 0) {
       // FAF hot-patch (FA-Binary-Patches xact_3dapply.cpp / section/xact_3d_fix.cpp):
       // 0x004D9A60 jumps to a copy of this body at 0x01291B52 in which this warning

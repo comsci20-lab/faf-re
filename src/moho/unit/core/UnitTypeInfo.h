@@ -63,7 +63,7 @@ namespace moho
     static void AddBase_IUnit(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(UnitTypeInfo) == 0x64, "UnitTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(UnitTypeInfo) == 0x64, "UnitTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD6AD0 (FUN_00BD6AD0, register_UnitTypeInfo)

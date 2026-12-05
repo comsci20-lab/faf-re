@@ -52,9 +52,9 @@ namespace moho
     Wm3::Vector3<float> vector; // +0x0C
   };
 
-  static_assert(offsetof(SPointVector, point) == 0x00, "SPointVector::point offset must be 0x00");
-  static_assert(offsetof(SPointVector, vector) == 0x0C, "SPointVector::vector offset must be 0x0C");
-  static_assert(sizeof(SPointVector) == 0x18, "SPointVector size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SPointVector, point) == 0x00, "SPointVector::point offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SPointVector, vector) == 0x0C, "SPointVector::vector offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SPointVector) == 0x18, "SPointVector size must be 0x18");
 
   /**
    * Owns reflected metadata for `SPointVector`.
@@ -95,7 +95,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SPointVectorTypeInfo) == 0x64, "SPointVectorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SPointVectorTypeInfo) == 0x64, "SPointVectorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC7DE0 (FUN_00BC7DE0, register_SPointVectorTypeInfo)
@@ -230,5 +230,5 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RVectorType<moho::SPointVector>) == 0x68, "RVectorType<SPointVector> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RVectorType<moho::SPointVector>) == 0x68, "RVectorType<SPointVector> size must be 0x68");
 } // namespace gpg

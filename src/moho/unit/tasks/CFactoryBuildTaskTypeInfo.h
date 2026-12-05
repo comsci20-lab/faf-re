@@ -44,5 +44,5 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_CFactoryBuildTaskTypeInfo();
 
-  static_assert(sizeof(CFactoryBuildTaskTypeInfo) == 0x64, "CFactoryBuildTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CFactoryBuildTaskTypeInfo) == 0x64, "CFactoryBuildTaskTypeInfo size must be 0x64");
 } // namespace moho

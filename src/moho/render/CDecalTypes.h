@@ -101,20 +101,20 @@ namespace moho
     std::uint32_t mFidelity;  // +0x8C
   };
 
-  static_assert(offsetof(SDecalInfo, mPos) == 0x00, "SDecalInfo::mPos offset must be 0x00");
-  static_assert(offsetof(SDecalInfo, mSize) == 0x0C, "SDecalInfo::mSize offset must be 0x0C");
-  static_assert(offsetof(SDecalInfo, mRot) == 0x18, "SDecalInfo::mRot offset must be 0x18");
-  static_assert(offsetof(SDecalInfo, mTexName1) == 0x24, "SDecalInfo::mTexName1 offset must be 0x24");
-  static_assert(offsetof(SDecalInfo, mTexName2) == 0x40, "SDecalInfo::mTexName2 offset must be 0x40");
-  static_assert(offsetof(SDecalInfo, mIsSplat) == 0x5C, "SDecalInfo::mIsSplat offset must be 0x5C");
-  static_assert(offsetof(SDecalInfo, mLODParam) == 0x60, "SDecalInfo::mLODParam offset must be 0x60");
-  static_assert(offsetof(SDecalInfo, mStartTick) == 0x64, "SDecalInfo::mStartTick offset must be 0x64");
-  static_assert(offsetof(SDecalInfo, mType) == 0x68, "SDecalInfo::mType offset must be 0x68");
-  static_assert(offsetof(SDecalInfo, mObj) == 0x84, "SDecalInfo::mObj offset must be 0x84");
-  static_assert(offsetof(SDecalInfo, mArmy) == 0x88, "SDecalInfo::mArmy offset must be 0x88");
-  static_assert(offsetof(SDecalInfo, mFidelity) == 0x8C, "SDecalInfo::mFidelity offset must be 0x8C");
-  static_assert(sizeof(SDecalInfo) == 0x90, "SDecalInfo size must be 0x90");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mPos) == 0x00, "SDecalInfo::mPos offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mSize) == 0x0C, "SDecalInfo::mSize offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mRot) == 0x18, "SDecalInfo::mRot offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mTexName1) == 0x24, "SDecalInfo::mTexName1 offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mTexName2) == 0x40, "SDecalInfo::mTexName2 offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mIsSplat) == 0x5C, "SDecalInfo::mIsSplat offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mLODParam) == 0x60, "SDecalInfo::mLODParam offset must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mStartTick) == 0x64, "SDecalInfo::mStartTick offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mType) == 0x68, "SDecalInfo::mType offset must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mObj) == 0x84, "SDecalInfo::mObj offset must be 0x84");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mArmy) == 0x88, "SDecalInfo::mArmy offset must be 0x88");
+  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mFidelity) == 0x8C, "SDecalInfo::mFidelity offset must be 0x8C");
+  FAF_LAYOUT_ASSERT(sizeof(SDecalInfo) == 0x90, "SDecalInfo size must be 0x90");
 
-  static_assert(sizeof(CDecalHandleListNode) == 0x08, "CDecalHandleListNode size must be 0x08");
-  static_assert(sizeof(CDecalHandleList) == 0x08, "CDecalHandleList size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CDecalHandleListNode) == 0x08, "CDecalHandleListNode size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CDecalHandleList) == 0x08, "CDecalHandleList size must be 0x08");
 } // namespace moho

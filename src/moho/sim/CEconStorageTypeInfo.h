@@ -30,7 +30,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CEconStorageTypeInfo) == 0x64, "CEconStorageTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CEconStorageTypeInfo) == 0x64, "CEconStorageTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDD150 (FUN_00BDD150, register_CEconStorageTypeInfo)

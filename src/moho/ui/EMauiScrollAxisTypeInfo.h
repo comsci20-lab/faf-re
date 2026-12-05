@@ -13,7 +13,7 @@ namespace moho
     MSA_Horz = 1,
   };
 
-  static_assert(sizeof(EMauiScrollAxis) == 0x4, "EMauiScrollAxis size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(EMauiScrollAxis) == 0x4, "EMauiScrollAxis size must be 0x4");
 
   class EMauiScrollAxisTypeInfo final : public gpg::REnumType
   {
@@ -48,5 +48,5 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EMauiScrollAxisTypeInfo) == 0x78, "EMauiScrollAxisTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EMauiScrollAxisTypeInfo) == 0x78, "EMauiScrollAxisTypeInfo size must be 0x78");
 } // namespace moho

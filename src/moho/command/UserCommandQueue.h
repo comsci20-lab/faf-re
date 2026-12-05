@@ -56,13 +56,19 @@ namespace moho
     UserCommandIssueHelper* mHelper; // +0x08 the command added or removed; null for Reset
     CmdId mIndex;                    // +0x0C Add: the issue data's `mIndex`; a 0xFF source byte appends mHelper
   };
-  static_assert(sizeof(UserManagerHelperEntry) == 0x10, "UserManagerHelperEntry size must be 0x10");
-  static_assert(offsetof(UserManagerHelperEntry, mEdit) == 0x04, "UserManagerHelperEntry::mEdit offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(UserManagerHelperEntry) == 0x10, "UserManagerHelperEntry size must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserManagerHelperEntry, mEdit) == 0x04,
+    "UserManagerHelperEntry::mEdit offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(UserManagerHelperEntry, mHelper) == 0x08,
     "UserManagerHelperEntry::mHelper offset must be 0x08"
   );
-  static_assert(offsetof(UserManagerHelperEntry, mIndex) == 0x0C, "UserManagerHelperEntry::mIndex offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserManagerHelperEntry, mIndex) == 0x0C,
+    "UserManagerHelperEntry::mIndex offset must be 0x0C"
+  );
 
   /**
    * The per-unit command queue hanging off `UserUnit::mManager` and
@@ -109,15 +115,18 @@ namespace moho
     std::uint8_t resolvedLinksDirty;                                     // +0x60
     std::uint8_t pad_0061_0068[0x07];
   };
-  static_assert(offsetof(UserCommandQueue, primaryLinks) == 0x08, "UserCommandQueue::primaryLinks offset must be 0x08");
-  static_assert(offsetof(UserCommandQueue, issueQueue) == 0x28, "UserCommandQueue::issueQueue offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserCommandQueue, primaryLinks) == 0x08,
+    "UserCommandQueue::primaryLinks offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(UserCommandQueue, issueQueue) == 0x28, "UserCommandQueue::issueQueue offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandQueue, resolvedLinks) == 0x40,
     "UserCommandQueue::resolvedLinks offset must be 0x40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UserCommandQueue, resolvedLinksDirty) == 0x60,
     "UserCommandQueue::resolvedLinksDirty offset must be 0x60"
   );
-  static_assert(sizeof(UserCommandQueue) == 0x68, "UserCommandQueue size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(UserCommandQueue) == 0x68, "UserCommandQueue size must be 0x68");
 } // namespace moho

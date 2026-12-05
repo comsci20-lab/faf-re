@@ -94,20 +94,20 @@ namespace moho
     fa::vector<int> reservedBones;    // +0x10
   };
 
-  static_assert(sizeof(SAiReservedTransportBone) == 0x20, "SAiReservedTransportBone size must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SAiReservedTransportBone) == 0x20, "SAiReservedTransportBone size must be 0x20");
+  FAF_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, transportBoneIndex) == 0x00,
     "SAiReservedTransportBone::transportBoneIndex offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, attachBoneIndex) == 0x04,
     "SAiReservedTransportBone::attachBoneIndex offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, reservedUnit) == 0x08,
     "SAiReservedTransportBone::reservedUnit offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, reservedBones) == 0x10,
     "SAiReservedTransportBone::reservedBones offset must be 0x10"
   );

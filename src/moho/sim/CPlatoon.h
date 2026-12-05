@@ -589,21 +589,21 @@ namespace moho
     bool mHasLuaList;                         // +0x108 whether mLuaUnitList is current
     std::uint8_t mPad_0x109[7];               // +0x109
   };
-  static_assert(offsetof(CPlatoon, mSim) == 0x34, "CPlatoon::mSim offset must be 0x34");
-  static_assert(offsetof(CPlatoon, mArmy) == 0x38, "CPlatoon::mArmy offset must be 0x38");
-  static_assert(offsetof(CPlatoon, mSquadList) == 0x40, "CPlatoon::mSquadList offset must be 0x40");
-  static_assert(offsetof(CPlatoon, mName) == 0x70, "CPlatoon::mName offset must be 0x70");
-  static_assert(offsetof(CPlatoon, mPlan) == 0x8C, "CPlatoon::mPlan offset must be 0x8C");
-  static_assert(offsetof(CPlatoon, mUniqueName) == 0xA8, "CPlatoon::mUniqueName offset must be 0xA8");
-  static_assert(offsetof(CPlatoon, mFormation) == 0xC4, "CPlatoon::mFormation offset must be 0xC4");
-  static_assert(offsetof(CPlatoon, mDisbandOnIdle) == 0xE0, "CPlatoon::mDisbandOnIdle offset must be 0xE0");
-  static_assert(offsetof(CPlatoon, mKills) == 0xE4, "CPlatoon::mKills offset must be 0xE4");
-  static_assert(offsetof(CPlatoon, mLosses) == 0xE8, "CPlatoon::mLosses offset must be 0xE8");
-  static_assert(offsetof(CPlatoon, mDamageDealt) == 0xEC, "CPlatoon::mDamageDealt offset must be 0xEC");
-  static_assert(offsetof(CPlatoon, mDamageReceived) == 0xF0, "CPlatoon::mDamageReceived offset must be 0xF0");
-  static_assert(offsetof(CPlatoon, mLuaUnitList) == 0xF4, "CPlatoon::mLuaUnitList offset must be 0xF4");
-  static_assert(offsetof(CPlatoon, mHasLuaList) == 0x108, "CPlatoon::mHasLuaList offset must be 0x108");
-  static_assert(sizeof(CPlatoon) == 0x110, "CPlatoon size must be 0x110");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mSim) == 0x34, "CPlatoon::mSim offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mArmy) == 0x38, "CPlatoon::mArmy offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mSquadList) == 0x40, "CPlatoon::mSquadList offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mName) == 0x70, "CPlatoon::mName offset must be 0x70");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mPlan) == 0x8C, "CPlatoon::mPlan offset must be 0x8C");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mUniqueName) == 0xA8, "CPlatoon::mUniqueName offset must be 0xA8");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mFormation) == 0xC4, "CPlatoon::mFormation offset must be 0xC4");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mDisbandOnIdle) == 0xE0, "CPlatoon::mDisbandOnIdle offset must be 0xE0");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mKills) == 0xE4, "CPlatoon::mKills offset must be 0xE4");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mLosses) == 0xE8, "CPlatoon::mLosses offset must be 0xE8");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mDamageDealt) == 0xEC, "CPlatoon::mDamageDealt offset must be 0xEC");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mDamageReceived) == 0xF0, "CPlatoon::mDamageReceived offset must be 0xF0");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mLuaUnitList) == 0xF4, "CPlatoon::mLuaUnitList offset must be 0xF4");
+  FAF_LAYOUT_ASSERT(offsetof(CPlatoon, mHasLuaList) == 0x108, "CPlatoon::mHasLuaList offset must be 0x108");
+  FAF_LAYOUT_ASSERT(sizeof(CPlatoon) == 0x110, "CPlatoon size must be 0x110");
 
   /**
    * Address: 0x00BDAE70 (FUN_00BDAE70, register_CPlatoonCanConsiderFormingPlatoon_LuaFuncDef)

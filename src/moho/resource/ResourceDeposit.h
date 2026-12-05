@@ -123,12 +123,12 @@ namespace moho
    */
   void register_ResourceDepositTypeInfo();
 
-  static_assert(sizeof(ResourceDeposit) == 0x14, "ResourceDeposit size must be 0x14");
-  static_assert(offsetof(ResourceDeposit, depositType) == 0x10, "ResourceDeposit::depositType offset must be 0x10");
-  static_assert(sizeof(ResourceDepositDistance) == 0x18, "ResourceDepositDistance size must be 0x18");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(ResourceDeposit) == 0x14, "ResourceDeposit size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceDeposit, depositType) == 0x10, "ResourceDeposit::depositType offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceDepositDistance) == 0x18, "ResourceDepositDistance size must be 0x18");
+  FAF_LAYOUT_ASSERT(
     offsetof(ResourceDepositDistance, centerDistance) == 0x14,
     "ResourceDepositDistance::centerDistance offset must be 0x14"
   );
-  static_assert(sizeof(ResourceDepositTypeInfo) == 0x64, "ResourceDepositTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceDepositTypeInfo) == 0x64, "ResourceDepositTypeInfo size must be 0x64");
 } // namespace moho

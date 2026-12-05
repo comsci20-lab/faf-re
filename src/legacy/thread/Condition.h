@@ -74,6 +74,6 @@ namespace fa
   };
 
 #if FAFRE_PLATFORM_WINDOWS
-  static_assert(sizeof(void*) != 4 || sizeof(condition) == 0x18, "fa::condition keeps boost::condition's x86 size");
+  FAF_LAYOUT_ASSERT(sizeof(void*) != 4 || sizeof(condition) == 0x18, "fa::condition keeps boost::condition's x86 size");
 #endif
 } // namespace fa

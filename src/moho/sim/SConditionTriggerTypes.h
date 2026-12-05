@@ -94,17 +94,17 @@ namespace moho
     std::uint32_t mUnk1C;                         // +0x1C
     gpg::fastvector_n<SCondition, 2> mConditions; // +0x20 (0x10 header + two inline conditions)
   };
-  static_assert(sizeof(gpg::fastvector_n<SCondition, 2>) == 0x80, "fastvector_n<SCondition, 2> size must be 0x80");
+  FAF_LAYOUT_ASSERT(sizeof(gpg::fastvector_n<SCondition, 2>) == 0x80, "fastvector_n<SCondition, 2> size must be 0x80");
 
-  static_assert(sizeof(SCondition) == 0x38, "SCondition size must be 0x38");
-  static_assert(offsetof(SCondition, mItem) == 0x00, "SCondition::mItem offset must be 0x00");
-  static_assert(offsetof(SCondition, mOp) == 0x04, "SCondition::mOp offset must be 0x04");
-  static_assert(offsetof(SCondition, mCat) == 0x08, "SCondition::mCat offset must be 0x08");
-  static_assert(offsetof(SCondition, mVal) == 0x30, "SCondition::mVal offset must be 0x30");
+  FAF_LAYOUT_ASSERT(sizeof(SCondition) == 0x38, "SCondition size must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(SCondition, mItem) == 0x00, "SCondition::mItem offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SCondition, mOp) == 0x04, "SCondition::mOp offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SCondition, mCat) == 0x08, "SCondition::mCat offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SCondition, mVal) == 0x30, "SCondition::mVal offset must be 0x30");
 
-  static_assert(sizeof(STrigger) == 0xA0, "STrigger size must be 0xA0");
-  static_assert(offsetof(STrigger, mName) == 0x00, "STrigger::mName offset must be 0x00");
-  static_assert(offsetof(STrigger, mConditions) == 0x20, "STrigger::mConditions offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(STrigger) == 0xA0, "STrigger size must be 0xA0");
+  FAF_LAYOUT_ASSERT(offsetof(STrigger, mName) == 0x00, "STrigger::mName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(STrigger, mConditions) == 0x20, "STrigger::mConditions offset must be 0x20");
 
   /**
    * Address: 0x00BD9FE0 (FUN_00BD9FE0, register_ETriggerOperatorTypeInfo)

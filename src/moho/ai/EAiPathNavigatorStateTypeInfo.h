@@ -44,5 +44,5 @@ namespace moho
    */
   void register_EAiPathNavigatorStateTypeInfo();
 
-  static_assert(sizeof(EAiPathNavigatorStateTypeInfo) == 0x78, "EAiPathNavigatorStateTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EAiPathNavigatorStateTypeInfo) == 0x78, "EAiPathNavigatorStateTypeInfo size must be 0x78");
 } // namespace moho

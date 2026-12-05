@@ -251,7 +251,7 @@ namespace moho
   // to call "not yet recovered" is that swap.
   using SPendingPoseCopy = SEntityPoseUpdateEntry;
 
-  static_assert(sizeof(SPendingPoseCopy) == 0x0C, "SPendingPoseCopy size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SPendingPoseCopy) == 0x0C, "SPendingPoseCopy size must be 0x0C");
 
   class Sim final : public ICommandSink
   {
@@ -4024,6 +4024,10 @@ namespace moho
    */
   CScrLuaInitForm* func_SelectUnits_LuaFuncDef();
 
+  int cfunc_SelectCargoUnits(lua_State* luaContext);
+  int cfunc_SelectCargoUnitsL(LuaPlus::LuaState* state);
+  CScrLuaInitForm* func_SelectCargoUnits_LuaFuncDef();
+
   /**
    * Address: 0x008BD8F0 (FUN_008BD8F0, cfunc_SelectUnitsL)
    *
@@ -7377,9 +7381,9 @@ namespace moho
     gpg::RType::save_func_t mSerSaveFunc; // +0x10, set to 0x00744F80 (SimSerializerSaveThunk)
   };
 
-  static_assert(offsetof(SimSerializer, mSerLoadFunc) == 0x0C, "SimSerializer::mSerLoadFunc offset must be 0x0C");
-  static_assert(offsetof(SimSerializer, mSerSaveFunc) == 0x10, "SimSerializer::mSerSaveFunc offset must be 0x10");
-  static_assert(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SimSerializer, mSerLoadFunc) == 0x0C, "SimSerializer::mSerLoadFunc offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SimSerializer, mSerSaveFunc) == 0x10, "SimSerializer::mSerSaveFunc offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
 
   /**
    * VFTABLE: 0x00E347EC
@@ -7420,30 +7424,30 @@ namespace moho
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
-  static_assert(sizeof(SimTypeInfo) == 0x64, "SimTypeInfo size must be 0x64");
-  static_assert(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
-  static_assert(offsetof(Sim, mLog) == 0x20, "Sim::mLog offset must be 0x20");
-  static_assert(offsetof(Sim, mDesyncLogLine) == 0x24, "Sim::mDesyncLogLine offset must be 0x24");
-  static_assert(offsetof(Sim, mDesyncLogLines) == 0x40, "Sim::mDesyncLogLines offset must be 0x40");
-  static_assert(offsetof(Sim, mIsDesyncFree) == 0x4C, "Sim::mIsDesyncFree offset must be 0x4C");
-  static_assert(offsetof(Sim, mCoordEntities) == 0x0A5C, "Sim::mCoordEntities offset must be 0x0A5C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(SimTypeInfo) == 0x64, "SimTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mLog) == 0x20, "Sim::mLog offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mDesyncLogLine) == 0x24, "Sim::mDesyncLogLine offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mDesyncLogLines) == 0x40, "Sim::mDesyncLogLines offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mIsDesyncFree) == 0x4C, "Sim::mIsDesyncFree offset must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mCoordEntities) == 0x0A5C, "Sim::mCoordEntities offset must be 0x0A5C");
+  FAF_LAYOUT_ASSERT(
     offsetof(Sim, mRequestXMLArmyStatsSubmit) == 0x0A64,
     "Sim::mRequestXMLArmyStatsSubmit offset must be 0x0A64"
   );
-  static_assert(offsetof(Sim, mSyncArmy) == 0x0A68, "Sim::mSyncArmy offset must be 0x0A68");
-  static_assert(offsetof(Sim, mDidSync) == 0x0A6C, "Sim::mDidSync offset must be 0x0A6C");
-  static_assert(offsetof(Sim, mSyncSizes) == 0x0A70, "Sim::mSyncSizes offset must be 0x0A70");
-  static_assert(offsetof(Sim, mSyncReserveUnused) == 0x0A84, "Sim::mSyncReserveUnused offset must be 0x0A84");
-  static_assert(offsetof(Sim, mSyncFilter) == 0x0A88, "Sim::mSyncFilter offset must be 0x0A88");
-  static_assert(offsetof(Sim, mFormationDB) == 0x0980, "Sim::mFormationDB offset must be 0x0980");
-  static_assert(offsetof(Sim, mDebugCanvas1) == 0x096C, "Sim::mDebugCanvas1 offset must be 0x096C");
-  static_assert(offsetof(Sim, mDebugCanvas2) == 0x0974, "Sim::mDebugCanvas2 offset must be 0x0974");
-  static_assert(offsetof(Sim, mEntityDB) == 0x0984, "Sim::mEntityDB offset must be 0x0984");
-  static_assert(offsetof(Sim, mCommandDB) == 0x0988, "Sim::mCommandDB offset must be 0x0988");
-  static_assert(offsetof(Sim, mSyncSerializeGroup0) == 0x09B8, "Sim::mSyncSerializeGroup0 offset must be 0x09B8");
-  static_assert(sizeof(Sim) == 0xAF8, "Sim size must be 0xAF8");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncArmy) == 0x0A68, "Sim::mSyncArmy offset must be 0x0A68");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mDidSync) == 0x0A6C, "Sim::mDidSync offset must be 0x0A6C");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncSizes) == 0x0A70, "Sim::mSyncSizes offset must be 0x0A70");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncReserveUnused) == 0x0A84, "Sim::mSyncReserveUnused offset must be 0x0A84");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncFilter) == 0x0A88, "Sim::mSyncFilter offset must be 0x0A88");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mFormationDB) == 0x0980, "Sim::mFormationDB offset must be 0x0980");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mDebugCanvas1) == 0x096C, "Sim::mDebugCanvas1 offset must be 0x096C");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mDebugCanvas2) == 0x0974, "Sim::mDebugCanvas2 offset must be 0x0974");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mEntityDB) == 0x0984, "Sim::mEntityDB offset must be 0x0984");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mCommandDB) == 0x0988, "Sim::mCommandDB offset must be 0x0988");
+  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncSerializeGroup0) == 0x09B8, "Sim::mSyncSerializeGroup0 offset must be 0x09B8");
+  FAF_LAYOUT_ASSERT(sizeof(Sim) == 0xAF8, "Sim size must be 0xAF8");
 #endif
 
   /**

@@ -585,14 +585,14 @@ namespace moho
   };
 
   // `WeakPtr<WeakObject>` stands for every `WeakPtr<T>`: the template adds no data to the node.
-  static_assert(sizeof(WeakPtr<WeakObject>) == 0x08, "WeakPtr<T> must be 8 bytes");
-  static_assert(offsetof(WeakPtr<WeakObject>, ownerLinkSlot) == 0x00, "WeakPtr<T>::ownerLinkSlot offset must be 0x00");
-  static_assert(offsetof(WeakPtr<WeakObject>, nextInOwner) == 0x04, "WeakPtr<T>::nextInOwner offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(WeakPtr<WeakObject>) == 0x08, "WeakPtr<T> must be 8 bytes");
+  FAF_LAYOUT_ASSERT(
+    offsetof(WeakPtr<WeakObject>, ownerLinkSlot) == 0x00,
+    "WeakPtr<T>::ownerLinkSlot offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(WeakPtr<WeakObject>, nextInOwner) == 0x04, "WeakPtr<T>::nextInOwner offset must be 0x04");
 
-  // The same layout in pointer units, checked on x64 too: LayoutAsserts.h turns `static_assert`
-  // off there for the x86-only numbers, and these hold on both.
-#pragma push_macro("static_assert")
-#undef static_assert
+  // The same layout in pointer units, checked on x64 too.
   static_assert(sizeof(WeakPtrNode) == 2 * sizeof(void*), "WeakPtrNode must be two pointers");
   static_assert(sizeof(WeakPtr<WeakObject>) == sizeof(WeakPtrNode), "WeakPtr<T> must add no data to WeakPtrNode");
   static_assert(offsetof(WeakPtr<WeakObject>, ownerLinkSlot) == 0, "WeakPtr<T>::ownerLinkSlot must lead the node");
@@ -601,7 +601,6 @@ namespace moho
     "WeakPtr<T>::nextInOwner must follow ownerLinkSlot"
   );
   static_assert(std::is_standard_layout_v<WeakPtr<WeakObject>>, "WeakPtr<T> must stay standard layout");
-#pragma pop_macro("static_assert")
 
   /**
    * Address: 0x005A6DE0 (FUN_005A6DE0, `WeakPtr<Entity>`'s emission -- the

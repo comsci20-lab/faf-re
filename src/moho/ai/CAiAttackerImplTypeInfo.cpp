@@ -91,7 +91,7 @@ void CAiAttackerImplTypeInfo::AddBase_CScriptObject(
  */
 void CAiAttackerImplTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CAiAttackerImpl) == 0xA4, "moho::CAiAttackerImpl is 0xA4 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CAiAttackerImpl) == 0xA4, "moho::CAiAttackerImpl is 0xA4 bytes on x86");
   size_ = sizeof(moho::CAiAttackerImpl);
   gpg::RType::Init();
 

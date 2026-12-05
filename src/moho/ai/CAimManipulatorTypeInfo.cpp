@@ -56,7 +56,7 @@ namespace moho
    */
   void CAimManipulatorTypeInfo::Init()
   {
-    static_assert(sizeof(moho::CAimManipulator) == 0x110, "moho::CAimManipulator is 0x110 bytes on x86");
+    FAF_LAYOUT_ASSERT(sizeof(moho::CAimManipulator) == 0x110, "moho::CAimManipulator is 0x110 bytes on x86");
     size_ = sizeof(moho::CAimManipulator);
     (void)gpg::BindRTypeLifecycleCallbacks(
       this,

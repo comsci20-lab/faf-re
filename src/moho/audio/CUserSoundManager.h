@@ -48,7 +48,7 @@ namespace moho
   // nil pair at +0x10/+0x11.
   using TrackedEntitySet = fa::set<std::int32_t>;
 
-  static_assert(sizeof(TrackedEntitySet) == 0x0C, "TrackedEntitySet size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(TrackedEntitySet) == 0x0C, "TrackedEntitySet size must be 0x0C");
 
   /**
    * One looping-sound slot of `CUserSoundManager::mSoundHandles`.
@@ -94,29 +94,32 @@ namespace moho
   // 0x24 bytes of fields, 8-aligned through BVIntSet's words: the constructor
   // 0x008AA7A0 writes +0x00, +0x08..+0x14 and +0x20, and CUserSoundManager's
   // next member starts 0x28 on.
-  static_assert(sizeof(SoundHandleIdPool) == 0x28, "SoundHandleIdPool size must be 0x28");
-  static_assert(offsetof(SoundHandleIdPool, mFreeIds) == 0x00, "SoundHandleIdPool::mFreeIds offset must be 0x00");
-  static_assert(offsetof(SoundHandleIdPool, mNextId) == 0x20, "SoundHandleIdPool::mNextId offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SoundHandleIdPool) == 0x28, "SoundHandleIdPool size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SoundHandleIdPool, mFreeIds) == 0x00, "SoundHandleIdPool::mFreeIds offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SoundHandleIdPool, mNextId) == 0x20, "SoundHandleIdPool::mNextId offset must be 0x20");
 
-  static_assert(sizeof(SoundHandleRecord) == 0x28, "SoundHandleRecord size must be 0x28");
-  static_assert(offsetof(SoundHandleRecord, mLoop) == 0x00, "SoundHandleRecord::mLoop offset must be 0x00");
-  static_assert(offsetof(SoundHandleRecord, mCue) == 0x08, "SoundHandleRecord::mCue offset must be 0x08");
-  static_assert(offsetof(SoundHandleRecord, mParams) == 0x0C, "SoundHandleRecord::mParams offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SoundHandleRecord) == 0x28, "SoundHandleRecord size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SoundHandleRecord, mLoop) == 0x00, "SoundHandleRecord::mLoop offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SoundHandleRecord, mCue) == 0x08, "SoundHandleRecord::mCue offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SoundHandleRecord, mParams) == 0x0C, "SoundHandleRecord::mParams offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundHandleRecord, mAngleVariableIndex) == 0x10,
     "SoundHandleRecord::mAngleVariableIndex offset must be 0x10"
   );
-  static_assert(offsetof(SoundHandleRecord, mLoopIndex) == 0x14, "SoundHandleRecord::mLoopIndex offset must be 0x14");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SoundHandleRecord, mLoopIndex) == 0x14,
+    "SoundHandleRecord::mLoopIndex offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundHandleRecord, mTrackedEntities) == 0x18,
     "SoundHandleRecord::mTrackedEntities offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SoundHandleRecord, mPlayingSeconds) == 0x24,
     "SoundHandleRecord::mPlayingSeconds offset must be 0x24"
   );
 
-  static_assert(sizeof(fa::set<IXACTCue*>) == 0x0C, "fa::set<IXACTCue*> size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(fa::set<IXACTCue*>) == 0x0C, "fa::set<IXACTCue*> size must be 0x0C");
 
   /**
    * VFTABLE: 0x00E4C444
@@ -432,65 +435,71 @@ namespace moho
     std::uint32_t mReserved2A34;       // +0x2A34
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mRecentOneShotKeys) == 0x08,
     "CUserSoundManager::mRecentOneShotKeys offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mLoopHandleIdPool) == 0x118,
     "CUserSoundManager::mLoopHandleIdPool offset must be 0x118"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mSoundHandles) == 0x140,
     "CUserSoundManager::mSoundHandles offset must be 0x140"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mPendingDestroyCues) == 0x2950,
     "CUserSoundManager::mPendingDestroyCues offset must be 0x2950"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mListenerArmy) == 0x295C,
     "CUserSoundManager::mListenerArmy offset must be 0x295C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mActiveLoops) == 0x2964,
     "CUserSoundManager::mActiveLoops offset must be 0x2964"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mVoiceEngine) == 0x297C,
     "CUserSoundManager::mVoiceEngine offset must be 0x297C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mCameraDistanceVar) == 0x2984,
     "CUserSoundManager::mCameraDistanceVar offset must be 0x2984"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mZoomPercentVar) == 0x29A4,
     "CUserSoundManager::mZoomPercentVar offset must be 0x29A4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mCurrentCameraDistanceMetric) == 0x29C4,
     "CUserSoundManager::mCurrentCameraDistanceMetric offset must be 0x29C4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mLanguageTag) == 0x29CC,
     "CUserSoundManager::mLanguageTag offset must be 0x29CC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mDuckLengthVar) == 0x29E8,
     "CUserSoundManager::mDuckLengthVar offset must be 0x29E8"
   );
-  static_assert(offsetof(CUserSoundManager, mDuckVar) == 0x2A08, "CUserSoundManager::mDuckVar offset must be 0x2A08");
-  static_assert(offsetof(CUserSoundManager, mDuckMode) == 0x2A28, "CUserSoundManager::mDuckMode offset must be 0x2A28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUserSoundManager, mDuckVar) == 0x2A08,
+    "CUserSoundManager::mDuckVar offset must be 0x2A08"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUserSoundManager, mDuckMode) == 0x2A28,
+    "CUserSoundManager::mDuckMode offset must be 0x2A28"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mDuckElapsedSeconds) == 0x2A2C,
     "CUserSoundManager::mDuckElapsedSeconds offset must be 0x2A2C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUserSoundManager, mActiveDuckingSounds) == 0x2A30,
     "CUserSoundManager::mActiveDuckingSounds offset must be 0x2A30"
   );
-  static_assert(sizeof(CUserSoundManager) == 0x2A38, "CUserSoundManager size must be 0x2A38");
+  FAF_LAYOUT_ASSERT(sizeof(CUserSoundManager) == 0x2A38, "CUserSoundManager size must be 0x2A38");
   static_assert(std::is_polymorphic<CUserSoundManager>::value, "CUserSoundManager must remain polymorphic");
 
   /**

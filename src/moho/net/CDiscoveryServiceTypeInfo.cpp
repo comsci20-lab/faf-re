@@ -73,7 +73,7 @@ const char* CDiscoveryServiceTypeInfo::GetName() const
  */
 void CDiscoveryServiceTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CDiscoveryService) == 0x90, "moho::CDiscoveryService is 0x90 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CDiscoveryService) == 0x90, "moho::CDiscoveryService is 0x90 bytes on x86");
   size_ = sizeof(moho::CDiscoveryService);
   AddCScriptObjectBaseToCDiscoveryServiceType(this);
   gpg::RType::Init();

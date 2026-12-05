@@ -113,5 +113,5 @@ namespace moho
      */
     void Debug() override;
   };
-  static_assert(sizeof(CLocalClient) == 0xD8, "CLocalClient size must be 0xD8");
+  FAF_LAYOUT_ASSERT(sizeof(CLocalClient) == 0xD8, "CLocalClient size must be 0xD8");
 } // namespace moho

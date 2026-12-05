@@ -45,7 +45,10 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(EUnitCommandQueueStatusTypeInfo) == 0x78, "EUnitCommandQueueStatusTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(
+    sizeof(EUnitCommandQueueStatusTypeInfo) == 0x78,
+    "EUnitCommandQueueStatusTypeInfo size must be 0x78"
+  );
 
   /**
    * Address: 0x00BD9260 (FUN_00BD9260, register_EUnitCommandQueueStatusTypeInfo)

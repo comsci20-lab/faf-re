@@ -2,6 +2,7 @@
 #include "gpg/core/utils/Logging.h"
 
 #include <array>
+#include <bit>
 #include <cassert>
 #include <climits>
 #include <limits>
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <optional>
 #include <typeinfo>
 #include <utility>
 #include <vector>
@@ -23,9 +25,15 @@
 #include "gpg/core/utils/Global.h"
 #include "moho/containers/TDatList.h"
 #include "moho/path/ClusterMap.h"
+#include "moho/path/FlowField.h"
+#include "moho/sim/FafGameVersion.h"
+#include <chrono>
+#include <unordered_set>
 #include "gpg/core/containers/FastVector.h"
 #include "gpg/core/containers/FlatGenerationMap.h"
 #include "moho/ai/CAiPathFinder.h"
+#include "moho/unit/core/Unit.h"
+#include "moho/ai/CAiPathFinderSearch.h"
 #include "moho/console/CConCommand.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/path/IPathTraveler.h"
@@ -95,34 +103,78 @@ namespace
 
     gpg::core::FlatGenerationMap<bool> answers{kCapacityLog2};
     int mPassDepth = 0; // > 0 while a WorkOnce pass runs
+
+    /**
+     * Engine addition: the pass's traveler when it is a unit's `CAiPathFinder`, else null. The search then calls its
+     * edge tests directly (CAiPathFinderSearch.h) instead of through the vtable: the same functions, so the same
+     * answers. The traveler can't change within a pass, as above.
+     */
+    const moho::CAiPathFinder* mFinder = nullptr;
   };
 
   // Path queues run on the sim thread; thread_local keeps any other caller apart.
   thread_local TraverseCache tTraverseCache;
 
-  /** Brackets one WorkOnce pass for the traverse cache. */
+  /** Brackets one WorkOnce pass for the traverse cache and the direct path-finder calls. */
   class TraversePassScope
   {
   public:
-    TraversePassScope() noexcept
+    explicit TraversePassScope(
+      const moho::IPathTraveler* const traveler
+    ) noexcept
+      : mOuterFinder(tTraverseCache.mFinder)
     {
       tTraverseCache.answers.Clear();
       ++tTraverseCache.mPassDepth;
+      tTraverseCache.mFinder = gpg::gAStarFastSearch ? dynamic_cast<const moho::CAiPathFinder*>(traveler) : nullptr;
     }
 
     ~TraversePassScope()
     {
+      tTraverseCache.mFinder = mOuterFinder;
       --tTraverseCache.mPassDepth;
       tTraverseCache.answers.Clear();
     }
 
     TraversePassScope(const TraversePassScope&) = delete;
     TraversePassScope& operator=(const TraversePassScope&) = delete;
+
+  private:
+    const moho::CAiPathFinder* mOuterFinder;
   };
+
+  /**
+   * The cell `(x, z)` with each coordinate cut to 16 bits, as `SOCellPos{int16(x), int16(z)}` gives it, but built from
+   * one 32-bit word (`PackCellKey`'s packing: x low, z high). The search hands each candidate cell on by reference, so
+   * it lives in memory; written as two 16-bit halves and then read whole, the read waits for both writes.
+   */
+  [[nodiscard]] moho::SOCellPos MakeCell(
+    const int x,
+    const int z
+  ) noexcept
+  {
+    static_assert(std::endian::native == std::endian::little, "x is the low half of the packed cell");
+    const std::uint32_t packed = static_cast<std::uint32_t>(static_cast<std::uint16_t>(x)) |
+      (static_cast<std::uint32_t>(static_cast<std::uint16_t>(z)) << 16);
+    return std::bit_cast<moho::SOCellPos>(packed);
+  }
+
+  /** The running pass's `CAiPathFinder`, or null outside a pass or for any other traveler. */
+  [[nodiscard]] const moho::CAiPathFinder* PassFinder() noexcept
+  {
+    return tTraverseCache.mFinder;
+  }
 } // namespace
 
 namespace moho
 {
+  TConVar<bool> gTConVar_sim_PathFastSearch(
+    "sim_PathFastSearch",
+    "Unit pathfinding calls the unit's edge tests directly and moves open-list entries once instead of swapping them "
+    "(same paths). 0 runs the search the original way.",
+    &gpg::gAStarFastSearch
+  );
+
   bool sim_PathTraverseCache = true;
   TConVar<bool> gTConVar_sim_PathTraverseCache(
     "sim_PathTraverseCache",
@@ -211,8 +263,11 @@ namespace moho
     /** Starts the query for `traveler` on the cluster map its footprint uses. */
     void BeginQuery(IPathTraveler& traveler, PathTables& owner);
 
-    /** Hands the path to the best cell reached back to the traveler. */
-    void FinishQuery(bool reachedGoal);
+    /**
+     * Hands the path to the best cell reached back to the traveler. With `joinedField` (flow-field pathing) that
+     * cell is one the field settled, and the field's way from it to the goal follows.
+     */
+    void FinishQuery(bool reachedGoal, const CFlowField* joinedField = nullptr);
 
     /**
      * Engine addition (replay keyframes): the search as it stands. A saved game restarts the
@@ -237,26 +292,32 @@ namespace moho
     [[nodiscard]] bool AddClusterEdges(const SOCellPos& cell, int level, neighbour_list& outNeighbours);
   };
 
-  static_assert(sizeof(PathQueue::ImplBase) == 0x7C, "PathQueue::ImplBase size must be 0x7C");
-  static_assert(offsetof(PathQueue::ImplBase, mTraveler) == 0x4C, "PathQueue::ImplBase::mTraveler offset must be 0x4C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(PathQueue::ImplBase) == 0x7C, "PathQueue::ImplBase size must be 0x7C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(PathQueue::ImplBase, mTraveler) == 0x4C,
+    "PathQueue::ImplBase::mTraveler offset must be 0x4C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(PathQueue::ImplBase, mClosestCell) == 0x54,
     "PathQueue::ImplBase::mClosestCell offset must be 0x54"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PathQueue::ImplBase, mClusterMap) == 0x5C,
     "PathQueue::ImplBase::mClusterMap offset must be 0x5C"
   );
-  static_assert(offsetof(PathQueue::ImplBase, mBudget) == 0x60, "PathQueue::ImplBase::mBudget offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(PathQueue::ImplBase, mBudget) == 0x60, "PathQueue::ImplBase::mBudget offset must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(PathQueue::ImplBase, mResultCells) == 0x64,
     "PathQueue::ImplBase::mResultCells offset must be 0x64"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PathQueue::ImplBase, mExpandCount) == 0x74,
     "PathQueue::ImplBase::mExpandCount offset must be 0x74"
   );
-  static_assert(offsetof(PathQueue::ImplBase, mPathCap) == 0x78, "PathQueue::ImplBase::mPathCap offset must be 0x78");
+  FAF_LAYOUT_ASSERT(
+    offsetof(PathQueue::ImplBase, mPathCap) == 0x78,
+    "PathQueue::ImplBase::mPathCap offset must be 0x78"
+  );
 
   /**
    * Address: 0x00766141 / 0x007684E3 / 0x0076614B (the recurring
@@ -282,11 +343,21 @@ namespace moho
     const SOCellPos& cell
   ) const
   {
+    if (const CAiPathFinder* const finder = PassFinder()) {
+      return finder->SearchHeuristic(cell);
+    }
     const IPathTraveler* const traveler = CurrentTraveler();
     if (traveler == nullptr) {
       return 0.0f;
     }
-    return traveler->GetHeuristicCost(cell);
+    // Engine addition (flow-field pathing): a cell the goal's field has settled knows its exact distance.
+    const float ownCost = traveler->GetHeuristicCost(cell);
+    if (tFlowPassField != nullptr) {
+      if (float fieldCost = 0.0f; tFlowPassField->SettledCost(cell, fieldCost)) {
+        return fieldCost;
+      }
+    }
+    return ownCost;
   }
 
   /**
@@ -354,6 +425,9 @@ namespace moho
       return true;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
+    const CAiPathFinder::SSearchBounds bounds =
+      finder != nullptr ? finder->SearchBounds() : CAiPathFinder::SSearchBounds{};
     std::uint32_t acceptedMask = 0u;
     for (std::size_t step = 0; step < 8; ++step) {
       if ((acceptedMask & kStepGate[step]) != kStepGate[step]) {
@@ -363,24 +437,23 @@ namespace moho
       const int candidateX = static_cast<std::uint16_t>(cell.x) + kStepOffsetX[step];
       const int candidateZ = static_cast<std::uint16_t>(cell.z) + kStepOffsetZ[step];
 
-      if (!traveler->ShouldSearchRect(mClusterMap->ClusterRect(candidateX, candidateZ, 1u))) {
+      const gpg::Rect2i candidateRect = mClusterMap->ClusterRect(candidateX, candidateZ, 1u);
+      if (!(finder != nullptr ? finder->SearchWantsRect(candidateRect) : traveler->ShouldSearchRect(candidateRect))) {
         continue;
       }
 
-      SOCellPos candidate{};
-      candidate.x = static_cast<std::int16_t>(candidateX);
-      candidate.z = static_cast<std::int16_t>(candidateZ);
+      const SOCellPos candidate = MakeCell(candidateX, candidateZ);
 
       if (!CanTraverseCellCached(*traveler, candidate)) {
         continue;
       }
 
       float cost = kStepCost[step];
-      if (!traveler->IsInBounds(cell, candidate, &cost)) {
+      if (!(finder != nullptr ? bounds.Admits(candidate) : traveler->IsInBounds(cell, candidate, &cost))) {
         continue;
       }
 
-      outNeighbours.push_back(neighbour_type{candidate, cost});
+      outNeighbours.emplace_back(candidate, cost);
       acceptedMask |= 1u << step;
     }
     return true;
@@ -411,6 +484,9 @@ namespace moho
       return true;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
+    const CAiPathFinder::SSearchBounds bounds =
+      finder != nullptr ? finder->SearchBounds() : CAiPathFinder::SSearchBounds{};
     gpg::HaStar::ClusterMap& clusterMap = *mClusterMap;
     const std::uint32_t topLevel = clusterMap.mNumLevels;
     const int originShift = gpg::HaStar::sClusterSizeLog2[level];
@@ -431,10 +507,15 @@ namespace moho
 
         const gpg::HaStar::Subcluster& subcluster = clusterMap.mLevels[level];
 
-        // Hold the payload across the walk by taking a counted handle:
-        // WorkOnCluster on a neighbouring cluster can otherwise evict it.
-        const gpg::HaStar::Cluster clusterHandle = subcluster.mArray[clusterX + clusterZ * subcluster.mWidth];
-        gpg::HaStar::Cluster::Data* const data = clusterHandle.mData;
+        // The binary holds the payload across the walk with a counted handle, as WorkOnCluster on a neighbouring
+        // cluster can evict it. That call only comes on the next turn of this loop, and nothing in the walk below
+        // builds, fetches or releases a cluster, so the slot's own reference keeps it alive until then; the handle's
+        // add and release leave the count as it was before every WorkOnCluster either way. `sim_PathFastSearch 0`
+        // takes the handle as the binary does.
+        const gpg::HaStar::Cluster& slot = subcluster.mArray[clusterX + clusterZ * subcluster.mWidth];
+        const std::optional<gpg::HaStar::Cluster> heldHandle =
+          gpg::gAStarFastSearch ? std::nullopt : std::optional<gpg::HaStar::Cluster>(slot);
+        gpg::HaStar::Cluster::Data* const data = heldHandle.has_value() ? heldHandle->mData : slot.mData;
 
         const std::uint32_t nodeCount = (data != nullptr) ? data->mNodeCount : 0u;
         const gpg::HaStar::Cluster::Node* const nodes = (data != nullptr) ? data->mNodes : nullptr;
@@ -463,17 +544,28 @@ namespace moho
               continue;
             }
 
-            SOCellPos candidate{};
-            candidate.x = static_cast<std::int16_t>(originX + nodes[toIndex].x);
-            candidate.z = static_cast<std::int16_t>(originZ + nodes[toIndex].z);
+            const SOCellPos candidate = MakeCell(originX + nodes[toIndex].x, originZ + nodes[toIndex].z);
 
             // At the coarsest level there is no parent cluster left to consult.
             if (static_cast<std::uint32_t>(level) != topLevel) {
               const gpg::Rect2i parentRect =
                 clusterMap.ClusterRect(candidate.x, candidate.z, static_cast<std::uint8_t>(level + 1));
-              if (!traveler->ShouldSearchRect(parentRect)) {
+              if (!(finder != nullptr ? finder->SearchWantsRect(parentRect) : traveler->ShouldSearchRect(parentRect))) {
                 continue;
               }
+            }
+
+            if (finder != nullptr) {
+              // A path finder's bounds test reads neither the cost nor the source cell, so it can go first and the
+              // cost is only worked out for an edge that is kept.
+              if (!bounds.Admits(candidate)) {
+                continue;
+              }
+              const float cost = gpg::HaStar::Cluster::DequantizeEdgeCost(
+                edges[edgeIndex], gpg::HaStar::Cluster::NodeOctileDistance(*data, fromIndex, toIndex)
+              );
+              outNeighbours.emplace_back(candidate, cost);
+              continue;
             }
 
             float cost = gpg::HaStar::Cluster::DequantizeEdgeCost(
@@ -484,7 +576,7 @@ namespace moho
               continue;
             }
 
-            outNeighbours.push_back(neighbour_type{candidate, cost});
+            outNeighbours.emplace_back(candidate, cost);
           }
         }
       }
@@ -535,13 +627,15 @@ namespace moho
       return true;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
+    const auto wantsRect = [finder, traveler](const gpg::Rect2i& rect) {
+      return finder != nullptr ? finder->SearchWantsRect(rect) : traveler->ShouldSearchRect(rect);
+    };
     gpg::HaStar::ClusterMap& clusterMap = *mClusterMap;
     const int cellX = static_cast<std::uint16_t>(cell.x);
     const int cellZ = static_cast<std::uint16_t>(cell.z);
 
-    int level = traveler->ShouldSearchRect(clusterMap.ClusterRect(cellX, cellZ, 0u))
-      ? 0
-      : static_cast<int>(clusterMap.mNumLevels);
+    int level = wantsRect(clusterMap.ClusterRect(cellX, cellZ, 0u)) ? 0 : static_cast<int>(clusterMap.mNumLevels);
 
     for (; level >= 0; --level) {
       const int clusterMask = gpg::HaStar::sClusterSize[level] - 1;
@@ -553,9 +647,7 @@ namespace moho
         return false;
       }
 
-      if (
-        level > 0 && !traveler->ShouldSearchRect(clusterMap.ClusterRect(cellX, cellZ, static_cast<std::uint8_t>(level)))
-      ) {
+      if (level > 0 && !wantsRect(clusterMap.ClusterRect(cellX, cellZ, static_cast<std::uint8_t>(level)))) {
         return true;
       }
     }
@@ -582,14 +674,28 @@ namespace moho
   {
     --mBudget;
     ++mExpandCount;
+    if (tPathStatsOn) {
+      ++FLOW_Stats().searchExpansions;
+    }
 
     if (mBudget <= 0) {
       return Step::BudgetExhausted;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
     IPathTraveler* const traveler = CurrentTraveler();
-    if (traveler != nullptr && traveler->IsGoalCandidateCell(cell)) {
+    if (
+      finder != nullptr ? finder->SearchIsGoalCell(cell) : (traveler != nullptr && traveler->IsGoalCandidateCell(cell))
+    ) {
       mClosestCell = cell;
+      return Step::GoalReached;
+    }
+
+    // Engine addition (flow-field pathing): the cheapest open cell is one the goal's field has settled, so the rest
+    // of the way is the field's; `FinishQuery` appends it.
+    if (float fieldCost = 0.0f; tFlowPassField != nullptr && tFlowPassField->SettledCost(cell, fieldCost)) {
+      mClosestCell = cell;
+      tFlowPassJoined = true;
       return Step::GoalReached;
     }
 
@@ -636,9 +742,9 @@ namespace moho
     ImplBase mBase;                              // +0x0C
   };
 
-  static_assert(sizeof(PathQueue::Impl) == 0x88, "PathQueue::Impl size must be 0x88");
-  static_assert(offsetof(PathQueue::Impl, mOwner) == 0x00, "PathQueue::Impl::mOwner offset must be 0x00");
-  static_assert(offsetof(PathQueue::Impl, mBase) == 0x0C, "PathQueue::Impl::mBase offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(PathQueue::Impl) == 0x88, "PathQueue::Impl size must be 0x88");
+  FAF_LAYOUT_ASSERT(offsetof(PathQueue::Impl, mOwner) == 0x00, "PathQueue::Impl::mOwner offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(PathQueue::Impl, mBase) == 0x0C, "PathQueue::Impl::mBase offset must be 0x0C");
 
   namespace
   {
@@ -738,15 +844,15 @@ namespace moho
       gpg::RType::load_func_t mLoadCallback;
       gpg::RType::save_func_t mSaveCallback;
     };
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(PathQueueSerializerHelper, mLoadCallback) == 0x0C,
       "PathQueueSerializerHelper::mLoadCallback offset must be 0x0C"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(PathQueueSerializerHelper, mSaveCallback) == 0x10,
       "PathQueueSerializerHelper::mSaveCallback offset must be 0x10"
     );
-    static_assert(sizeof(PathQueueSerializerHelper) == 0x14, "PathQueueSerializerHelper size must be 0x14");
+    FAF_LAYOUT_ASSERT(sizeof(PathQueueSerializerHelper) == 0x14, "PathQueueSerializerHelper size must be 0x14");
 
     PathQueueSerializerHelper gPathQueueSerializerHelper;
 
@@ -1033,15 +1139,15 @@ namespace moho
       gpg::RType::load_func_t mLoadCallback;
       gpg::RType::save_func_t mSaveCallback;
     };
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(PathQueueImplSerializerHelper, mLoadCallback) == 0x0C,
       "PathQueueImplSerializerHelper::mLoadCallback offset must be 0x0C"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(PathQueueImplSerializerHelper, mSaveCallback) == 0x10,
       "PathQueueImplSerializerHelper::mSaveCallback offset must be 0x10"
     );
-    static_assert(sizeof(PathQueueImplSerializerHelper) == 0x14, "PathQueueImplSerializerHelper size must be 0x14");
+    FAF_LAYOUT_ASSERT(sizeof(PathQueueImplSerializerHelper) == 0x14, "PathQueueImplSerializerHelper size must be 0x14");
 
     PathQueueImplSerializerHelper gPathQueueImplSerializerHelper;
 
@@ -1440,9 +1546,9 @@ namespace moho
     void GetOccupationData(int worldX, int worldY, gpg::HaStar::OccupationData& outData) override;
   };
 
-  static_assert(sizeof(OccupySourceBinding) == 0x0C, "OccupySourceBinding size must be 0x0C");
-  static_assert(offsetof(OccupySourceBinding, mGrid) == 0x04, "OccupySourceBinding::mGrid offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(OccupySourceBinding) == 0x0C, "OccupySourceBinding size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(OccupySourceBinding, mGrid) == 0x04, "OccupySourceBinding::mGrid offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(OccupySourceBinding, mFootprint) == 0x08,
     "OccupySourceBinding::mFootprint offset must be 0x08"
   );
@@ -1476,10 +1582,10 @@ namespace moho
     gpg::HaStar::ClusterCache mClusterCache;  // +0x28
   };
 
-  static_assert(sizeof(PathTables::Impl) == 0x30, "PathTables::Impl size must be 0x30");
-  static_assert(offsetof(PathTables::Impl, mSources) == 0x08, "PathTables::Impl::mSources offset must be 0x08");
-  static_assert(offsetof(PathTables::Impl, mMaps) == 0x18, "PathTables::Impl::mMaps offset must be 0x18");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(PathTables::Impl) == 0x30, "PathTables::Impl size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(PathTables::Impl, mSources) == 0x08, "PathTables::Impl::mSources offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(PathTables::Impl, mMaps) == 0x18, "PathTables::Impl::mMaps offset must be 0x18");
+  FAF_LAYOUT_ASSERT(
     offsetof(PathTables::Impl, mClusterCache) == 0x28,
     "PathTables::Impl::mClusterCache offset must be 0x28"
   );
@@ -1528,7 +1634,12 @@ namespace moho
     mImpl->mOwner = owner;
   }
 
-  PathQueue::~PathQueue() = default;
+  PathQueue::~PathQueue()
+  {
+    FLOW_ReleaseCache(this);
+    // The first queue to go (its army's, as the session ends) reports every queue's totals; the rest have none.
+    FLOW_LogStats("session end");
+  }
 
   /**
    * Address: 0x0076AD40 (FUN_0076AD40)
@@ -1548,6 +1659,8 @@ namespace moho
     const gpg::RRef owner{};
     (void)archive->ReadPointerOwned(&loaded, &owner);
     mImpl.reset(loaded);
+    // Engine addition (flow-field pathing): the fields belonged to the queue as it was.
+    FLOW_ReleaseCache(this);
   }
 
   /**
@@ -1576,6 +1689,13 @@ namespace moho
    * the pending ring into the active slot, and seeds the search at its anchor
    * cell.
    */
+  namespace
+  {
+    // Engine addition, flow-field pathing: the near-goal search cap, 200 + 32 * distance^2 expansions.
+    constexpr std::int32_t kNearGoalCapBase = 200;
+    constexpr std::int32_t kNearGoalCapPerCellSq = 32;
+  } // namespace
+
   void PathQueue::ImplBase::BeginQuery(
     IPathTraveler& traveler,
     PathTables& owner
@@ -1593,6 +1713,44 @@ namespace moho
     traveler.GetAnchorCell(&anchor);
     mClosestCell.x = static_cast<std::int16_t>(anchor.x);
     mClosestCell.z = static_cast<std::int16_t>(anchor.z);
+
+    // Engine addition, flow-field pathing: a search for a goal a few cells away whose every cell another unit stands
+    // on gets a cap that grows with the distance. In a crowd the goal cell next to a unit is often taken, and the
+    // search then floods the army's whole cap (2000 expansions) to learn it. A free goal keeps the full cap: it may be
+    // near in a straight line and far by path (across a cliff or a wall).
+    if (FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing) && !tShadowSearch) {
+      const auto* const finder = dynamic_cast<const CAiPathFinder*>(&traveler);
+      const gpg::Rect2i goalRect = finder != nullptr
+        ? gpg::Rect2i{finder->mGoal.minX, finder->mGoal.minZ, finder->mGoal.maxX, finder->mGoal.maxZ}
+        : gpg::Rect2i{};
+      const auto goalTaken = [finder, &goalRect]() {
+        constexpr int kMaxGoalCells = 16;
+        if ((goalRect.x1 - goalRect.x0) * (goalRect.z1 - goalRect.z0) > kMaxGoalCells) {
+          return false;
+        }
+        bool anyGoalCell = false;
+        for (int z = goalRect.z0; z < goalRect.z1; ++z) {
+          for (int x = goalRect.x0; x < goalRect.x1; ++x) {
+            const SOCellPos cell{static_cast<std::int16_t>(x), static_cast<std::int16_t>(z)};
+            if (!finder->SearchIsGoalCell(cell)) {
+              continue;
+            }
+            anyGoalCell = true;
+            if (finder->CanTraverseCell(cell)) {
+              return false;
+            }
+          }
+        }
+        return anyGoalCell;
+      };
+      if (finder != nullptr && goalTaken()) {
+        const gpg::Rect2i goal = goalRect;
+        const int dx = std::max({goal.x0 - anchor.x, anchor.x - (goal.x1 - 1), 0});
+        const int dz = std::max({goal.z0 - anchor.z, anchor.z - (goal.z1 - 1), 0});
+        const int distance = std::min(std::max(dx, dz), 64);
+        mPathCap = std::min(mPathCap, kNearGoalCapBase + kNearGoalCapPerCellSq * distance * distance);
+      }
+    }
     mClosestDistance = std::numeric_limits<float>::max();
 
     // The traveller hands back its named footprint; the binary reads the index
@@ -1624,13 +1782,17 @@ namespace moho
    * approach through `OnPathRejected` and can decide what to do with it.
    */
   void PathQueue::ImplBase::FinishQuery(
-    const bool reachedGoal
+    const bool reachedGoal,
+    const CFlowField* const joinedField
   )
   {
     IPathTraveler* const traveler = CurrentTraveler();
 
     mResultCells.clear();
     (void)BuildPath(mClosestCell, mResultCells);
+    if (joinedField != nullptr) {
+      joinedField->AppendPathFrom(mClosestCell, mResultCells);
+    }
 
     // 0x00766186: the traveler's own node leaves the in-flight list.
     if (traveler == nullptr) {
@@ -1711,30 +1873,218 @@ namespace moho
    * That is what makes pathfinding here incremental across frames rather than a
    * single blocking search.
    */
+  namespace
+  {
+    /**
+     * Engine addition (flow-field pathing): picks the field of the query that just began. A goal that already has
+     * one uses it; otherwise one is made only when at least `kMinGroup` queued travelers share the goal, since a
+     * field costs more than one search and pays only when several units read it.
+     */
+    void BeginFlowQuery(
+      CFlowFieldCache& cache,
+      IPathTraveler& traveler,
+      const gpg::DList<IPathTraveler>& pending,
+      const PathTables& owner
+    )
+    {
+      cache.mActive = nullptr;
+      const EFlowFieldMode mode = FLOW_Mode();
+      if (mode == EFlowFieldMode::None) {
+        return;
+      }
+      // Only what this mode shares on stays in the key.
+      const auto keyFor = [mode, &owner](const IPathTraveler& who, SFlowFieldKey& out) {
+        if (!who.GetFlowFieldKey(out)) {
+          return false;
+        }
+        out.mode = static_cast<std::uint8_t>(mode);
+        if (mode == EFlowFieldMode::Block) {
+          out.goalOuter = {};
+          out.goalInner = {};
+        } else {
+          out.block = {};
+        }
+        out.map = owner.ClusterMapForFootprint(out.footprintIndex);
+        if (out.map != nullptr) {
+          out.mapWidth = out.map->mWidth;
+          out.mapHeight = out.map->mHeight;
+        }
+        return true;
+      };
+      SFlowFieldKey key{};
+      if (!keyFor(traveler, key)) {
+        return;
+      }
+      if (key.map == nullptr) {
+        return;
+      }
+      CFlowField* field = cache.Acquire(key, false);
+      if (field == nullptr) {
+        // The window reaches the farthest start of the travelers that share the goal, a few cells past it.
+        const auto distanceToGoal = [&key](const IPathTraveler& who) {
+          HPathCell anchor{};
+          who.GetAnchorCell(&anchor);
+          const int dx = std::max({key.goalOuter.x0 - anchor.x, anchor.x - (key.goalOuter.x1 - 1), 0});
+          const int dz = std::max({key.goalOuter.z0 - anchor.z, anchor.z - (key.goalOuter.z1 - 1), 0});
+          return std::max(dx, dz);
+        };
+        constexpr int kScanLimit = 16; // a crowd queues together: 16 waiting units find a group of 3
+        constexpr int kWindowSlack = 6;
+        // Only travelers starting within the largest window count: the field is for a crowd near its goal.
+        const int own = distanceToGoal(traveler);
+        int sharing = own <= CFlowField::kWindowMargin ? 1 : 0;
+        int farthest = sharing != 0 ? own : 0;
+        int scanned = 0;
+        for (const IPathTraveler* const other : pending) {
+          if (++scanned > kScanLimit) {
+            break;
+          }
+          SFlowFieldKey otherKey{};
+          if (!keyFor(*other, otherKey)) {
+            continue;
+          }
+          if (otherKey == key) {
+            const int distance = distanceToGoal(*other);
+            if (distance <= CFlowField::kWindowMargin) {
+              ++sharing;
+              farthest = std::max(farthest, distance);
+            }
+          }
+        }
+        if (sharing >= CFlowFieldCache::MinGroup()) {
+          field = cache.Acquire(key, true, farthest + kWindowSlack);
+        }
+      }
+      cache.mActive = field;
+    }
+
+    /**
+     * Engine addition, for measuring (`path_ShadowAStar`): answers the request `base` just finished once more with
+     * the original search, in a scratch search with an unlimited budget, and hands the traveler back. Nothing reads
+     * the answer. Returns the nanoseconds it took.
+     */
+    std::uint64_t RunShadowSearch(
+      PathQueue::ImplBase& base,
+      PathTables& owner,
+      SPathQueueStats& stats
+    )
+    {
+      IPathTraveler* const traveler = base.CurrentTraveler();
+      if (traveler == nullptr) {
+        return 0;
+      }
+      const auto started = std::chrono::steady_clock::now();
+      tShadowSearch = true;
+      {
+        PathQueue::ImplBase scratch;
+        scratch.BeginQuery(*traveler, owner);
+        scratch.mBudget = 1 << 30;
+        {
+          const TraversePassScope traversePass(scratch.CurrentTraveler());
+          (void)scratch.WorkOnce(scratch);
+        }
+        stats.shadowExpansions += static_cast<std::uint64_t>(scratch.mExpandCount);
+        ++stats.shadowPaths;
+        base.mTraveler.push_back(traveler); // back to the real query, which delivers its own answer
+      }
+      tShadowSearch = false;
+      return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count()
+      );
+    }
+
+    /// path_ShadowAStar: the in-flight requests whose shadow ran before their own search (looked up only).
+    std::unordered_set<const IPathTraveler*>& ShadowedFirst()
+    {
+      static std::unordered_set<const IPathTraveler*> travelers;
+      return travelers;
+    }
+
+    /** Brackets one A* pass with the field it may join. */
+    class FlowPassScope
+    {
+    public:
+      explicit FlowPassScope(
+        CFlowField* const field
+      ) noexcept
+      {
+        tFlowPassField = field;
+        tFlowPassJoined = false;
+      }
+
+      ~FlowPassScope()
+      {
+        tFlowPassField = nullptr;
+        tFlowPassJoined = false;
+      }
+
+      FlowPassScope(const FlowPassScope&) = delete;
+      FlowPassScope& operator=(const FlowPassScope&) = delete;
+    };
+  } // namespace
+
   void PathQueue::Work(
     int& budget
   )
   {
+    // Engine addition (flow-field pathing): what the queue did, for PATHSTATS (FlowField.h), kept only with the
+    // feature on or `path_PathStats` set, so a normal game pays nothing for it. Nothing in the sim reads it.
+    const bool statsOn = FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing) || FLOW_PathStatsWanted();
+    tPathStatsOn = statsOn;
+    const auto workStarted = statsOn ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+    std::uint64_t shadowNanoseconds = 0; // path_ShadowAStar: kept out of this queue's own time
+    SPathQueueStats& stats = FLOW_Stats();
+    ++stats.workCalls;
+
+    // Engine addition (flow-field pathing): only a session that has it on ever makes a cache.
+    CFlowFieldCache* const flowCache =
+      FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing) ? &FLOW_CacheFor(this) : nullptr;
+    if (flowCache != nullptr) {
+      flowCache->Tick();
+    }
+
     while (budget > 0) {
       Impl& impl = *mImpl;
 
       if (impl.mBase.mTraveler.empty()) {
         if (impl.mPendingTravelers.empty()) {
           // Nothing queued; the remaining budget goes unspent.
-          return;
+          break;
         }
 
         impl.mBase.BeginQuery(*impl.mPendingTravelers.front(), *impl.mOwner);
+        if (flowCache != nullptr) {
+          BeginFlowQuery(*flowCache, *impl.mBase.CurrentTraveler(), impl.mPendingTravelers, *impl.mOwner);
+        }
+        // path_ShadowAStar: every other request runs the original search before the queue's own, the rest after,
+        // so the cluster data whichever runs first builds (and pays for) favours neither side.
+        if (flowCache != nullptr && FLOW_ShadowAStar() && (stats.shadowPaths & 1u) == 0u) {
+          shadowNanoseconds += RunShadowSearch(impl.mBase, *impl.mOwner, stats);
+          ShadowedFirst().insert(impl.mBase.CurrentTraveler());
+        }
       }
 
       // "!mTraveler.empty()", PathQueue.cpp:169
       assert(!impl.mBase.mTraveler.empty());
 
+      // Engine addition (flow-field pathing): the field grows within its own allowance for the tick, and the unit's
+      // search runs at once, joining whatever the field has settled (settled cells are final).
+      CFlowField* const field = (flowCache != nullptr) ? flowCache->mActive : nullptr;
+      if (field != nullptr) {
+        field->mLastUsedTick = flowCache->mTick;
+        if (!field->Complete() && flowCache->mFieldAllowance > 0) {
+          (void)field->Build(flowCache->mFieldAllowance, *impl.mBase.CurrentTraveler(), stats.fieldExpansions);
+        }
+      }
+
       impl.mBase.mBudget = budget;
       ImplBase::Step step;
+      bool joinedField = false;
       {
-        const TraversePassScope traversePass;
+        const TraversePassScope traversePass(impl.mBase.CurrentTraveler());
+        const FlowPassScope flowPass(field);
         step = impl.mBase.WorkOnce(impl.mBase);
+        joinedField = tFlowPassJoined;
       }
       budget = impl.mBase.mBudget;
 
@@ -1742,9 +2092,74 @@ namespace moho
         // "cpuBudget <= 0", PathQueue.cpp:179
         assert(budget <= 0);
       } else {
-        impl.mBase.FinishQuery(step == ImplBase::Step::GoalReached);
+        const CFlowField* const joined = joinedField ? field : nullptr;
+        if (const int logAbove = FLOW_LogLongSearches(); logAbove > 0 && impl.mBase.mExpandCount > logAbove) {
+          const auto* const finder = dynamic_cast<const CAiPathFinder*>(impl.mBase.CurrentTraveler());
+          if (finder != nullptr && finder->mUnit != nullptr) {
+            const Wm3::Vec3f& pos = finder->mUnit->GetPosition();
+            gpg::Logf(
+              "LONGPATH unit %d at (%.0f,%.0f) goal [%d,%d,%d,%d] inner [%d,%d,%d,%d] fits %u expansions %d reached %d "
+              "closest (%d,%d) field %d",
+              static_cast<int>(finder->mUnit->GetEntityId()),
+              static_cast<double>(pos.x),
+              static_cast<double>(pos.z),
+              finder->mGoal.minX,
+              finder->mGoal.minZ,
+              finder->mGoal.maxX,
+              finder->mGoal.maxZ,
+              finder->mGoal.aux0,
+              finder->mGoal.aux1,
+              finder->mGoal.aux2,
+              finder->mGoal.aux3,
+              static_cast<unsigned>(finder->mGoalBoundaryFits),
+              static_cast<int>(impl.mBase.mExpandCount),
+              step == ImplBase::Step::GoalReached ? 1 : 0,
+              static_cast<int>(impl.mBase.mClosestCell.x),
+              static_cast<int>(impl.mBase.mClosestCell.z),
+              field != nullptr ? 1 : 0
+            );
+          }
+        }
+        if (flowCache != nullptr && FLOW_ShadowAStar() && ShadowedFirst().erase(impl.mBase.CurrentTraveler()) == 0u) {
+          shadowNanoseconds += RunShadowSearch(impl.mBase, *impl.mOwner, stats);
+        }
+        impl.mBase.FinishQuery(step == ImplBase::Step::GoalReached, joined);
+        ++stats.pathsFinished;
+        {
+          const std::int32_t spent = impl.mBase.mExpandCount;
+          const int bucket = spent <= 50 ? 0 : spent <= 500 ? 1 : spent <= 5000 ? 2 : 3;
+          ++stats.pathsByCost[bucket];
+          stats.expansionsByCost[bucket] += static_cast<std::uint64_t>(spent);
+        }
+        if (field != nullptr) {
+          ++stats.pathsWithField;
+        }
+        if (joined != nullptr) {
+          ++stats.pathsFromField;
+        }
+        if (flowCache != nullptr) {
+          flowCache->mActive = nullptr;
+        }
       }
     }
+
+    if (!statsOn) {
+      return;
+    }
+    const Impl& impl = *mImpl;
+    for (const IPathTraveler* const waiting : impl.mPendingTravelers) {
+      (void)waiting;
+      ++stats.waitingTravelerTicks;
+    }
+    if (!impl.mBase.mTraveler.empty()) {
+      ++stats.waitingTravelerTicks;
+    }
+    stats.workNanoseconds +=
+      static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - workStarted).count()
+      ) -
+      shadowNanoseconds;
+    stats.shadowNanoseconds += shadowNanoseconds;
   }
 
   /**
@@ -1776,7 +2191,7 @@ namespace moho
     scratch.mBudget = budget;
     ImplBase::Step step;
     {
-      const TraversePassScope traversePass;
+      const TraversePassScope traversePass(scratch.CurrentTraveler());
       step = scratch.WorkOnce(scratch);
     }
     budget = scratch.mBudget;
@@ -2135,6 +2550,9 @@ namespace moho
 
       cluster->DirtyRect(dirtyRect);
     }
+
+    // Engine addition (flow-field pathing): a field over the changed cells read them as they were.
+    FLOW_InvalidateRect(dirtyRect);
   }
 
   // Static cached RType slot for the placeholder `PathQueue` type;

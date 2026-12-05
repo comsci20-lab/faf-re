@@ -43,7 +43,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SOffsetInfoTypeInfo) == 0x64, "SOffsetInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SOffsetInfoTypeInfo) == 0x64, "SOffsetInfoTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCAB00 (FUN_00BCAB00, register_SOffsetInfoTypeInfo)

@@ -28,7 +28,7 @@ namespace moho
     std::int32_t zMask; // +0x28
   };
 
-  static_assert(sizeof(GridTraversalLine) == 0x2C, "GridTraversalLine size must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(GridTraversalLine) == 0x2C, "GridTraversalLine size must be 0x2C");
 
   /**
    * Address: 0x0040D860 (FUN_0040D860, ??0struct_Line@@QAE@@Z)

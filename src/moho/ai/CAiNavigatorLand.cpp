@@ -7,9 +7,11 @@
 
 #include "gpg/core/containers/ArchiveSerialization.h"
 #include "moho/ai/IAiSteering.h"
+#include "moho/ai/NavRangeStop.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/entity/Entity.h"
 #include "moho/sim/CArmyImpl.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
@@ -527,6 +529,22 @@ int CAiNavigatorLand::Execute()
     return 1;
   }
 
+  // Engine addition, flow-field pathing (NavRangeStop.h): a builder held by the crowd stops once it can work, and
+  // a unit held by the crowd near a goal others reached counts as arrived.
+  const bool crowdRules = FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing);
+  if (
+    crowdRules &&
+    (NAV_InBuildRangeStop(*mUnit) || ((NAV_AssistSpread() & kCrowdArrival) != 0 && NAV_CrowdArrived(*mUnit, mGoal)))
+  ) {
+    NAV_ClearBuildRangeStop(*mUnit);
+    NAV_ForgetWalk(*mUnit);
+    NAV_NoteArrival(*mUnit, mGoal);
+    steering->Stop();
+    (void)NavigatorMakeIdle();
+    BroadcastEvent(AINAVEVENT_Succeeded);
+    return 1;
+  }
+
   mPathNavigator->UpdateCurrentPosition(mUnit->GetPosition());
   const Wm3::Vector3f targetPos = mPathNavigator->GetTargetPos();
 
@@ -564,6 +582,12 @@ int CAiNavigatorLand::Execute()
     // whose ResetPathState forces the path state back to Idle.
     const EAiNavigatorEvent eventCode =
       (mPathNavigator->mState == AIPATHNAVSTATE_Idle) ? AINAVEVENT_Succeeded : AINAVEVENT_Failed;
+    if (crowdRules) {
+      NAV_ForgetWalk(*mUnit);
+      if (eventCode == AINAVEVENT_Succeeded) {
+        NAV_NoteArrival(*mUnit, mGoal);
+      }
+    }
     (void)NavigatorMakeIdle();
     BroadcastEvent(eventCode);
   }

@@ -36,5 +36,5 @@ namespace moho
    */
   void register_CSndVarTypeInfo();
 
-  static_assert(sizeof(CSndVarTypeInfo) == 0x64, "CSndVarTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CSndVarTypeInfo) == 0x64, "CSndVarTypeInfo size must be 0x64");
 } // namespace moho

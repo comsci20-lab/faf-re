@@ -40,14 +40,22 @@ namespace gpg
     std::size_t inSmallBlocks; // +0x0C
     std::size_t inUse;         // +0x10
   };
-  static_assert(offsetof(HeapStats, reserved) == 0x00, "gpg::HeapStats::reserved offset must be 0x00");
-  static_assert(offsetof(HeapStats, committed) == 0x04, "gpg::HeapStats::committed offset must be 0x04");
-  static_assert(offsetof(HeapStats, total) == 0x08, "gpg::HeapStats::total offset must be 0x08");
-  static_assert(offsetof(HeapStats, inSmallBlocks) == 0x0C, "gpg::HeapStats::inSmallBlocks offset must be 0x0C");
-  static_assert(offsetof(HeapStats, inUse) == 0x10, "gpg::HeapStats::inUse offset must be 0x10");
-  static_assert(sizeof(HeapStats) == 0x14, "gpg::HeapStats size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, reserved) == 0x00, "gpg::HeapStats::reserved offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, committed) == 0x04, "gpg::HeapStats::committed offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, total) == 0x08, "gpg::HeapStats::total offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, inSmallBlocks) == 0x0C, "gpg::HeapStats::inSmallBlocks offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, inUse) == 0x10, "gpg::HeapStats::inUse offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(HeapStats) == 0x14, "gpg::HeapStats size must be 0x14");
 
   void HandleAssertFailure(const char* msg, int lineNum, const char* file); // 0x0093EDE0
+
+  /**
+   * Engine addition: true once per failed assertion, for the first crash report its die handler writes on this
+   * thread; false for every other report. Unlike Die, a failed assertion goes on once the handler returns, so the
+   * crash report writer (gpg/core/diagnostics) names that report as an assertion's and stays free for the next
+   * fault. A fault later in the same handler (in the crash dialog, say) is fatal and takes false.
+   */
+  [[nodiscard]] bool TakeAssertFailureReport();
 
   /**
    * Address: 0x00938FE0 (FUN_00938FE0, gpg::SetDieHandler)

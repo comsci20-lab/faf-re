@@ -440,20 +440,20 @@ namespace moho
     EAiAttackerEvent mReportingState{};     // +0xA0
   };
 
-  static_assert(offsetof(CAiAttackerImpl, mUnit) == 0x40, "CAiAttackerImpl::mUnit offset must be 0x40");
-  static_assert(offsetof(CAiAttackerImpl, mStage) == 0x44, "CAiAttackerImpl::mStage offset must be 0x44");
-  static_assert(offsetof(CAiAttackerImpl, mWeapons) == 0x58, "CAiAttackerImpl::mWeapons offset must be 0x58");
-  static_assert(offsetof(CAiAttackerImpl, mThread) == 0x68, "CAiAttackerImpl::mThread offset must be 0x68");
-  static_assert(offsetof(CAiAttackerImpl, mTasks) == 0x70, "CAiAttackerImpl::mTasks offset must be 0x70");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mUnit) == 0x40, "CAiAttackerImpl::mUnit offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mStage) == 0x44, "CAiAttackerImpl::mStage offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mWeapons) == 0x58, "CAiAttackerImpl::mWeapons offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mThread) == 0x68, "CAiAttackerImpl::mThread offset must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mTasks) == 0x70, "CAiAttackerImpl::mTasks offset must be 0x70");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiAttackerImpl, mDesiredTarget) == 0x80,
     "CAiAttackerImpl::mDesiredTarget offset must be 0x80"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiAttackerImpl, mReportingState) == 0xA0,
     "CAiAttackerImpl::mReportingState offset must be 0xA0"
   );
-  static_assert(sizeof(CAiAttackerImpl) == 0xA4, "CAiAttackerImpl size must be 0xA4");
+  FAF_LAYOUT_ASSERT(sizeof(CAiAttackerImpl) == 0xA4, "CAiAttackerImpl size must be 0xA4");
 
   /**
    * Address: 0x005D62B0 (FUN_005D62B0, ?AI_CreateAttacker@Moho@@YAPAVIAiAttacker@1@PAVUnit@1@@Z)

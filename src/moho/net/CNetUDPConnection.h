@@ -465,6 +465,6 @@ namespace moho
     gpg::MD5Context mTotalBytesReceivedMD5;
     gpg::MD5Context mTotalBytesDispatchedMD5;
   };
-  static_assert(sizeof(CNetUDPConnection) == 0xFE8, "CNetUDPConnection size must be 0xFE8");
+  FAF_LAYOUT_ASSERT(sizeof(CNetUDPConnection) == 0xFE8, "CNetUDPConnection size must be 0xFE8");
 
 } // namespace moho

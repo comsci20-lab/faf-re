@@ -15,7 +15,7 @@ namespace gpg::gal
     std::uint32_t refreshRate = 0; // +0x08
   };
 
-  static_assert(sizeof(HeadAdapterMode) == 0x0C, "HeadAdapterMode size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(HeadAdapterMode) == 0x0C, "HeadAdapterMode size must be 0x0C");
 
   struct HeadSampleOption
   {
@@ -36,7 +36,7 @@ namespace gpg::gal
     fa::string label{};              // +0x08
   };
 
-  static_assert(sizeof(HeadSampleOption) == 0x24, "HeadSampleOption size must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(HeadSampleOption) == 0x24, "HeadSampleOption size must be 0x24");
 
   /**
    * VFTABLE: 0x00D42128
@@ -136,18 +136,18 @@ namespace gpg::gal
     fa::vector<std::int32_t> validFormats1{};   // +0x70
   };
 
-  static_assert(offsetof(Head, mHandle) == 0x04, "Head::mHandle offset must be 0x04");
-  static_assert(offsetof(Head, mWindow) == 0x08, "Head::mWindow offset must be 0x08");
-  static_assert(offsetof(Head, mWindowed) == 0x0C, "Head::mWindowed offset must be 0x0C");
-  static_assert(offsetof(Head, mWidth) == 0x10, "Head::mWidth offset must be 0x10");
-  static_assert(offsetof(Head, mHeight) == 0x14, "Head::mHeight offset must be 0x14");
-  static_assert(offsetof(Head, framesPerSecond) == 0x18, "Head::framesPerSecond offset must be 0x18");
-  static_assert(offsetof(Head, antialiasingHigh) == 0x1C, "Head::antialiasingHigh offset must be 0x1C");
-  static_assert(offsetof(Head, antialiasingLow) == 0x20, "Head::antialiasingLow offset must be 0x20");
-  static_assert(offsetof(Head, name) == 0x24, "Head::name offset must be 0x24");
-  static_assert(offsetof(Head, mStrs) == 0x40, "Head::mStrs offset must be 0x40");
-  static_assert(offsetof(Head, adapterModes) == 0x50, "Head::adapterModes offset must be 0x50");
-  static_assert(offsetof(Head, validFormats2) == 0x60, "Head::validFormats2 offset must be 0x60");
-  static_assert(offsetof(Head, validFormats1) == 0x70, "Head::validFormats1 offset must be 0x70");
-  static_assert(sizeof(Head) == 0x80, "Head size must be 0x80");
+  FAF_LAYOUT_ASSERT(offsetof(Head, mHandle) == 0x04, "Head::mHandle offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(Head, mWindow) == 0x08, "Head::mWindow offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(Head, mWindowed) == 0x0C, "Head::mWindowed offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(Head, mWidth) == 0x10, "Head::mWidth offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(Head, mHeight) == 0x14, "Head::mHeight offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(Head, framesPerSecond) == 0x18, "Head::framesPerSecond offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(Head, antialiasingHigh) == 0x1C, "Head::antialiasingHigh offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(Head, antialiasingLow) == 0x20, "Head::antialiasingLow offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(Head, name) == 0x24, "Head::name offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(Head, mStrs) == 0x40, "Head::mStrs offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(Head, adapterModes) == 0x50, "Head::adapterModes offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(Head, validFormats2) == 0x60, "Head::validFormats2 offset must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(Head, validFormats1) == 0x70, "Head::validFormats1 offset must be 0x70");
+  FAF_LAYOUT_ASSERT(sizeof(Head) == 0x80, "Head size must be 0x80");
 } // namespace gpg::gal

@@ -69,7 +69,7 @@ namespace
   }
 
   using moho::SphereBoundsProbe;
-  static_assert(sizeof(SphereBoundsProbe) == 0x10, "SphereBoundsProbe size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SphereBoundsProbe) == 0x10, "SphereBoundsProbe size must be 0x10");
 
   /**
    * Address: 0x00500C50 (FUN_00500C50)

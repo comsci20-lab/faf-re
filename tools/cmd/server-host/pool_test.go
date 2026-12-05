@@ -270,6 +270,8 @@ func TestRequestChecks(t *testing.T) {
 		`{"player": "Ann", "map": "scmp_009", "code": "letmein1", "seats": [{"kind":"human"},{"kind":"human"},{"kind":"human"},{"kind":"ai"}]}`,
 		`{"player": "Ann", "map": "scmp_009", "code": "letmein1", "options": {"ScenarioFile": "/x"}}`,
 		`{"player": "Ann", "map": "scmp_009", "code": "letmein1", "cpus": [1]}`,
+		// One player against the AI: our servers host players against players.
+		`{"player": "Ann", "map": "scmp_009", "code": "letmein1", "seats": [{"kind":"human"},{"kind":"ai","ai":"rush"}]}`,
 	} {
 		if w := do("POST", "/api/v1/public/requests", body, "198.51.100.3"); w.Code != http.StatusBadRequest {
 			t.Errorf("accepted %s: %d %s", body, w.Code, w.Body)
@@ -279,7 +281,7 @@ func TestRequestChecks(t *testing.T) {
 		OK      bool        `json:"ok"`
 		Request RequestView `json:"request"`
 	}
-	w := do("POST", "/api/v1/public/requests", `{"player": "Ann", "map": "scmp_009", "code": "letmein1", "seats": [{"kind":"human"},{"kind":"ai","ai":"rush"}]}`, "198.51.100.4")
+	w := do("POST", "/api/v1/public/requests", `{"player": "Ann", "map": "scmp_009", "code": "letmein1", "seats": [{"kind":"human"},{"kind":"human"},{"kind":"ai","ai":"rush"}]}`, "198.51.100.4")
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !got.OK || got.Request.State != "queued" || got.Request.Position == nil || *got.Request.Position != 1 ||
 		len(got.Request.Key) != 32 || got.Request.Lobby != nil {
 		t.Fatalf("queued request: %d %s", w.Code, w.Body)
@@ -297,7 +299,7 @@ func TestRequestChecks(t *testing.T) {
 	// The operator sees it in the queue.
 	q := m.listQueue()
 	if len(q) != 1 || q[0].Side != "pool" || q[0].Kind != "custom" || q[0].Player == nil || *q[0].Player != "Ann" || q[0].Request == nil || *q[0].Request != first.ID ||
-		q[0].Seats != 2 || q[0].WaitingFor != "games" {
+		q[0].Seats != 3 || q[0].WaitingFor != "games" {
 		t.Fatalf("pool queue %+v", q)
 	}
 	if opts := q[0].req.Options; opts["Victory"] != "sandbox" || q[0].req.LobbyMinutes != 60 || q[0].req.Control != "player" {
@@ -307,7 +309,8 @@ func TestRequestChecks(t *testing.T) {
 	if w := do("GET", "/api/v1/public/requests/"+first.ID+"?key=wrong", "", "203.0.113.9"); w.Code != http.StatusNotFound {
 		t.Fatalf("a wrong key: %d", w.Code)
 	}
-	if w := do("GET", "/api/v1/public/requests/"+first.ID+"?key="+first.Key, "", "203.0.113.9"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"position":1`) {
+	if w := do("GET", "/api/v1/public/requests/"+first.ID+"?key="+first.Key, "", "203.0.113.9"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"position":1`) ||
+		!strings.Contains(w.Body.String(), `"waiting_for":"games"`) {
 		t.Fatalf("follow: %d %s", w.Code, w.Body)
 	}
 	if w := do("DELETE", "/api/v1/public/requests/"+first.ID+"?key="+first.Key, "", "203.0.113.9"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"state":"cancelled"`) {

@@ -93,7 +93,7 @@ namespace moho
    */
   fa::string* SearchStringArrayFor(fa::string* begin, fa::string* end, const fa::string* value);
 
-  static_assert(sizeof(IResources) == 0x4, "IResources size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(IResources) == 0x4, "IResources size must be 0x4");
   static_assert(std::is_polymorphic<IResources>::value, "IResources must remain polymorphic");
   static_assert(std::is_abstract<IResources>::value, "IResources must remain abstract");
 } // namespace moho

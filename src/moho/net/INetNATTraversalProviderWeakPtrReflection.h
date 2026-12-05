@@ -41,7 +41,7 @@ namespace gpg
     void Init() override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RWeakPointerType<moho::INetNATTraversalProvider>) == 0x64,
     "RWeakPointerType<INetNATTraversalProvider> size must be 0x64"
   );

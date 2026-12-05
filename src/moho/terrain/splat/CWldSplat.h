@@ -141,19 +141,22 @@ namespace moho
     std::shared_ptr<CD3DBatchTexture> mTex;   // +0x1E0
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSplat::SplatVertex, mPosition) == 0x00,
     "CWldSplat::SplatVertex::mPosition offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSplat::SplatVertex, mTexCoord) == 0x0C,
     "CWldSplat::SplatVertex::mTexCoord offset must be 0x0C"
   );
-  static_assert(offsetof(CWldSplat::SplatVertex, mAlpha) == 0x14, "CWldSplat::SplatVertex::mAlpha offset must be 0x14");
-  static_assert(sizeof(CWldSplat::SplatVertex) == 0x1C, "CWldSplat::SplatVertex size must be 0x1C");
-  static_assert(offsetof(CWldSplat, mSplatVertices) == 0x170, "CWldSplat::mSplatVertices offset must be 0x170");
-  static_assert(offsetof(CWldSplat, mTex) == 0x1E0, "CWldSplat::mTex offset must be 0x1E0");
-  static_assert(sizeof(CWldSplat) == 0x1E8, "CWldSplat size must be 0x1E8");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSplat::SplatVertex, mAlpha) == 0x14,
+    "CWldSplat::SplatVertex::mAlpha offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CWldSplat::SplatVertex) == 0x1C, "CWldSplat::SplatVertex size must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSplat, mSplatVertices) == 0x170, "CWldSplat::mSplatVertices offset must be 0x170");
+  FAF_LAYOUT_ASSERT(offsetof(CWldSplat, mTex) == 0x1E0, "CWldSplat::mTex offset must be 0x1E0");
+  FAF_LAYOUT_ASSERT(sizeof(CWldSplat) == 0x1E8, "CWldSplat size must be 0x1E8");
 
   /**
    * Terrain decal manager lane that owns decals, splat overlays, and one
@@ -287,7 +290,7 @@ namespace moho
     virtual void ClearPendingChanges() = 0;
   };
 
-  static_assert(sizeof(IDecalManager) == 0x04, "IDecalManager size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(IDecalManager) == 0x04, "IDecalManager size must be 0x04");
 
   /**
    * Terrain decal manager lane that owns decals, splat overlays, and one
@@ -713,21 +716,27 @@ namespace moho
   // offset is independently confirmed from raw disassembly (the previous
   // `MOHO_ABI_MSVC8_COMPAT` gate meant these were never actually checked --
   // that macro is defined nowhere in this tree).
-  static_assert(offsetof(CDecalManager, mDecalCount) == 0x04, "CDecalManager::mDecalCount offset must be 0x04");
-  static_assert(offsetof(CDecalManager, mDecals) == 0x0C, "CDecalManager::mDecals offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CDecalManager, mDecalCount) == 0x04, "CDecalManager::mDecalCount offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalManager, mDecals) == 0x0C, "CDecalManager::mDecals offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CDecalManager, mDecalGroupLookupByDecalIndex) == 0x1C,
     "CDecalManager::mDecalGroupLookupByDecalIndex offset must be 0x1C"
   );
-  static_assert(offsetof(CDecalManager, mDecalGroups) == 0x28, "CDecalManager::mDecalGroups offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CDecalManager, mDecalGroups) == 0x28, "CDecalManager::mDecalGroups offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
     offsetof(CDecalManager, mDecalGroupLookupBySplatIndex) == 0x38,
     "CDecalManager::mDecalGroupLookupBySplatIndex offset must be 0x38"
   );
-  static_assert(offsetof(CDecalManager, mSplats) == 0x44, "CDecalManager::mSplats offset must be 0x44");
-  static_assert(offsetof(CDecalManager, mSpatialDb) == 0x54, "CDecalManager::mSpatialDb offset must be 0x54");
-  static_assert(offsetof(CDecalManager, mWldTerrain) == 0xE4, "CDecalManager::mWldTerrain offset must be 0xE4");
-  static_assert(offsetof(CDecalManager, mLodThresholds) == 0xE8, "CDecalManager::mLodThresholds offset must be 0xE8");
-  static_assert(offsetof(CDecalManager, mDidSomething) == 0x110, "CDecalManager::mDidSomething offset must be 0x110");
-  static_assert(sizeof(CDecalManager) == 0x114, "CDecalManager size must be 0x114");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalManager, mSplats) == 0x44, "CDecalManager::mSplats offset must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalManager, mSpatialDb) == 0x54, "CDecalManager::mSpatialDb offset must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(CDecalManager, mWldTerrain) == 0xE4, "CDecalManager::mWldTerrain offset must be 0xE4");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDecalManager, mLodThresholds) == 0xE8,
+    "CDecalManager::mLodThresholds offset must be 0xE8"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CDecalManager, mDidSomething) == 0x110,
+    "CDecalManager::mDidSomething offset must be 0x110"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CDecalManager) == 0x114, "CDecalManager size must be 0x114");
 } // namespace moho

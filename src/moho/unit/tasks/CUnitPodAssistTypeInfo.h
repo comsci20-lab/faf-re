@@ -66,5 +66,5 @@ namespace moho
    */
   void register_CUnitPodAssistTypeInfo();
 
-  static_assert(sizeof(CUnitPodAssistTypeInfo) == 0x64, "CUnitPodAssistTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitPodAssistTypeInfo) == 0x64, "CUnitPodAssistTypeInfo size must be 0x64");
 } // namespace moho

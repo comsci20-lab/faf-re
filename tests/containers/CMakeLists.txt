@@ -5,6 +5,8 @@
 #   cmake --build --preset clang-x64-release --target faf_container_tests
 #   ctest --test-dir build/clang-x64-release -L Containers
 add_executable(faf_container_tests EXCLUDE_FROM_ALL
+  AStarOpenHeapTests.cpp
+  FlowFieldGridTests.cpp
   GpgContainerTests.cpp
   GpgFastVectorTests.cpp
   GpgStringTests.cpp

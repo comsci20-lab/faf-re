@@ -93,5 +93,5 @@ namespace moho
    */
   void register_CUnitGetBuiltTaskTypeInfo();
 
-  static_assert(sizeof(CUnitGetBuiltTaskTypeInfo) == 0x64, "CUnitGetBuiltTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitGetBuiltTaskTypeInfo) == 0x64, "CUnitGetBuiltTaskTypeInfo size must be 0x64");
 } // namespace moho

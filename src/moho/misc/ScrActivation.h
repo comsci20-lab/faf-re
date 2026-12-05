@@ -44,8 +44,8 @@ namespace moho
     int line;        // +0x3C
   };
 
-  static_assert(offsetof(ScrActivation, file) == 0x04, "ScrActivation::file offset must be 0x04");
-  static_assert(offsetof(ScrActivation, name) == 0x20, "ScrActivation::name offset must be 0x20");
-  static_assert(offsetof(ScrActivation, line) == 0x3C, "ScrActivation::line offset must be 0x3C");
-  static_assert(sizeof(ScrActivation) == 0x40, "ScrActivation size must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(ScrActivation, file) == 0x04, "ScrActivation::file offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ScrActivation, name) == 0x20, "ScrActivation::name offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(ScrActivation, line) == 0x3C, "ScrActivation::line offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(sizeof(ScrActivation) == 0x40, "ScrActivation size must be 0x40");
 } // namespace moho

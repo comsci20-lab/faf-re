@@ -1,0 +1,87 @@
+#pragma once
+
+// Engine addition, not in the shipped binary.
+//
+// `ren_Weather`: rain, snow and storms drawn by the client on any map (WeatherShader.h): falling drops or flakes in
+// a box round the camera, wet ground with puddles, snow on upward-facing ground, lightning flashes and dimmer light
+// in rain. Wetness and snow build up and fade over `ren_WeatherRampSeconds` of wall-clock time. Nothing here reads
+// or changes the sim: its randomness comes from the particle index and the wall clock. Direct3D 12 and Vulkan with
+// compute; off by default.
+
+#include <cstdint>
+#include <memory>
+#include <random>
+#include <vector>
+
+namespace gpg::gal
+{
+  class Device;
+  class GpuBuffer;
+  class GpuProgram;
+} // namespace gpg::gal
+
+namespace moho
+{
+  struct GeomCamera3;
+
+  extern int ren_Weather;
+
+  class Weather
+  {
+  public:
+    [[nodiscard]] static Weather& Get();
+
+    /** `ren_Weather` is on, or wetness or snow from earlier weather is still fading; and the renderer can draw it. */
+    [[nodiscard]] bool IsActive();
+
+    /**
+     * Wet ground, puddles, snow cover, the flash and the dimmer light, over the bound colour target from the bound
+     * depth. Call it with the view's viewport set, after the opaque meshes and before effects and water.
+     */
+    void RenderSurface(const GeomCamera3& camera, int x, int y, int width, int height);
+
+    /**
+     * The rain on the sea and lakes: ripples up close, glitter further out, added over the water. Call it after the
+     * water with the same view as `RenderSurface` this frame.
+     */
+    void RenderWaterRain(const GeomCamera3& camera);
+
+    /** The falling rain or snow, depth-tested against the scene. `zoom` is the camera's distance to its focus. */
+    void RenderPrecipitation(const GeomCamera3& camera, float zoom, int x, int y, int width, int height);
+
+  private:
+    [[nodiscard]] bool IsSupported();
+    /** Advances wetness, snow cover and the flash to the wall clock, once per frame. */
+    void Advance();
+    /** The map's heights packed two per element, uploaded when the heightfield changes; false when there is none. */
+    void PrepareHeights();
+
+    gpg::gal::Device* mDevice = nullptr;
+    bool mSupported = false;
+    std::shared_ptr<gpg::gal::GpuProgram> mSurface;
+    std::shared_ptr<gpg::gal::GpuProgram> mWaterRain;
+    std::shared_ptr<gpg::gal::GpuProgram> mComposite;
+    std::shared_ptr<gpg::gal::GpuProgram> mSpecular; // the wet surface's reflected light, added
+    std::shared_ptr<gpg::gal::GpuProgram> mPrecipitation;
+    std::shared_ptr<gpg::gal::GpuBuffer> mSurfaceBuffer;
+    std::uint32_t mSurfaceCapacity = 0U;
+    alignas(16) std::uint8_t mLastSurface[288]{}; // this frame's surface constants, for RenderWaterRain
+    bool mLastSurfaceValid = false;
+    std::shared_ptr<gpg::gal::GpuBuffer> mHeights;
+    std::shared_ptr<gpg::gal::GpuProgram> mFieldInfoProgram;
+    std::shared_ptr<gpg::gal::GpuBuffer> mFieldInfo; // slope and hollowness per 2 units (WeatherShader.h FieldInfoCS)
+    const void* mHeightsField = nullptr;
+    std::uint64_t mHeightsRevision = ~0ULL;
+    std::int32_t mFieldWidth = 1;
+    std::int32_t mFieldHeight = 1;
+
+    // State on the wall clock.
+    double mLastSeconds = -1.0;
+    double mSeconds = 0.0; // since the first frame with weather, for the particles
+    float mWetness = 0.0f;
+    float mSnow = 0.0f;
+    float mFlash = 0.0f;
+    double mNextFlash = 0.0;
+    std::mt19937 mRandom{20261130U};
+  };
+} // namespace moho

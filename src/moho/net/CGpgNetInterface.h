@@ -134,7 +134,7 @@ namespace moho
       return *this;
     }
   };
-  static_assert(sizeof(SNetCommandArg) == 0x24, "SNetCommandArg size must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(SNetCommandArg) == 0x24, "SNetCommandArg size must be 0x24");
 
   struct SNetCommand
   {
@@ -169,7 +169,7 @@ namespace moho
      */
     ~SNetCommand();
   };
-  static_assert(sizeof(SNetCommand) == 0x30, "SNetCommand size must be 0x30");
+  FAF_LAYOUT_ASSERT(sizeof(SNetCommand) == 0x30, "SNetCommand size must be 0x30");
 
   class CGpgNetInterface :
     public CPullTask<CGpgNetInterface>,
@@ -505,8 +505,8 @@ namespace moho
     LuaPlus::LuaObject mLobbyObject;
     std::weak_ptr<INetNATTraversalHandler> mNATHandler;
   };
-  static_assert(sizeof(CGpgNetInterface) == 0x70, "CGpgNetInterface size must be 0x70");
-  static_assert(sizeof(CPullTask<CGpgNetInterface>) == 0x18, "CPullTask<CGpgNetInterface> size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CGpgNetInterface) == 0x70, "CGpgNetInterface size must be 0x70");
+  FAF_LAYOUT_ASSERT(sizeof(CPullTask<CGpgNetInterface>) == 0x18, "CPullTask<CGpgNetInterface> size must be 0x18");
 
   // FUN_007BB4E0 (boost::weak_ptr<INetNATTraversalHandler>(const shared_ptr&))
   // and FUN_007BC5C0 (the CGpgNetInterface->INetNATTraversalProvider aliasing

@@ -48,10 +48,12 @@
 #include "moho/terrain/TerrainDynamicTextureHelpers.h"
 #include "moho/terrain/TerrainShaderVars.h"
 #include "moho/terrain/water/WaterBodySurfaces.h"
+#include "moho/terrain/water/TerrainWaterLevels.h"
 #include "moho/terrain/water/WaterFactory.h"
 #include "moho/terrain/water/WaterShaderVars.h"
 #include "moho/terrain/water/WaterSurface.h"
 #include "moho/render/Shadow.h"
+#include "moho/render/lights/LightField.h"
 
 namespace
 {
@@ -240,6 +242,15 @@ namespace moho
   extern bool ren_glowingDecals;
   extern bool ren_ShowNormals;
   extern bool ren_GenerateMesh;
+
+  /// Engine addition: a frame whose only change is the decals keeps the terrain mesh. Live.
+  bool ren_TerrainDecalRefresh = true;
+  TConVar<bool> gTConVar_ren_TerrainDecalRefresh(
+    "ren_TerrainDecalRefresh",
+    "When the decals change but the view and the terrain's heights don't, the terrain mesh is kept and only the decals "
+    "are added to it again (1); 0 makes the whole mesh again, as the original. The same mesh either way.",
+    &ren_TerrainDecalRefresh
+  );
   extern bool ren_ForceUpdateMinimapTerrain;
   extern bool ren_NormalDecals;
   extern bool ren_Splats;
@@ -453,7 +464,9 @@ namespace moho
     BindTextureShaderVar(shaderVars.skirtTexture, std::static_pointer_cast<ID3DTextureSheet>(sHighFidelityGridTexture));
     BindTextureShaderVar(shaderVars.utilityTextureA, strata.mStratumMask0);
     BindTextureShaderVar(shaderVars.utilityTextureB, strata.mStratumMask1);
-    BindTextureShaderVar(shaderVars.utilityTextureC, terrainRes->GetWaterMap());
+    // Engine addition (water bodies): the water map, or the level map of the patched terrain effect on a map with
+    // bodies
+    water::BindTerrainWaterMap(*terrainRes, shaderVars.utilityTextureC);
 
     BindTextureShaderVar(shaderVars.lowerAlbedoTexture, strata.mLowerAlbedoTexture.mTextureSheet);
     BindTextureShaderVar(shaderVars.stratum0AlbedoTexture, strata.mStratum0AlbedoTexture.mTextureSheet);
@@ -623,8 +636,13 @@ namespace moho
 
     if (shadowContext != nullptr) {
       // The binary zero-extends the raw shadow-enabled byte into a 4-byte blob.
+      // FAF: also on while the terrain takes the light field's sun shadow (ren_DynLightsTerrainSunShadow; the shadow
+      // map is then cleared to lit when it has no casters)
       const std::uint32_t shadowsEnabledBlob =
-        static_cast<std::uint32_t>(static_cast<std::uint8_t>(shadowContext->mShadowCameraValid));
+        (shadowContext->mShadowCameraValid ||
+         (lights::TerrainSunShadowActive() && shadowContext->GetShadowTexture() != nullptr))
+        ? 1U
+        : 0U;
       SetShaderVarPtr(shaderVars.shadowsEnabled, &shadowsEnabledBlob, 4U);
 
       if (shaderVars.shadowMatrix.Exists()) {
@@ -705,7 +723,16 @@ namespace moho
 
       const bool rebuildMesh = ren_GenerateMesh && (dirty || decalsDirty);
       if (rebuildMesh) {
-        mTesselator->Rebuild(mCamera, terrainRes);
+        // Engine addition (ren_TerrainDecalRefresh): when only the decals changed (the view and the heights are the
+        // ones the mesh was made for), the terrain mesh is kept and only the decals are added to it again.
+        const std::uint64_t heightsRevision = HeightFieldRevision(terrainRes->GetHeightField());
+        const bool keepMesh = ren_TerrainDecalRefresh && !dirty && mTesselator->ReturnToTerrainEnd(heightsRevision);
+        if (!keepMesh) {
+          mTesselator->Rebuild(mCamera, terrainRes);
+          if (ren_TerrainDecalRefresh) {
+            mTesselator->MarkTerrainEnd(heightsRevision);
+          }
+        }
 
         if (shaderVarTerrainHeightScale.Exists()) {
           shaderVarTerrainHeightScale.SetFloat(mTesselator->GetHeightScale());

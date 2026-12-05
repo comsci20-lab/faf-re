@@ -30,7 +30,7 @@ namespace moho
     float mMinValue; // +0x00
     float mMaxValue; // +0x04
   };
-  static_assert(sizeof(SAiPersonalityRange) == 0x08, "SAiPersonalityRange size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SAiPersonalityRange) == 0x08, "SAiPersonalityRange size must be 0x08");
 
   /**
    * VFTABLE: 0x00E1CA14
@@ -156,46 +156,46 @@ namespace moho
     float mDifficulty;                            // +0x178
   };
 
-  static_assert(sizeof(CAiPersonality) == 0x17C, "CAiPersonality size must be 0x17C");
-  static_assert(offsetof(CAiPersonality, mSim) == 0x34, "CAiPersonality::mSim offset must be 0x34");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiPersonality) == 0x17C, "CAiPersonality size must be 0x17C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPersonality, mSim) == 0x34, "CAiPersonality::mSim offset must be 0x34");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mPersonalityName) == 0x38,
     "CAiPersonality::mPersonalityName offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mChatPersonality) == 0x54,
     "CAiPersonality::mChatPersonality offset must be 0x54"
   );
-  static_assert(offsetof(CAiPersonality, mArmySize) == 0x70, "CAiPersonality::mArmySize offset must be 0x70");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiPersonality, mArmySize) == 0x70, "CAiPersonality::mArmySize offset must be 0x70");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mSuperWeaponTendency) == 0xE0,
     "CAiPersonality::mSuperWeaponTendency offset must be 0xE0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mFavouriteStructures) == 0xE8,
     "CAiPersonality::mFavouriteStructures offset must be 0xE8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mAirUnitsEmphasis) == 0xF8,
     "CAiPersonality::mAirUnitsEmphasis offset must be 0xF8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mIndirectDamageEmphasis) == 0x130,
     "CAiPersonality::mIndirectDamageEmphasis offset must be 0x130"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mFavouriteUnits) == 0x138,
     "CAiPersonality::mFavouriteUnits offset must be 0x138"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mSurvivalEmphasis) == 0x148,
     "CAiPersonality::mSurvivalEmphasis offset must be 0x148"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPersonality, mChatFrequency) == 0x170,
     "CAiPersonality::mChatFrequency offset must be 0x170"
   );
-  static_assert(offsetof(CAiPersonality, mDifficulty) == 0x178, "CAiPersonality::mDifficulty offset must be 0x178");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPersonality, mDifficulty) == 0x178, "CAiPersonality::mDifficulty offset must be 0x178");
 
   /**
    * VFTABLE: 0x00E1CAB8
@@ -219,7 +219,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CAiPersonality>) == 0x08,
     "CScrLuaMetatableFactory<CAiPersonality> size must be 0x08"
   );

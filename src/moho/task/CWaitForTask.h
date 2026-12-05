@@ -107,11 +107,11 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CWaitForTask) == 0x38, "CWaitForTask size must be 0x38");
-  static_assert(offsetof(CWaitForTask, mReserved18) == 0x18, "CWaitForTask::mReserved18 offset must be 0x18");
-  static_assert(offsetof(CWaitForTask, mEventLinkRef) == 0x1C, "CWaitForTask::mEventLinkRef offset must be 0x1C");
-  static_assert(offsetof(CWaitForTask, mEventObject) == 0x24, "CWaitForTask::mEventObject offset must be 0x24");
-  static_assert(sizeof(CWaitForTaskTypeInfo) == 0x64, "CWaitForTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CWaitForTask) == 0x38, "CWaitForTask size must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CWaitForTask, mReserved18) == 0x18, "CWaitForTask::mReserved18 offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CWaitForTask, mEventLinkRef) == 0x1C, "CWaitForTask::mEventLinkRef offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CWaitForTask, mEventObject) == 0x24, "CWaitForTask::mEventObject offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(CWaitForTaskTypeInfo) == 0x64, "CWaitForTaskTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC6280 (FUN_00BC6280, CWaitForTask startup type-info registration)

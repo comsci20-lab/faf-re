@@ -30,7 +30,7 @@ namespace moho
     IMPACT_UnitUnderwater = 11,
   };
 
-  static_assert(sizeof(EImpactType) == 0x04, "EImpactType size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(EImpactType) == 0x04, "EImpactType size must be 0x04");
 
   /**
    * Address: 0x0067B240 (FUN_0067B240, Moho::ENT_GetImpactType)
@@ -89,7 +89,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EImpactTypeTypeInfo) == 0x78, "EImpactTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EImpactTypeTypeInfo) == 0x78, "EImpactTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BC7A70 (FUN_00BC7A70, register_EImpactTypeTypeInfo)

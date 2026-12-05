@@ -218,17 +218,17 @@ namespace moho
     std::uint8_t mPad89[3];             // +0x89
   };
 
-  static_assert(sizeof(CAiNavigatorAir) == 0x8C, "CAiNavigatorAir size must be 0x8C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiNavigatorAir) == 0x8C, "CAiNavigatorAir size must be 0x8C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiNavigatorAir, mDestinationEntity) == 0x68,
     "CAiNavigatorAir::mDestinationEntity offset must be 0x68"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiNavigatorAir, mCurrentTargetPos) == 0x70,
     "CAiNavigatorAir::mCurrentTargetPos offset must be 0x70"
   );
-  static_assert(offsetof(CAiNavigatorAir, mGoalPos) == 0x7C, "CAiNavigatorAir::mGoalPos offset must be 0x7C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiNavigatorAir, mGoalPos) == 0x7C, "CAiNavigatorAir::mGoalPos offset must be 0x7C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiNavigatorAir, mTrackFormationTarget) == 0x88,
     "CAiNavigatorAir::mTrackFormationTarget offset must be 0x88"
   );

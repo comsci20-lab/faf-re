@@ -56,7 +56,7 @@ void TStringTypeInfo::Init()
 {
   // The registered size is the string header -- the character payload `str`
   // begins at +0x14 (see LuaRuntimeTypes.h), not at sizeof(TString).
-  static_assert(offsetof(TString, str) == 0x14, "TString header is 0x14 bytes on x86");
+  FAF_LAYOUT_ASSERT(offsetof(TString, str) == 0x14, "TString header is 0x14 bytes on x86");
   size_ = offsetof(TString, str);
   gpg::RType::Init();
   Finish();
@@ -79,7 +79,7 @@ const char* TableTypeInfo::GetName() const
  */
 void TableTypeInfo::Init()
 {
-  static_assert(sizeof(Table) == 0x24, "Table is 0x24 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(Table) == 0x24, "Table is 0x24 bytes on x86");
   size_ = sizeof(Table);
   gpg::RType::Init();
   Finish();
@@ -114,7 +114,7 @@ const char* LClosureTypeInfo::GetName() const
  */
 void LClosureTypeInfo::Init()
 {
-  static_assert(sizeof(LClosure) == 0x20, "LClosure is 0x20 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(LClosure) == 0x20, "LClosure is 0x20 bytes on x86");
   size_ = sizeof(LClosure);
   gpg::RType::Init();
   Finish();
@@ -149,7 +149,7 @@ const char* UpValTypeInfo::GetName() const
  */
 void UpValTypeInfo::Init()
 {
-  static_assert(sizeof(UpVal) == 0x14, "UpVal is 0x14 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(UpVal) == 0x14, "UpVal is 0x14 bytes on x86");
   size_ = sizeof(UpVal);
   gpg::RType::Init();
   Finish();
@@ -184,7 +184,7 @@ const char* ProtoTypeInfo::GetName() const
  */
 void ProtoTypeInfo::Init()
 {
-  static_assert(sizeof(Proto) == 0x70, "Proto is 0x70 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(Proto) == 0x70, "Proto is 0x70 bytes on x86");
   size_ = sizeof(Proto);
   gpg::RType::Init();
   Finish();
@@ -219,7 +219,7 @@ const char* lua_StateTypeInfo::GetName() const
  */
 void lua_StateTypeInfo::Init()
 {
-  static_assert(sizeof(lua_State) == 0x48, "lua_State is 0x48 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(lua_State) == 0x48, "lua_State is 0x48 bytes on x86");
   size_ = sizeof(lua_State);
   gpg::RType::Init();
   Finish();
@@ -254,7 +254,7 @@ const char* UdataTypeInfo::GetName() const
  */
 void UdataTypeInfo::Init()
 {
-  static_assert(sizeof(Udata) == 0x10, "Udata is 0x10 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(Udata) == 0x10, "Udata is 0x10 bytes on x86");
   size_ = sizeof(Udata);
   gpg::RType::Init();
   Finish();

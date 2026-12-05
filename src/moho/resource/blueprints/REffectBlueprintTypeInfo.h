@@ -70,5 +70,5 @@ namespace moho
    */
   void register_REffectBlueprintTypeInfo();
 
-  static_assert(sizeof(REffectBlueprintTypeInfo) == 0x64, "REffectBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(REffectBlueprintTypeInfo) == 0x64, "REffectBlueprintTypeInfo size must be 0x64");
 } // namespace moho

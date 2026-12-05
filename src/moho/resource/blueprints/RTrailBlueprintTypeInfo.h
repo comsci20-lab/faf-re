@@ -71,5 +71,5 @@ namespace moho
    */
   void register_RTrailBlueprintTypeInfo();
 
-  static_assert(sizeof(RTrailBlueprintTypeInfo) == 0x64, "RTrailBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RTrailBlueprintTypeInfo) == 0x64, "RTrailBlueprintTypeInfo size must be 0x64");
 } // namespace moho

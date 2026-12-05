@@ -60,7 +60,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CUnitScriptTaskTypeInfo) == 0x64, "CUnitScriptTaskTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitScriptTaskTypeInfo) == 0x64, "CUnitScriptTaskTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00622D20 (FUN_00622D20)

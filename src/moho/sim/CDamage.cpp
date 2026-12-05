@@ -87,14 +87,14 @@ namespace
     DamageShieldListSentinelNode* prev;
     std::uint32_t valueLane;
   };
-  static_assert(sizeof(DamageShieldListSentinelNode) == 0x0C, "DamageShieldListSentinelNode size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(DamageShieldListSentinelNode) == 0x0C, "DamageShieldListSentinelNode size must be 0x0C");
 
   struct DamagePairSeed
   {
     std::uint32_t first;
     std::uint32_t second;
   };
-  static_assert(sizeof(DamagePairSeed) == 0x08, "DamagePairSeed size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(DamagePairSeed) == 0x08, "DamagePairSeed size must be 0x08");
 
   struct DamageLinkedPairNode
   {
@@ -103,7 +103,7 @@ namespace
     std::uint32_t payload0;
     std::uint32_t payload1;
   };
-  static_assert(sizeof(DamageLinkedPairNode) == 0x10, "DamageLinkedPairNode size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(DamageLinkedPairNode) == 0x10, "DamageLinkedPairNode size must be 0x10");
 
 } // namespace
 
@@ -518,7 +518,7 @@ namespace moho
     Shield* shield;
     float absorption;
   };
-  static_assert(sizeof(SShieldDamageEntry) == 0x08, "SShieldDamageEntry must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SShieldDamageEntry) == 0x08, "SShieldDamageEntry must be 0x08");
 
   /**
    * Address: 0x00736EB0 (FUN_00736EB0, Moho::SIM_DoDamage)

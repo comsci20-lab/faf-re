@@ -4,6 +4,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <limits>
+#include <optional>
 
 namespace moho
 {
@@ -166,6 +168,49 @@ namespace moho
         return polygon.empty() || WaterBodyPolygonContains(polygon, static_cast<float>(x), static_cast<float>(z));
       };
 
+      if (desc.isRiver) {
+        // A river owns the vertices of its channel; there is no seed and no fill.
+        const auto built = CWaterRiver::Build(desc.river, heights, width, height, heightScale);
+        if (!built) {
+          std::snprintf(line, sizeof(line), "water body %zu skipped: river: %s", descIndex + 1u, built.error().c_str());
+          AddLog(log, line);
+          continue;
+        }
+        const std::shared_ptr<const CWaterRiver>& river = *built;
+        const auto number = static_cast<std::uint8_t>(result->mBodies.size() + 1u);
+        std::uint32_t taken = 0;
+        for (std::int32_t z = river->Z0(); z <= river->Z1(); ++z) {
+          for (std::int32_t x = river->X0(); x <= river->X1(); ++x) {
+            const std::size_t index =
+              static_cast<std::size_t>(z) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
+            if (result->mVertexBody[index] == 0u && river->IsWetVertex(x, z)) {
+              result->mVertexBody[index] = number;
+              ++taken;
+            }
+          }
+        }
+        if (taken == 0u) {
+          std::snprintf(
+            line,
+            sizeof(line),
+            "water body %zu skipped: every wet vertex of its river is another body's",
+            descIndex + 1u
+          );
+          AddLog(log, line);
+          continue;
+        }
+        SWaterBody body;
+        body.elevation = river->LevelMax();
+        body.levelMin = river->LevelMin();
+        body.levelMax = river->LevelMax();
+        body.deep = desc.deep;
+        body.abyss = desc.abyss;
+        result->mBodies.push_back(body);
+        result->mRivers.push_back(river);
+        result->mHasRivers = true;
+        continue;
+      }
+
       if (!desc.hasSeed) {
         if (polygon.empty()) {
           std::snprintf(line, sizeof(line), "water body %zu skipped: no Seed and no Outline", descIndex + 1u);
@@ -202,7 +247,9 @@ namespace moho
         body.elevation = desc.dry ? kWaterBodyNoWater : desc.elevation;
         body.deep = desc.dry ? kWaterBodyNoWater : desc.deep;
         body.abyss = desc.dry ? kWaterBodyNoWater : desc.abyss;
+        body.levelMin = body.levelMax = body.elevation;
         result->mBodies.push_back(body);
+        result->mRivers.emplace_back();
         continue;
       }
 
@@ -248,7 +295,9 @@ namespace moho
       body.elevation = desc.dry ? kWaterBodyNoWater : desc.elevation;
       body.deep = desc.dry ? kWaterBodyNoWater : desc.deep;
       body.abyss = desc.dry ? kWaterBodyNoWater : desc.abyss;
+      body.levelMin = body.levelMax = body.elevation;
       result->mBodies.push_back(body);
+      result->mRivers.emplace_back();
 
       // Four-way fill over vertices, from the seed.
       pending.clear();
@@ -329,6 +378,77 @@ namespace moho
     if (!anyCell) {
       return nullptr;
     }
+
+    // The falls of every river as one bit per map cell, for the movement checks. A fall counts where the surfaces that
+    // are there make the step, one of them this river's: a lake over it (a lower number took the vertices) is flat and
+    // has none, a lake at its foot keeps it.
+    const auto stepBetweenSurfaces = [&](const std::uint8_t number, const std::int32_t x, const std::int32_t z) {
+      float low = std::numeric_limits<float>::max();
+      float high = std::numeric_limits<float>::lowest();
+      bool own = false;
+      for (std::int32_t corner = 0; corner < 4; ++corner) {
+        const std::int32_t vx = x + (corner & 1);
+        const std::int32_t vz = z + (corner >> 1);
+        const std::uint8_t owner = result->BodyOfVertex(vx, vz);
+        if (owner == 0u) {
+          continue;
+        }
+        own = own || owner == number;
+        const float level = result->LevelOfVertex(vx, vz, kWaterBodyNoWater);
+        low = std::min(low, level);
+        high = std::max(high, level);
+      }
+      return own && high - low >= kRiverFallDrop;
+    };
+    for (std::size_t riverIndex = 0; riverIndex < result->mRivers.size(); ++riverIndex) {
+      const CWaterRiver* const river = result->mRivers[riverIndex].get();
+      if (river == nullptr || !river->HasFalls()) {
+        continue;
+      }
+      const auto number = static_cast<std::uint8_t>(riverIndex + 1u);
+      std::uint32_t unmarked = 0;
+      std::int32_t unmarkedX = 0;
+      std::int32_t unmarkedZ = 0;
+      for (std::int32_t z = river->Z0(); z < river->Z1(); ++z) {
+        for (std::int32_t x = river->X0(); x < river->X1(); ++x) {
+          if (!river->IsFallCell(x, z) || !stepBetweenSurfaces(number, x, z)) {
+            continue;
+          }
+          if (result->mFallCells.empty()) {
+            result->mFallCells.assign(
+              (static_cast<std::size_t>(cellWidth) * static_cast<std::size_t>(cellHeight) + 7u) / 8u, 0u
+            );
+          }
+          const std::size_t index =
+            static_cast<std::size_t>(z) * static_cast<std::size_t>(cellWidth) + static_cast<std::size_t>(x);
+          result->mFallCells[index >> 3u] =
+            static_cast<std::uint8_t>(result->mFallCells[index >> 3u] | (1u << (index & 7u)));
+          const bool atAFall = std::ranges::any_of(river->Falls(), [&](const SRiverFall& fall) {
+            const float dx = (static_cast<float>(x) + 0.5f) - fall.x;
+            const float dz = (static_cast<float>(z) + 0.5f) - fall.z;
+            const float reach = fall.halfWidth + 2.0f;
+            return (dx * dx) + (dz * dz) <= reach * reach;
+          });
+          if (!atAFall && unmarked++ == 0u) {
+            unmarkedX = x;
+            unmarkedZ = z;
+          }
+        }
+      }
+      if (unmarked != 0u) {
+        std::snprintf(
+          line,
+          sizeof(line),
+          "water body %zu: %u cells of its river are so steep that nothing crosses them, with no Fall point there (the "
+          "first at %d, %d)",
+          riverIndex + 1u,
+          unmarked,
+          unmarkedX,
+          unmarkedZ
+        );
+        AddLog(log, line);
+      }
+    }
     static std::atomic<std::uint32_t> sGenerations{0};
     result->mGeneration = ++sGenerations;
     return result;
@@ -380,7 +500,15 @@ namespace moho
   ) const noexcept
   {
     const std::uint8_t body = BodyOfCell(ClampedCell(x, CellWidth()), ClampedCell(z, CellHeight()));
-    return body != 0u ? mBodies[body - 1u].elevation : seaLevel;
+    if (body == 0u) {
+      return seaLevel;
+    }
+    if (const CWaterRiver* const river = River(body); river != nullptr) {
+      if (const std::optional<float> level = river->LevelAt(x, z)) {
+        return *level;
+      }
+    }
+    return mBodies[body - 1u].elevation;
   }
 
   float CWaterBodies::LevelOfVertex(
@@ -390,7 +518,30 @@ namespace moho
   ) const noexcept
   {
     const std::uint8_t body = BodyOfVertex(x, z);
-    return body != 0u ? mBodies[body - 1u].elevation : seaLevel;
+    if (body == 0u) {
+      return seaLevel;
+    }
+    if (const CWaterRiver* const river = River(body); river != nullptr) {
+      if (
+        const std::optional<float> level =
+          river->VertexLevel(std::clamp(x, 0, mVertexWidth - 1), std::clamp(z, 0, mVertexHeight - 1))
+      ) {
+        return *level;
+      }
+    }
+    return mBodies[body - 1u].elevation;
+  }
+
+  bool CWaterBodies::FlowAt(
+    const float x,
+    const float z,
+    float& fx,
+    float& fz
+  ) const noexcept
+  {
+    const std::uint8_t body = BodyOfCell(ClampedCell(x, CellWidth()), ClampedCell(z, CellHeight()));
+    const CWaterRiver* const river = River(body);
+    return river != nullptr && river->FlowAt(x, z, fx, fz);
   }
 
   float CWaterBodies::HighestLevel() const noexcept

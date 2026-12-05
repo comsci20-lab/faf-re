@@ -62,7 +62,7 @@ namespace moho
    */
   void CUnitAttackTargetTaskTypeInfo::Init()
   {
-    static_assert(sizeof(moho::CUnitAttackTargetTask) == 0x90, "moho::CUnitAttackTargetTask is 0x90 bytes on x86");
+    FAF_LAYOUT_ASSERT(sizeof(moho::CUnitAttackTargetTask) == 0x90, "moho::CUnitAttackTargetTask is 0x90 bytes on x86");
     size_ = sizeof(moho::CUnitAttackTargetTask);
     (void)gpg::BindRTypeLifecycleCallbacks(
       this,

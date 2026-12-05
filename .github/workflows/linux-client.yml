@@ -15,6 +15,7 @@ on:
       - "tools/difffuzz/**"
       - "cmake/**"
       - "dependencies/patches/**"
+      - "data/fafengine/modules/lua/ui/launcher/**" # faf_lua_tests runs the launcher's update Lua
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - ".github/workflows/linux-client.yml"
@@ -51,4 +52,6 @@ jobs:
       - run: cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/FafDependencies.cmake
       - run: cmake --preset linux-clang-x64-release-plain -DFAF_LINUX_CLIENT=ON
       - run: cmake --build --preset linux-clang-x64-release-plain --target faf_client faf_tests
+      # The release's package must run on glibc 2.34 (tools/release/linux/package.sh, issue #394).
+      - run: python3 tools/release/linux/elf_glibc_versions.py --max 2.34 --report build/linux-clang-x64-release-plain/faf_client
       - run: ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure -j 4 --timeout 600

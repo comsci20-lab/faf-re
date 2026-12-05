@@ -290,28 +290,28 @@ namespace moho
     bool mPlanted;                    // +0x8F
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mDispatchTask) == 0x50,
     "CUnitMeleeAttackTargetTask::mDispatchTask offset must be 0x50"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mTarget) == 0x5C,
     "CUnitMeleeAttackTargetTask::mTarget offset must be 0x5C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mTargetPosition) == 0x7C,
     "CUnitMeleeAttackTargetTask::mTargetPosition offset must be 0x7C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mDestination) == 0x88,
     "CUnitMeleeAttackTargetTask::mDestination offset must be 0x88"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mHasMobileTarget) == 0x8C,
     "CUnitMeleeAttackTargetTask::mHasMobileTarget offset must be 0x8C"
   );
 
-  static_assert(sizeof(CUnitMeleeAttackTargetTask) == 0x90, "CUnitMeleeAttackTargetTask size must be 0x90");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitMeleeAttackTargetTask) == 0x90, "CUnitMeleeAttackTargetTask size must be 0x90");
 
 } // namespace moho
 

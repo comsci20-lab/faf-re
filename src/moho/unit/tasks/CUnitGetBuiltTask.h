@@ -68,5 +68,5 @@ namespace moho
     ~CUnitGetBuiltTask() override;
   };
 
-  static_assert(sizeof(CUnitGetBuiltTask) == 0x30, "CUnitGetBuiltTask size must be 0x30");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitGetBuiltTask) == 0x30, "CUnitGetBuiltTask size must be 0x30");
 } // namespace moho

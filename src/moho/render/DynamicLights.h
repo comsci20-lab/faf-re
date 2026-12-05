@@ -13,6 +13,11 @@
 // shader's time) and fades out over its source's life. A half-resolution compute pass sums them per pixel from the
 // depth of terrain and opaque meshes, and a composite multiplies (1 + light) into the colour, so lit ground keeps
 // its own hue. Direct3D 12 and Vulkan only (it reads the bound depth target, as ren_Ao does).
+//
+// This is the simple tier of the engine's two effect-light systems. The other one, the Dynamic Lights option
+// (moho/render/lights, docs/DYNAMIC_LIGHTS.md), lights the world from an irradiance field with shadows, in the shaders
+// of the materials, on every render API. The two never run together: while that one is on (lights::Enabled) this one
+// collects and draws nothing.
 
 #include <cstdint>
 #include <map>
@@ -51,6 +56,21 @@ namespace moho
      * with the world view's viewport set, after the opaque meshes (and ambient occlusion), before effects and water.
      */
     void Render(const GeomCamera3& camera, int x, int y, int width, int height);
+
+    /** One of this frame's lights: aged, moved and faded, colour times strength. */
+    struct LitLight
+    {
+      float position[3];
+      float radius;
+      float color[3];
+      float weight; // what the strongest-first choice ranks by
+    };
+
+    /**
+     * This frame's lights within reach of `camera`, the strongest `limit` of them (unordered). Empty when there are
+     * none or no source is gathered (`ren_DynamicLights` and `ren_AtmosphereVolume` both off).
+     */
+    void Collect(const GeomCamera3& camera, std::size_t limit, std::vector<LitLight>& out) const;
 
     struct Light
     {
@@ -97,4 +117,13 @@ namespace moho
     std::vector<Light> mLights;
     int mLastTick = -1;
   };
+
+  class UserArmy;
+
+  /**
+   * Whether the player sees the place of a light (#514): a light out of sight must not glow in the fog or on the
+   * ground, as it would show a fight the fog of war hides. The rule of CWldTerrainRes's synced terrain: the focus
+   * army's vision or water vision, or an ally's; everything is seen without a focus army or with the fog of war off.
+   */
+  [[nodiscard]] bool LightPlaceVisible(const UserArmy* focusArmy, const float position[3]);
 } // namespace moho

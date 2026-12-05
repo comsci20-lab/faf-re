@@ -115,7 +115,7 @@ const char* MemBufferCharTypeInfo::GetName() const
  */
 void MemBufferCharTypeInfo::Init()
 {
-  static_assert(sizeof(gpg::MemBuffer<char>) == 0x10, "gpg::MemBuffer<char> is 0x10 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(gpg::MemBuffer<char>) == 0x10, "gpg::MemBuffer<char> is 0x10 bytes on x86");
   size_ = sizeof(gpg::MemBuffer<char>);
   gpg::RType::Init();
   Finish();
@@ -153,7 +153,7 @@ const char* MemBufferCharConstTypeInfo::GetName() const
  */
 void MemBufferCharConstTypeInfo::Init()
 {
-  static_assert(sizeof(gpg::MemBuffer<const char>) == 0x10, "gpg::MemBuffer<const char> is 0x10 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(gpg::MemBuffer<const char>) == 0x10, "gpg::MemBuffer<const char> is 0x10 bytes on x86");
   size_ = sizeof(gpg::MemBuffer<const char>);
   gpg::RType::Init();
   Finish();

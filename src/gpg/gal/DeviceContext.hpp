@@ -140,31 +140,34 @@ namespace gpg::gal
     fa::vector<Head> mHeads{};                // +0x24
   };
 
-  static_assert(offsetof(DeviceContext, mDeviceType) == 0x04, "DeviceContext::mDeviceType offset must be 0x04");
-  static_assert(offsetof(DeviceContext, mValidate) == 0x08, "DeviceContext::mValidate offset must be 0x08");
-  static_assert(offsetof(DeviceContext, mAdapter) == 0x0C, "DeviceContext::mAdapter offset must be 0x0C");
-  static_assert(offsetof(DeviceContext, mVSync) == 0x10, "DeviceContext::mVSync offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mDeviceType) == 0x04, "DeviceContext::mDeviceType offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mValidate) == 0x08, "DeviceContext::mValidate offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mAdapter) == 0x0C, "DeviceContext::mAdapter offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mVSync) == 0x10, "DeviceContext::mVSync offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(DeviceContext, mHWBasedInstancing) == 0x11,
     "DeviceContext::mHWBasedInstancing offset must be 0x11"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DeviceContext, mSupportsFloat16) == 0x12,
     "DeviceContext::mSupportsFloat16 offset must be 0x12"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DeviceContext, mVertexShaderProfile) == 0x14,
     "DeviceContext::mVertexShaderProfile offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DeviceContext, mPixelShaderProfile) == 0x18,
     "DeviceContext::mPixelShaderProfile offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(DeviceContext, mMaxPrimitiveCount) == 0x1C,
     "DeviceContext::mMaxPrimitiveCount offset must be 0x1C"
   );
-  static_assert(offsetof(DeviceContext, mMaxVertexCount) == 0x20, "DeviceContext::mMaxVertexCount offset must be 0x20");
-  static_assert(offsetof(DeviceContext, mHeads) == 0x24, "DeviceContext::mHeads offset must be 0x24");
-  static_assert(sizeof(DeviceContext) == 0x34, "DeviceContext size must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(DeviceContext, mMaxVertexCount) == 0x20,
+    "DeviceContext::mMaxVertexCount offset must be 0x20"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mHeads) == 0x24, "DeviceContext::mHeads offset must be 0x24");
+  FAF_LAYOUT_ASSERT(sizeof(DeviceContext) == 0x34, "DeviceContext size must be 0x34");
 } // namespace gpg::gal

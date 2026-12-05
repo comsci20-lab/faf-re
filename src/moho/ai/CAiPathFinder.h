@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -20,7 +21,7 @@ namespace moho
 
   using SRectList = fa::list<gpg::Rect2i>;
 
-  static_assert(sizeof(SRectList) == 0x0C, "SRectList size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SRectList) == 0x0C, "SRectList size must be 0x0C");
 
   /**
    * Runtime path-grid cell payload used by land path callbacks.
@@ -93,9 +94,22 @@ namespace moho
    * What it does:
    * Computes the octile-distance core term `max(|a|,|b|) + min(|a|,|b|) *
    * 0.41421354f` used by AI pathfinder heuristic lanes
-   * (`CAiPathFinder::GetHeuristicCost`).
+   * (`CAiPathFinder::GetHeuristicCost`). Inline: the path search's distance estimate calls it for every cell it
+   * opens, and the retail-math check (tools/difffuzz) calls it through this header.
    */
-  [[nodiscard]] float ComputeOctileDistanceCore(float a, float b) noexcept;
+  [[nodiscard]] inline float ComputeOctileDistanceCore(
+    const float a,
+    const float b
+  ) noexcept
+  {
+    float major = std::fabs(a);
+    float minor = std::fabs(b);
+    if (minor > major) {
+      std::swap(major, minor);
+    }
+
+    return major + minor * 0.41421354f;
+  }
 
   /**
    * Recovered request mode latch used by CAiPathFinder.
@@ -275,6 +289,15 @@ namespace moho
      */
     void GetResultCell(HPathCell* outCell) const override;
 
+    /// Engine addition (flow-field pathing): the goal, footprint and bounds this search's field depends on.
+    [[nodiscard]] bool GetFlowFieldKey(SFlowFieldKey& outKey) const override;
+
+    /// Engine addition (flow-field pathing): the footprint fit of `CanTraverseCell`, without other units.
+    [[nodiscard]] bool CanTraverseCellStatic(const SOCellPos& cellPos) const override;
+
+    /// Engine addition (flow-field pathing): the goal arm of `ShouldSearchRect` alone.
+    [[nodiscard]] bool ShouldSearchGoalRect(const gpg::Rect2i& rect) const override;
+
     /**
      * Address: 0x005ABED0 (FUN_005ABED0, Moho::CAiPathFinder::MemberDeserialize)
      *
@@ -298,16 +321,43 @@ namespace moho
      */
     void ClearRectHistory();
 
+    /**
+     * Engine addition: the bodies of `IsInBounds`, `GetHeuristicCost`, `IsGoalCandidateCell` and
+     * `ShouldSearchRect`, defined inline in CAiPathFinderSearch.h. The path queue calls these directly on every edge
+     * instead of through the vtable; the overrides call them too, so both give the same answer.
+     */
+    [[nodiscard]] inline bool SearchInBounds(const SOCellPos& toCell) const;
+
+    /**
+     * `SearchInBounds`' inputs read once: whether every cell passes, else the playable rect and the margin as the
+     * test compares them. The path queue reads this once per expanded cell instead of once per edge.
+     */
+    struct SSearchBounds
+    {
+      bool admitsAll;
+      float margin;
+      float x0;
+      float z0;
+      float x1;
+      float z1;
+
+      [[nodiscard]] inline bool Admits(const SOCellPos& toCell) const;
+    };
+    [[nodiscard]] inline SSearchBounds SearchBounds() const;
+    [[nodiscard]] inline float SearchHeuristic(const SOCellPos& cellPos) const;
+    [[nodiscard]] inline bool SearchIsGoalCell(const SOCellPos& cellPos) const;
+    [[nodiscard]] inline bool SearchWantsRect(const gpg::Rect2i& rect) const;
+
   private:
     void PushRectHistory(const gpg::Rect2i& rect);
     void UpdatePlayableRectGate();
-    [[nodiscard]] bool RectHistoryIntersects(const gpg::Rect2i& rect) const;
-    [[nodiscard]] static bool IsStrictRect(const gpg::Rect2i& rect);
-    [[nodiscard]] static bool CellInRectInclusiveExclusive(const SOCellPos& cellPos, const gpg::Rect2i& rect);
-    [[nodiscard]] static bool RectsOverlapStrict(const gpg::Rect2i& lhs, const gpg::Rect2i& rhs);
-    [[nodiscard]] static bool RectInsideRect(const gpg::Rect2i& inner, const gpg::Rect2i& outer);
-    [[nodiscard]] static gpg::Rect2i GoalOuterRect(const SAiNavigatorGoal& goal);
-    [[nodiscard]] static gpg::Rect2i GoalInnerRect(const SAiNavigatorGoal& goal);
+    [[nodiscard]] inline bool RectHistoryIntersects(const gpg::Rect2i& rect) const;
+    [[nodiscard]] inline static bool IsStrictRect(const gpg::Rect2i& rect);
+    [[nodiscard]] inline static bool CellInRectInclusiveExclusive(const SOCellPos& cellPos, const gpg::Rect2i& rect);
+    [[nodiscard]] inline static bool RectsOverlapStrict(const gpg::Rect2i& lhs, const gpg::Rect2i& rhs);
+    [[nodiscard]] inline static bool RectInsideRect(const gpg::Rect2i& inner, const gpg::Rect2i& outer);
+    [[nodiscard]] inline static gpg::Rect2i GoalOuterRect(const SAiNavigatorGoal& goal);
+    [[nodiscard]] inline static gpg::Rect2i GoalInnerRect(const SAiNavigatorGoal& goal);
     [[nodiscard]] static HPathCell LastPathCell(const SNavPath& path);
 
   public:
@@ -340,41 +390,47 @@ namespace moho
     std::uint32_t mMaxFootprintSpan;    // +0x78
   };
 
-  static_assert(sizeof(HPathCell) == 0x04, "HPathCell size must be 0x04");
-  static_assert(sizeof(CAiPathFinder) == 0x7C, "CAiPathFinder size must be 0x7C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(HPathCell) == 0x04, "HPathCell size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CAiPathFinder) == 0x7C, "CAiPathFinder size must be 0x7C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mGoalBoundaryFits) == 0x14,
     "CAiPathFinder::mGoalBoundaryFits offset must be 0x14"
   );
-  static_assert(offsetof(CAiPathFinder, mUnit) == 0x18, "CAiPathFinder::mUnit offset must be 0x18");
-  static_assert(offsetof(CAiPathFinder, mFootprint) == 0x1C, "CAiPathFinder::mFootprint offset must be 0x1C");
-  static_assert(offsetof(CAiPathFinder, mAltFootprint) == 0x20, "CAiPathFinder::mAltFootprint offset must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mUnit) == 0x18, "CAiPathFinder::mUnit offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mFootprint) == 0x1C, "CAiPathFinder::mFootprint offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mAltFootprint) == 0x20, "CAiPathFinder::mAltFootprint offset must be 0x20");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mPathLayerSelector) == 0x24,
     "CAiPathFinder::mPathLayerSelector offset must be 0x24"
   );
-  static_assert(offsetof(CAiPathFinder, mSim) == 0x28, "CAiPathFinder::mSim offset must be 0x28");
-  static_assert(offsetof(CAiPathFinder, mPathQueueProxy) == 0x2C, "CAiPathFinder::mPathQueueProxy offset must be 0x2C");
-  static_assert(offsetof(CAiPathFinder, mOGrid) == 0x30, "CAiPathFinder::mOGrid offset must be 0x30");
-  static_assert(offsetof(CAiPathFinder, mAnchorCell) == 0x34, "CAiPathFinder::mAnchorCell offset must be 0x34");
-  static_assert(offsetof(CAiPathFinder, mResultCell) == 0x38, "CAiPathFinder::mResultCell offset must be 0x38");
-  static_assert(offsetof(CAiPathFinder, mGoal) == 0x3C, "CAiPathFinder::mGoal offset must be 0x3C");
-  static_assert(offsetof(CAiPathFinder, mSearchType) == 0x60, "CAiPathFinder::mSearchType offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mSim) == 0x28, "CAiPathFinder::mSim offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathFinder, mPathQueueProxy) == 0x2C,
+    "CAiPathFinder::mPathQueueProxy offset must be 0x2C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mOGrid) == 0x30, "CAiPathFinder::mOGrid offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mAnchorCell) == 0x34, "CAiPathFinder::mAnchorCell offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mResultCell) == 0x38, "CAiPathFinder::mResultCell offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mGoal) == 0x3C, "CAiPathFinder::mGoal offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mSearchType) == 0x60, "CAiPathFinder::mSearchType offset must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mHasOccupancyMask) == 0x64,
     "CAiPathFinder::mHasOccupancyMask offset must be 0x64"
   );
-  static_assert(offsetof(CAiPathFinder, mHasPathResult) == 0x65, "CAiPathFinder::mHasPathResult offset must be 0x65");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathFinder, mHasPathResult) == 0x65,
+    "CAiPathFinder::mHasPathResult offset must be 0x65"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mRecentSearchRects) == 0x68,
     "CAiPathFinder::mRecentSearchRects offset must be 0x68"
   );
-  static_assert(offsetof(CAiPathFinder, mUseWholeMap) == 0x74, "CAiPathFinder::mUseWholeMap offset must be 0x74");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mUseWholeMap) == 0x74, "CAiPathFinder::mUseWholeMap offset must be 0x74");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mInsidePlayableRect) == 0x75,
     "CAiPathFinder::mInsidePlayableRect offset must be 0x75"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mMaxFootprintSpan) == 0x78,
     "CAiPathFinder::mMaxFootprintSpan offset must be 0x78"
   );

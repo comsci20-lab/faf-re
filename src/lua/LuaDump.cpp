@@ -52,10 +52,10 @@ namespace LuaPlus
       void* writerData;      // +0x08  DumpState::data
     };
 
-    static_assert(offsetof(DumpState, state) == 0x00, "DumpState::state must be at +0x00");
-    static_assert(offsetof(DumpState, write) == 0x04, "DumpState::write must be at +0x04");
-    static_assert(offsetof(DumpState, writerData) == 0x08, "DumpState::writerData must be at +0x08");
-    static_assert(sizeof(DumpState) == 0x0C, "DumpState size must be 0x0C");
+    FAF_LAYOUT_ASSERT(offsetof(DumpState, state) == 0x00, "DumpState::state must be at +0x00");
+    FAF_LAYOUT_ASSERT(offsetof(DumpState, write) == 0x04, "DumpState::write must be at +0x04");
+    FAF_LAYOUT_ASSERT(offsetof(DumpState, writerData) == 0x08, "DumpState::writerData must be at +0x08");
+    FAF_LAYOUT_ASSERT(sizeof(DumpState) == 0x0C, "DumpState size must be 0x0C");
 
     /// The four bytes every binary chunk opens with, and the same literal
     /// `LuaLoadSignature` (0x00928DE0) matches on the way back in. Lives at

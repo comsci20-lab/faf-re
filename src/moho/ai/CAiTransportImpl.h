@@ -63,10 +63,10 @@ namespace moho
     Wm3::Vec3f localPos; // +0x04
     float distSq;        // +0x10
   };
-  static_assert(sizeof(SAttachPoint) == 0x14, "SAttachPoint size must be 0x14");
-  static_assert(offsetof(SAttachPoint, index) == 0x00, "SAttachPoint::index offset must be 0x00");
-  static_assert(offsetof(SAttachPoint, localPos) == 0x04, "SAttachPoint::localPos offset must be 0x04");
-  static_assert(offsetof(SAttachPoint, distSq) == 0x10, "SAttachPoint::distSq offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SAttachPoint) == 0x14, "SAttachPoint size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SAttachPoint, index) == 0x00, "SAttachPoint::index offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SAttachPoint, localPos) == 0x04, "SAttachPoint::localPos offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SAttachPoint, distSq) == 0x10, "SAttachPoint::distSq offset must be 0x10");
 
   struct STransportPickUpInfo
   {
@@ -125,15 +125,15 @@ namespace moho
     std::uint8_t mHasSpace;         // +0x50
     std::uint8_t mUnknown51[0x07];  // +0x51
   };
-  static_assert(sizeof(STransportPickUpInfo) == 0x58, "STransportPickUpInfo size must be 0x58");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(STransportPickUpInfo) == 0x58, "STransportPickUpInfo size must be 0x58");
+  FAF_LAYOUT_ASSERT(
     offsetof(STransportPickUpInfo, mFallbackPos) == 0x00,
     "STransportPickUpInfo::mFallbackPos offset must be 0x00"
   );
-  static_assert(offsetof(STransportPickUpInfo, mOri) == 0x08, "STransportPickUpInfo::mOri offset must be 0x08");
-  static_assert(offsetof(STransportPickUpInfo, mPos) == 0x18, "STransportPickUpInfo::mPos offset must be 0x18");
-  static_assert(offsetof(STransportPickUpInfo, mUnits) == 0x28, "STransportPickUpInfo::mUnits offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mOri) == 0x08, "STransportPickUpInfo::mOri offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mPos) == 0x18, "STransportPickUpInfo::mPos offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mUnits) == 0x28, "STransportPickUpInfo::mUnits offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
     offsetof(STransportPickUpInfo, mHasSpace) == 0x50,
     "STransportPickUpInfo::mHasSpace offset must be 0x50"
   );
@@ -596,52 +596,61 @@ namespace moho
     fa::vector<SAttachPoint> mLaunchAttachPoints;        // +0x180
   };
 
-  static_assert(sizeof(CAiTransportImpl) == 0x190, "CAiTransportImpl size must be 0x190");
-  static_assert(offsetof(CAiTransportImpl, mUnit) == 0x0C, "CAiTransportImpl::mUnit offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiTransportImpl) == 0x190, "CAiTransportImpl size must be 0x190");
+  FAF_LAYOUT_ASSERT(offsetof(CAiTransportImpl, mUnit) == 0x0C, "CAiTransportImpl::mUnit offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mTeleportBeacon) == 0x10,
     "CAiTransportImpl::mTeleportBeacon offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mStagingPlatform) == 0x18,
     "CAiTransportImpl::mStagingPlatform offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mTeleportation) == 0x19,
     "CAiTransportImpl::mTeleportation offset must be 0x19"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mAttachpoints) == 0x1C,
     "CAiTransportImpl::mAttachpoints offset must be 0x1C"
   );
-  static_assert(offsetof(CAiTransportImpl, mNextGeneric) == 0x20, "CAiTransportImpl::mNextGeneric offset must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiTransportImpl, mNextGeneric) == 0x20,
+    "CAiTransportImpl::mNextGeneric offset must be 0x20"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mLaunchAttachIndex) == 0x24,
     "CAiTransportImpl::mLaunchAttachIndex offset must be 0x24"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mGenericOverflow) == 0x28,
     "CAiTransportImpl::mGenericOverflow offset must be 0x28"
   );
-  static_assert(offsetof(CAiTransportImpl, mStoredUnits) == 0x58, "CAiTransportImpl::mStoredUnits offset must be 0x58");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiTransportImpl, mStoredUnits) == 0x58,
+    "CAiTransportImpl::mStoredUnits offset must be 0x58"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mReservedBones) == 0xA8,
     "CAiTransportImpl::mReservedBones offset must be 0xA8"
   );
-  static_assert(offsetof(CAiTransportImpl, mPickupInfo) == 0xB8, "CAiTransportImpl::mPickupInfo offset must be 0xB8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiTransportImpl, mPickupInfo) == 0xB8,
+    "CAiTransportImpl::mPickupInfo offset must be 0xB8"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mWaitingFormation) == 0x110,
     "CAiTransportImpl::mWaitingFormation offset must be 0x110"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mPickupFacing) == 0x114,
     "CAiTransportImpl::mPickupFacing offset must be 0x114"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mGenericAttachPoints) == 0x120,
     "CAiTransportImpl::mGenericAttachPoints offset must be 0x120"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mLaunchAttachPoints) == 0x180,
     "CAiTransportImpl::mLaunchAttachPoints offset must be 0x180"
   );

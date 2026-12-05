@@ -301,6 +301,8 @@ foreach(_src IN LISTS FAF_SHELL_EVENT_TABLE_SOURCES)
     APPEND PROPERTY COMPILE_OPTIONS ${FAF_SHELL_EVENT_TABLE_OPTIONS})
 endforeach()
 add_dependencies(faf_client_objs faf_client_dxc faf_client_imaging faf_ffmpeg_build)
+# The in-game launcher's FAF sign-in and lobby (moho/app/OnlineLauncher.cpp; faf_online, cmake/FafPosix.cmake).
+target_link_libraries(faf_client_objs PUBLIC faf_online)
 target_link_libraries(faf_client_objs PUBLIC faf_sim_settings Wm3Headers zlib123 faf_monocypher faf_zstd
   FAudio-static SDL3::SDL3-static faf_imgui_sdl  # FAudio names its static target FAudio-static, with no alias
   faf_freetype faf_msdfgen faf_ffmpeg faf_netlink)
@@ -343,6 +345,9 @@ add_custom_command(TARGET faf_client POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/data/fafengine"
           "$<TARGET_FILE_DIR:faf_client>/fafengine"
   VERBATIM)
+# faf-re-lua.nx2, FAF UI Lua that faf-re ships until FAF releases it (cmake/FafLuaArchive.cmake).
+include("${PROJECT_SOURCE_DIR}/cmake/FafLuaArchive.cmake")
+faf_stage_fa_lua_archive(faf_client "${CMAKE_CURRENT_BINARY_DIR}")
 if(FAFRE_PLATFORM_MACOS) # MoltenVK and a source-built DXC: neither ships for macOS
   # The shader compiler: DXC v1.9.2609 (cmake/FafDependencies.cmake, dxc-source) built with DXC's own
   # settings (cmake/caches/PredefinedParams.cmake: SPIR-V on, no LLVM targets), the dxcompiler library

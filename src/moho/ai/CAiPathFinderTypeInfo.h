@@ -88,7 +88,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  static_assert(sizeof(CAiPathFinderTypeInfo) == 0x64, "CAiPathFinderTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiPathFinderTypeInfo) == 0x64, "CAiPathFinderTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCCD50 (FUN_00BCCD50, register_CAiPathFinderTypeInfo)

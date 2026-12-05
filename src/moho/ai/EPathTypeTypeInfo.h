@@ -58,7 +58,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(EPathTypeTypeInfo) == 0x78, "EPathTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EPathTypeTypeInfo) == 0x78, "EPathTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BCD270 (FUN_00BCD270, register_EPathTypeTypeInfo)

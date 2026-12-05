@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <vector>
 
 #include <Windows.h>
 
@@ -25,12 +26,55 @@ namespace moho
   int res_PrefetcherActivityDelay = 3; // 0x00F58DA4, seconds
   int res_AfterPrefetchDelay = 250;    // 0x00F58DA8, milliseconds
   bool res_SpewLoadSpam = false;       // 0x010A6394
+  // Engine addition. A 32-bit process has too little address space to keep files nobody uses.
+  int res_KeepSeconds = sizeof(void*) == 8 ? 120 : 0;
 } // namespace moho
 
 namespace
 {
   moho::ResourceManager* sResourceManager = nullptr;       // 0x010A6398
   std::once_flag sResourceManagerOnce;                     // 0x010A639C
+
+  moho::TConVar<int> gTConVar_res_KeepSeconds(
+    "res_KeepSeconds",
+    "Seconds a loaded texture, mesh or animation stays in memory after its last use, so the next use doesn't read it "
+    "again "
+    "(0: not at all).",
+    &moho::res_KeepSeconds
+  );
+
+  /** Engine addition (res_KeepSeconds): every resource loaded since the first RES_TrimKept, until it goes unused. */
+  struct KeptResource
+  {
+    std::shared_ptr<void> resource;
+    std::chrono::steady_clock::time_point used;
+  };
+
+  /** Never freed: the list is emptied by RES_DropKept, before what the resources need goes. */
+  struct KeptResources
+  {
+    std::mutex lock;
+    std::vector<KeptResource> entries;
+    std::chrono::steady_clock::time_point trimmed{};
+    bool active = false;
+  };
+
+  KeptResources& Kept()
+  {
+    static KeptResources* const kept = new KeptResources();
+    return *kept;
+  }
+
+  void KeepResource(
+    const std::shared_ptr<void>& resource
+  )
+  {
+    KeptResources& kept = Kept();
+    const std::lock_guard<std::mutex> guard(kept.lock);
+    if (kept.active && moho::res_KeepSeconds > 0) {
+      kept.entries.push_back(KeptResource{resource, std::chrono::steady_clock::now()});
+    }
+  }
 
   /**
    * Address: 0x00BC5AC0 (FUN_00BC5AC0, dynamic initializer for `gTConVar_res_SpewLoadSpam`)
@@ -409,8 +453,9 @@ namespace moho
       if (res_SpewLoadSpam) {
         gpg::Debugf("Prefetching %s resource from %s", record->mType->GetName(), record->mId.name.c_str());
       }
-      prefetch->mPrefetchData = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
+      std::shared_ptr<void> preloaded = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
       lock.lock();
+      prefetch->mPrefetchData = std::move(preloaded); // engine change: under the lock, IsPrefetched reads it
 
       if (record->mReloadPending) {
         record->mReloadPending = false;
@@ -421,6 +466,112 @@ namespace moho
 
       SleepUnlocked(lock, std::chrono::steady_clock::now() + std::chrono::milliseconds(res_AfterPrefetchDelay));
     }
+  }
+
+  namespace
+  {
+    /** Engine addition: the queue of PrefetchResourceSoon. Never freed: its worker may outlive the statics. */
+    struct SoonQueue
+    {
+      fa::deque<std::weak_ptr<PrefetchData>> queue;
+      fa::condition queued;
+      bool started = false;
+    };
+
+    SoonQueue& Soon()
+    {
+      static SoonQueue* const soon = new SoonQueue();
+      return *soon;
+    }
+  } // namespace
+
+  void ResourceManager::PreloadLocked(
+    const std::shared_ptr<PrefetchData>& prefetch,
+    fa::recursive_mutex::scoped_lock& lock
+  )
+  {
+    ResourceRecord* const record = prefetch->mRecord;
+    if (record->mLoading || record->mLoadFailed || prefetch->mPrefetchData) {
+      return;
+    }
+    prefetch->mResource = record->mResource.lock();
+    if (prefetch->mResource) {
+      return;
+    }
+    ResourceFactoryBase* const factory = FindFactory(record->mType);
+    record->mLoading = true;
+    lock.unlock();
+    std::shared_ptr<void> preloaded = factory->Preload(record->mId.name.c_str(), factory->mPrefetchType);
+    lock.lock();
+    prefetch->mPrefetchData = std::move(preloaded);
+    if (record->mReloadPending) {
+      record->mReloadPending = false;
+      prefetch->mPrefetchData.reset();
+    }
+    record->mLoading = false;
+    mLoadFinished.notify_all();
+  }
+
+  void ResourceManager::PrefetchSoonThread()
+  {
+    gpg::SetThreadName(0xFFFFFFFFu, "Prefetch soon thread.");
+    (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    SoonQueue& soon = Soon();
+    fa::recursive_mutex::scoped_lock lock(mLock);
+    while (mRunning) {
+      if (soon.queue.empty()) {
+        soon.queued.wait(lock);
+        continue;
+      }
+      const std::shared_ptr<PrefetchData> prefetch = soon.queue.front().lock();
+      soon.queue.pop_front();
+      if (prefetch) {
+        PreloadLocked(prefetch, lock);
+      }
+    }
+  }
+
+  PrefetchHandleBase ResourceManager::PrefetchResourceSoon(
+    const gpg::StrArg path,
+    const gpg::RType* const type
+  )
+  {
+    fa::recursive_mutex::scoped_lock lock(mLock);
+    const fa::string name = IsLiteralName(path) ? fa::string(path) : FindMountedFile(path);
+    if (name.empty()) {
+      return PrefetchHandleBase();
+    }
+    ResourceRecord& record = Record(mRecords.insert(ResourceRecord(name.c_str(), type)).first);
+    std::shared_ptr<PrefetchData> prefetch = record.mPrefetch.lock();
+    if (!prefetch) {
+      prefetch = std::shared_ptr<PrefetchData>(new PrefetchData(&record));
+      record.mPrefetch = prefetch;
+    }
+    if (const std::shared_ptr<void> resource = record.mResource.lock(); !resource && !prefetch->mPrefetchData) {
+      SoonQueue& soon = Soon();
+      soon.queue.push_back(prefetch);
+      if (soon.started) {
+        soon.queued.notify_all();
+      } else {
+        soon.started = true;
+        std::thread([this] {
+          PrefetchSoonThread();
+        }).detach();
+      }
+    }
+    return PrefetchHandleBase(prefetch);
+  }
+
+  bool ResourceManager::IsPrefetched(
+    const PrefetchHandleBase& handle
+  )
+  {
+    if (!handle.mPtr) {
+      return true;
+    }
+    fa::recursive_mutex::scoped_lock lock(mLock);
+    const ResourceRecord& record = *handle.mPtr->mRecord;
+    return handle.mPtr->mPrefetchData != nullptr || record.mLoadFailed || !record.mResource.expired();
   }
 
   /**
@@ -561,6 +712,8 @@ namespace moho
     record.mResource = resource;
     if (!resource) {
       record.mLoadFailed = true;
+    } else {
+      KeepResource(resource);
     }
     record.mLoading = false;
     --mLoadsInProgress;
@@ -585,6 +738,40 @@ namespace moho
       std::call_once(sResourceManagerOnce, &RES_EnsureResourceManager);
     }
     return sResourceManager;
+  }
+
+  void RES_TrimKept()
+  {
+    // Released outside the lock: a resource's destructor may come back here through another load.
+    std::vector<std::shared_ptr<void>> released;
+    KeptResources& kept = Kept();
+    const std::lock_guard<std::mutex> guard(kept.lock);
+    kept.active = true;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - kept.trimmed < std::chrono::seconds(1)) {
+      return;
+    }
+    kept.trimmed = now;
+    std::erase_if(kept.entries, [&](KeptResource& entry) {
+      if (entry.resource.use_count() > 1) {
+        entry.used = now;
+        return false;
+      }
+      if (now - entry.used <= std::chrono::seconds(res_KeepSeconds)) {
+        return false;
+      }
+      released.push_back(std::move(entry.resource));
+      return true;
+    });
+  }
+
+  void RES_DropKept()
+  {
+    std::vector<KeptResource> released;
+    KeptResources& kept = Kept();
+    const std::lock_guard<std::mutex> guard(kept.lock);
+    released.swap(kept.entries);
+    kept.active = false;
   }
 
   /**

@@ -76,7 +76,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::IFormationInstance*>) == 0x68,
     "RFastVectorType<Moho::IFormationInstance*> size must be 0x68"
   );

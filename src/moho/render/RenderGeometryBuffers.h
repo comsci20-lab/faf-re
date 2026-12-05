@@ -21,17 +21,17 @@ namespace moho
     void Reset() noexcept;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RenderGeometryBuffers, mVertexFormat) == 0x00,
     "RenderGeometryBuffers::mVertexFormat offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RenderGeometryBuffers, mVertexBuffer) == 0x08,
     "RenderGeometryBuffers::mVertexBuffer offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(RenderGeometryBuffers, mIndexBuffer) == 0x10,
     "RenderGeometryBuffers::mIndexBuffer offset must be 0x10"
   );
-  static_assert(sizeof(RenderGeometryBuffers) == 0x18, "RenderGeometryBuffers size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(RenderGeometryBuffers) == 0x18, "RenderGeometryBuffers size must be 0x18");
 } // namespace moho

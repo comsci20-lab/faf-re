@@ -1,0 +1,494 @@
+#pragma once
+
+// Engine addition, not in the shipped binary.
+//
+// HLSL for `ren_Weather` (Weather.h): rain, snow and storms drawn by the client.
+//  - `PrecipitationVS`/`PS`: instanced quads, one per drop or flake, in a box around the camera. Each particle's
+//    place is a hash of its index plus its fall since time 0, wrapped into the box, so particles keep their place in
+//    the world while the box follows the camera. Rain is a streak along the fall over a short exposure time, flakes
+//    are soft dots that sway; both keep at least a minimum width in pixels and fade at the box's edges and at
+//    strategic zoom. Depth-tested against the scene, so terrain and units hide what lies behind them.
+//  - `SurfaceCS` reads the scene depth: the ground's slope from neighbouring depths, its height against the map's
+//    heightfield (whether the pixel is ground or a unit), and a noise mask for puddles. It writes one packed colour
+//    and opacity per pixel: rain darkens the ground and fills puddles in flat spots with the sky's colour, snow covers
+//    upward-facing ground (less on units), a storm's lightning flashes, and rain dims the light. Wet ground is a
+//    physical layer: darker, and smoother (GGX: the sky mirrored by Fresnel, the sun's highlight), its slope taken
+//    from the heightfield; nothing is drawn under the water's surface.
+//  - `SurfaceCompositeVS`/`PS` blends the layers over the frame (alpha blending; alpha untouched), and
+//    `SurfaceSpecularPS` adds the reflected light.
+// The scene depth is the depth target bound when the dispatch runs (`readBoundDepth`), at t6; on Vulkan binding 10.
+
+namespace moho
+{
+  inline constexpr char kWeatherShaderSource[] = R"hlsl(
+cbuffer WeatherConstants : register(b0)
+{
+    row_major float4x4 ViewProjection;        // world to clip, for the particles
+    row_major float4x4 InverseViewProjection; // without the camera's position: world = p.xyz / p.w + Eye.xyz
+    float4 ViewRect;   // origin and size of the view, in target pixels
+    float4 Eye;        // camera position, then how far the particles show at strategic zoom (0..1)
+    float4 Box;        // particle box: lowest corner, then its size
+    float4 Fall;       // particle velocity (world units per second), then time in seconds
+    float4 Particle;   // kind (1 rain, 2 snow), smallest width in pixels, streak time (s), opacity
+    float4 Sun;        // direction towards the sun, then the lightning flash (0..1)
+    float4 SunColor;   // the sun's light, then wetness (0..1)
+    float4 Ambient;    // the ambient light, then snow cover (0..1)
+    float4 SkyTint;    // the sky's colour (display values), then how much the rain dims the light (0..1)
+    float4 Grid;       // heightfield width and depth, particles, the projection's vertical scale
+};
+
+RWStructuredBuffer<uint> SurfaceOut : register(u0);
+StructuredBuffer<uint> SurfaceIn : register(t0);
+StructuredBuffer<uint> TerrainHeights : register(t1); // two 16-bit samples per element, row by row
+// One cell per 2 world units: the ground's slope (x, z of its normal) and how far it lies under the land 4 units round
+// it, as half floats; built by FieldInfoCS when the heightfield changes.
+RWStructuredBuffer<uint2> FieldInfoOut : register(u1);
+StructuredBuffer<uint2> FieldInfo : register(t2);
+static const float kPi = 3.14159265;
+
+#ifdef __spirv__
+[[vk::binding(10, 0)]]
+#endif
+Texture2D<float> SceneDepth : register(t6);
+
+float3 Hash3(uint n)
+{
+    uint3 v = uint3(n * 1664525u + 1013904223u, n * 22695477u + 1u, n * 1103515245u + 12345u);
+    v ^= v >> 16;
+    v *= 0x7feb352du;
+    v ^= v >> 15;
+    v *= 0x846ca68bu;
+    v ^= v >> 16;
+    return float3(v & 0xFFFFFFu) / 16777216.0;
+}
+
+struct ParticleOut
+{
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+    float4 color : COLOR0;
+};
+
+ParticleOut Cull()
+{
+    ParticleOut o;
+    o.position = float4(2.0, 2.0, 2.0, 1.0); // outside the clip volume
+    o.uv = 0.0;
+    o.color = 0.0;
+    return o;
+}
+
+ParticleOut PrecipitationVS(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
+{
+    const float3 seed = Hash3(instanceId);
+    const float time = Fall.w;
+    const float size = Box.w;
+    float3 world = seed * size * 4.0 + Fall.xyz * time;
+    if (Particle.x > 1.5) {
+        // Flakes sway.
+        world.x += sin(time * 1.3 + seed.x * 40.0) * 0.4;
+        world.z += cos(time * 1.1 + seed.z * 40.0) * 0.4;
+    }
+    const float3 inBox = frac((world - Box.xyz) / size);
+    const float3 p = Box.xyz + inBox * size;
+    // Fade near the box's faces, where particles wrap round.
+    const float3 edge = min(inBox, 1.0 - inBox);
+    const float edgeFade = saturate(min(edge.x, min(edge.y, edge.z)) * 8.0);
+
+    const float4 a = mul(float4(p, 1.0), ViewProjection);
+    const float3 tail = (Particle.x > 1.5) ? p : p - Fall.xyz * Particle.z;
+    const float4 b = mul(float4(tail, 1.0), ViewProjection);
+    if (a.w <= 0.05 || b.w <= 0.05 || edgeFade <= 0.0) {
+        return Cull();
+    }
+    const float2 pixels = ViewRect.zw * 0.5;
+    const float2 sa = a.xy / a.w * pixels;
+    const float2 sb = b.xy / b.w * pixels;
+    float2 along = sb - sa;
+    const float length2 = dot(along, along);
+    along = length2 > 1.0e-4 ? along * rsqrt(length2) : float2(0.0, 1.0);
+    const float2 across = float2(-along.y, along.x);
+
+    // World size of a drop or flake, in pixels at its distance; at least the smallest width.
+    const float worldWidth = (Particle.x > 1.5) ? 0.09 : 0.02;
+    const float projected = worldWidth * pixels.y * Grid.w / a.w;
+    const float width = max(projected, Particle.y);
+    const float thin = saturate(projected / Particle.y); // particles thinner than a pixel are fainter
+
+    static const float2 corners[6] = {
+        float2(0.0, 0.0), float2(1.0, 0.0), float2(0.0, 1.0),
+        float2(0.0, 1.0), float2(1.0, 0.0), float2(1.0, 1.0),
+    };
+    const float2 c = corners[vertexId % 6];
+    float2 screen;
+    float depthW;
+    float depthZ;
+    if (Particle.x > 1.5) {
+        // A square flake round its centre.
+        screen = sa + (c.x - 0.5) * width * across + (c.y - 0.5) * width * along;
+        depthW = a.w;
+        depthZ = a.z;
+    } else {
+        // A streak from the head to the tail, one width wide, and half a width past each end.
+        const float2 head = sa - along * width * 0.5;
+        const float2 end = sb + along * width * 0.5;
+        screen = lerp(head, end, c.y) + (c.x - 0.5) * width * across;
+        depthW = lerp(a.w, b.w, c.y);
+        depthZ = lerp(a.z, b.z, c.y);
+    }
+    ParticleOut o;
+    o.position = float4(screen / pixels * depthW, depthZ, depthW);
+    o.uv = c;
+    const float3 lit = (Particle.x > 1.5) ? Ambient.rgb + SunColor.rgb * 0.6 : Ambient.rgb * 0.9 + SunColor.rgb * 0.25;
+    const float flash = Sun.w;
+    o.color = float4(saturate(lit + flash), Particle.w * edgeFade * Eye.w * lerp(0.35, 1.0, thin));
+    return o;
+}
+
+float4 PrecipitationPS(ParticleOut i) : SV_Target
+{
+    float shape;
+    if (Particle.x > 1.5) {
+        const float2 d = i.uv * 2.0 - 1.0;
+        shape = saturate(1.0 - dot(d, d));
+    } else {
+        shape = (1.0 - abs(i.uv.x * 2.0 - 1.0)) * saturate(min(i.uv.y, 1.0 - i.uv.y) * 4.0);
+    }
+    const float alpha = i.color.a * shape;
+    if (alpha <= 0.002) {
+        discard;
+    }
+    return float4(i.color.rgb, alpha);
+}
+
+// The sim's heightfield: one sample per world unit, raw heights in 1/128 units.
+float FieldHeight(int2 cell)
+{
+    cell = clamp(cell, int2(0, 0), int2(Grid.xy) - 1);
+    const uint index = (uint)cell.y * (uint)Grid.x + (uint)cell.x;
+    const uint pair = TerrainHeights[index >> 1];
+    return (float)(((index & 1) != 0) ? (pair >> 16) : (pair & 0xFFFF)) * 0.0078125;
+}
+
+float FieldHeightAt(float2 xz)
+{
+    const float2 base = floor(xz);
+    const float2 f = xz - base;
+    const int2 c = int2(base);
+    return lerp(lerp(FieldHeight(c), FieldHeight(c + int2(1, 0)), f.x), lerp(FieldHeight(c + int2(0, 1)), FieldHeight(c + int2(1, 1)), f.x), f.y);
+}
+
+uint2 FieldInfoSize()
+{
+    return uint2((uint)ceil(Grid.x * 0.5), (uint)ceil(Grid.y * 0.5));
+}
+
+[numthreads(8, 8, 1)]
+void FieldInfoCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = FieldInfoSize();
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    const float2 xz = float2(id.xy) * 2.0;
+    const float hx = FieldHeightAt(xz + float2(1.5, 0.0)) - FieldHeightAt(xz - float2(1.5, 0.0));
+    const float hz = FieldHeightAt(xz + float2(0.0, 1.5)) - FieldHeightAt(xz - float2(0.0, 1.5));
+    const float3 n = normalize(float3(-hx, 3.0, -hz));
+    const float centre = FieldHeightAt(xz);
+    const float around = (FieldHeightAt(xz + float2(4.0, 0.0)) + FieldHeightAt(xz - float2(4.0, 0.0)) +
+                          FieldHeightAt(xz + float2(0.0, 4.0)) + FieldHeightAt(xz - float2(0.0, 4.0))) * 0.25;
+    FieldInfoOut[id.y * size.x + id.x] = uint2(f32tof16(n.x) | (f32tof16(n.z) << 16), f32tof16(around - centre));
+}
+
+// The ground's normal (xyz) and hollowness (w) at a point, bilinear between the grid's cells.
+float4 FieldInfoAt(float2 xz)
+{
+    const uint2 size = FieldInfoSize();
+    const float2 at = xz * 0.5;
+    const float2 base = floor(at);
+    const float2 f = at - base;
+    const int2 c0 = clamp(int2(base), int2(0, 0), int2(size) - 1);
+    const int2 c1 = clamp(int2(base) + 1, int2(0, 0), int2(size) - 1);
+    const uint2 a = FieldInfo[c0.y * size.x + c0.x];
+    const uint2 b = FieldInfo[c0.y * size.x + c1.x];
+    const uint2 c = FieldInfo[c1.y * size.x + c0.x];
+    const uint2 d = FieldInfo[c1.y * size.x + c1.x];
+    const float3 va = float3(f16tof32(a.x), f16tof32(a.x >> 16), f16tof32(a.y));
+    const float3 vb = float3(f16tof32(b.x), f16tof32(b.x >> 16), f16tof32(b.y));
+    const float3 vc = float3(f16tof32(c.x), f16tof32(c.x >> 16), f16tof32(c.y));
+    const float3 vd = float3(f16tof32(d.x), f16tof32(d.x >> 16), f16tof32(d.y));
+    const float3 v = lerp(lerp(va, vb, f.x), lerp(vc, vd, f.x), f.y);
+    const float y = sqrt(saturate(1.0 - v.x * v.x - v.y * v.y));
+    return float4(normalize(float3(v.x, y, v.y)), v.z);
+}
+
+float3 ScenePosition(int2 pixel, float depth)
+{
+    const float2 local = (float2(pixel) + 0.5 - ViewRect.xy) / ViewRect.zw;
+    const float4 world = mul(float4(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0, depth, 1.0), InverseViewProjection);
+    return world.xyz / world.w + Eye.xyz;
+}
+
+float Noise2(float2 p)
+{
+    const float2 base = floor(p);
+    const float2 f = p - base;
+    const float2 w = f * f * (3.0 - 2.0 * f);
+    const int2 c = int2(base);
+    const float a = Hash3((uint)(c.x * 73856093) ^ (uint)(c.y * 19349663)).x;
+    const float b = Hash3((uint)((c.x + 1) * 73856093) ^ (uint)(c.y * 19349663)).x;
+    const float d = Hash3((uint)(c.x * 73856093) ^ (uint)((c.y + 1) * 19349663)).x;
+    const float e = Hash3((uint)((c.x + 1) * 73856093) ^ (uint)((c.y + 1) * 19349663)).x;
+    return lerp(lerp(a, b, w.x), lerp(d, e, w.x), w.y);
+}
+
+uint PackColor(float4 c)
+{
+    const uint4 v = (uint4)round(saturate(c) * 255.0);
+    return v.r | (v.g << 8) | (v.b << 16) | (v.a << 24);
+}
+
+float4 UnpackColor(uint v)
+{
+    return float4(v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, v >> 24) / 255.0;
+}
+
+// Layer `rgb` over what is kept so far with opacity `a`.
+void Layer(inout float3 add, inout float keep, float3 rgb, float a)
+{
+    add = add * (1.0 - a) + rgb * a;
+    keep *= 1.0 - a;
+}
+
+// The water's normal at `xz` under rain. Up close, each half-unit cell gets a drop in some cycles only (a cycle is
+// 0.8 to 1.4 s, its own per cell), of its own size; its ring is a short damped wave spreading out and fading, which
+// tilts the normal along the ring, so a drop shows as the reflection bending, not as a drawn circle. Further out,
+// where a ring is under a pixel, two layers of soft noise drifting slowly in opposite directions roughen the surface
+// a little: calm, with no pattern that jumps from frame to frame.
+float3 RainyWaterNormal(float2 xz, float near, out float roughness)
+{
+    float2 tilt = 0.0;
+    if (near > 0.0) {
+        const float2 cellCoord = xz / 0.55;
+        [unroll]
+        for (int oy = -1; oy <= 1; ++oy) {
+            [unroll]
+            for (int ox = -1; ox <= 1; ++ox) {
+                const int2 cell = int2(floor(cellCoord)) + int2(ox, oy);
+                const float3 r = Hash3((uint)(cell.x * 73856093) ^ (uint)(cell.y * 19349663));
+                const float period = 0.8 + r.z * 0.6;
+                const float phase = Fall.w / period + r.x;
+                const float cycle = floor(phase);
+                const float3 q = Hash3((uint)(cell.x * 83492791) ^ (uint)(cell.y * 2654435761u) ^ (uint)cycle * 97u);
+                if (q.z < 0.45) {
+                    const float age = phase - cycle;
+                    const float2 centreAt = (float2(cell) + 0.15 + q.xy * 0.7) * 0.55;
+                    const float2 offset = xz - centreAt;
+                    const float d = max(length(offset), 1.0e-4);
+                    const float x = (d - age * (0.25 + q.x * 0.3)) / 0.04;
+                    const float slope = sin(x * 3.0) * exp(-x * x) * (1.0 - age) * (1.0 - age) * 0.6;
+                    tilt += offset / d * slope;
+                }
+            }
+        }
+        tilt *= near;
+    }
+    const float2 drift = float2(0.35, 0.2) * Fall.w;
+    const float2 soft = float2(Noise2(xz / 0.9 + drift) - Noise2(xz / 0.9 - drift + 23.0),
+                               Noise2(xz / 0.9 + drift.yx + 51.0) - Noise2(xz / 0.9 - drift.yx + 7.0));
+    tilt += soft * 0.08 * (1.0 - near);
+    roughness = lerp(0.05, 0.1, 1.0 - near);
+    return normalize(float3(tilt.x, 1.0, tilt.y));
+}
+
+// Light the water reflects towards the camera: the sky (brighter towards the horizon) by Fresnel, and the sun's
+// highlight (GGX), through the normal `n`.
+float3 WaterReflection(float3 n, float3 view, float roughness)
+{
+    const float nv = max(dot(n, view), 1.0e-3);
+    const float fresnel = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+    const float3 reflected = reflect(-view, n);
+    // An overcast sky (the map's horizon colour, greyed), darker towards the zenith.
+    const float3 sky = lerp(SkyTint.rgb, dot(SkyTint.rgb, float3(0.3, 0.59, 0.11)), 0.6) * lerp(0.9, 0.5, saturate(reflected.y));
+    const float a2 = roughness * roughness * roughness * roughness;
+    const float3 h = normalize(Sun.xyz + view);
+    const float nl = saturate(dot(n, Sun.xyz));
+    const float nh = saturate(dot(n, h));
+    const float d = a2 / (kPi * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+    const float sunF = 0.02 + 0.98 * pow(1.0 - saturate(dot(view, h)), 5.0);
+    return sky * fresnel + SunColor.rgb * 2.5 * min(d * sunF * nl / max(4.0 * nv, 1.0e-3), 4.0);
+}
+
+[numthreads(8, 8, 1)]
+void SurfaceCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)ViewRect.z || id.y >= (uint)ViewRect.w) {
+        return;
+    }
+    const int2 pixel = int2(ViewRect.xy) + int2(id.xy);
+    const int2 last = int2(ViewRect.xy + ViewRect.zw) - 1;
+    const float depth = SceneDepth.Load(int3(pixel, 0));
+    const bool sky = depth <= 0.0 || depth >= 1.0;
+
+    float3 add = 0.0;
+    float keep = 1.0;
+    float3 spec = 0.0; // light the wet surface reflects, added after the layers
+    const float wet = SunColor.w;
+    const float snow = Ambient.w;
+    if (!sky) {
+        const float3 p = ScenePosition(pixel, depth);
+        // The slope from the nearer of each pair of neighbours, so an edge does not bend it.
+        const int2 left = int2(max(pixel.x - 1, (int)ViewRect.x), pixel.y);
+        const int2 right = int2(min(pixel.x + 1, last.x), pixel.y);
+        const int2 up = int2(pixel.x, max(pixel.y - 1, (int)ViewRect.y));
+        const int2 down = int2(pixel.x, min(pixel.y + 1, last.y));
+        const float dl = SceneDepth.Load(int3(left, 0));
+        const float dr = SceneDepth.Load(int3(right, 0));
+        const float du = SceneDepth.Load(int3(up, 0));
+        const float dd = SceneDepth.Load(int3(down, 0));
+        const float3 px = abs(dr - depth) < abs(dl - depth) ? ScenePosition(right, dr) - p : p - ScenePosition(left, dl);
+        const float3 py = abs(dd - depth) < abs(du - depth) ? ScenePosition(down, dd) - p : p - ScenePosition(up, du);
+        float3 n = normalize(cross(py, px));
+        if (n.y < 0.0) {
+            n = -n;
+        }
+        const bool inside = p.x >= 0.0 && p.z >= 0.0 && p.x <= Grid.x - 1.0 && p.z <= Grid.y - 1.0;
+        const float ground = inside ? saturate(1.0 - (p.y - FieldHeightAt(p.xz) - 0.4) * 0.5) : 1.0;
+        // Ground takes its slope from the heightfield (smooth across the terrain mesh's triangles, which the depth
+        // shows as facets); units keep the depth's.
+        const float4 fieldInfo = inside ? FieldInfoAt(p.xz) : float4(0.0, 1.0, 0.0, 0.0);
+        if (inside) {
+            n = normalize(lerp(n, fieldInfo.xyz, ground));
+        }
+        const float facing = saturate(n.y);
+        // Water (the sea, lakes) is drawn after this pass, and shows the bed through it: nothing below its surface.
+        const bool dry = p.y < Box.x + 0.05;
+        const float3 view = normalize(Eye.xyz - p);
+        const float distance = length(Eye.xyz - p);
+
+        if (wet > 0.0 && !dry) {
+            // Wet soil soaks up water and darkens; painted metal hardly does.
+            Layer(add, keep, 0.0, wet * lerp(0.1, 0.38, ground) * facing);
+
+            // A water film makes the surface smoother: GGX with the roughness falling as it gets wetter, a water F0
+            // of 0.02, the sky mirrored by Fresnel and the sun's highlight. Fine bumps from a noise tilt the normal a
+            // little, so the highlight glistens instead of lying as one sheet.
+            const float roughness = lerp(0.6, lerp(0.3, 0.14, ground), wet);
+            // The bumps fade out by 120 units away, where they would be smaller than a pixel and turn to noise.
+            const float bumpReach = saturate((120.0 - distance) / 60.0);
+            const float2 bump = float2(Noise2(p.xz / 0.35) - 0.5, Noise2(p.xz / 0.35 + 13.0) - 0.5) * 0.4 * bumpReach;
+            const float3 nm = normalize(float3(n.x + bump.x, n.y, n.z + bump.y));
+            const float a2 = roughness * roughness * roughness * roughness;
+            const float3 h = normalize(Sun.xyz + view);
+            const float nl = saturate(dot(nm, Sun.xyz));
+            const float nv = max(dot(nm, view), 1.0e-3);
+            const float nh = saturate(dot(nm, h));
+            const float vh = saturate(dot(view, h));
+            const float d = a2 / (kPi * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+            const float k = roughness * roughness * 0.5;
+            const float g = (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k));
+            const float f = 0.02 + 0.98 * pow(1.0 - vh, 5.0);
+            const float3 sunSpec = SunColor.rgb * 2.5 * (d * g * f / max(4.0 * nv, 1.0e-3));
+            // Far ground is seen at a grazing angle, where Fresnel mirrors nearly all the sky: the mirror is capped and
+            // fades past 150 units, so distant land stays land. Under rain the sky it mirrors is overcast grey.
+            const float far = saturate((260.0 - distance) / 110.0);
+            const float envF = min((0.02 + 0.98 * pow(1.0 - nv, 5.0)) * (1.0 - roughness), 0.2);
+            const float3 overcast = dot(SkyTint.rgb, float3(0.3, 0.59, 0.11)) * 0.7;
+            spec += (sunSpec * far + overcast * envF * lerp(0.1, 1.0, far)) * wet * facing * facing;
+
+            // Puddles: only in real hollows (ground lower than the land 4 units round it), small, near the camera.
+            const float hollow = fieldInfo.w;
+            const float mask = Noise2(p.xz / 1.4) * 0.6 + Noise2(p.xz / 0.5 + 17.0) * 0.4;
+            const float level = hollow * 5.0 + mask * 0.6 - (1.0 - 0.18 * wet);
+            // Within about 150 units: further out a puddle mirrors the bright sky at a grazing angle and reads as a
+            // pale patch on the hills.
+            const float puddleReach = saturate((150.0 - distance) / 50.0);
+            const float puddle = saturate(level * 12.0) * saturate((facing - 0.93) / 0.04) * ground * puddleReach;
+            if (puddle > 0.0) {
+                // Standing water: the soil under it darker, the sky and sun mirrored through the rain's ripples.
+                Layer(add, keep, 0.0, puddle * 0.3);
+                float waterRoughness;
+                const float3 waterNormal = RainyWaterNormal(p.xz, saturate((40.0 - distance) / 15.0), waterRoughness);
+                spec += WaterReflection(waterNormal, view, waterRoughness) * puddle;
+            }
+        }
+        if (snow > 0.0 && !dry) {
+            const float3 snowLight = saturate(0.62 + Ambient.rgb * 0.25 + SunColor.rgb * saturate(dot(n, Sun.xyz)) * 0.35);
+            // Patchy on every scale, so the ground's own detail still shows through; a wide slope ramp.
+            const float drift = Noise2(p.xz / 9.0) * 0.45 + Noise2(p.xz / 2.7 + 31.0) * 0.35 + Noise2(p.xz / 0.8 + 7.0) * 0.2;
+            const float cover = saturate((facing - 0.35) / 0.55) * snow * lerp(0.4, 0.75, ground) *
+                                saturate(drift * 1.6 - 0.15);
+            Layer(add, keep, snowLight, saturate(cover));
+        }
+    }
+    // The rain's dimmer light and the lightning's flash, over everything, sky included.
+    Layer(add, keep, 0.0, SkyTint.w);
+    Layer(add, keep, 1.0, Sun.w * 0.35);
+
+    const float opacity = 1.0 - keep;
+    const float3 colour = opacity > 1.0e-4 ? add / opacity : 0.0;
+    const uint index = id.y * (uint)ViewRect.z + id.x;
+    SurfaceOut[index * 2] = PackColor(float4(colour, opacity));
+    // The added light, in halves (0 to 2): the composite's second draw adds it.
+    SurfaceOut[index * 2 + 1] = PackColor(float4(saturate(spec * 0.5), 1.0));
+}
+
+// After the water: where a pixel's view ray meets the water's surface (Box.x) before the scene behind it, the rain's
+// ripples and glitter on it, as added light only.
+[numthreads(8, 8, 1)]
+void WaterRainCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)ViewRect.z || id.y >= (uint)ViewRect.w) {
+        return;
+    }
+    const int2 pixel = int2(ViewRect.xy) + int2(id.xy);
+    const float depth = SceneDepth.Load(int3(pixel, 0));
+    const bool sky = depth <= 0.0 || depth >= 1.0;
+    const float3 target = ScenePosition(pixel, sky ? 0.5 : depth);
+    const float3 dir = normalize(target - Eye.xyz);
+    float3 light = 0.0;
+    if (Box.x > -1.0e8 && dir.y < -1.0e-4 && Eye.y > Box.x) {
+        const float tWater = (Box.x - Eye.y) / dir.y;
+        if (sky || tWater < length(target - Eye.xyz)) {
+            const float3 p = Eye.xyz + dir * tWater;
+            const float distance = tWater;
+            float roughness;
+            const float3 n = RainyWaterNormal(p.xz, saturate((40.0 - distance) / 15.0), roughness);
+            const float3 flat = WaterReflection(float3(0.0, 1.0, 0.0), -dir, roughness);
+            // Only what the rain adds over the calm surface the water shader drew (its own reflection stays).
+            light = max(WaterReflection(n, -dir, roughness) - flat, 0.0) * SunColor.w * saturate((900.0 - distance) / 400.0);
+        }
+    }
+    const uint index = id.y * (uint)ViewRect.z + id.x;
+    SurfaceOut[index * 2] = 0u;
+    SurfaceOut[index * 2 + 1] = PackColor(float4(saturate(light * 0.5), 1.0));
+}
+
+float4 SurfaceCompositeVS(uint vertexId : SV_VertexID) : SV_Position
+{
+    const float2 corner = float2((vertexId << 1) & 2, vertexId & 2);
+    return float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+
+float4 SurfaceCompositePS(float4 position : SV_Position) : SV_Target
+{
+    const int2 local = clamp(int2(floor(position.xy) - ViewRect.xy), int2(0, 0), int2(ViewRect.zw) - 1);
+    const float4 c = UnpackColor(SurfaceIn[(local.y * (uint)ViewRect.z + local.x) * 2]);
+    if (c.a <= 0.0) {
+        discard;
+    }
+    return c;
+}
+
+// The second draw, additive: the reflected light.
+float4 SurfaceSpecularPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 local = clamp(int2(floor(position.xy) - ViewRect.xy), int2(0, 0), int2(ViewRect.zw) - 1);
+    const float3 light = UnpackColor(SurfaceIn[(local.y * (uint)ViewRect.z + local.x) * 2 + 1]).rgb * 2.0;
+    if (max(light.r, max(light.g, light.b)) <= 0.0) {
+        discard;
+    }
+    return float4(light, 1.0);
+}
+)hlsl";
+} // namespace moho

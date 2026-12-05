@@ -66,16 +66,16 @@ namespace moho
     void SetBit(std::uint32_t bitIndex, bool enabled);
   };
 
-  static_assert(offsetof(SBitStorage32, mBitCount) == 0x00, "SBitStorage32::mBitCount offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SBitStorage32, mBitCount) == 0x00, "SBitStorage32::mBitCount offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
     offsetof(SBitStorage32, mReservedWordBase) == 0x04,
     "SBitStorage32::mReservedWordBase offset must be 0x04"
   );
-  static_assert(offsetof(SBitStorage32, mWords) == 0x08, "SBitStorage32::mWords offset must be 0x08");
-  static_assert(offsetof(SBitStorage32, mWordsEnd) == 0x0C, "SBitStorage32::mWordsEnd offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SBitStorage32, mWords) == 0x08, "SBitStorage32::mWords offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SBitStorage32, mWordsEnd) == 0x0C, "SBitStorage32::mWordsEnd offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(SBitStorage32, mWordsCapacityEnd) == 0x10,
     "SBitStorage32::mWordsCapacityEnd offset must be 0x10"
   );
-  static_assert(sizeof(SBitStorage32) == 0x14, "SBitStorage32 size must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(SBitStorage32) == 0x14, "SBitStorage32 size must be 0x14");
 } // namespace moho

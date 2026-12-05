@@ -120,37 +120,46 @@ namespace moho
     CUnitCommandQueue* mCommandQueue;            // +0x94
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTICommandIssueData, nextCommandId) == 0x00,
     "SSTICommandIssueData::nextCommandId offset must be 0x00"
   );
-  static_assert(offsetof(SSTICommandIssueData, mIndex) == 0x08, "SSTICommandIssueData::mIndex offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, mIndex) == 0x08, "SSTICommandIssueData::mIndex offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTICommandIssueData, mCommandType) == 0x0C,
     "SSTICommandIssueData::mCommandType offset must be 0x0C"
   );
-  static_assert(offsetof(SSTICommandIssueData, mTarget) == 0x10, "SSTICommandIssueData::mTarget offset must be 0x10");
-  static_assert(offsetof(SSTICommandIssueData, mTarget2) == 0x24, "SSTICommandIssueData::mTarget2 offset must be 0x24");
-  static_assert(offsetof(SSTICommandIssueData, mOri) == 0x3C, "SSTICommandIssueData::mOri offset must be 0x3C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SSTICommandIssueData, mTarget) == 0x10,
+    "SSTICommandIssueData::mTarget offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SSTICommandIssueData, mTarget2) == 0x24,
+    "SSTICommandIssueData::mTarget2 offset must be 0x24"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, mOri) == 0x3C, "SSTICommandIssueData::mOri offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTICommandIssueData, mBlueprint) == 0x50,
     "SSTICommandIssueData::mBlueprint offset must be 0x50"
   );
-  static_assert(offsetof(SSTICommandIssueData, mCells) == 0x58, "SSTICommandIssueData::mCells offset must be 0x58");
-  static_assert(offsetof(SSTICommandIssueData, unk70) == 0x70, "SSTICommandIssueData::unk70 offset must be 0x70");
-  static_assert(offsetof(SSTICommandIssueData, unk74) == 0x74, "SSTICommandIssueData::unk74 offset must be 0x74");
-  static_assert(offsetof(SSTICommandIssueData, mObject) == 0x78, "SSTICommandIssueData::mObject offset must be 0x78");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, mCells) == 0x58, "SSTICommandIssueData::mCells offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, unk70) == 0x70, "SSTICommandIssueData::unk70 offset must be 0x70");
+  FAF_LAYOUT_ASSERT(offsetof(SSTICommandIssueData, unk74) == 0x74, "SSTICommandIssueData::unk74 offset must be 0x74");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SSTICommandIssueData, mObject) == 0x78,
+    "SSTICommandIssueData::mObject offset must be 0x78"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTICommandIssueData, mLuaState) == 0x8C,
     "SSTICommandIssueData::mLuaState offset must be 0x8C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTICommandIssueData, mUnitCommand) == 0x90,
     "SSTICommandIssueData::mUnitCommand offset must be 0x90"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTICommandIssueData, mCommandQueue) == 0x94,
     "SSTICommandIssueData::mCommandQueue offset must be 0x94"
   );
-  static_assert(sizeof(SSTICommandIssueData) == 0x98, "SSTICommandIssueData size must be 0x98");
+  FAF_LAYOUT_ASSERT(sizeof(SSTICommandIssueData) == 0x98, "SSTICommandIssueData size must be 0x98");
 } // namespace moho

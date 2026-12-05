@@ -300,18 +300,27 @@ namespace moho
     EntitySetTemplate<Entity> mMembership;
   };
 
-  static_assert(sizeof(CUnitPatrolTask) == 0xF0, "CUnitPatrolTask size must be 0xF0");
-  static_assert(offsetof(CUnitPatrolTask, mDispatch) == 0x50, "CUnitPatrolTask::mDispatch offset must be 0x50");
-  static_assert(offsetof(CUnitPatrolTask, mBoundCommand) == 0x54, "CUnitPatrolTask::mBoundCommand offset must be 0x54");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitPatrolTask) == 0xF0, "CUnitPatrolTask size must be 0xF0");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mDispatch) == 0x50, "CUnitPatrolTask::mDispatch offset must be 0x50");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitPatrolTask, mBoundCommand) == 0x54,
+    "CUnitPatrolTask::mBoundCommand offset must be 0x54"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitPatrolTask, mFormationInstance) == 0x58,
     "CUnitPatrolTask::mFormationInstance offset must be 0x58"
   );
-  static_assert(offsetof(CUnitPatrolTask, mGoal) == 0x5C, "CUnitPatrolTask::mGoal offset must be 0x5C");
-  static_assert(offsetof(CUnitPatrolTask, mMoving) == 0x80, "CUnitPatrolTask::mMoving offset must be 0x80");
-  static_assert(offsetof(CUnitPatrolTask, mNavStalled) == 0x81, "CUnitPatrolTask::mNavStalled offset must be 0x81");
-  static_assert(offsetof(CUnitPatrolTask, mInFormation) == 0x82, "CUnitPatrolTask::mInFormation offset must be 0x82");
-  static_assert(offsetof(CUnitPatrolTask, mSearchBox) == 0x84, "CUnitPatrolTask::mSearchBox offset must be 0x84");
-  static_assert(offsetof(CUnitPatrolTask, mTickCounter) == 0xC0, "CUnitPatrolTask::mTickCounter offset must be 0xC0");
-  static_assert(offsetof(CUnitPatrolTask, mMembership) == 0xC8, "CUnitPatrolTask::mMembership offset must be 0xC8");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mGoal) == 0x5C, "CUnitPatrolTask::mGoal offset must be 0x5C");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mMoving) == 0x80, "CUnitPatrolTask::mMoving offset must be 0x80");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mNavStalled) == 0x81, "CUnitPatrolTask::mNavStalled offset must be 0x81");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitPatrolTask, mInFormation) == 0x82,
+    "CUnitPatrolTask::mInFormation offset must be 0x82"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mSearchBox) == 0x84, "CUnitPatrolTask::mSearchBox offset must be 0x84");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitPatrolTask, mTickCounter) == 0xC0,
+    "CUnitPatrolTask::mTickCounter offset must be 0xC0"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mMembership) == 0xC8, "CUnitPatrolTask::mMembership offset must be 0xC8");
 } // namespace moho

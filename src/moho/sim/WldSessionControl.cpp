@@ -11,8 +11,10 @@
 
 #include "moho/render/GpuPathSettings.h"
 #include "moho/render/SkyDome.h"
+#include "moho/resource/ResourceManager.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/CWldMap.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/sim/STIMap.h"
 
 namespace moho
@@ -350,7 +352,7 @@ namespace moho
       }
       sEarlySim.language = language;
 
-      FAF_BeginSession(sessionInfo->mIsReplay);
+      FAF_BeginSession(sessionInfo->mIsReplay, moho::FAF_SessionScenarioText(*sessionInfo));
       fa::auto_ptr<gpg::Stream> replayStream(nullptr);
       if (sessionInfo->mIsBeingRecorded) {
         const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
@@ -508,7 +510,7 @@ namespace moho
       // patches the sim applies - before the replay sink records it and before
       // the driver creates the sim.
       if (!simStartedEarly) {
-        FAF_BeginSession(sessionInfo->mIsReplay);
+        FAF_BeginSession(sessionInfo->mIsReplay, moho::FAF_SessionScenarioText(*sessionInfo));
       }
 
       // The replay sink, when this session records one. A sink that cannot be
@@ -607,6 +609,11 @@ namespace moho
             wldSession->mWldMap->mTerrainRes->mMap != nullptr
           ) {
             heights = wldSession->mWldMap->mTerrainRes->mMap->mHeightField.get();
+          }
+          // What a lockstep client does when its sim is made (Sim_Create_exxt's client half): the range rings' and
+          // vision circles' heights from the map, and those renderers' init. This client makes no sim.
+          if (heights != nullptr && sMapHeightsRenderHook != nullptr) {
+            sMapHeightsRenderHook(*heights);
           }
           // Plan WP2.6: what the loaded rules hold goes to the server before the driver says the game is loaded.
           const fa::string& gameMods = sessionInfo->mLaunchInfo->mGameMods;
@@ -815,6 +822,43 @@ namespace moho
      * session info, runs the loader's teardown callbacks, and finally tells the
      * client manager that this client has finished loading.
      */
+    /**
+     * Engine addition (the launcher's background battle): whether the user interface asks the load to wait before it
+     * switches to the game's interface. The launcher is built over a loading battle in the user Lua state, and the
+     * switch rebuilds the whole UI in the session's state, so while the player has a dialog open or is typing there
+     * the launcher's `FafreHoldLoadEnd()` answers true and the session waits (the sim not started), for at most
+     * `kMaxHoldSeconds` per session. No such global, or a script error, holds nothing.
+     */
+    [[nodiscard]] bool UiHoldsLoadEnd()
+    {
+      constexpr double kMaxHoldSeconds = 90.0;
+      static const CWldSession* sHeldFor = nullptr;
+      static std::chrono::steady_clock::time_point sHeldSince{};
+      const auto now = std::chrono::steady_clock::now();
+      if (sHeldFor != gActiveWldSession) {
+        sHeldFor = gActiveWldSession;
+        sHeldSince = now;
+      }
+      if (std::chrono::duration<double>(now - sHeldSince).count() > kMaxHoldSeconds) {
+        return false;
+      }
+      LuaPlus::LuaState* const state = USER_GetLuaState();
+      if (state == nullptr) {
+        return false;
+      }
+      try {
+        const LuaPlus::LuaObject hold = state->GetGlobal("FafreHoldLoadEnd"); // a raw read: no strict-globals error
+        if (!hold.IsFunction()) {
+          return false;
+        }
+        LuaPlus::LuaFunction<bool> holdFn(hold);
+        return holdFn();
+      } catch (const std::exception& error) {
+        gpg::Warnf("FafreHoldLoadEnd: %s", error.what());
+      } catch (...) {}
+      return false;
+    }
+
     void WLD_DoInitializing(
       bool* const outContinue
     )
@@ -825,6 +869,9 @@ namespace moho
           *outContinue = false;
         }
         gWldFrameAction = EWldFrameAction::Exit;
+        return;
+      }
+      if (UiHoldsLoadEnd()) {
         return;
       }
 
@@ -1164,6 +1211,7 @@ namespace moho
     if (CWldSessionLoaderImpl* const loader = GetWldSessionLoader(); loader != nullptr) {
       loader->Update();
     }
+    RES_TrimKept();
 
     for (;;) {
       bool continueDispatch = false;
@@ -1317,6 +1365,7 @@ namespace moho
     gActiveWldSession = nullptr;
     gWldFrameAction = EWldFrameAction::Inactive;
     sSimDriver.reset();
+    RES_DropKept(); // engine addition (res_KeepSeconds)
   }
 
   /**

@@ -53,5 +53,5 @@ namespace moho
    */
   void register_EAiTargetTypeTypeInfo();
 
-  static_assert(sizeof(EAiTargetTypeTypeInfo) == 0x78, "EAiTargetTypeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EAiTargetTypeTypeInfo) == 0x78, "EAiTargetTypeTypeInfo size must be 0x78");
 } // namespace moho

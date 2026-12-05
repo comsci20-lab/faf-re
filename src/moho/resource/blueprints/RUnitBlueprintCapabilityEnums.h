@@ -47,8 +47,8 @@ namespace moho
     RULEUTC_CloakToggle = 256,
   };
 
-  static_assert(sizeof(ERuleBPUnitCommandCaps) == 0x4, "ERuleBPUnitCommandCaps size must be 0x4");
-  static_assert(sizeof(ERuleBPUnitToggleCaps) == 0x4, "ERuleBPUnitToggleCaps size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(ERuleBPUnitCommandCaps) == 0x4, "ERuleBPUnitCommandCaps size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(ERuleBPUnitToggleCaps) == 0x4, "ERuleBPUnitToggleCaps size must be 0x4");
   static_assert(RULEUCC_None == 0, "RULEUCC_None value must be 0");
   static_assert(RULEUCC_Move == 1, "RULEUCC_Move value must be 1");
   static_assert(RULEUCC_CallTransport == 0x200, "RULEUCC_CallTransport value must be 0x200");

@@ -6,8 +6,12 @@
 #include <cstddef>
 #include <limits>
 
+#include "moho/console/CConCommand.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
+
+#include <utility>
+#include <vector>
 
 namespace moho
 {
@@ -15,6 +19,35 @@ namespace moho
   extern int ren_ClipDecalLevel;
   extern float ren_ShoreErrorCoeff;
   extern float ren_maxViewError;
+
+  // FAF: how much of the view error a terrain node near the water level may keep, as a factor (the shipped game only
+  // refines nodes that cross the water level, by ren_ShoreErrorCoeff = 0.4). Zoomed out, a coarse node of a canyon or
+  // of a shallow, broken shore can bridge over the water (or sink under it) by the error the view allows (about a unit
+  // at 1000 units), and the water mask then cuts a square, straight-edged hole in the sea.
+  float ren_ShoreTessCoeff = 0.1f;
+  // The vertex shader of the terrain flattens every submerged vertex to the water level, so a coarse triangle with one
+  // dry and two submerged vertices is a ramp that stays above the water over its whole width: the water mask then cuts
+  // a band as wide as the node out of the sea. The error test cannot see it (it measures the real height error, not the
+  // flattened one), so a node that crosses the water level is refined until it is only this share of its view depth
+  // wide (0.002: two or three pixels).
+  float ren_ShoreTessCell = 0.002f;
+  static TConVar<float> gTConVar_ren_ShoreTessCell(
+    "ren_ShoreTessCell",
+    "Terrain tessellation at the shore: a node that crosses the water level is split until its width is at most this "
+    "share of its view depth (default 0.002, "
+    "two or three pixels; 0 turns it off). Larger shows bands of water cut away by the coarse terrain when zoomed out; "
+    "smaller costs triangles along shores.",
+    &ren_ShoreTessCell
+  );
+  static TConVar<float> gTConVar_ren_ShoreTessCoeff(
+    "ren_ShoreTessCoeff",
+    "Terrain tessellation near the water: the share of the screen error that a terrain node whose height range lies "
+    "within its own error of the water "
+    "level may keep (default 0.1; 0.4 is the shipped value for nodes that cross the water, 1 turns the extra detail "
+    "off). Smaller shows fewer square holes "
+    "in the water when zoomed out and costs triangles along broken shores.",
+    &ren_ShoreTessCoeff
+  );
 } // namespace moho
 namespace moho
 {
@@ -39,6 +72,8 @@ namespace moho
      * Engine addition (water bodies): whether a water body's surface crosses the tile
      * `[x0, x1) x [z0, z1)` with terrain in `[minY, maxY]`, and the highest such level in
      * `*highest`. The binary tests the sea only; this adds every lake whose cells overlap the tile.
+     * `*nearWater` is set when a body's level lies within `margin` of that range (FAF: its shore is near
+     * enough for the tile's error to move it, see `ren_ShoreTessCoeff`), crossing or not.
      */
     [[nodiscard]] bool WaterBodyCrossesTile(
       const std::int32_t x0,
@@ -47,7 +82,9 @@ namespace moho
       const std::int32_t z1,
       const float minY,
       const float maxY,
-      float* const highest
+      const float margin,
+      float* const highest,
+      bool* const nearWater
     ) noexcept
     {
       if (sTesselatorMap == nullptr || !sTesselatorMap->HasWaterBodies()) {
@@ -60,10 +97,14 @@ namespace moho
         if (body.elevation == kWaterBodyNoWater || body.x1 <= x0 || body.x0 >= x1 || body.z1 <= z0 || body.z0 >= z1) {
           continue;
         }
-        if (body.elevation >= minY && maxY >= body.elevation) {
+        // A river's surface spans [levelMin, levelMax]; every other body has one level.
+        if (body.levelMax >= minY && maxY >= body.levelMin) {
           crosses = true;
         }
-        *highest = std::max(*highest, body.elevation);
+        if (body.levelMax >= minY - margin && maxY + margin >= body.levelMin) {
+          *nearWater = true;
+        }
+        *highest = std::max(*highest, body.levelMax);
       }
       return crosses;
     }
@@ -959,13 +1000,27 @@ namespace moho
     bounds.Max.y = tierBounds.y;
     bounds.Max.z = static_cast<float>(cellZ + (1 << tier));
 
+    const float tierMaxError = mField->GetTierMaxError(tier, x, z);
     float waterElevation = mWaterElevation;
     bool crossesWaterSurface = (waterElevation >= tierBounds.x) && (tierBounds.y >= waterElevation);
+    // FAF: the shore of a node is near when a water level is within its error of its height range (the sea's or a
+    // body's, in the same test)
+    bool nearWaterSurface =
+      (waterElevation >= tierBounds.x - tierMaxError) && (tierBounds.y + tierMaxError >= waterElevation);
     // Engine addition (water bodies): a lake's shore is refined as the sea's, and a tile under a
-    // lake is kept by the frustum test up to the lake's surface.
+    // lake is kept by the frustum test up to the lake's surface. (`waterElevation` is the highest
+    // level of the tile's bodies after this call: it is for the frustum test below, not for the shore tests.)
     if (
       WaterBodyCrossesTile(
-        cellX, cellZ, cellX + (1 << tier), cellZ + (1 << tier), tierBounds.x, tierBounds.y, &waterElevation
+        cellX,
+        cellZ,
+        cellX + (1 << tier),
+        cellZ + (1 << tier),
+        tierBounds.x,
+        tierBounds.y,
+        tierMaxError,
+        &waterElevation,
+        &nearWaterSurface
       )
     ) {
       crossesWaterSurface = true;
@@ -986,11 +1041,21 @@ namespace moho
     }
 
     const Wm3::Vector3f testCorner = SelectAabbCornerByMask(bounds, mCornerSelectionMask);
-    const float tierMaxError = mField->GetTierMaxError(tier, x, z);
-    const float shoreErrorCoeff = crossesWaterSurface ? ren_ShoreErrorCoeff : 1.0f;
+    float shoreErrorCoeff = crossesWaterSurface ? ren_ShoreErrorCoeff : 1.0f;
+    if (nearWaterSurface) {
+      shoreErrorCoeff = std::min(shoreErrorCoeff, ren_ShoreTessCoeff);
+    }
 
     const Vector4f& row1 = mCam->viewport.r[1];
     const float projectedDepth = (row1.z * testCorner.z) + (row1.y * testCorner.y) + (row1.x * testCorner.x) + row1.w;
+
+    // FAF: see ren_ShoreTessCell
+    if (
+      crossesWaterSurface && ren_ShoreTessCell > 0.0f &&
+      static_cast<float>(1 << tier) > std::max(1.0f, projectedDepth * ren_ShoreTessCell)
+    ) {
+      return kSplit;
+    }
 
     const float maxAllowedError = shoreErrorCoeff * projectedDepth * ren_maxViewError;
     return (tierMaxError < maxAllowedError) ? kAccept : kSplit;
@@ -1271,6 +1336,85 @@ namespace moho
    * Appends one quantized height rect to the cache vector (bounded to 65000
    * entries) and updates the lookup map index for its `(x,z)` key.
    */
+  namespace
+  {
+    /**
+     * Engine addition (ren_TerrainDecalRefresh): the end of a tesselator's terrain mesh and the lookup entries the
+     * decals overwrote since. Kept beside the class, whose layout is the binary's. Render thread only.
+     */
+    struct TerrainEndMark
+    {
+      const CTesselator* owner = nullptr;
+      std::uint64_t revision = 0;
+      std::size_t rects = 0;
+      std::size_t indices = 0;
+      std::vector<std::pair<std::uint32_t, std::uint16_t>> undo;
+    };
+
+    std::vector<TerrainEndMark>& TerrainEndMarks()
+    {
+      static std::vector<TerrainEndMark> sMarks;
+      return sMarks;
+    }
+
+    TerrainEndMark* FindTerrainEndMark(
+      const CTesselator* const owner
+    )
+    {
+      for (TerrainEndMark& mark : TerrainEndMarks()) {
+        if (mark.owner == owner) {
+          return &mark;
+        }
+      }
+      return nullptr;
+    }
+
+    void DropTerrainEndMark(
+      const CTesselator* const owner
+    )
+    {
+      std::vector<TerrainEndMark>& marks = TerrainEndMarks();
+      std::erase_if(marks, [owner](const TerrainEndMark& mark) {
+        return mark.owner == owner;
+      });
+    }
+  } // namespace
+
+  void CTesselator::MarkTerrainEnd(
+    const std::uint64_t revision
+  )
+  {
+    TerrainEndMark* mark = FindTerrainEndMark(this);
+    if (mark == nullptr) {
+      mark = &TerrainEndMarks().emplace_back();
+      mark->owner = this;
+    }
+    mark->revision = revision;
+    mark->rects = mRectCache.Size();
+    mark->indices = mCollisionRectLut.Size();
+    mark->undo.clear();
+  }
+
+  bool CTesselator::ReturnToTerrainEnd(
+    const std::uint64_t revision
+  )
+  {
+    TerrainEndMark* const mark = FindTerrainEndMark(this);
+    if (
+      mark == nullptr || mark->revision != revision || mark->rects > mRectCache.Size() ||
+      mark->indices > mCollisionRectLut.Size()
+    ) {
+      return false;
+    }
+    for (auto it = mark->undo.rbegin(); it != mark->undo.rend(); ++it) {
+      mLookup[it->first] = it->second;
+    }
+    mark->undo.clear();
+    mRectCache.resize(mark->rects, CTesselator::Rect16{});
+    mCollisionRectLut.resize(mark->indices, std::uint16_t{0});
+    return true;
+  }
+
   std::uint16_t CTesselator::AddRect(
     const Rect16& rect
   )
@@ -1282,7 +1426,13 @@ namespace moho
 
     mRectCache.PushBack(rect);
     const std::uint16_t result = static_cast<std::uint16_t>(count);
-    mLookup[LookupIndex(rect.xPos, rect.zPos)] = result;
+    const std::size_t slot = LookupIndex(rect.xPos, rect.zPos);
+    if (!TerrainEndMarks().empty()) {
+      if (TerrainEndMark* const mark = FindTerrainEndMark(this); mark != nullptr) {
+        mark->undo.emplace_back(static_cast<std::uint32_t>(slot), mLookup[slot]);
+      }
+    }
+    mLookup[slot] = result;
     return result;
   }
 
@@ -1611,6 +1761,7 @@ namespace moho
   )
   {
     std::fill(std::begin(mLookup), std::end(mLookup), std::uint16_t{0});
+    DropTerrainEndMark(this); // engine addition (ren_TerrainDecalRefresh): the mesh is made again
 
     CHeightField* const field = terrainResource->GetHeightField();
     mWaterElevation = terrainResource->IsWaterEnabled() ? terrainResource->GetWaterElevation() : -10000.0f;

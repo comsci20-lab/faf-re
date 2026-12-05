@@ -149,11 +149,11 @@ namespace
     fa::string mCue2;      // +0x54
   };
 
-  static_assert(offsetof(CSndParamsTemp, mCue1) == 0x00, "CSndParamsTemp::mCue1 offset must be 0x00");
-  static_assert(offsetof(CSndParamsTemp, mBank) == 0x1C, "CSndParamsTemp::mBank offset must be 0x1C");
-  static_assert(offsetof(CSndParamsTemp, mLodCutoff) == 0x38, "CSndParamsTemp::mLodCutoff offset must be 0x38");
-  static_assert(offsetof(CSndParamsTemp, mCue2) == 0x54, "CSndParamsTemp::mCue2 offset must be 0x54");
-  static_assert(sizeof(CSndParamsTemp) == 0x70, "CSndParamsTemp size must be 0x70");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue1) == 0x00, "CSndParamsTemp::mCue1 offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mBank) == 0x1C, "CSndParamsTemp::mBank offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mLodCutoff) == 0x38, "CSndParamsTemp::mLodCutoff offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue2) == 0x54, "CSndParamsTemp::mCue2 offset must be 0x54");
+  FAF_LAYOUT_ASSERT(sizeof(CSndParamsTemp) == 0x70, "CSndParamsTemp size must be 0x70");
 
   /**
    * Address: 0x004DFA50 (FUN_004DFA50, func_RegisterCSndParams)
@@ -299,7 +299,7 @@ namespace
     std::uint32_t mSecond; // +0x04
   };
 
-  static_assert(sizeof(TwoWordState) == 0x8, "TwoWordState size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(TwoWordState) == 0x8, "TwoWordState size must be 0x8");
 
   struct IntrusiveLinkNode
   {
@@ -307,7 +307,7 @@ namespace
     IntrusiveLinkNode* mPrev; // +0x04
   };
 
-  static_assert(sizeof(IntrusiveLinkNode) == 0x8, "IntrusiveLinkNode size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(IntrusiveLinkNode) == 0x8, "IntrusiveLinkNode size must be 0x8");
 
   struct PairHeadTail
   {
@@ -315,7 +315,7 @@ namespace
     std::uint32_t mTailValue; // +0x04
   };
 
-  static_assert(sizeof(PairHeadTail) == 0x8, "PairHeadTail size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(PairHeadTail) == 0x8, "PairHeadTail size must be 0x8");
 
   struct HeaderPointerOwner
   {
@@ -323,7 +323,7 @@ namespace
     std::uint32_t* mHeaderSlot; // +0x04
   };
 
-  static_assert(sizeof(HeaderPointerOwner) == 0x8, "HeaderPointerOwner size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(HeaderPointerOwner) == 0x8, "HeaderPointerOwner size must be 0x8");
 
   /**
    * Address: 0x004DF790 (FUN_004DF790, func_GetCSndParams)
@@ -494,7 +494,10 @@ namespace
       : CScrLuaObjectFactory(CScrLuaObjectFactory::AllocateFactoryObjectIndex())
     {}
   };
-  static_assert(sizeof(CSndParamsPointerMetatableFactory) == 0x8, "CSndParamsPointerMetatableFactory size must be 0x8");
+  FAF_LAYOUT_ASSERT(
+    sizeof(CSndParamsPointerMetatableFactory) == 0x8,
+    "CSndParamsPointerMetatableFactory size must be 0x8"
+  );
 
   /**
    * Address: 0x004E5510 (FUN_004E5510, gpg::RRef::TryUpcast_CSndParams_P)

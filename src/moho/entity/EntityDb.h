@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "gpg/core/reflection/Reflection.h"
 #include "legacy/containers/Map.h"
@@ -37,12 +38,12 @@ namespace moho
     std::uint8_t pad_16[2]; // +0x16
   };
 
-  static_assert(offsetof(CEntityDbAllUnitsNode, key) == 0x0C, "CEntityDbAllUnitsNode::key offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CEntityDbAllUnitsNode, key) == 0x0C, "CEntityDbAllUnitsNode::key offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbAllUnitsNode, unitListNode) == 0x10,
     "CEntityDbAllUnitsNode::unitListNode offset must be 0x10"
   );
-  static_assert(sizeof(CEntityDbAllUnitsNode) == 0x18, "CEntityDbAllUnitsNode size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CEntityDbAllUnitsNode) == 0x18, "CEntityDbAllUnitsNode size must be 0x18");
 
   /**
    * Binary layout of `gpg::PriorityQueue<Moho::SPropPriorityInfo,
@@ -154,16 +155,16 @@ namespace moho
      */
     void Swap(std::int32_t lhs, std::int32_t rhs) noexcept;
   };
-  static_assert(sizeof(CEntityDbBoundedPropQueue) == 0x24, "CEntityDbBoundedPropQueue size must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueue) == 0x24, "CEntityDbBoundedPropQueue size must be 0x24");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, heap) == 0x00,
     "CEntityDbBoundedPropQueue::heap offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, handleSlots) == 0x10,
     "CEntityDbBoundedPropQueue::handleSlots offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, lastHandle) == 0x20,
     "CEntityDbBoundedPropQueue::lastHandle offset must be 0x20"
   );
@@ -207,14 +208,95 @@ namespace moho
     Unit* mCur;                  // +0x08
   };
 
-  static_assert(sizeof(CUnitIterAllArmies) == 0x0C, "CUnitIterAllArmies size must be 0x0C");
-  static_assert(offsetof(CUnitIterAllArmies, mItr) == 0x00, "CUnitIterAllArmies::mItr offset must be 0x00");
-  static_assert(offsetof(CUnitIterAllArmies, mEnd) == 0x04, "CUnitIterAllArmies::mEnd offset must be 0x04");
-  static_assert(offsetof(CUnitIterAllArmies, mCur) == 0x08, "CUnitIterAllArmies::mCur offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitIterAllArmies) == 0x0C, "CUnitIterAllArmies size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mItr) == 0x00, "CUnitIterAllArmies::mItr offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mEnd) == 0x04, "CUnitIterAllArmies::mEnd offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mCur) == 0x08, "CUnitIterAllArmies::mCur offset must be 0x08");
+
+  extern bool sim_EntityFlatLists;
+
+  /**
+   * Engine addition (`sim_EntityFlatLists`): the entries of one id family of `EntityDB::mAllUnits` in id order, so a
+   * walk reads consecutive memory instead of a tree node per entity. EntityDB keeps it equal to the tree.
+   */
+  class CEntityFlatList
+  {
+  public:
+    void Insert(std::uint32_t id, Entity* entity);
+    void Assign(std::uint32_t id, Entity* entity);
+    void Erase(std::uint32_t id);
+
+    /**
+     * Calls `visit(entity)` for each entry in id order until it returns false. Entries the visits add behind the
+     * current one are visited too, as a walk of the tree does.
+     */
+    template <class TVisit>
+    void Walk(
+      TVisit&& visit
+    ) const
+    {
+      std::size_t i = 0u;
+      while (i < mEntries.size()) {
+        const std::uint32_t id = mEntries[i].mId;
+        const std::uint32_t version = mVersion;
+        if (!visit(mEntries[i].mEntity)) {
+          return;
+        }
+        i = version == mVersion ? i + 1u : PlaceAfter(id);
+      }
+    }
+
+    /// Appends the entries behind id `id`, in id order.
+    void CollectAfter(
+      const std::uint32_t id,
+      std::vector<std::pair<std::uint32_t, Entity*>>& out
+    ) const
+    {
+      for (std::size_t i = PlaceAfter(id); i < mEntries.size(); ++i) {
+        out.emplace_back(mEntries[i].mId, mEntries[i].mEntity);
+      }
+    }
+
+  private:
+    struct SEntry
+    {
+      std::uint32_t mId;
+      Entity* mEntity;
+    };
+
+    [[nodiscard]] std::size_t PlaceOf(std::uint32_t id) const;
+    [[nodiscard]] std::size_t PlaceAfter(std::uint32_t id) const;
+
+    std::vector<SEntry> mEntries;
+    std::uint32_t mVersion = 0u; // counts inserts and erases
+  };
 
   class EntityDB
   {
   public:
+    /// The flat list of the units, or null where the binary's layout has no room for it or the switch is off.
+    [[nodiscard]] const CEntityFlatList* FlatUnits() const noexcept
+    {
+#if FAF_RETAIL_LAYOUT
+      return nullptr;
+#else
+      return sim_EntityFlatLists ? &mFlatUnits : nullptr;
+#endif
+    }
+
+    /// The flat list of the recon blips, likewise.
+    [[nodiscard]] const CEntityFlatList* FlatBlips() const noexcept
+    {
+#if FAF_RETAIL_LAYOUT
+      return nullptr;
+#else
+      return sim_EntityFlatLists ? &mFlatBlips : nullptr;
+#endif
+    }
+
+    /// Stores the entity an id was reserved for: `mAllUnits.find(id)->second = entity`.
+    void StoreEntity(std::uint32_t id, Entity* entity);
+
     // Reflection RTTI cache slot -- confirmed against the real
     // `EntityDBSerializer::Init()` body (0x00686010), which reads/writes
     // `Moho::EntityDB::sType` directly (not a local/file-static cache).
@@ -441,20 +523,28 @@ namespace moho
     // live entity is in `mAllUnits`, not here.
     fa::list<Entity*> mEntList;              // +0x20
     CEntityDbBoundedPropQueue mBoundedProps; // +0x2C
+#if !FAF_RETAIL_LAYOUT
+    CEntityFlatList mFlatUnits;
+    CEntityFlatList mFlatBlips;
+#endif
+
+  private:
+    /// The flat list `id` belongs in, null for the other families.
+    [[nodiscard]] CEntityFlatList* FlatListOf(std::uint32_t id) noexcept;
   };
 
-  static_assert(offsetof(EntityDB, mAllUnits) == 0x00, "EntityDB::mAllUnits offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mAllUnits) == 0x00, "EntityDB::mAllUnits offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
     sizeof(fa::map<std::uint32_t, Entity*>) == 0x0C,
     "EntityDB::mAllUnits must be the 12-byte MSVC8 map header"
   );
-  static_assert(offsetof(EntityDB, mIdPoolTree) == 0x0C, "EntityDB::mIdPoolTree offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mIdPoolTree) == 0x0C, "EntityDB::mIdPoolTree offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityDB, mRegisteredEntitySets) == 0x18,
     "EntityDB::mRegisteredEntitySets offset must be 0x18"
   );
-  static_assert(offsetof(EntityDB, mEntList) == 0x20, "EntityDB::mEntList offset must be 0x20");
-  static_assert(offsetof(EntityDB, mBoundedProps) == 0x2C, "EntityDB::mBoundedProps offset must be 0x2C");
-  static_assert(sizeof(EntityDB) == 0x50, "EntityDB size must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mEntList) == 0x20, "EntityDB::mEntList offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mBoundedProps) == 0x2C, "EntityDB::mBoundedProps offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(EntityDB) == 0x50, "EntityDB size must be 0x50");
 
 } // namespace moho

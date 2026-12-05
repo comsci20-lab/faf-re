@@ -51,20 +51,20 @@ namespace
     std::int32_t na = 0;      // +0x1C
     std::int32_t tostore = 0; // +0x20
   };
-  static_assert(offsetof(ConsControl, v) == 0x00, "ConsControl::v offset must be 0x00");
-  static_assert(offsetof(ConsControl, t) == 0x14, "ConsControl::t offset must be 0x14");
-  static_assert(offsetof(ConsControl, nh) == 0x18, "ConsControl::nh offset must be 0x18");
-  static_assert(offsetof(ConsControl, na) == 0x1C, "ConsControl::na offset must be 0x1C");
-  static_assert(offsetof(ConsControl, tostore) == 0x20, "ConsControl::tostore offset must be 0x20");
-  static_assert(sizeof(ConsControl) == 0x24, "ConsControl size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(ConsControl, v) == 0x00, "ConsControl::v offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(ConsControl, t) == 0x14, "ConsControl::t offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(ConsControl, nh) == 0x18, "ConsControl::nh offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(ConsControl, na) == 0x1C, "ConsControl::na offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(ConsControl, tostore) == 0x20, "ConsControl::tostore offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(ConsControl) == 0x24, "ConsControl size must be 0x24");
 
-  static_assert(offsetof(SParser, z) == 0x00, "SParser::z offset must be 0x00");
-  static_assert(offsetof(SParser, buff) == 0x04, "SParser::buff offset must be 0x04");
-  static_assert(offsetof(SParser, bin) == 0x0C, "SParser::bin offset must be 0x0C");
-  static_assert(sizeof(SParser) == 0x10, "SParser size must be 0x10");
-  static_assert(offsetof(LHS_assign, prev) == 0x00, "LHS_assign::prev offset must be 0x00");
-  static_assert(offsetof(LHS_assign, v) == 0x04, "LHS_assign::v offset must be 0x04");
-  static_assert(sizeof(LHS_assign) == 0x18, "LHS_assign size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SParser, z) == 0x00, "SParser::z offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SParser, buff) == 0x04, "SParser::buff offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SParser, bin) == 0x0C, "SParser::bin offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SParser) == 0x10, "SParser size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(LHS_assign, prev) == 0x00, "LHS_assign::prev offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(LHS_assign, v) == 0x04, "LHS_assign::v offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(LHS_assign) == 0x18, "LHS_assign size must be 0x18");
 
   constexpr std::int32_t NO_REG = 0xFF;
 

@@ -61,7 +61,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RVectorType<moho::PrefetchHandleBase>) == 0x68,
     "RVectorType<PrefetchHandleBase> size must be 0x68"
   );

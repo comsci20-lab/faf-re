@@ -52,7 +52,7 @@ namespace moho
   };
 
 #if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_X86
-  static_assert(sizeof(Host) == 0x28, "Host size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(Host) == 0x28, "Host size must be 0x28");
 #endif
 
   struct CHostManager

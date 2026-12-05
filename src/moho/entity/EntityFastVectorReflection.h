@@ -71,7 +71,7 @@ namespace moho
     size_t GetCount(void* obj) const override;
   };
 
-  static_assert(sizeof(RWeakPtrType<Entity>) == 0x68, "RWeakPtrType<Entity> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<Entity>) == 0x68, "RWeakPtrType<Entity> size must be 0x68");
 } // namespace moho
 
 namespace gpg
@@ -127,7 +127,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RVectorType<moho::Entity*>) == 0x68, "RVectorType<Entity*> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RVectorType<moho::Entity*>) == 0x68, "RVectorType<Entity*> size must be 0x68");
 
   /**
    * Address owner: 0x00694380 (FUN_00694380)
@@ -182,7 +182,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RFastVectorType<moho::Entity*>) == 0x68, "RFastVectorType<Entity*> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RFastVectorType<moho::Entity*>) == 0x68, "RFastVectorType<Entity*> size must be 0x68");
 } // namespace gpg
 
 namespace moho

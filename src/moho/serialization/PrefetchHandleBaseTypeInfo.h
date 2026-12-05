@@ -35,5 +35,5 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(PrefetchHandleBaseTypeInfo) == 0x64, "PrefetchHandleBaseTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(PrefetchHandleBaseTypeInfo) == 0x64, "PrefetchHandleBaseTypeInfo size must be 0x64");
 } // namespace moho

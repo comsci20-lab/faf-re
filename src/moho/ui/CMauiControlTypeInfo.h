@@ -30,7 +30,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CMauiControlTypeInfo) == 0x64, "CMauiControlTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CMauiControlTypeInfo) == 0x64, "CMauiControlTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDDD60 (register_CMauiControlTypeInfo)

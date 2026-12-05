@@ -126,5 +126,5 @@ namespace moho
     virtual bool SaveToArchive(gpg::Stream* stream, bool writeSizeHeader) = 0;
   };
 
-  static_assert(sizeof(ID3DTextureSheet) == 0x04, "ID3DTextureSheet size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(ID3DTextureSheet) == 0x04, "ID3DTextureSheet size must be 0x04");
 } // namespace moho

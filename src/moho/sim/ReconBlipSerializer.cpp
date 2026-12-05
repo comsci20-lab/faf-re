@@ -65,7 +65,16 @@ namespace moho
     archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mJamOffset, ownerRef);
     archive->Read(gpg::RTypeOf<moho::SSTIUnitConstantData>(), &mUnitConstDat, ownerRef);
     archive->Read(gpg::RTypeOf<moho::SSTIUnitVariableData>(), &mUnitVarDat, ownerRef);
+#if FAFRE_ARCH_64BIT
+    {
+      fa::vector<moho::SPerArmyReconInfo> records;
+      archive->Read(gpg::RTypeOf<fa::vector<moho::SPerArmyReconInfo>>(), &records, ownerRef);
+      mReconDat.AssignFrom(records);
+    }
+#else
     archive->Read(gpg::RTypeOf<fa::vector<moho::SPerArmyReconInfo>>(), &mReconDat, ownerRef);
+#endif
+    RebuildKnownByArmies();
   }
 
   /**
@@ -86,7 +95,14 @@ namespace moho
     archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &mJamOffset, ownerRef);
     archive->Write(gpg::RTypeOf<moho::SSTIUnitConstantData>(), &mUnitConstDat, ownerRef);
     archive->Write(gpg::RTypeOf<moho::SSTIUnitVariableData>(), &mUnitVarDat, ownerRef);
+#if FAFRE_ARCH_64BIT
+    {
+      const fa::vector<moho::SPerArmyReconInfo> records = mReconDat.ToVector();
+      archive->Write(gpg::RTypeOf<fa::vector<moho::SPerArmyReconInfo>>(), &records, ownerRef);
+    }
+#else
     archive->Write(gpg::RTypeOf<fa::vector<moho::SPerArmyReconInfo>>(), &mReconDat, ownerRef);
+#endif
   }
 } // namespace moho
 

@@ -201,25 +201,28 @@ namespace moho
     SWldScenarioInfo* mActiveLoadScenario;              // 0x14
   };
 
-  static_assert(sizeof(CWldSessionLoaderImpl) == 0x18, "CWldSessionLoaderImpl size must be 0x18");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CWldSessionLoaderImpl) == 0x18, "CWldSessionLoaderImpl size must be 0x18");
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mCreated) == 0x04,
     "CWldSessionLoaderImpl::mCreated offset must be 0x04"
   );
-  static_assert(offsetof(CWldSessionLoaderImpl, mLoaded) == 0x05, "CWldSessionLoaderImpl::mLoaded offset must be 0x05");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CWldSessionLoaderImpl, mLoaded) == 0x05,
+    "CWldSessionLoaderImpl::mLoaded offset must be 0x05"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mFinalized) == 0x06,
     "CWldSessionLoaderImpl::mFinalized offset must be 0x06"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mScenarioHead) == 0x08,
     "CWldSessionLoaderImpl::mScenarioHead offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mGameData) == 0x10,
     "CWldSessionLoaderImpl::mGameData offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mActiveLoadScenario) == 0x14,
     "CWldSessionLoaderImpl::mActiveLoadScenario offset must be 0x14"
   );

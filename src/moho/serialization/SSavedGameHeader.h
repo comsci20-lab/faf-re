@@ -71,16 +71,19 @@ namespace moho
     std::shared_ptr<LaunchInfoBase> mLaunchInfo;     // +0x50
   };
 
-  static_assert(offsetof(SSavedGameHeader, mVersion) == 0x00, "SSavedGameHeader::mVersion offset must be 0x00");
-  static_assert(offsetof(SSavedGameHeader, mMapName) == 0x04, "SSavedGameHeader::mMapName offset must be 0x04");
-  static_assert(offsetof(SSavedGameHeader, mFocusArmy) == 0x20, "SSavedGameHeader::mFocusArmy offset must be 0x20");
-  static_assert(offsetof(SSavedGameHeader, mArmyInfo) == 0x24, "SSavedGameHeader::mArmyInfo offset must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mVersion) == 0x00, "SSavedGameHeader::mVersion offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mMapName) == 0x04, "SSavedGameHeader::mMapName offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mFocusArmy) == 0x20, "SSavedGameHeader::mFocusArmy offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mArmyInfo) == 0x24, "SSavedGameHeader::mArmyInfo offset must be 0x24");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSavedGameHeader, mScenarioInfoText) == 0x34,
     "SSavedGameHeader::mScenarioInfoText offset must be 0x34"
   );
-  static_assert(offsetof(SSavedGameHeader, mLaunchInfo) == 0x50, "SSavedGameHeader::mLaunchInfo offset must be 0x50");
-  static_assert(sizeof(SSavedGameHeader) == 0x58, "SSavedGameHeader size must be 0x58");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SSavedGameHeader, mLaunchInfo) == 0x50,
+    "SSavedGameHeader::mLaunchInfo offset must be 0x50"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(SSavedGameHeader) == 0x58, "SSavedGameHeader size must be 0x58");
 
   class SSavedGameHeaderTypeInfo final : public gpg::RType
   {
@@ -96,6 +99,6 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(SSavedGameHeaderTypeInfo) == 0x64, "SSavedGameHeaderTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SSavedGameHeaderTypeInfo) == 0x64, "SSavedGameHeaderTypeInfo size must be 0x64");
 
 } // namespace moho

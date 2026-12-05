@@ -72,12 +72,12 @@ namespace moho
     void CopyFrom(const SSyncFilter& source);
   };
 
-  static_assert(sizeof(SSyncFilter) == 0x70, "SSyncFilter size must be 0x70");
-  static_assert(offsetof(SSyncFilter, focusArmy) == 0x00, "focusArmy offset mismatch");
-  static_assert(offsetof(SSyncFilter, geoCams) == 0x04, "geoCams offset mismatch");
-  static_assert(offsetof(SSyncFilter, geoCamVectorAuxWords) == 0x14, "geoCamVectorAuxWords offset mismatch");
-  static_assert(offsetof(SSyncFilter, maskA) == 0x20, "maskA offset mismatch");
-  static_assert(offsetof(SSyncFilter, optionFlag) == 0x40, "optionFlag offset mismatch");
-  static_assert(offsetof(SSyncFilter, optionFlagAuxBytes) == 0x41, "optionFlagAuxBytes offset mismatch");
-  static_assert(offsetof(SSyncFilter, maskB) == 0x50, "maskB offset mismatch");
+  FAF_LAYOUT_ASSERT(sizeof(SSyncFilter) == 0x70, "SSyncFilter size must be 0x70");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, focusArmy) == 0x00, "focusArmy offset mismatch");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, geoCams) == 0x04, "geoCams offset mismatch");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, geoCamVectorAuxWords) == 0x14, "geoCamVectorAuxWords offset mismatch");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, maskA) == 0x20, "maskA offset mismatch");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, optionFlag) == 0x40, "optionFlag offset mismatch");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, optionFlagAuxBytes) == 0x41, "optionFlagAuxBytes offset mismatch");
+  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, maskB) == 0x50, "maskB offset mismatch");
 } // namespace moho

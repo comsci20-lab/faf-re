@@ -161,6 +161,13 @@ func TestObservers(t *testing.T) {
 	if strings.Contains(matchFile(&Lobby{ID: "l2", Control: "player", Seats: req.Seats}, mp.File), "MatchObservers") {
 		t.Error("observers written for a lobby without any")
 	}
+	// A player's game on the pool needs two players in its lobby; an operator's lobby is the operator's to fill.
+	if text := matchFile(&Lobby{ID: "l3", Control: "player", Side: "pool", Seats: req.Seats, Hint: hintFor(2, 10)}, mp.File); !strings.Contains(text, "MinPlayers = 2") {
+		t.Errorf("a pool game without MinPlayers:\n%s", text)
+	}
+	if text := matchFile(&Lobby{ID: "l4", Control: "player", Side: "operator", Seats: req.Seats}, mp.File); strings.Contains(text, "MinPlayers") {
+		t.Errorf("an operator lobby with MinPlayers:\n%s", text)
+	}
 	for _, bad := range []CreateRequest{
 		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, ObserverDelay: -1},
 		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, Observers: make([]Observer, 33)},

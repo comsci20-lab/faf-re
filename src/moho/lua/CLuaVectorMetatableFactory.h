@@ -44,5 +44,5 @@ namespace moho
     static CLuaVectorMetatableFactory sInstance;
   };
 
-  static_assert(sizeof(CLuaVectorMetatableFactory) == 0x08, "CLuaVectorMetatableFactory size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CLuaVectorMetatableFactory) == 0x08, "CLuaVectorMetatableFactory size must be 0x08");
 } // namespace moho

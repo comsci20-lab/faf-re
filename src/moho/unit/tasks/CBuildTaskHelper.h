@@ -124,16 +124,22 @@ namespace moho
     std::uint8_t mPad41_43[3]; // 0x41
   };
 
-  static_assert(sizeof(CBuildTaskHelper) == 0x44, "CBuildTaskHelper size must be 0x44");
-  static_assert(offsetof(CBuildTaskHelper, mUnit) == 0x00, "CBuildTaskHelper::mUnit offset must be 0x00");
-  static_assert(offsetof(CBuildTaskHelper, mSim) == 0x04, "CBuildTaskHelper::mSim offset must be 0x04");
-  static_assert(offsetof(CBuildTaskHelper, mFocus) == 0x08, "CBuildTaskHelper::mFocus offset must be 0x08");
-  static_assert(offsetof(CBuildTaskHelper, mBeingBuilt) == 0x10, "CBuildTaskHelper::mBeingBuilt offset must be 0x10");
-  static_assert(offsetof(CBuildTaskHelper, mDelta) == 0x1C, "CBuildTaskHelper::mDelta offset must be 0x1C");
-  static_assert(offsetof(CBuildTaskHelper, mActionName) == 0x20, "CBuildTaskHelper::mActionName offset must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CBuildTaskHelper) == 0x44, "CBuildTaskHelper size must be 0x44");
+  FAF_LAYOUT_ASSERT(offsetof(CBuildTaskHelper, mUnit) == 0x00, "CBuildTaskHelper::mUnit offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CBuildTaskHelper, mSim) == 0x04, "CBuildTaskHelper::mSim offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CBuildTaskHelper, mFocus) == 0x08, "CBuildTaskHelper::mFocus offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CBuildTaskHelper, mBeingBuilt) == 0x10,
+    "CBuildTaskHelper::mBeingBuilt offset must be 0x10"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CBuildTaskHelper, mDelta) == 0x1C, "CBuildTaskHelper::mDelta offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CBuildTaskHelper, mActionName) == 0x20,
+    "CBuildTaskHelper::mActionName offset must be 0x20"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CBuildTaskHelper, mFractionComplete) == 0x3C,
     "CBuildTaskHelper::mFractionComplete offset must be 0x3C"
   );
-  static_assert(offsetof(CBuildTaskHelper, mIsSilo) == 0x40, "CBuildTaskHelper::mIsSilo offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(CBuildTaskHelper, mIsSilo) == 0x40, "CBuildTaskHelper::mIsSilo offset must be 0x40");
 } // namespace moho

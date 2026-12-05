@@ -60,7 +60,7 @@ namespace gpg
       void* sharedObject = nullptr;                                  // +0x08
       void* sharedControl = nullptr;                                 // +0x0C
     };
-    static_assert(sizeof(TrackedPointerRecord) == 0x10, "TrackedPointerRecord size must be 0x10");
+    FAF_LAYOUT_ASSERT(sizeof(TrackedPointerRecord) == 0x10, "TrackedPointerRecord size must be 0x10");
 
   public:
     /**
@@ -350,8 +350,8 @@ namespace gpg
   // build; `fa::map` is the legacy 0x0C head in both, which is what the
   // binary has, so the 0x20 base the two derived archives imply is now
   // something the compiler can check.
-  static_assert(sizeof(fa::map<const RType*, int>) == 0x0C, "the legacy map head must be 0x0C");
-  static_assert(sizeof(WriteArchive) == 0x20, "gpg::WriteArchive size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(fa::map<const RType*, int>) == 0x0C, "the legacy map head must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(WriteArchive) == 0x20, "gpg::WriteArchive size must be 0x20");
 
   /**
    * Address: import thunk used at 0x008812DC callsite

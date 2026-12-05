@@ -939,3 +939,38 @@ TEST(
   EXPECT_EQ((std::vector<std::uint32_t>(out, out + 3)), (std::vector<std::uint32_t>{1, 2, 3}));
   EXPECT_EQ(gpg::core::legacy::CopyRangeForward(out, words, words), out);
 }
+
+TEST(
+  GpgFastVectorN,
+  EmplaceBackMatchesPushBackPastTheInlineBuffer
+)
+{
+  // The path search's neighbour lists: an 8-byte {cell, cost} aggregate in a FastVectorN of 200, which a cluster
+  // expansion can outgrow. emplace_back must leave the same elements in the same order as push_back, through the
+  // move from the inline buffer to the heap, and after clear() reuses the grown storage.
+  struct Edge
+  {
+    std::int16_t x;
+    std::int16_t z;
+    float cost;
+  };
+  FastVectorN<Edge, 200> emplaced;
+  FastVectorN<Edge, 200> pushed;
+  for (int round = 0; round < 3; ++round) {
+    emplaced.clear();
+    pushed.clear();
+    for (int i = 0; i < 650; ++i) {
+      const auto x = static_cast<std::int16_t>(i * 7 - round);
+      const auto z = static_cast<std::int16_t>(-i);
+      const float cost = static_cast<float>(i) * 0.25f + static_cast<float>(round);
+      emplaced.emplace_back(x, z, cost);
+      pushed.push_back(Edge{x, z, cost});
+      ASSERT_EQ(emplaced.size(), pushed.size());
+    }
+    for (std::size_t i = 0; i < pushed.size(); ++i) {
+      ASSERT_EQ(emplaced[i].x, pushed[i].x) << round << " " << i;
+      ASSERT_EQ(emplaced[i].z, pushed[i].z) << round << " " << i;
+      ASSERT_EQ(emplaced[i].cost, pushed[i].cost) << round << " " << i;
+    }
+  }
+}

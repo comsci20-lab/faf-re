@@ -8,18 +8,6 @@
 #include "moho/sim/SSyncFilter.h"
 #include "platform/Platform.h"
 
-#if defined(_MSVC_LANG)
-#define MOHO_NET_LANG_STANDARD _MSVC_LANG
-#else
-#define MOHO_NET_LANG_STANDARD __cplusplus
-#endif
-
-#if MOHO_NET_LANG_STANDARD >= 201103L
-#define MOHO_NET_STATIC_ASSERT(expr, message) static_assert((expr), message)
-#else
-#define MOHO_NET_STATIC_ASSERT(expr, message)
-#endif
-
 namespace moho
 {
   class CClientBase;
@@ -38,7 +26,7 @@ namespace moho
     const CClientBase* mRequester{nullptr};
     int mAfterBeat{0};
   };
-  MOHO_NET_STATIC_ASSERT(sizeof(SEjectRequest) == 0x8, "SEjectRequest size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(SEjectRequest) == 0x8, "SEjectRequest size must be 0x8");
 
   struct SClientBottleneckInfo
   {
@@ -324,8 +312,5 @@ namespace moho
     fa::vector<SEjectRequest> mEjectRequests; // 0x0C4
     int32_t mSimRate{0};                      // 0x0D4
   };
-  MOHO_NET_STATIC_ASSERT(sizeof(CClientBase) == 0xD8, "CClientBase size must be 0xD8");
+  FAF_LAYOUT_ASSERT(sizeof(CClientBase) == 0xD8, "CClientBase size must be 0xD8");
 } // namespace moho
-
-#undef MOHO_NET_STATIC_ASSERT
-#undef MOHO_NET_LANG_STANDARD

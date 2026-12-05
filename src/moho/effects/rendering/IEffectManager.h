@@ -33,15 +33,15 @@ namespace moho
     Wm3::Vector3<float> mPosition;     // +0x10
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SCreateBeamTransform, mOrientation) == 0x00,
     "SCreateBeamTransform::mOrientation offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SCreateBeamTransform, mPosition) == 0x10,
     "SCreateBeamTransform::mPosition offset must be 0x10"
   );
-  static_assert(sizeof(SCreateBeamTransform) == 0x1C, "SCreateBeamTransform size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(SCreateBeamTransform) == 0x1C, "SCreateBeamTransform size must be 0x1C");
 
   /**
    * What it does:
@@ -76,32 +76,35 @@ namespace moho
     std::int32_t mBlendMode;              // +0x68
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mAttachEntity) == 0x00,
     "SCreateBeamParams::mAttachEntity offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mAttachBoneIndex) == 0x04,
     "SCreateBeamParams::mAttachBoneIndex offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mAttachArmyIndex) == 0x08,
     "SCreateBeamParams::mAttachArmyIndex offset must be 0x08"
   );
-  static_assert(offsetof(SCreateBeamParams, mStart) == 0x0C, "SCreateBeamParams::mStart offset must be 0x0C");
-  static_assert(offsetof(SCreateBeamParams, mEnd) == 0x18, "SCreateBeamParams::mEnd offset must be 0x18");
-  static_assert(offsetof(SCreateBeamParams, mLifetime) == 0x24, "SCreateBeamParams::mLifetime offset must be 0x24");
-  static_assert(offsetof(SCreateBeamParams, mWidth) == 0x28, "SCreateBeamParams::mWidth offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mStart) == 0x0C, "SCreateBeamParams::mStart offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mEnd) == 0x18, "SCreateBeamParams::mEnd offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mLifetime) == 0x24, "SCreateBeamParams::mLifetime offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mWidth) == 0x28, "SCreateBeamParams::mWidth offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mTextureScale) == 0x2C,
     "SCreateBeamParams::mTextureScale offset must be 0x2C"
   );
-  static_assert(offsetof(SCreateBeamParams, mTexture) == 0x30, "SCreateBeamParams::mTexture offset must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mTexture) == 0x30, "SCreateBeamParams::mTexture offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mSpawnTransform) == 0x4C,
     "SCreateBeamParams::mSpawnTransform offset must be 0x4C"
   );
-  static_assert(offsetof(SCreateBeamParams, mBlendMode) == 0x68, "SCreateBeamParams::mBlendMode offset must be 0x68");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SCreateBeamParams, mBlendMode) == 0x68,
+    "SCreateBeamParams::mBlendMode offset must be 0x68"
+  );
 
   class IEffectManager
   {
@@ -238,6 +241,6 @@ namespace moho
     [[nodiscard]] virtual const CHostedEffectManager* AsHosted() const noexcept;
   };
 
-  static_assert(sizeof(IEffectManager) == 0x4, "IEffectManager size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(IEffectManager) == 0x4, "IEffectManager size must be 0x4");
   static_assert(std::is_polymorphic<IEffectManager>::value, "IEffectManager must remain polymorphic");
 } // namespace moho

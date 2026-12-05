@@ -3535,14 +3535,29 @@ TEST(
   EXPECT_EQ(view.commands[0], 7u);
   EXPECT_EQ(view.lanesSkipped, 0u);
 
+  // The decals and sounds lanes are the ninth and tenth (wire/DecalSoundLanes.h).
   const std::vector<std::uint8_t> ten = make(5u, false);
   ASSERT_TRUE(ReadViewMessage(ten, view));
   EXPECT_EQ(view.effects[0], 6u);
   EXPECT_EQ(view.commands[0], 7u);
-  EXPECT_EQ(view.lanesSkipped, 2u);
+  ASSERT_EQ(view.decals.size(), 3u);
+  EXPECT_EQ(view.decals[0], 8u);
+  ASSERT_EQ(view.sounds.size(), 3u);
+  EXPECT_EQ(view.sounds[0], 9u);
+  EXPECT_EQ(view.lanesSkipped, 0u);
   EXPECT_EQ(view.grids[0], 3u);
+
+  EXPECT_EQ(view.pausedBy, -1); // no beat-state lane: running
+
+  // The eleventh, the beat's state: who paused (the command source + 1).
+  const std::vector<std::uint8_t> twelve = make(7u, false);
+  ASSERT_TRUE(ReadViewMessage(twelve, view));
+  EXPECT_EQ(view.sounds[0], 9u);
+  EXPECT_EQ(view.pausedBy, 9); // the lane's first byte, 10
+  EXPECT_EQ(view.lanesSkipped, 1u);
 
   EXPECT_FALSE(ReadViewMessage(make(2u, true), view)); // the effects lane cut short
   EXPECT_FALSE(ReadViewMessage(make(3u, true), view)); // the command-records lane cut short
-  EXPECT_FALSE(ReadViewMessage(make(5u, true), view)); // a later lane cut short
+  EXPECT_FALSE(ReadViewMessage(make(5u, true), view)); // the sounds lane cut short
+  EXPECT_FALSE(ReadViewMessage(make(7u, true), view)); // a later lane cut short
 }

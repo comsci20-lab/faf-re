@@ -52,7 +52,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EUIStateTypeInfo) == 0x78, "EUIStateTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EUIStateTypeInfo) == 0x78, "EUIStateTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BE49F0 (FUN_00BE49F0, sub_BE49F0)

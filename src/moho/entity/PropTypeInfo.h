@@ -85,8 +85,8 @@ namespace moho
     static void AddBase_Entity(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(SPropPriorityInfoTypeInfo) == 0x64, "SPropPriorityInfoTypeInfo size must be 0x64");
-  static_assert(sizeof(PropTypeInfo) == 0x64, "PropTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SPropPriorityInfoTypeInfo) == 0x64, "SPropPriorityInfoTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(PropTypeInfo) == 0x64, "PropTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD9820 (FUN_00BD9820, sub_BD9820)

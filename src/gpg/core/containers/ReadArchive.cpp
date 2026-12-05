@@ -641,7 +641,7 @@ namespace
     std::FILE* mCachedFile = nullptr;   // +0x40
   };
 
-  static_assert(sizeof(BinaryReadArchive) == 0x44, "BinaryReadArchive size must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(BinaryReadArchive) == 0x44, "BinaryReadArchive size must be 0x44");
 
   class TextReadArchive : public gpg::ReadArchive
   {
@@ -996,7 +996,7 @@ namespace
     std::istream* mCachedStream = nullptr;   // +0x40
   };
 
-  static_assert(sizeof(TextReadArchive) == 0x44, "TextReadArchive size must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(TextReadArchive) == 0x44, "TextReadArchive size must be 0x44");
 
   /**
    * Address: 0x00952C90 (FUN_00952C90)

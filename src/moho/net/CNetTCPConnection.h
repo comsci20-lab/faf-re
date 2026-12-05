@@ -185,5 +185,5 @@ namespace moho
     std::uint8_t mDispatchedConnMade{0}; // +0xD2B
     std::uint8_t mPad0xD2C[4]{};         // +0xD2C
   };
-  static_assert(sizeof(CNetTCPConnection) == 0xD30, "CNetTCPConnection size must be 0xD30");
+  FAF_LAYOUT_ASSERT(sizeof(CNetTCPConnection) == 0xD30, "CNetTCPConnection size must be 0xD30");
 } // namespace moho

@@ -83,7 +83,7 @@ const char* CMauiItemListTypeInfo::GetName() const
  */
 void CMauiItemListTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CMauiItemList) == 0x158, "moho::CMauiItemList is 0x158 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiItemList) == 0x158, "moho::CMauiItemList is 0x158 bytes on x86");
   size_ = sizeof(moho::CMauiItemList);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

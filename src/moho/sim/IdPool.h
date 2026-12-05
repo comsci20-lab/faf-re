@@ -65,10 +65,10 @@ namespace moho
     SimSubRes2() = default;
     SimSubRes2(const SimSubRes2&) = default;
   };
-  static_assert(offsetof(SimSubRes2, mData) == 0x0000, "SimSubRes2::mData offset must be 0x0000");
-  static_assert(offsetof(SimSubRes2, mStart) == 0x0C80, "SimSubRes2::mStart offset must be 0x0C80");
-  static_assert(offsetof(SimSubRes2, mEnd) == 0x0C84, "SimSubRes2::mEnd offset must be 0x0C84");
-  static_assert(sizeof(SimSubRes2) == 0xC88, "SimSubRes2 size must be 0xC88");
+  FAF_LAYOUT_ASSERT(offsetof(SimSubRes2, mData) == 0x0000, "SimSubRes2::mData offset must be 0x0000");
+  FAF_LAYOUT_ASSERT(offsetof(SimSubRes2, mStart) == 0x0C80, "SimSubRes2::mStart offset must be 0x0C80");
+  FAF_LAYOUT_ASSERT(offsetof(SimSubRes2, mEnd) == 0x0C84, "SimSubRes2::mEnd offset must be 0x0C84");
+  FAF_LAYOUT_ASSERT(sizeof(SimSubRes2) == 0xC88, "SimSubRes2 size must be 0xC88");
 
   /**
    * `IdPool` is 8-byte aligned in the shipped binary, through `mReleasedLows`'
@@ -160,10 +160,10 @@ namespace moho
      */
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
-  static_assert(offsetof(IdPool, mNextLowId) == 0x00, "IdPool::mNextLowId offset must be 0x00");
-  static_assert(offsetof(IdPool, mReserved04) == 0x04, "IdPool::mReserved04 offset must be 0x04");
-  static_assert(offsetof(IdPool, mReleasedLows) == 0x08, "IdPool::mReleasedLows offset must be 0x08");
-  static_assert(offsetof(IdPool, mSubRes2) == 0x28, "IdPool::mSubRes2 offset must be 0x28");
-  static_assert(sizeof(IdPool) == 0xCB0, "IdPool size must be 0xCB0");
+  FAF_LAYOUT_ASSERT(offsetof(IdPool, mNextLowId) == 0x00, "IdPool::mNextLowId offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(IdPool, mReserved04) == 0x04, "IdPool::mReserved04 offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(IdPool, mReleasedLows) == 0x08, "IdPool::mReleasedLows offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(IdPool, mSubRes2) == 0x28, "IdPool::mSubRes2 offset must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(IdPool) == 0xCB0, "IdPool size must be 0xCB0");
   static_assert(alignof(IdPool) == 8, "IdPool alignment must be 8");
 } // namespace moho

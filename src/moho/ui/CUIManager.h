@@ -161,9 +161,9 @@ namespace moho
     std::uint32_t mUnknown74 = 0;                                // +0x74
   };
 
-  static_assert(sizeof(CUIManager::mFrames) == 0x20, "moho::CUIManager::mFrames size must be 0x20");
-  static_assert(sizeof(CUIManager::mInputWindows) == 0x18, "moho::CUIManager::mInputWindows size must be 0x18");
-  static_assert(sizeof(CUIManager::mHostWindows) == 0x18, "moho::CUIManager::mHostWindows size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CUIManager::mFrames) == 0x20, "moho::CUIManager::mFrames size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CUIManager::mInputWindows) == 0x18, "moho::CUIManager::mInputWindows size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CUIManager::mHostWindows) == 0x18, "moho::CUIManager::mHostWindows size must be 0x18");
 
-  static_assert(sizeof(CUIManager) == 0x78, "moho::CUIManager size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(CUIManager) == 0x78, "moho::CUIManager size must be 0x78");
 } // namespace moho

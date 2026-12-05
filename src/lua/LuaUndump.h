@@ -36,12 +36,12 @@ struct ZIO
   const char* chunkName;      // +0x10  ZIO::name   for error messages
 };
 
-static_assert(offsetof(ZIO, remainingBytes) == 0x00, "ZIO::remainingBytes offset must be 0x00");
-static_assert(offsetof(ZIO, cursor) == 0x04, "ZIO::cursor offset must be 0x04");
-static_assert(offsetof(ZIO, reader) == 0x08, "ZIO::reader offset must be 0x08");
-static_assert(offsetof(ZIO, readerData) == 0x0C, "ZIO::readerData offset must be 0x0C");
-static_assert(offsetof(ZIO, chunkName) == 0x10, "ZIO::chunkName offset must be 0x10");
-static_assert(sizeof(ZIO) == 0x14, "ZIO size must be 0x14");
+FAF_LAYOUT_ASSERT(offsetof(ZIO, remainingBytes) == 0x00, "ZIO::remainingBytes offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(ZIO, cursor) == 0x04, "ZIO::cursor offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(ZIO, reader) == 0x08, "ZIO::reader offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(ZIO, readerData) == 0x0C, "ZIO::readerData offset must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(ZIO, chunkName) == 0x10, "ZIO::chunkName offset must be 0x10");
+FAF_LAYOUT_ASSERT(sizeof(ZIO) == 0x14, "ZIO size must be 0x14");
 
 /// End-of-stream sentinel the reader lane returns (upstream's `EOZ`).
 constexpr int kLuaEndOfStream = -1;
@@ -64,12 +64,12 @@ struct LoadState
   const char* chunkName;  // +0x10  LoadState::name
 };
 
-static_assert(offsetof(LoadState, state) == 0x00, "LoadState::state offset must be 0x00");
-static_assert(offsetof(LoadState, stream) == 0x04, "LoadState::stream offset must be 0x04");
-static_assert(offsetof(LoadState, scratchBuffer) == 0x08, "LoadState::scratchBuffer offset must be 0x08");
-static_assert(offsetof(LoadState, swapBytes) == 0x0C, "LoadState::swapBytes offset must be 0x0C");
-static_assert(offsetof(LoadState, chunkName) == 0x10, "LoadState::chunkName offset must be 0x10");
-static_assert(sizeof(LoadState) == 0x14, "LoadState size must be 0x14");
+FAF_LAYOUT_ASSERT(offsetof(LoadState, state) == 0x00, "LoadState::state offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(LoadState, stream) == 0x04, "LoadState::stream offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(LoadState, scratchBuffer) == 0x08, "LoadState::scratchBuffer offset must be 0x08");
+FAF_LAYOUT_ASSERT(offsetof(LoadState, swapBytes) == 0x0C, "LoadState::swapBytes offset must be 0x0C");
+FAF_LAYOUT_ASSERT(offsetof(LoadState, chunkName) == 0x10, "LoadState::chunkName offset must be 0x10");
+FAF_LAYOUT_ASSERT(sizeof(LoadState) == 0x14, "LoadState size must be 0x14");
 
 namespace LuaPlus
 {

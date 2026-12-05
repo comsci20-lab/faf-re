@@ -1,4 +1,5 @@
 #include "moho/sim/CWldSessionPrivate.h"
+#include "moho/sim/PlannedFactoryProxy.h"
 #include <ranges>
 
 /**
@@ -225,15 +226,21 @@ namespace moho
       // constructor (0x0085F740) nor `operator=` (0x0085CB00) copies it.
     };
 
-    static_assert(sizeof(UnitIconData) == 0x34, "UnitIconData size must be 0x34");
-    static_assert(offsetof(UnitIconData, mBlueprint) == 0x04, "UnitIconData::mBlueprint offset must be 0x04");
-    static_assert(offsetof(UnitIconData, mWorldX) == 0x08, "UnitIconData::mWorldX offset must be 0x08");
-    static_assert(offsetof(UnitIconData, mWorldZ) == 0x10, "UnitIconData::mWorldZ offset must be 0x10");
-    static_assert(offsetof(UnitIconData, mIconTexture) == 0x14, "UnitIconData::mIconTexture offset must be 0x14");
-    static_assert(offsetof(UnitIconData, mPausedTexture) == 0x1C, "UnitIconData::mPausedTexture offset must be 0x1C");
-    static_assert(offsetof(UnitIconData, mStunnedTexture) == 0x24, "UnitIconData::mStunnedTexture offset must be 0x24");
-    static_assert(offsetof(UnitIconData, mIsFriendly) == 0x2C, "UnitIconData::mIsFriendly offset must be 0x2C");
-    static_assert(
+    FAF_LAYOUT_ASSERT(sizeof(UnitIconData) == 0x34, "UnitIconData size must be 0x34");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mBlueprint) == 0x04, "UnitIconData::mBlueprint offset must be 0x04");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldX) == 0x08, "UnitIconData::mWorldX offset must be 0x08");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldZ) == 0x10, "UnitIconData::mWorldZ offset must be 0x10");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mIconTexture) == 0x14, "UnitIconData::mIconTexture offset must be 0x14");
+    FAF_LAYOUT_ASSERT(
+      offsetof(UnitIconData, mPausedTexture) == 0x1C,
+      "UnitIconData::mPausedTexture offset must be 0x1C"
+    );
+    FAF_LAYOUT_ASSERT(
+      offsetof(UnitIconData, mStunnedTexture) == 0x24,
+      "UnitIconData::mStunnedTexture offset must be 0x24"
+    );
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mIsFriendly) == 0x2C, "UnitIconData::mIsFriendly offset must be 0x2C");
+    FAF_LAYOUT_ASSERT(
       offsetof(UnitIconData, mIsFormationGhost) == 0x30,
       "UnitIconData::mIsFormationGhost offset must be 0x30"
     );
@@ -360,53 +367,56 @@ namespace moho
       void LoadPauseAndStunnedRestTextures(CWldSession* session);
     };
 
-    static_assert(sizeof(StrategicIconAux) == 0xAC, "StrategicIconAux size must be 0xAC");
-    static_assert(
+    FAF_LAYOUT_ASSERT(sizeof(StrategicIconAux) == 0xAC, "StrategicIconAux size must be 0xAC");
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mViewportWidth) == 0x08,
       "StrategicIconAux::mViewportWidth offset must be 0x08"
     );
-    static_assert(offsetof(StrategicIconAux, mSession) == 0x10, "StrategicIconAux::mSession offset must be 0x10");
-    static_assert(offsetof(StrategicIconAux, mBatcher) == 0x14, "StrategicIconAux::mBatcher offset must be 0x14");
-    static_assert(offsetof(StrategicIconAux, mCamera) == 0x18, "StrategicIconAux::mCamera offset must be 0x18");
-    static_assert(
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mSession) == 0x10, "StrategicIconAux::mSession offset must be 0x10");
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mBatcher) == 0x14, "StrategicIconAux::mBatcher offset must be 0x14");
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mCamera) == 0x18, "StrategicIconAux::mCamera offset must be 0x18");
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mTickFraction) == 0x1C,
       "StrategicIconAux::mTickFraction offset must be 0x1C"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mWhiteTexture) == 0x20,
       "StrategicIconAux::mWhiteTexture offset must be 0x20"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mGenericIcons) == 0x28,
       "StrategicIconAux::mGenericIcons offset must be 0x28"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mPauseRestTexture) == 0x38,
       "StrategicIconAux::mPauseRestTexture offset must be 0x38"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mStunnedRestTexture) == 0x40,
       "StrategicIconAux::mStunnedRestTexture offset must be 0x40"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mGroundIcons) == 0x48,
       "StrategicIconAux::mGroundIcons offset must be 0x48"
     );
-    static_assert(offsetof(StrategicIconAux, mAirIcons) == 0x58, "StrategicIconAux::mAirIcons offset must be 0x58");
-    static_assert(
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mAirIcons) == 0x58, "StrategicIconAux::mAirIcons offset must be 0x58");
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mHighPriorityIcons) == 0x68,
       "StrategicIconAux::mHighPriorityIcons offset must be 0x68"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mSelectedIcons) == 0x78,
       "StrategicIconAux::mSelectedIcons offset must be 0x78"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mLifebarIcons) == 0x88,
       "StrategicIconAux::mLifebarIcons offset must be 0x88"
     );
-    static_assert(offsetof(StrategicIconAux, mSelfColor) == 0x98, "StrategicIconAux::mSelfColor offset must be 0x98");
-    static_assert(
+    FAF_LAYOUT_ASSERT(
+      offsetof(StrategicIconAux, mSelfColor) == 0x98,
+      "StrategicIconAux::mSelfColor offset must be 0x98"
+    );
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mUnidentifiedColor) == 0xA8,
       "StrategicIconAux::mUnidentifiedColor offset must be 0xA8"
     );
@@ -1133,11 +1143,11 @@ namespace moho
       return;
     }
 
-    // 0x00859AB1 / 0x00859AF8 dispatch instance slots 16 and 6, which only
-    // `CAiFormationInstance` declares - `mCurInstance` is typed as the bare
-    // `IFormationInstance` interface. Same reinterpret_cast the rest of the
-    // tree already uses to reach the concrete instance (Unit.cpp).
-    CAiFormationInstance* const instance = static_cast<CAiFormationInstance*>(formation->mCurInstance);
+    // 0x00859AB1 / 0x00859AF8 call `Contains` (slot 16) and `GetFormationPosition`
+    // (slot 6) through the vtable. The UI's instance is a plain `CFormationInstance`
+    // (`CFormation::Finalize`), never a `CAiFormationInstance`, so it is called
+    // through the interface without a cast.
+    IFormationInstance* const instance = formation->mCurInstance;
     WeakSet<UserUnit>& participants = formation->mParticipants;
 
     for (UserUnit* const unit : participants) {
@@ -1145,14 +1155,13 @@ namespace moho
         // The unit's `IUnit` bridge sub-object at +0x148 is what every
         // formation-side call below is handed.
         IUnit* const bridge = GetIUnitBridge(unit);
-        Unit* const formationUnit = static_cast<Unit*>(bridge);
 
-        if (!bridge->IsDead() && instance->Contains(formationUnit, false) && unit->GetAttachmentParent() == nullptr) {
+        if (!bridge->IsDead() && instance->Contains(bridge, false) && unit->GetAttachmentParent() == nullptr) {
           const RUnitBlueprint* const blueprint = bridge->GetBlueprint();
           const RMeshBlueprint* const meshBlueprint = unit->mVariableData.mMeshBlueprint;
           if (!meshBlueprint->mLods.empty()) {
             SCoordsVec2 slot{};
-            instance->GetFormationPosition(&slot, formationUnit, nullptr);
+            instance->GetFormationPosition(&slot, bridge, nullptr);
 
             // 0x00859B12 builds the basis for the formation heading and then
             // never reads it back - a dead local in the 2007 source, kept
@@ -2654,6 +2663,10 @@ namespace moho
         if (entity == nullptr) {
           return;
         }
+        // Engine addition (`ui_FactoryPreOrders`): a planned factory has no icon or bars.
+        if (PlannedFactoryManager::IsPlannedProxyUnit(entity->IsUserUnit())) {
+          return;
+        }
         using Gpu = StrategicIconSourceRecord;
         std::uint32_t flags = Gpu::kValid;
         const auto map = [&](const StrategicIconSource::Flags from, const Gpu::Flags to) {
@@ -2733,6 +2746,10 @@ namespace moho
       {
         UserEntity* const entity = source.mEntity;
         if (entity == nullptr) {
+          return;
+        }
+        // Engine addition (`ui_FactoryPreOrders`): a planned factory has no icon or bars.
+        if (PlannedFactoryManager::IsPlannedProxyUnit(entity->IsUserUnit())) {
           return;
         }
 
@@ -3358,17 +3375,14 @@ namespace moho
         if (formation->mReady && formation->mCurInstance != nullptr && formation->mTimeLeft <= 0.0f) {
           (void)primBatcher->Setup("TStrategicFormationIcon");
 
-          // Same reinterpret_cast as `RenderMeshPreviews`: `Contains` (slot 16,
-          // 0x0085C4D9) and `GetFormationPosition` (slot 6, 0x0085C5C8) are
-          // declared on the concrete instance only.
-          CAiFormationInstance* const instance = static_cast<CAiFormationInstance*>(formation->mCurInstance);
+          // As in `RenderMeshPreviews`: `Contains` (slot 16, 0x0085C4D9) and
+          // `GetFormationPosition` (slot 6, 0x0085C5C8) are vtable calls on the
+          // UI's plain `CFormationInstance`.
+          IFormationInstance* const instance = formation->mCurInstance;
           for (UserUnit* const unit : formation->mParticipants) {
             IUnit* const bridge = GetIUnitBridge(unit);
-            Unit* const formationUnit = static_cast<Unit*>(bridge);
             // 0x0085C4E9..0x0085C51B is `GetAttachmentParent()` inlined.
-            if (
-              bridge->IsDead() || !instance->Contains(formationUnit, false) || unit->GetAttachmentParent() != nullptr
-            ) {
+            if (bridge->IsDead() || !instance->Contains(bridge, false) || unit->GetAttachmentParent() != nullptr) {
               continue;
             }
 
@@ -3381,7 +3395,7 @@ namespace moho
             }
 
             SCoordsVec2 slot{};
-            instance->GetFormationPosition(&slot, formationUnit, nullptr);
+            instance->GetFormationPosition(&slot, bridge, nullptr);
             const RUnitBlueprint* const blueprint = bridge->GetBlueprint();
             iconData.mWorldX = slot.x;
             iconData.mWorldY =
@@ -3574,6 +3588,9 @@ namespace moho
     (void)primBatcher->Setup("TLifeBar");
 
     for (UnitIconData& lifebarIcon : aux.mLifebarIcons) {
+      if (lifebarIcon.mUnit != nullptr && PlannedFactoryManager::IsPlannedProxyUnit(lifebarIcon.mUnit->IsUserUnit())) {
+        continue;
+      }
       // The bar pass always writes both components before returning, on every
       // path; it is the label pass that may decline.
       Wm3::Vector2f labelCursor{};

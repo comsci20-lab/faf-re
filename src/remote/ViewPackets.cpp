@@ -478,8 +478,20 @@ namespace faf::remote
     if (!mTeamsOn) {
       return ViewsThatSee(sim, mPackets.size(), facts);
     }
+    // A prop in its destroy pass stays where it was kept: a reclaimed wreck's record goes on as an orphan (the frame
+    // builder keeps it), and the client keeps the wreck until its army sees the spot (`UserEntity::OrphanUpdate`).
+    // Dropped here, its record left the frame in the same beat and the client deleted the wreck under the fog.
     if (facts.destroyed) {
-      return 0u;
+      if (facts.kind != SEntityFacts::EKind::Prop) {
+        return 0u;
+      }
+      // `CanViewSee` says no to anything in its destroy pass: the views a live prop is kept by (props are published
+      // to all), the observers' and every team's.
+      std::uint32_t views = ObserverBit();
+      for (std::size_t index = 0; index < mTeams.size(); ++index) {
+        views |= mTeams[index].observer ? 0u : std::uint32_t{1} << (static_cast<std::size_t>(mArmySlots) + index);
+      }
+      return views;
     }
     const std::uint32_t observer =
       ObserverBit() != 0u && facts.kind != SEntityFacts::EKind::Blip && CanViewSee(sim, -1, facts) ? ObserverBit() : 0u;

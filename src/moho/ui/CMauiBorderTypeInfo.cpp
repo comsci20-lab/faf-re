@@ -83,7 +83,7 @@ const char* CMauiBorderTypeInfo::GetName() const
  */
 void CMauiBorderTypeInfo::Init()
 {
-  static_assert(sizeof(moho::CMauiBorder) == 0x174, "moho::CMauiBorder is 0x174 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiBorder) == 0x174, "moho::CMauiBorder is 0x174 bytes on x86");
   size_ = sizeof(moho::CMauiBorder);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

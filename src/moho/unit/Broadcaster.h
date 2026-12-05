@@ -139,7 +139,7 @@ namespace moho
     gpg::DList<listener_type> mListeners; // +0x00
   };
 
-  static_assert(sizeof(Broadcaster<std::int32_t>) == 0x08, "Broadcaster<T> size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(Broadcaster<std::int32_t>) == 0x08, "Broadcaster<T> size must be 0x08");
 
   /**
    * Address: 0x006F9210 (FUN_006F9210, sub_6F9210)

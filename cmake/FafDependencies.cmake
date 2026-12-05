@@ -226,6 +226,11 @@ set(_faf_download_freetype
     "https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.gz"
     "9186627467a616d9a9e3e574748ac0c45fa77398e6364edef3041a8ba8d92f64"
     "freetype-2.15.0")
+# The same archive (same checksum) from savannah's mirror redirector and from SourceForge, tried in
+# that order when download.savannah.gnu.org fails (it answered 502 on 2026-11-30 and failed CI).
+set(_faf_download_mirrors_freetype
+    "https://download-mirror.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.gz"
+    "https://sourceforge.net/projects/freetype/files/freetype2/2.15.0/freetype-2.15.0.tar.gz/download")
 # msdfgen 1.13 (MIT): generates MSDF glyphs from those outlines (issue #306). The tag's source
 # archive; cmake/deps/msdfgen builds the static library.
 set(_faf_download_msdfgen
@@ -366,11 +371,27 @@ function(_faf_download_tree name)
     file(SHA256 "${_archive}" _have)
   endif()
   if(NOT EXISTS "${_archive}" OR NOT _have STREQUAL _sha256)
-    message(STATUS "Dependencies: downloading ${_url}")
-    file(DOWNLOAD "${_url}" "${_archive}" EXPECTED_HASH SHA256=${_sha256} STATUS _status TLS_VERIFY ON)
-    list(GET _status 0 _code)
-    if(NOT _code EQUAL 0)
-      message(FATAL_ERROR "Dependencies: download failed: ${_url}: ${_status}")
+    # _faf_download_mirrors_<name>, when set, lists other URLs of the same archive (same checksum),
+    # tried in order after the first one fails. The checksum is compared here, not by EXPECTED_HASH,
+    # which turns a failed download into an error before the next URL is tried.
+    set(_failures "")
+    foreach(_try IN LISTS _url _faf_download_mirrors_${name})
+      message(STATUS "Dependencies: downloading ${_try}")
+      file(DOWNLOAD "${_try}" "${_archive}" STATUS _status TLS_VERIFY ON)
+      list(GET _status 0 _code)
+      if(_code EQUAL 0)
+        file(SHA256 "${_archive}" _have)
+        if(_have STREQUAL _sha256)
+          set(_failures "")
+          break()
+        endif()
+        set(_status "SHA256 ${_have}, expected ${_sha256}")
+      endif()
+      file(REMOVE "${_archive}")
+      string(APPEND _failures "\n  ${_try}: ${_status}")
+    endforeach()
+    if(_failures)
+      message(FATAL_ERROR "Dependencies: download failed:${_failures}")
     endif()
   endif()
   string(REPLACE "/" "-" _scratch_name "${name}")

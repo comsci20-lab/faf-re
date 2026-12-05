@@ -1,5 +1,7 @@
 #include "moho/sim/SimPrivate.h"
 
+#include "moho/console/CConCommand.h"
+
 namespace
 {
 
@@ -53,145 +55,6 @@ namespace
   )
   {
     return moho::FindRegisteredSimConCommand(commandName);
-  }
-
-  [[nodiscard]]
-  bool IsSimCommandWhitespace(
-    const char ch
-  ) noexcept
-  {
-    return gpg::STR_IsAsciiWhitespace(ch);
-  }
-
-  enum class SimCommandTerminator
-  {
-    None,
-    NextCommand,
-    Comment,
-  };
-
-  void ParseOneSimCommand(
-    const std::string& input,
-    std::vector<std::string>& outTokens,
-    std::string& outRemainder
-  )
-  {
-    outTokens.clear();
-    outRemainder.clear();
-
-    std::string token;
-    token.reserve(input.size());
-
-    bool inQuotes = false;
-    bool escaping = false;
-    SimCommandTerminator terminator = SimCommandTerminator::None;
-    std::size_t splitIndex = input.size();
-
-    for (std::size_t i = 0; i < input.size(); ++i) {
-      const char ch = input[i];
-
-      if (escaping) {
-        token.push_back(ch);
-        escaping = false;
-        continue;
-      }
-
-      if (inQuotes && ch == '\\') {
-        escaping = true;
-        continue;
-      }
-
-      if (ch == '"') {
-        inQuotes = !inQuotes;
-        continue;
-      }
-
-      if (!inQuotes && ch == ';') {
-        terminator = SimCommandTerminator::NextCommand;
-        splitIndex = i;
-        break;
-      }
-
-      if (!inQuotes && ch == '#') {
-        terminator = SimCommandTerminator::Comment;
-        splitIndex = i;
-        break;
-      }
-
-      if (!inQuotes && IsSimCommandWhitespace(ch)) {
-        if (!token.empty()) {
-          outTokens.push_back(token);
-          token.clear();
-        }
-        continue;
-      }
-
-      token.push_back(ch);
-    }
-
-    if (escaping) {
-      token.push_back('\\');
-    }
-
-    if (!token.empty()) {
-      outTokens.push_back(token);
-    }
-
-    if (terminator == SimCommandTerminator::NextCommand && splitIndex + 1u <= input.size()) {
-      outRemainder.assign(input, splitIndex + 1u, std::string::npos);
-      return;
-    }
-
-    outRemainder.clear();
-  }
-
-  [[nodiscard]]
-  bool SimCommandTokenNeedsQuotes(
-    const std::string& token
-  )
-  {
-    if (token.empty()) {
-      return true;
-    }
-
-    for (const char ch : token) {
-      if (IsSimCommandWhitespace(ch) || ch == ';' || ch == '#') {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  [[nodiscard]]
-  std::string UnparseSimCommand(
-    const std::vector<std::string>& tokens
-  )
-  {
-    std::string text;
-
-    for (std::size_t i = 0; i < tokens.size(); ++i) {
-      if (i != 0u) {
-        text.push_back(' ');
-      }
-
-      const std::string& token = tokens[i];
-      if (!SimCommandTokenNeedsQuotes(token)) {
-        text.append(token);
-        continue;
-      }
-
-      text.push_back('"');
-      for (const char ch : token) {
-        if (ch == '\\' || ch == '"') {
-          text.push_back('\\');
-        }
-        text.push_back(ch);
-      }
-      text.push_back('"');
-    }
-
-    return text;
   }
 } // namespace
 
@@ -594,13 +457,21 @@ void Sim::TryParseSimCommand(
 )
 {
   const char* const rawCommandText = command ? command : "";
-  std::string remaining = rawCommandText;
+  fa::string remaining(rawCommandText);
   Wm3::Vector3<float>* const mutableWorldPos = const_cast<Wm3::Vector3<float>*>(&worldPos);
 
   while (!remaining.empty()) {
-    std::vector<std::string> parsedCommand;
-    std::string nextCommandChain;
-    ParseOneSimCommand(remaining, parsedCommand, nextCommandChain);
+    // 0x00734906: the console's own parser, which splits on spaces and tabs only. A line break stays in its token, so
+    // multi-line SimLua code keeps its lines and a `--` comment ends where its line does.
+    fa::vector<fa::string> tokens;
+    fa::string nextCommandChain;
+    CON_ParseCommand(remaining.c_str(), tokens, nextCommandChain);
+
+    CSimConCommand::ParsedCommandArgs parsedCommand;
+    parsedCommand.reserve(tokens.size());
+    for (const fa::string& token : tokens) {
+      parsedCommand.push_back(token.to_std());
+    }
 
     if (!parsedCommand.empty()) {
       CSimConCommand* const simCommand = FindSimConCommand(parsedCommand.front());
@@ -616,7 +487,7 @@ void Sim::TryParseSimCommand(
         }
 
         if (requiresCheat) {
-          const std::string commandText = UnparseSimCommand(parsedCommand);
+          const fa::string commandText = CON_UnparseCommand(tokens);
           Printf("%s: %s", GetCurrentCommandSourceName(), commandText.c_str());
         }
 

@@ -8,13 +8,13 @@
  * `map`, `set` and `deque` opens with a `_Container_proxy*` and every
  * `std::string` with an allocator word. The binary never reads either one.
  *
- * - 1: the containers have the binary's exact sizes, so every layout
- *   `static_assert` and `+0x..` field comment in `src/` holds. CMake preset
+ * - 1: the containers have the binary's exact sizes, so every
+ *   `FAF_LAYOUT_ASSERT` and `+0x..` field comment in `src/` holds. CMake preset
  *   `clang-x86-retail-layout` builds this form to check them. Standalone tools
  *   that compile engine sources without CMake (`tools/difffuzz`) get it too.
  * - 0: the game's builds, on every platform. The words are gone, and
- *   `platform/LayoutAsserts.h` switches those asserts off, because their numbers
- *   describe the form above.
+ *   `platform/LayoutAsserts.h` makes `FAF_LAYOUT_ASSERT` a no-op, because its
+ *   numbers describe the form above.
  */
 #ifndef FAF_RETAIL_LAYOUT
 #define FAF_RETAIL_LAYOUT 1

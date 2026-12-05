@@ -107,12 +107,12 @@ namespace gpg::gal
     std::int16_t* indexData_ = nullptr;               // +0x1C
   };
 
-  static_assert(offsetof(IndexBufferD3D9, context_) == 0x04, "IndexBufferD3D9::context_ offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(IndexBufferD3D9, context_) == 0x04, "IndexBufferD3D9::context_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(IndexBufferD3D9, d3dIndexBuffer_) == 0x14,
     "IndexBufferD3D9::d3dIndexBuffer_ offset must be 0x14"
   );
-  static_assert(offsetof(IndexBufferD3D9, locked_) == 0x18, "IndexBufferD3D9::locked_ offset must be 0x18");
-  static_assert(offsetof(IndexBufferD3D9, indexData_) == 0x1C, "IndexBufferD3D9::indexData_ offset must be 0x1C");
-  static_assert(sizeof(IndexBufferD3D9) == 0x20, "IndexBufferD3D9 size must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(IndexBufferD3D9, locked_) == 0x18, "IndexBufferD3D9::locked_ offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(IndexBufferD3D9, indexData_) == 0x1C, "IndexBufferD3D9::indexData_ offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(IndexBufferD3D9) == 0x20, "IndexBufferD3D9 size must be 0x20");
 } // namespace gpg::gal

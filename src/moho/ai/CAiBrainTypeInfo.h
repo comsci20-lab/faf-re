@@ -44,7 +44,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CAiBrainTypeInfo) == 0x64, "CAiBrainTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiBrainTypeInfo) == 0x64, "CAiBrainTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCB3D0 (FUN_00BCB3D0, register_Moho::CAiBrainTypeInfo)

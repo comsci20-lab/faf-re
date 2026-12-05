@@ -81,6 +81,6 @@ namespace moho
     void SendInfoTo(INetConnection* connection) const;
   };
 
-  static_assert(sizeof(SPeer) == 0x50, "SPeer size must be 0x50");
+  FAF_LAYOUT_ASSERT(sizeof(SPeer) == 0x50, "SPeer size must be 0x50");
 
 } // namespace moho

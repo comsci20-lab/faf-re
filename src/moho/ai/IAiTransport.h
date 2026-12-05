@@ -452,5 +452,5 @@ namespace moho
    */
   void register_RVectorType_SAttachPoint();
 
-  static_assert(sizeof(IAiTransport) == 0x0C, "IAiTransport size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(IAiTransport) == 0x0C, "IAiTransport size must be 0x0C");
 } // namespace moho

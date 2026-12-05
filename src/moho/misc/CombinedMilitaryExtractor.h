@@ -43,6 +43,6 @@ namespace moho
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(CombinedMilitaryExtractor) == 0x04, "CombinedMilitaryExtractor size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CombinedMilitaryExtractor) == 0x04, "CombinedMilitaryExtractor size must be 0x04");
 #endif
 } // namespace moho

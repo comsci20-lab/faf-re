@@ -46,5 +46,5 @@ namespace moho
    */
   void register_RBeamBlueprintTypeInfo();
 
-  static_assert(sizeof(RBeamBlueprintTypeInfo) == 0x64, "RBeamBlueprintTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RBeamBlueprintTypeInfo) == 0x64, "RBeamBlueprintTypeInfo size must be 0x64");
 } // namespace moho

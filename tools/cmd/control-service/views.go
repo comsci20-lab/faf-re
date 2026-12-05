@@ -164,7 +164,8 @@ func publicStatus(raw json.RawMessage) map[string]any {
 				continue
 			}
 			s := map[string]any{}
-			for _, k := range []string{"uid", "name", "joined", "loaded", "lost", "gone", "away", "ping_ms", "ready", "slot"} {
+			// "country" (the flag) is public as in FAF's lobby; "address" stays with those who run the lobby.
+			for _, k := range []string{"uid", "name", "joined", "loaded", "lost", "gone", "away", "ping_ms", "ready", "slot", "country"} {
 				if v, ok := seat[k]; ok {
 					s[k] = v
 				}

@@ -47,7 +47,7 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(EEmitterCurveTypeInfo) == 0x78, "EEmitterCurveTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EEmitterCurveTypeInfo) == 0x78, "EEmitterCurveTypeInfo size must be 0x78");
 
   /**
    * Address: 0x007704E0 (FUN_007704E0, static-init lane)

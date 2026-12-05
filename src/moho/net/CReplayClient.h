@@ -132,26 +132,35 @@ namespace moho
   };
 
 #if defined(MOHO_STRICT_LAYOUT_ASSERTS)
-  static_assert(offsetof(CReplayClient, mReplayStream) == 0x0D8, "CReplayClient::mReplayStream offset must be 0x0D8");
-  static_assert(offsetof(CReplayClient, mReplayMessage) == 0x0E0, "CReplayClient::mReplayMessage offset must be 0x0E0");
-  static_assert(offsetof(CReplayClient, mReplayBeat) == 0x138, "CReplayClient::mReplayBeat offset must be 0x138");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CReplayClient, mReplayStream) == 0x0D8,
+    "CReplayClient::mReplayStream offset must be 0x0D8"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CReplayClient, mReplayMessage) == 0x0E0,
+    "CReplayClient::mReplayMessage offset must be 0x0E0"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CReplayClient, mReplayBeat) == 0x138, "CReplayClient::mReplayBeat offset must be 0x138");
+  FAF_LAYOUT_ASSERT(
     offsetof(CReplayClient, mCurrentSourceAllowed) == 0x13C,
     "CReplayClient::mCurrentSourceAllowed offset must be 0x13C"
   );
-  static_assert(offsetof(CReplayClient, mReplayThread) == 0x140, "CReplayClient::mReplayThread offset must be 0x140");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CReplayClient, mReplayThread) == 0x140,
+    "CReplayClient::mReplayThread offset must be 0x140"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CReplayClient, mReplayWorkerCondition) == 0x144,
     "CReplayClient::mReplayWorkerCondition offset must be 0x144"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CReplayClient, mReplayPollRequested) == 0x15C,
     "CReplayClient::mReplayPollRequested offset must be 0x15C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CReplayClient, mReplayThreadStopRequested) == 0x15D,
     "CReplayClient::mReplayThreadStopRequested offset must be 0x15D"
   );
-  static_assert(sizeof(CReplayClient) == 0x160, "CReplayClient size must be 0x160");
+  FAF_LAYOUT_ASSERT(sizeof(CReplayClient) == 0x160, "CReplayClient size must be 0x160");
 #endif
 } // namespace moho

@@ -28,6 +28,12 @@ namespace moho
    */
   using SoundEnabledHook = bool (*)();
   extern SoundEnabledHook sSoundEnabled;
+  /**
+   * Engine addition, server mode: a game server's sim makes its sound manager without audio of its own, as its
+   * requests are what the players' clients play (remote/wire/DecalSoundLanes.h). The sim plays the same either way:
+   * lockstep players with and without sound stay in sync. Defined in moho/sim/Sim.cpp; set by the server program.
+   */
+  extern bool sSimSoundsForClients;
 
   /**
    * VFTABLE: 0x00E35A50
@@ -193,11 +199,11 @@ namespace moho
     TDatList<HSound, void> mActiveLoops;            // +0x718
   };
 
-  static_assert(offsetof(CSimSoundManager, mOwnerSim) == 0x04, "CSimSoundManager::mOwnerSim offset must be 0x04");
-  static_assert(offsetof(CSimSoundManager, mRequests) == 0x08, "CSimSoundManager::mRequests offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CSimSoundManager, mOwnerSim) == 0x04, "CSimSoundManager::mOwnerSim offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CSimSoundManager, mRequests) == 0x08, "CSimSoundManager::mRequests offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
     offsetof(CSimSoundManager, mActiveLoops) == 0x718,
     "CSimSoundManager::mActiveLoops offset must be 0x718"
   );
-  static_assert(sizeof(CSimSoundManager) == 0x720, "CSimSoundManager size must be 0x720");
+  FAF_LAYOUT_ASSERT(sizeof(CSimSoundManager) == 0x720, "CSimSoundManager size must be 0x720");
 } // namespace moho

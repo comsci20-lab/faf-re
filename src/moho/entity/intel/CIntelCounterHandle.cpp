@@ -318,7 +318,7 @@ namespace moho
   {
     this->CIntelCounterHandle::~CIntelCounterHandle();
     if ((shouldDelete & 1) != 0) {
-      ::operator delete(this);
+      FAF_PART_SLAB_FREE(this); // engine addition, sim_UnitParts: the class's own allocation
     }
   }
 } // namespace moho

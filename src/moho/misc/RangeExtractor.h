@@ -28,23 +28,23 @@ namespace moho
     float outerRadius;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SRangeExtractionPayload, centerX) == 0x00,
     "SRangeExtractionPayload::centerX offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SRangeExtractionPayload, centerZ) == 0x04,
     "SRangeExtractionPayload::centerZ offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SRangeExtractionPayload, innerRadius) == 0x08,
     "SRangeExtractionPayload::innerRadius offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SRangeExtractionPayload, outerRadius) == 0x0C,
     "SRangeExtractionPayload::outerRadius offset must be 0x0C"
   );
-  static_assert(sizeof(SRangeExtractionPayload) == 0x10, "SRangeExtractionPayload size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SRangeExtractionPayload) == 0x10, "SRangeExtractionPayload size must be 0x10");
 
   /**
    * VFTABLE: 0x00E3F920
@@ -136,6 +136,6 @@ namespace moho
   [[nodiscard]] RangeExtractor* GetRangeExtractor(const fa::string& extractorName);
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(RangeExtractor) == 0x04, "RangeExtractor size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(RangeExtractor) == 0x04, "RangeExtractor size must be 0x04");
 #endif
 } // namespace moho

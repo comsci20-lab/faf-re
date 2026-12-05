@@ -66,9 +66,9 @@ namespace gpg::gal
     ID3D10InputLayout* vertexDeclaration_ = nullptr; // +0x18
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(VertexFormatD3D10, vertexDeclaration_) == 0x18,
     "VertexFormatD3D10::vertexDeclaration_ offset must be 0x18"
   );
-  static_assert(sizeof(VertexFormatD3D10) == 0x1C, "VertexFormatD3D10 size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(VertexFormatD3D10) == 0x1C, "VertexFormatD3D10 size must be 0x1C");
 } // namespace gpg::gal

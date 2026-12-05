@@ -45,7 +45,7 @@ namespace gpg::gal
     fa::string valueText_; // +0x20
   };
 
-  static_assert(offsetof(EffectMacro, keyText_) == 0x04, "EffectMacro::keyText_ offset must be 0x04");
-  static_assert(offsetof(EffectMacro, valueText_) == 0x20, "EffectMacro::valueText_ offset must be 0x20");
-  static_assert(sizeof(EffectMacro) == 0x3C, "EffectMacro size must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(EffectMacro, keyText_) == 0x04, "EffectMacro::keyText_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(EffectMacro, valueText_) == 0x20, "EffectMacro::valueText_ offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(EffectMacro) == 0x3C, "EffectMacro size must be 0x3C");
 } // namespace gpg::gal

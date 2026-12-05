@@ -21,6 +21,7 @@ namespace moho
   struct SCoordsVec2;
   struct SOCellPos;
   struct SOffsetInfo;
+  class IUnit;
   class Unit;
 
   /**
@@ -136,23 +137,23 @@ namespace moho
     virtual SCoordsVec2* GetCoords(SCoordsVec2* outCoords) const = 0;                                    // slot 1
     virtual void SetCoords(const SCoordsVec2& coords) = 0;                                               // slot 2
     virtual int UnitCount() const = 0;                                                                   // slot 3
-    virtual std::int32_t GetLayer(Unit* unit) const = 0;                                                 // slot 4
-    virtual SOffsetInfo* GetOffsetInfo(Unit* unit) = 0;                                                  // slot 5
-    virtual SCoordsVec2* GetFormationPosition(SCoordsVec2* dest, Unit* unit, SOffsetInfo* info) = 0;     // slot 6
-    virtual SOCellPos* GetAdjustedFormationPosition(SOCellPos* dest, Unit* unit, SOffsetInfo* info) = 0; // slot 7
-    virtual SCoordsVec2* GetOffsetPosition(SCoordsVec2* dest, Unit* unit, SOffsetInfo* info) = 0;        // slot 8
-    virtual Wm3::Vec3f* GetTargetPosition(Wm3::Vec3f* out, Unit* unit, SOffsetInfo* info) = 0;           // slot 9
-    virtual float GetDistFromLeader(Unit* unit, SOffsetInfo* info) = 0;                                  // slot 10
-    virtual std::int32_t GetPriority(Unit* unit, SOffsetInfo* info) = 0;                                 // slot 11
-    virtual float CalcFormationSpeed(Unit* unit, float* speedScaleOut, SOffsetInfo* info) = 0;           // slot 12
-    virtual Unit* GetLeader(Unit* unit, SOffsetInfo* info) = 0;                                          // slot 13
-    virtual void AddUnit(Unit* unit) = 0;                                                                // slot 14
-    virtual void RemoveUnit(Unit* unit) = 0;                                                             // slot 15
-    virtual bool Contains(Unit* unit, bool checkAll) const = 0;                                          // slot 16
+    virtual std::int32_t GetLayer(IUnit* unit) const = 0;                                                // slot 4
+    virtual SOffsetInfo* GetOffsetInfo(IUnit* unit) = 0;                                                 // slot 5
+    virtual SCoordsVec2* GetFormationPosition(SCoordsVec2* dest, IUnit* unit, SOffsetInfo* info) = 0;    // slot 6
+    virtual SOCellPos* GetAdjustedFormationPosition(SOCellPos* dest, IUnit* unit, SOffsetInfo* info) = 0; // slot 7
+    virtual SCoordsVec2* GetOffsetPosition(SCoordsVec2* dest, IUnit* unit, SOffsetInfo* info) = 0;        // slot 8
+    virtual Wm3::Vec3f* GetTargetPosition(Wm3::Vec3f* out, IUnit* unit, SOffsetInfo* info) = 0;           // slot 9
+    virtual float GetDistFromLeader(IUnit* unit, SOffsetInfo* info) = 0;                                  // slot 10
+    virtual std::int32_t GetPriority(IUnit* unit, SOffsetInfo* info) = 0;                                 // slot 11
+    virtual float CalcFormationSpeed(IUnit* unit, float* speedScaleOut, SOffsetInfo* info) = 0;           // slot 12
+    virtual Unit* GetLeader(IUnit* unit, SOffsetInfo* info) = 0;                                          // slot 13
+    virtual void AddUnit(IUnit* unit) = 0;                                                                // slot 14
+    virtual void RemoveUnit(IUnit* unit) = 0;                                                             // slot 15
+    virtual bool Contains(IUnit* unit, bool checkAll) const = 0;                                          // slot 16
     virtual void Update() = 0;                                                                           // slot 17
-    virtual Wm3::Vec3f* GetForwardVector(Wm3::Vec3f* out, Unit* unit) const = 0;                         // slot 18
+    virtual Wm3::Vec3f* GetForwardVector(Wm3::Vec3f* out, IUnit* unit) const = 0;                        // slot 18
     virtual bool CommandIsForm() const = 0;                                                              // slot 19
-    virtual bool IsInFormation(Unit* unit) const = 0;                                                    // slot 20
+    virtual bool IsInFormation(IUnit* unit) const = 0;                                                   // slot 20
     virtual void SetScale(float scale) = 0;                                                              // slot 21
     virtual void SetOrientation(const Wm3::Quatf& orientation) = 0;                                      // slot 22
     virtual Wm3::Quatf* GetOrientation(Wm3::Quatf* outOrientation) const = 0;                            // slot 23
@@ -166,5 +167,5 @@ namespace moho
    * pins from the far side. `offsetof` cannot name either base subobject, so
    * the three size asserts together are the layout guard.
    */
-  static_assert(sizeof(IFormationInstance) == 0x10, "IFormationInstance size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(IFormationInstance) == 0x10, "IFormationInstance size must be 0x10");
 } // namespace moho

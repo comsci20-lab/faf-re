@@ -50,7 +50,7 @@ namespace moho
     WeakPtr<CUnitCommand> mCom; // +0x08
   };
 
-  static_assert(sizeof(SBuildReserveInfo) == 0x10, "SBuildReserveInfo size must be 0x10");
-  static_assert(offsetof(SBuildReserveInfo, mUnit) == 0x00, "SBuildReserveInfo::mUnit offset must be 0x00");
-  static_assert(offsetof(SBuildReserveInfo, mCom) == 0x08, "SBuildReserveInfo::mCom offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SBuildReserveInfo) == 0x10, "SBuildReserveInfo size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SBuildReserveInfo, mUnit) == 0x00, "SBuildReserveInfo::mUnit offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SBuildReserveInfo, mCom) == 0x08, "SBuildReserveInfo::mCom offset must be 0x08");
 } // namespace moho

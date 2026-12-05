@@ -110,6 +110,8 @@ target_link_libraries(faf_engine PUBLIC faf_codegen Wm3Headers)
 target_link_libraries(faf_engine PUBLIC SDL3::SDL3-static faf_imgui_sdl)
 # In-engine peer links (moho/net/NetlinkPeers.cpp, issue #233; client only).
 target_link_libraries(faf_engine PUBLIC faf_netlink)
+# The in-game launcher's FAF sign-in and lobby (moho/app/OnlineLauncher.cpp, a client file).
+target_link_libraries(faf_engine PUBLIC faf_online)
 # The rejoin key's signatures (moho/net/RejoinKey.cpp) and the rejoin save's packing (issue #275).
 target_link_libraries(faf_engine PUBLIC faf_monocypher faf_zstd)
 # MSDF text (moho/render/font, issue #306): both static, client only.
@@ -129,8 +131,7 @@ set(_faf_main_options
   # the DirectX SDK.
   "/clang:-idirafter${FAF_DXSDK_DIR}/Include")
 
-# Switches off the Win32 layout static_asserts where they don't apply (see the
-# header).
+# Defines FAF_LAYOUT_ASSERT for the Win32 layout asserts (see the header).
 list(APPEND _faf_main_options /FIplatform/LayoutAsserts.h)
 # FAFRE_PLATFORM_WINDOWS and the other platform macros (see the header).
 list(APPEND _faf_main_options /FIplatform/PlatformDefines.h)
@@ -302,6 +303,9 @@ add_custom_command(TARGET faf_main POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_faf_dxc_bin}/dxcompiler.dll"
           "${_faf_dxc_bin}/dxil.dll" "$<TARGET_FILE_DIR:faf_main>"
   VERBATIM)
+# faf-re-lua.nx2, FAF UI Lua that faf-re ships until FAF releases it (cmake/FafLuaArchive.cmake).
+include("${PROJECT_SOURCE_DIR}/cmake/FafLuaArchive.cmake")
+faf_stage_fa_lua_archive(faf_main "${CMAKE_CURRENT_BINARY_DIR}")
 
 # --- faf_sim: the simulation ------------------------------------------------------------
 # faf_sim (plan WPR.11) is the simulation as programs without the client link it

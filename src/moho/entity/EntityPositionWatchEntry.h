@@ -56,20 +56,20 @@ namespace moho
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(EntityPositionWatchEntry) == 0x1C, "EntityPositionWatchEntry size must be 0x1C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(EntityPositionWatchEntry) == 0x1C, "EntityPositionWatchEntry size must be 0x1C");
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mLastPos) == 0x04,
     "EntityPositionWatchEntry::mLastPos offset must be 0x04"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mRadius) == 0x10,
     "EntityPositionWatchEntry::mRadius offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mLastTickUpdated) == 0x14,
     "EntityPositionWatchEntry::mLastTickUpdated offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mEnabled) == 0x18,
     "EntityPositionWatchEntry::mEnabled offset must be 0x18"
   );

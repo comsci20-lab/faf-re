@@ -35,6 +35,6 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(EAirCombatStateTypeInfo) == 0x78, "EAirCombatStateTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(EAirCombatStateTypeInfo) == 0x78, "EAirCombatStateTypeInfo size must be 0x78");
 
 } // namespace moho

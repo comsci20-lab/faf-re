@@ -108,11 +108,17 @@ namespace moho
     std::shared_ptr<gpg::gal::EffectVariable> mEffectVariable{};   // +0x40
   };
 
-  static_assert(offsetof(ShaderVar, mVariableName) == 0x00, "moho::ShaderVar::mVariableName offset must be 0x00");
-  static_assert(offsetof(ShaderVar, mEffectFileName) == 0x1C, "moho::ShaderVar::mEffectFileName offset must be 0x1C");
-  static_assert(offsetof(ShaderVar, mEffectLink) == 0x38, "moho::ShaderVar::mEffectLink offset must be 0x38");
-  static_assert(offsetof(ShaderVar, mEffectVariable) == 0x40, "moho::ShaderVar::mEffectVariable offset must be 0x40");
-  static_assert(sizeof(ShaderVar) == 0x48, "moho::ShaderVar size must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(ShaderVar, mVariableName) == 0x00, "moho::ShaderVar::mVariableName offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ShaderVar, mEffectFileName) == 0x1C,
+    "moho::ShaderVar::mEffectFileName offset must be 0x1C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(ShaderVar, mEffectLink) == 0x38, "moho::ShaderVar::mEffectLink offset must be 0x38");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ShaderVar, mEffectVariable) == 0x40,
+    "moho::ShaderVar::mEffectVariable offset must be 0x40"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(ShaderVar) == 0x48, "moho::ShaderVar size must be 0x48");
 
   /**
    * Address: 0x00438000 (FUN_00438000, func_register_ShaderVar)

@@ -78,7 +78,7 @@ namespace moho
     size_t GetCount(void* obj) const override;
   };
 
-  static_assert(sizeof(RWeakPtrType<IEffect>) == 0x68, "RWeakPtrType<IEffect> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<IEffect>) == 0x68, "RWeakPtrType<IEffect> size must be 0x68");
 
   /**
    * Address: 0x00675A50 (FUN_00675A50, register_WeakPtr_IEffect_Type_00)

@@ -383,84 +383,84 @@ namespace moho
     std::uint32_t mUnknown475E4;                                          // +0x475E4
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mTerrainResource) == 0x0C,
     "HighFidelityTerrain::mTerrainResource offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mViewportOriginX) == 0x10,
     "HighFidelityTerrain::mViewportOriginX offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mViewportOriginY) == 0x14,
     "HighFidelityTerrain::mViewportOriginY offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mViewportWidth) == 0x18,
     "HighFidelityTerrain::mViewportWidth offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mViewportHeight) == 0x1C,
     "HighFidelityTerrain::mViewportHeight offset must be 0x1C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mViewportRenderWidth) == 0x20,
     "HighFidelityTerrain::mViewportRenderWidth offset must be 0x20"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mViewportRenderHeight) == 0x24,
     "HighFidelityTerrain::mViewportRenderHeight offset must be 0x24"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mDecalDrawCommands) == 0x40,
     "HighFidelityTerrain::mDecalDrawCommands offset must be 0x40"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mSkirtStartIndex) == 0x2C,
     "HighFidelityTerrain::mSkirtStartIndex offset must be 0x2C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mSkirtEndIndex) == 0x34,
     "HighFidelityTerrain::mSkirtEndIndex offset must be 0x34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mSkirtEndVertex) == 0x38,
     "HighFidelityTerrain::mSkirtEndVertex offset must be 0x38"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mSkirtBaseVertex) == 0x3C,
     "HighFidelityTerrain::mSkirtBaseVertex offset must be 0x3C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mTesselator) == 0x2F30,
     "HighFidelityTerrain::mTesselator offset must be 0x2F30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mShoreline) == 0x2F34,
     "HighFidelityTerrain::mShoreline offset must be 0x2F34"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mTerrainVertexSheet) == 0x2FE4,
     "HighFidelityTerrain::mTerrainVertexSheet offset must be 0x2FE4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mSplatVertices) == 0x2FF0,
     "HighFidelityTerrain::mSplatVertices offset must be 0x2FF0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     (offsetof(HighFidelityTerrain, mSplatVertices) +
      offsetof(decltype(HighFidelityTerrain::mSplatVertices), inlineVec_)) == 0x3000,
     "HighFidelityTerrain::mSplatVertices inline storage must start at 0x3000"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mDynamicVertexSheet) == 0x475C0,
     "HighFidelityTerrain::mDynamicVertexSheet offset must be 0x475C0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(HighFidelityTerrain, mTerrainTransform) == 0x475C8,
     "HighFidelityTerrain::mTerrainTransform offset must be 0x475C8"
   );
-  static_assert(sizeof(HighFidelityTerrain) == 0x475E8, "HighFidelityTerrain size must be 0x475E8");
+  FAF_LAYOUT_ASSERT(sizeof(HighFidelityTerrain) == 0x475E8, "HighFidelityTerrain size must be 0x475E8");
 
   /**
    * Releases the high-fidelity terrain's process-wide shared resources: the

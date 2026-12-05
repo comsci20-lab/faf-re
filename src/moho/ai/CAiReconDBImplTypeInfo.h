@@ -65,7 +65,7 @@ namespace moho
     void BindFactoryCallbacks() noexcept;
   };
 
-  static_assert(sizeof(CAiReconDBImplTypeInfo) == 0x64, "CAiReconDBImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiReconDBImplTypeInfo) == 0x64, "CAiReconDBImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCDDA0 (FUN_00BCDDA0, register_CAiReconDBImplTypeInfo)

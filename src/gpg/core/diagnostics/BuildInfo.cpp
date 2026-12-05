@@ -61,6 +61,11 @@ namespace gpg::diag
     return FAF_BUILD_DIRTY != 0;
   }
 
+  const char* BuildTestedGameVersions() noexcept
+  {
+    return FAF_TESTED_GAME_VERSIONS;
+  }
+
   const char* BuildIdentity() noexcept
   {
     return kIdentity;

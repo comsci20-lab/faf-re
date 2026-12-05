@@ -78,7 +78,7 @@ namespace moho
 
   // The base ends here, at +0x50: what used to be 0x40 bytes of padding is the
   // two siblings' own fields, and they now declare them.
-  static_assert(sizeof(CAttackTargetTask) == 0x50, "CAttackTargetTask size must be 0x50");
+  FAF_LAYOUT_ASSERT(sizeof(CAttackTargetTask) == 0x50, "CAttackTargetTask size must be 0x50");
 
   /**
    * Minimal recovered layout owner for attack-target task lanes.
@@ -308,22 +308,28 @@ namespace moho
     std::uint8_t mPad008F;                // +0x8F
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitAttackTargetTask, mDispatchTask) == 0x50,
     "CUnitAttackTargetTask::mDispatchTask offset must be 0x50"
   );
-  static_assert(offsetof(CUnitAttackTargetTask, mWeapon) == 0x5C, "CUnitAttackTargetTask::mWeapon offset must be 0x5C");
-  static_assert(offsetof(CUnitAttackTargetTask, mTarget) == 0x60, "CUnitAttackTargetTask::mTarget offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitAttackTargetTask, mWeapon) == 0x5C,
+    "CUnitAttackTargetTask::mWeapon offset must be 0x5C"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitAttackTargetTask, mTarget) == 0x60,
+    "CUnitAttackTargetTask::mTarget offset must be 0x60"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitAttackTargetTask, mTargetPosition) == 0x80,
     "CUnitAttackTargetTask::mTargetPosition offset must be 0x80"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitAttackTargetTask, mHasMobileTarget) == 0x8C,
     "CUnitAttackTargetTask::mHasMobileTarget offset must be 0x8C"
   );
 
-  static_assert(sizeof(CUnitAttackTargetTask) == 0x90, "CUnitAttackTargetTask size must be 0x90");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitAttackTargetTask) == 0x90, "CUnitAttackTargetTask size must be 0x90");
 } // namespace moho
 
 namespace gpg

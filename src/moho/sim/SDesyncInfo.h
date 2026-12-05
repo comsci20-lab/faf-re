@@ -24,5 +24,5 @@ namespace moho
     gpg::MD5Digest hash2;
   };
 
-  static_assert(sizeof(SDesyncInfo) == 0x28, "SDesyncInfo size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(SDesyncInfo) == 0x28, "SDesyncInfo size must be 0x28");
 } // namespace moho

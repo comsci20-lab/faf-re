@@ -241,9 +241,9 @@ namespace moho
     LuaPlus::LuaState* mLuaState = nullptr; // +0x18
   };
 
-  static_assert(offsetof(CDecoder, mSink) == 0x0C, "CDecoder::mSink offset must be 0x0C");
-  static_assert(offsetof(CDecoder, mStream) == 0x10, "CDecoder::mStream offset must be 0x10");
-  static_assert(offsetof(CDecoder, mRules) == 0x14, "CDecoder::mRules offset must be 0x14");
-  static_assert(offsetof(CDecoder, mLuaState) == 0x18, "CDecoder::mLuaState offset must be 0x18");
-  static_assert(sizeof(CDecoder) == 0x1C, "CDecoder size must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CDecoder, mSink) == 0x0C, "CDecoder::mSink offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CDecoder, mStream) == 0x10, "CDecoder::mStream offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CDecoder, mRules) == 0x14, "CDecoder::mRules offset must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CDecoder, mLuaState) == 0x18, "CDecoder::mLuaState offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CDecoder) == 0x1C, "CDecoder size must be 0x1C");
 } // namespace moho

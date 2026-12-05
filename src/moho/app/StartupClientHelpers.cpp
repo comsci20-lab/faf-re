@@ -435,7 +435,9 @@ int moho::cfunc_GetCommandLineArgL(
 
   LuaPlus::LuaStackObject optionArg(state, 1);
   const char* const optionText = optionArg.GetString();
-  gpg::Logf(optionText != nullptr ? optionText : "");
+  // Engine fix: the binary logs the option's text as the format. The text is Lua's, a mod's among it: a '%' in it read
+  // arguments that were never passed. "%n" wrote through one on POSIX; the Windows CRT refuses it (an empty line).
+  gpg::Logf("%s", optionText != nullptr ? optionText : "");
 
   LuaPlus::LuaStackObject requestedCountArg(state, 2);
   const int requestedArgCount = requestedCountArg.GetInteger();
@@ -1624,12 +1626,12 @@ namespace
    * map-height lanes the range and vision renderers build their rings from,
    * and initializes the active viewport's range and vision renderers.
    */
-  void InitRenderersForCreatedSim(
-    moho::Sim& sim
+  void InitRenderersForMapHeights(
+    const moho::CHeightField& heights
   )
   {
     // Scan the terrain heightfield for its extreme 16-bit samples.
-    moho::CHeightField* const heightField = sim.mMapData->mHeightField.get();
+    const moho::CHeightField* const heightField = &heights;
     const std::int32_t sampleCount = heightField->height * heightField->width;
     const std::uint16_t* const samples = heightField->data;
 
@@ -1659,8 +1661,17 @@ namespace
     }
   }
 
+  void InitRenderersForCreatedSim(
+    moho::Sim& sim
+  )
+  {
+    InitRenderersForMapHeights(*sim.mMapData->mHeightField);
+  }
+
   [[maybe_unused]] const bool gSimCreatedRenderHookSet =
-    (moho::sSimCreatedRenderHook = &InitRenderersForCreatedSim, true);
+    (moho::sSimCreatedRenderHook = &InitRenderersForCreatedSim,
+     moho::sMapHeightsRenderHook = &InitRenderersForMapHeights,
+     true);
 
   /** MOV_GetDuration's `sMovieManager.get() != nullptr` (StartupHelpers.cpp). */
   bool MovieManagerPresent()
@@ -2014,7 +2025,9 @@ fa::string moho::OPTIONS_GetString(
     LuaPlus::LuaObject getOptionFnObject = prefsModule[kGetOptionMethodName];
     LuaPlus::LuaFunction<LuaPlus::LuaObject> getOptionFn(getOptionFnObject);
     LuaPlus::LuaObject optionValue = getOptionFn(key);
-    const char* const optionText = optionValue.GetString();
+    // An option the profile never set is nil (a new profile, a feature added since): the empty string, not an error in
+    // the log each time the renderer asks for the level of a feature.
+    const char* const optionText = !optionValue.IsNil() ? optionValue.GetString() : nullptr;
     fa::string result;
     result.assign_owned(optionText != nullptr ? optionText : "");
     return result;

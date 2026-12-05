@@ -553,12 +553,30 @@ namespace moho
     const fa::vector<std::uint32_t>& decalHandles
   )
   {
-    for (const std::uint32_t handle : decalHandles) {
-      for (CWldTerrainDecal* const decal : mDecals) {
-        if (static_cast<std::uint32_t>(decal->mDecalHandle) == handle) {
-          decal->mRemoveTick = 1;
-          break;
-        }
+    // Engine change: one walk over the decals for all handles (a search per handle took over 1 ms of a slow beat). Each
+    // handle still marks the first decal that has it.
+    if (decalHandles.empty()) {
+      return;
+    }
+    std::vector<std::uint32_t> wanted(decalHandles.begin(), decalHandles.end());
+    std::sort(wanted.begin(), wanted.end());
+    wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
+    std::vector<bool> found(wanted.size());
+    std::size_t left = wanted.size();
+    for (CWldTerrainDecal* const decal : mDecals) {
+      const std::uint32_t handle = static_cast<std::uint32_t>(decal->mDecalHandle);
+      const auto at = std::lower_bound(wanted.begin(), wanted.end(), handle);
+      if (at == wanted.end() || *at != handle) {
+        continue;
+      }
+      const std::size_t index = static_cast<std::size_t>(at - wanted.begin());
+      if (found[index]) {
+        continue;
+      }
+      found[index] = true;
+      decal->mRemoveTick = 1;
+      if (--left == 0U) {
+        break;
       }
     }
   }

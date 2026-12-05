@@ -82,12 +82,12 @@ namespace moho
     std::uint8_t mPadding39[3]; // 0x39
   };
 
-  static_assert(sizeof(CUnitCallAirStagingPlatform) == 0x3C, "CUnitCallAirStagingPlatform size must be 0x3C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitCallAirStagingPlatform) == 0x3C, "CUnitCallAirStagingPlatform size must be 0x3C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCallAirStagingPlatform, mPlatform) == 0x30,
     "CUnitCallAirStagingPlatform::mPlatform offset must be 0x30"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitCallAirStagingPlatform, mDone) == 0x38,
     "CUnitCallAirStagingPlatform::mDone offset must be 0x38"
   );

@@ -16,7 +16,7 @@
 #   Maps and mods vault (optional)
 #     --vault DIR, $FAF_VAULT_PATH, custom_vault_path in FAF's fa_path.lua
 #
-# It puts FAF's init file next to a fa_path.lua naming those folders, in
+# It puts FAF's init files (faf's and the other featured mods') next to a fa_path.lua naming those folders, in
 # ${XDG_DATA_HOME:-~/.local/share}/faf-re/init/ (FAF's own fa_path.lua is left alone: its client
 # rewrites it for every game), and starts `ForgedAlliance /init .../bin/init_faf.lua` with the
 # remaining arguments, e.g. `./faf-launch /windowed 1920 1080` or `./faf-launch /replay my.scfareplay`.
@@ -163,7 +163,8 @@ fi
 # --- The init folder: FAF's init file, our fa_path.lua, FAF's game data ----------------------
 init="${XDG_DATA_HOME:-$HOME/.local/share}/faf-re/init"
 mkdir -p "$init/bin" || die "cannot create $init"
-cp -f "$faf_data/bin/init_faf.lua" "$init/bin/init_faf.lua"
+# Every featured mod's (co-op, fafdevelop, ...): the launcher starts the game again on the one a game needs.
+cp -f "$faf_data"/bin/init_*.lua "$init/bin/"
 lua_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
 {
   echo "-- Written by faf-launch for each start; FAF's own is $faf_path_lua"
@@ -179,5 +180,11 @@ if [ -e "$init/gamedata" ] && [ ! -L "$init/gamedata" ]; then
   die "$init/gamedata is not the link faf-launch makes; move it away"
 fi
 ln -sfn "$faf_data/gamedata" "$init/gamedata"
+# Co-op's movies and voices, which its init file mounts from beside the bin folder.
+if [ -d "$faf_data/movies" ] && { [ -L "$init/movies" ] || [ ! -e "$init/movies" ]; }; then
+  ln -sfn "$faf_data/movies" "$init/movies"
+elif [ -L "$init/movies" ]; then
+  rm -f "$init/movies" # of another data folder
+fi
 
 exec "$program" /init "$init/bin/init_faf.lua" "$@"

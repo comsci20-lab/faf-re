@@ -169,25 +169,25 @@ namespace moho
     std::uint8_t mPad_0096_0098[2];               // 0x96
   };
 
-  static_assert(sizeof(CUnitMoveTask) == 0x98, "CUnitMoveTask size must be 0x98");
-  static_assert(offsetof(CUnitMoveTask, mDispatchTask) == 0x60, "CUnitMoveTask::mDispatchTask offset must be 0x60");
-  static_assert(offsetof(CUnitMoveTask, mMoveGoal) == 0x64, "CUnitMoveTask::mMoveGoal offset must be 0x64");
-  static_assert(offsetof(CUnitMoveTask, mCommandRef) == 0x88, "CUnitMoveTask::mCommandRef offset must be 0x88");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitMoveTask) == 0x98, "CUnitMoveTask size must be 0x98");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mDispatchTask) == 0x60, "CUnitMoveTask::mDispatchTask offset must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mMoveGoal) == 0x64, "CUnitMoveTask::mMoveGoal offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mCommandRef) == 0x88, "CUnitMoveTask::mCommandRef offset must be 0x88");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMoveTask, mNextCmdIsInstant) == 0x90,
     "CUnitMoveTask::mNextCmdIsInstant offset must be 0x90"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMoveTask, mRequiresTransportCategoryCheck) == 0x91,
     "CUnitMoveTask::mRequiresTransportCategoryCheck offset must be 0x91"
   );
-  static_assert(offsetof(CUnitMoveTask, mIsOccupying) == 0x92, "CUnitMoveTask::mIsOccupying offset must be 0x92");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mIsOccupying) == 0x92, "CUnitMoveTask::mIsOccupying offset must be 0x92");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMoveTask, mTransportDispatchIssued) == 0x93,
     "CUnitMoveTask::mTransportDispatchIssued offset must be 0x93"
   );
-  static_assert(offsetof(CUnitMoveTask, mMoveVariant) == 0x94, "CUnitMoveTask::mMoveVariant offset must be 0x94");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMoveTask, mMoveVariant) == 0x94, "CUnitMoveTask::mMoveVariant offset must be 0x94");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMoveTask, mHasPreparedDynamicGoal) == 0x95,
     "CUnitMoveTask::mHasPreparedDynamicGoal offset must be 0x95"
   );

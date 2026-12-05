@@ -41,8 +41,8 @@ namespace moho
     void AddEnums();
   };
 
-  static_assert(sizeof(ECollisionShapeTypeInfo) == 0x78, "ECollisionShapeTypeInfo size must be 0x78");
-  static_assert(sizeof(ECollisionShape) == 0x04, "ECollisionShape size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(ECollisionShapeTypeInfo) == 0x78, "ECollisionShapeTypeInfo size must be 0x78");
+  FAF_LAYOUT_ASSERT(sizeof(ECollisionShape) == 0x04, "ECollisionShape size must be 0x04");
 
   /**
    * Address: 0x004FE3F0 (FUN_004FE3F0, preregister_ECollisionShapeTypeInfo)

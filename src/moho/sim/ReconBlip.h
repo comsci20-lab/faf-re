@@ -1,8 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
+#include "platform/FieldOrder.h"
 #include "gpg/core/utils/SharedPtrUtils.h"
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
@@ -24,6 +26,7 @@ namespace gpg
 
 namespace moho
 {
+  struct SSyncWalkResult;
   class CAniPose;
   class CArmyImpl;
   class SimArmy;
@@ -44,22 +47,28 @@ namespace moho
    */
   struct SPerArmyReconInfo
   {
-    std::uint8_t mNeedsFlush;     // +0x00
-    std::uint8_t pad_01_03[0x03]; // +0x01
-    std::uint32_t mReconFlags;    // +0x04
+    std::uint8_t mNeedsFlush; // +0x00
+    // Engine change (64-bit): what every refresh reads and writes, first (platform/FieldOrder.h).
+    FAF_PACKED_PLACE(std::uint8_t mMaybeDead);
+    FAF_PACKED_PLACE(std::uint8_t pad_01_03[0x02]);
+    FAF_RETAIL_PLACE(std::uint8_t pad_01_03[0x03]); // +0x01
+    std::uint32_t mReconFlags;                      // +0x04
     union
     {
       const RMeshBlueprint* mMeshTypeClassId; // +0x08
       RMeshBlueprint* mStiMesh;               // +0x08
     };
-    std::shared_ptr<RScmResource> mMesh;    // +0x0C
-    std::shared_ptr<CAniPose> mPriorPose;   // +0x14
-    std::shared_ptr<CAniPose> mPose;        // +0x1C
-    float mHealth;                          // +0x24
-    float mMaxHealth;                       // +0x28
-    float mFractionComplete;                // +0x2C
-    std::uint8_t mMaybeDead;                // +0x30
-    std::uint8_t pad_31_33[0x03];           // +0x31
+    FAF_PACKED_PLACE(float mHealth);
+    FAF_PACKED_PLACE(float mMaxHealth);
+    FAF_PACKED_PLACE(float mFractionComplete);
+    std::shared_ptr<RScmResource> mMesh;            // +0x0C
+    std::shared_ptr<CAniPose> mPriorPose;           // +0x14
+    std::shared_ptr<CAniPose> mPose;                // +0x1C
+    FAF_RETAIL_PLACE(float mHealth);                // +0x24
+    FAF_RETAIL_PLACE(float mMaxHealth);             // +0x28
+    FAF_RETAIL_PLACE(float mFractionComplete);      // +0x2C
+    FAF_RETAIL_PLACE(std::uint8_t mMaybeDead);      // +0x30
+    FAF_RETAIL_PLACE(std::uint8_t pad_31_33[0x03]); // +0x31
 
     /**
      * Address: 0x005C4F50 (FUN_005C4F50, Moho::SPerArmyReconInfo::~SPerArmyReconInfo)
@@ -107,24 +116,171 @@ namespace moho
     static gpg::RType* sType;
   };
 
-  static_assert(sizeof(SPerArmyReconInfo) == 0x34, "SPerArmyReconInfo size must be 0x34");
-  static_assert(offsetof(SPerArmyReconInfo, mNeedsFlush) == 0x00, "SPerArmyReconInfo::mNeedsFlush offset must be 0x00");
-  static_assert(offsetof(SPerArmyReconInfo, mReconFlags) == 0x04, "SPerArmyReconInfo::mReconFlags offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SPerArmyReconInfo) == 0x34, "SPerArmyReconInfo size must be 0x34");
+
+#if FAFRE_ARCH_64BIT
+  /**
+   * Engine addition (64-bit): a blip's per-army records, held inside the blip for up to `kInline` armies (more go to
+   * the heap), so a refresh reaches them without loading a vector's pointer and a block elsewhere. The interface is
+   * the part of `fa::vector` the blip uses. Elements are built and destroyed in index order, as the vector does, so
+   * the handles they hold are released in the same order. Saves still read and write a `fa::vector`.
+   */
+  class CReconRecords
+  {
+  public:
+    static constexpr std::size_t kInline = 16u;
+
+    CReconRecords() noexcept = default;
+    CReconRecords(const CReconRecords&) = delete;
+    CReconRecords& operator=(const CReconRecords&) = delete;
+    ~CReconRecords()
+    {
+      clear();
+    }
+
+    [[nodiscard]] SPerArmyReconInfo* begin() noexcept
+    {
+      return mFirst;
+    }
+    [[nodiscard]] const SPerArmyReconInfo* begin() const noexcept
+    {
+      return mFirst;
+    }
+    [[nodiscard]] SPerArmyReconInfo* end() noexcept
+    {
+      return mLast;
+    }
+    [[nodiscard]] const SPerArmyReconInfo* end() const noexcept
+    {
+      return mLast;
+    }
+    [[nodiscard]] std::size_t size() const noexcept
+    {
+      return static_cast<std::size_t>(mLast - mFirst);
+    }
+    [[nodiscard]] SPerArmyReconInfo& operator[](
+      const std::size_t index
+    ) noexcept
+    {
+      return mFirst[index];
+    }
+    [[nodiscard]] const SPerArmyReconInfo& operator[](
+      const std::size_t index
+    ) const noexcept
+    {
+      return mFirst[index];
+    }
+
+    /// `count` copies of `value`; the blip calls it once, while empty.
+    void resize(
+      const std::size_t count,
+      const SPerArmyReconInfo& value
+    )
+    {
+      clear();
+      if (count > kInline) {
+        mHeap.resize(count, value);
+        mFirst = mHeap.begin();
+        mLast = mHeap.end();
+        return;
+      }
+      SPerArmyReconInfo* const slots = Slots();
+      for (std::size_t i = 0u; i < count; ++i) {
+        ::new (static_cast<void*>(slots + i)) SPerArmyReconInfo(value);
+      }
+      mFirst = slots;
+      mLast = slots + count;
+    }
+
+    /// The records of a loaded save.
+    void AssignFrom(
+      const fa::vector<SPerArmyReconInfo>& records
+    )
+    {
+      clear();
+      const std::size_t count = static_cast<std::size_t>(records.end() - records.begin());
+      if (count > kInline) {
+        mHeap = records;
+        mFirst = mHeap.begin();
+        mLast = mHeap.end();
+        return;
+      }
+      SPerArmyReconInfo* const slots = Slots();
+      for (std::size_t i = 0u; i < count; ++i) {
+        ::new (static_cast<void*>(slots + i)) SPerArmyReconInfo(records.begin()[i]);
+      }
+      mFirst = slots;
+      mLast = slots + count;
+    }
+
+    /// The records as a vector, for saving.
+    [[nodiscard]] fa::vector<SPerArmyReconInfo> ToVector() const
+    {
+      fa::vector<SPerArmyReconInfo> records;
+      records.reserve(size());
+      for (const SPerArmyReconInfo& record : *this) {
+        records.push_back(record);
+      }
+      return records;
+    }
+
+    void clear() noexcept
+    {
+      if (mFirst != nullptr && mFirst == Slots()) {
+        for (SPerArmyReconInfo* record = mFirst; record != mLast; ++record) {
+          record->~SPerArmyReconInfo();
+        }
+      } else {
+        mHeap.clear();
+      }
+      mFirst = nullptr;
+      mLast = nullptr;
+    }
+
+  private:
+    [[nodiscard]] SPerArmyReconInfo* Slots() noexcept
+    {
+      return reinterpret_cast<SPerArmyReconInfo*>(mSlots);
+    }
+
+    SPerArmyReconInfo* mFirst = nullptr;
+    SPerArmyReconInfo* mLast = nullptr;
+    alignas(SPerArmyReconInfo) unsigned char mSlots[kInline * sizeof(SPerArmyReconInfo)];
+    fa::vector<SPerArmyReconInfo> mHeap;
+  };
+#endif
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mNeedsFlush) == 0x00,
+    "SPerArmyReconInfo::mNeedsFlush offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mReconFlags) == 0x04,
+    "SPerArmyReconInfo::mReconFlags offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SPerArmyReconInfo, mMeshTypeClassId) == 0x08,
     "SPerArmyReconInfo::mMeshTypeClassId offset must be 0x08"
   );
-  static_assert(offsetof(SPerArmyReconInfo, mStiMesh) == 0x08, "SPerArmyReconInfo::mStiMesh offset must be 0x08");
-  static_assert(offsetof(SPerArmyReconInfo, mMesh) == 0x0C, "SPerArmyReconInfo::mMesh offset must be 0x0C");
-  static_assert(offsetof(SPerArmyReconInfo, mPriorPose) == 0x14, "SPerArmyReconInfo::mPriorPose offset must be 0x14");
-  static_assert(offsetof(SPerArmyReconInfo, mPose) == 0x1C, "SPerArmyReconInfo::mPose offset must be 0x1C");
-  static_assert(offsetof(SPerArmyReconInfo, mHealth) == 0x24, "SPerArmyReconInfo::mHealth offset must be 0x24");
-  static_assert(offsetof(SPerArmyReconInfo, mMaxHealth) == 0x28, "SPerArmyReconInfo::mMaxHealth offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mStiMesh) == 0x08, "SPerArmyReconInfo::mStiMesh offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mMesh) == 0x0C, "SPerArmyReconInfo::mMesh offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mPriorPose) == 0x14,
+    "SPerArmyReconInfo::mPriorPose offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mPose) == 0x1C, "SPerArmyReconInfo::mPose offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mHealth) == 0x24, "SPerArmyReconInfo::mHealth offset must be 0x24");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mMaxHealth) == 0x28,
+    "SPerArmyReconInfo::mMaxHealth offset must be 0x28"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SPerArmyReconInfo, mFractionComplete) == 0x2C,
     "SPerArmyReconInfo::mFractionComplete offset must be 0x2C"
   );
-  static_assert(offsetof(SPerArmyReconInfo, mMaybeDead) == 0x30, "SPerArmyReconInfo::mMaybeDead offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mMaybeDead) == 0x30,
+    "SPerArmyReconInfo::mMaybeDead offset must be 0x30"
+  );
 
   /**
    * Constant unit data slice stored on a `ReconBlip` for `CreateInterface` dispatch.
@@ -138,25 +294,29 @@ namespace moho
    */
   struct SReconBlipUnitConstData
   {
-    std::uint8_t mBuildStateTag = 0;                 // +0x00
-    std::uint8_t mPad01[3] = {};                     // +0x01
-    std::shared_ptr<Stats<StatItem>> mStatsRoot{};   // +0x04
-    std::uint8_t mFake = 0;                          // +0x0C
-    std::uint8_t mPad0D[3] = {};                     // +0x0D
+    std::uint8_t mBuildStateTag = 0; // +0x00
+    FAF_PACKED_PLACE(std::uint8_t mFake = 0);
+    FAF_RETAIL_PLACE(std::uint8_t mPad01[3] = {}); // +0x01
+    std::shared_ptr<Stats<StatItem>> mStatsRoot{}; // +0x04
+    FAF_RETAIL_PLACE(std::uint8_t mFake = 0);      // +0x0C
+    FAF_RETAIL_PLACE(std::uint8_t mPad0D[3] = {}); // +0x0D
   };
 
-  static_assert(sizeof(SReconBlipUnitConstData) == 0x10, "SReconBlipUnitConstData size must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SReconBlipUnitConstData) == 0x10, "SReconBlipUnitConstData size must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(SReconBlipUnitConstData, mStatsRoot) == 0x04,
     "SReconBlipUnitConstData::mStatsRoot offset must be 0x04"
   );
-  static_assert(offsetof(SReconBlipUnitConstData, mFake) == 0x0C, "SReconBlipUnitConstData::mFake offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SReconBlipUnitConstData, mFake) == 0x0C,
+    "SReconBlipUnitConstData::mFake offset must be 0x0C"
+  );
 
   /**
    * VFTABLE: 0x00E1D824
    * COL:  0x00E743E8
    */
-  class ReconBlip : public Entity, public InstanceCounter<ReconBlip>
+  class ReconBlip final : public Entity, public InstanceCounter<ReconBlip>
   {
   public:
     /**
@@ -265,6 +425,10 @@ namespace moho
      */
     void SyncInterface(SSyncData* syncData) override;
 
+    /// Engine addition (`sim_ParallelSyncWalk`, on a sim worker): `Sync` for a blip the focus army doesn't see and
+    /// has no interface for; any other is left to the sim thread.
+    void PrepareSyncWalk(SSyncWalkResult& result);
+
     /**
      * Address: 0x005BEE40 (FUN_005BEE40, Moho::ReconBlip::UpdateVisibility)
      *
@@ -369,6 +533,16 @@ namespace moho
     void DestroyIfUnused();
 
     [[nodiscard]] Unit* GetSourceUnit() const noexcept;
+
+    /// Engine addition (`sim_ParallelBlipRefresh`): what `Refresh` would touch. Only reads.
+    enum class ERefreshReach : std::uint8_t
+    {
+      Nothing, // no living source
+      Own,     // this blip only
+      Shared,  // also the sim's dirty list or the underlay paths
+      Script,  // also calls OnLayerChange
+    };
+    [[nodiscard]] ERefreshReach RefreshReach() const;
     [[nodiscard]] bool IsFake() const noexcept;
     /** The army's recon block, const when the blip is: one body for both (engine addition). */
     template <class Self>
@@ -385,20 +559,46 @@ namespace moho
     }
 
   public:
-    WeakPtr<Unit> mCreator;                  // +0x270
-    std::uint8_t mDeleteWhenStale;           // +0x278
-    std::uint8_t mPad279[0x03];              // +0x279
-    Wm3::Vec3f mJamOffset;                   // +0x27C
-    SReconBlipUnitConstData mUnitConstDat;   // +0x288
-    SSTIUnitVariableData mUnitVarDat;        // +0x298
-    fa::vector<SPerArmyReconInfo> mReconDat; // +0x4C0
+    /// Engine addition: stores an army's recon flags and keeps the mask of armies that know something of the blip.
+    void SetReconFlags(std::int32_t armyIndex, std::uint32_t flags) noexcept;
+
+    /// Engine addition: one bit for each army below 32 whose recon flags are set; all ones where the blip has no mask.
+    [[nodiscard]] std::uint32_t KnownByArmies() noexcept
+    {
+#if FAFRE_ARCH_64BIT
+      return std::atomic_ref(mKnownByArmies).load(std::memory_order_relaxed);
+#else
+      return 0xFFFFFFFFu;
+#endif
+    }
+
+    /// Engine addition: the mask from the records, after a load.
+    void RebuildKnownByArmies() noexcept;
+
+    WeakPtr<Unit> mCreator; // +0x270
+#if FAFRE_ARCH_64BIT
+    // One army's bit changes on the sim thread while workers refresh the records of the others.
+    std::uint32_t mKnownByArmies = 0u;
+#endif
+    // Engine change (64-bit): the per-army records' vector and the fake flag next to the source, as every army's
+    // refresh reads the three (platform/FieldOrder.h). The destructor empties the members in between itself.
+    FAF_PACKED_PLACE(CReconRecords mReconDat);
+    FAF_RETAIL_PLACE(std::uint8_t mDeleteWhenStale); // +0x278
+    FAF_RETAIL_PLACE(std::uint8_t mPad279[0x03]);    // +0x279
+    FAF_RETAIL_PLACE(Wm3::Vec3f mJamOffset);         // +0x27C
+    SReconBlipUnitConstData mUnitConstDat;           // +0x288
+    FAF_PACKED_PLACE(Wm3::Vec3f mJamOffset);
+    FAF_PACKED_PLACE(std::uint8_t mDeleteWhenStale);
+    FAF_PACKED_PLACE(std::uint8_t mPad279[0x03]);
+    SSTIUnitVariableData mUnitVarDat;                          // +0x298
+    FAF_RETAIL_PLACE(fa::vector<SPerArmyReconInfo> mReconDat); // +0x4C0
   };
 
-  static_assert(offsetof(ReconBlip, mCreator) == 0x270, "ReconBlip::mCreator offset must be 0x270");
-  static_assert(offsetof(ReconBlip, mDeleteWhenStale) == 0x278, "ReconBlip::mDeleteWhenStale offset must be 0x278");
-  static_assert(offsetof(ReconBlip, mJamOffset) == 0x27C, "ReconBlip::mJamOffset offset must be 0x27C");
-  static_assert(offsetof(ReconBlip, mUnitConstDat) == 0x288, "ReconBlip::mUnitConstDat offset must be 0x288");
-  static_assert(offsetof(ReconBlip, mUnitVarDat) == 0x298, "ReconBlip::mUnitVarDat offset must be 0x298");
-  static_assert(offsetof(ReconBlip, mReconDat) == 0x4C0, "ReconBlip::mReconDat offset must be 0x4C0");
-  static_assert(sizeof(ReconBlip) == 0x4D0, "ReconBlip size must be 0x4D0");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mCreator) == 0x270, "ReconBlip::mCreator offset must be 0x270");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mDeleteWhenStale) == 0x278, "ReconBlip::mDeleteWhenStale offset must be 0x278");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mJamOffset) == 0x27C, "ReconBlip::mJamOffset offset must be 0x27C");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mUnitConstDat) == 0x288, "ReconBlip::mUnitConstDat offset must be 0x288");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mUnitVarDat) == 0x298, "ReconBlip::mUnitVarDat offset must be 0x298");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mReconDat) == 0x4C0, "ReconBlip::mReconDat offset must be 0x4C0");
+  FAF_LAYOUT_ASSERT(sizeof(ReconBlip) == 0x4D0, "ReconBlip size must be 0x4D0");
 } // namespace moho

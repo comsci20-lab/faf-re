@@ -100,13 +100,19 @@ namespace moho
     SurfaceHandle mSurface;                             // +0x20
   };
 
-  static_assert(sizeof(CD3DRenderTarget::SurfaceHandle) == 0x08, "CD3DRenderTarget::SurfaceHandle size must be 0x08");
-  static_assert(offsetof(CD3DRenderTarget, mLink) == 0x04, "CD3DRenderTarget::mLink offset must be 0x04");
-  static_assert(offsetof(CD3DRenderTarget, mOwnerDevice) == 0x0C, "CD3DRenderTarget::mOwnerDevice offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    sizeof(CD3DRenderTarget::SurfaceHandle) == 0x08,
+    "CD3DRenderTarget::SurfaceHandle size must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CD3DRenderTarget, mLink) == 0x04, "CD3DRenderTarget::mLink offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CD3DRenderTarget, mOwnerDevice) == 0x0C,
+    "CD3DRenderTarget::mOwnerDevice offset must be 0x0C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CD3DRenderTarget, mRenderTargetContext) == 0x10,
     "CD3DRenderTarget::mRenderTargetContext offset must be 0x10"
   );
-  static_assert(offsetof(CD3DRenderTarget, mSurface) == 0x20, "CD3DRenderTarget::mSurface offset must be 0x20");
-  static_assert(sizeof(CD3DRenderTarget) == 0x28, "CD3DRenderTarget size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(CD3DRenderTarget, mSurface) == 0x20, "CD3DRenderTarget::mSurface offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DRenderTarget) == 0x28, "CD3DRenderTarget size must be 0x28");
 } // namespace moho

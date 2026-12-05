@@ -25,7 +25,7 @@ namespace moho
     bool mPaused;
   };
 
-  static_assert(sizeof(SPauseEvent) == 0x01, "SPauseEvent size must be 0x01");
+  FAF_LAYOUT_ASSERT(sizeof(SPauseEvent) == 0x01, "SPauseEvent size must be 0x01");
 
   /**
    * PauseListener

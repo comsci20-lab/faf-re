@@ -71,7 +71,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RFastVectorType<float>) == 0x68, "RFastVectorType<float> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RFastVectorType<float>) == 0x68, "RFastVectorType<float> size must be 0x68");
 
   /**
    * VFTABLE: 0x00E17F2C (primary, 11 slots) / 0x00E17F5C (RIndexed subobject @ +0x64, 4 slots)
@@ -127,7 +127,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::SSTIEntityAttachInfo>) == 0x68,
     "RFastVectorType<Moho::SSTIEntityAttachInfo> size must be 0x68"
   );
@@ -187,7 +187,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::UnitWeaponInfo>) == 0x68,
     "RFastVectorType<Moho::UnitWeaponInfo> size must be 0x68"
   );
@@ -246,7 +246,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::SOffsetInfo>) == 0x68,
     "RFastVectorType<Moho::SOffsetInfo> size must be 0x68"
   );
@@ -306,7 +306,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::SAssignedLocInfo>) == 0x68,
     "RFastVectorType<Moho::SAssignedLocInfo> size must be 0x68"
   );
@@ -371,7 +371,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RFastVectorType<fa::string>) == 0x68, "RFastVectorType<fa::string> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RFastVectorType<fa::string>) == 0x68, "RFastVectorType<fa::string> size must be 0x68");
 
   template <>
   class RFastVectorType<Wm3::Vector3f> final : public gpg::RType, public gpg::RIndexed
@@ -405,7 +405,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(RFastVectorType<Wm3::Vector3f>) == 0x68, "RFastVectorType<Vector3f> size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(RFastVectorType<Wm3::Vector3f>) == 0x68, "RFastVectorType<Vector3f> size must be 0x68");
 } // namespace gpg
 
 namespace
@@ -1085,7 +1085,7 @@ const gpg::RIndexed* gpg::RFastVectorType<unsigned int>::IsIndexed() const
  */
 void gpg::RFastVectorType<unsigned int>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<unsigned int>) == 0x10,
     "gpg::core::FastVectorInline<unsigned int> is 0x10 bytes on x86"
   );
@@ -1241,7 +1241,7 @@ const gpg::RIndexed* gpg::RFastVectorType<float>::IsIndexed() const
  */
 void gpg::RFastVectorType<float>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<float>) == 0x10, "gpg::core::FastVectorInline<float> is 0x10 bytes on x86"
   );
   size_ = sizeof(gpg::core::FastVectorInline<float>);
@@ -1415,7 +1415,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::SSTIEntityAttachInfo>::IsIndexed
  */
 void gpg::RFastVectorType<moho::SSTIEntityAttachInfo>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::SSTIEntityAttachInfo>) == 0x10,
     "gpg::core::FastVectorInline<moho::SSTIEntityAttachInfo> is 0x10 bytes on x86"
   );
@@ -1567,7 +1567,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::UnitWeaponInfo>::IsIndexed() con
  */
 void gpg::RFastVectorType<moho::UnitWeaponInfo>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::UnitWeaponInfo>) == 0x10,
     "gpg::core::FastVectorInline<moho::UnitWeaponInfo> is 0x10 bytes on x86"
   );
@@ -1713,7 +1713,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::SOffsetInfo>::IsIndexed() const
  */
 void gpg::RFastVectorType<moho::SOffsetInfo>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::SOffsetInfo>) == 0x10,
     "gpg::core::FastVectorInline<moho::SOffsetInfo> is 0x10 bytes on x86"
   );
@@ -1853,7 +1853,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::SAssignedLocInfo>::IsIndexed() c
  */
 void gpg::RFastVectorType<moho::SAssignedLocInfo>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::SAssignedLocInfo>) == 0x10,
     "gpg::core::FastVectorInline<moho::SAssignedLocInfo> is 0x10 bytes on x86"
   );
@@ -1987,7 +1987,7 @@ const gpg::RIndexed* gpg::RFastVectorType<fa::string>::IsIndexed() const
  */
 void gpg::RFastVectorType<fa::string>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<fa::string>) == 0x10,
     "gpg::core::FastVectorInline<fa::string> is 0x10 bytes on x86"
   );
@@ -2151,7 +2151,7 @@ const gpg::RIndexed* gpg::RFastVectorType<Wm3::Vector3f>::IsIndexed() const
  */
 void gpg::RFastVectorType<Wm3::Vector3f>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<Wm3::Vector3f>) == 0x10,
     "gpg::core::FastVectorInline<Wm3::Vector3f> is 0x10 bytes on x86"
   );

@@ -77,6 +77,6 @@ namespace moho
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(Motor) == 0x04, "Motor size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(Motor) == 0x04, "Motor size must be 0x04");
 #endif
 } // namespace moho

@@ -463,26 +463,26 @@ namespace moho
    */
   void register_VMatrix4TypeInfo();
 
-  static_assert(sizeof(AxisAlignedBox3fTypeInfo) == 0x64, "AxisAlignedBox3fTypeInfo size must be 0x64");
-  static_assert(sizeof(Vector2iTypeInfo) == 0x64, "Vector2iTypeInfo size must be 0x64");
-  static_assert(sizeof(Vector3iTypeInfo) == 0x64, "Vector3iTypeInfo size must be 0x64");
-  static_assert(sizeof(Vector2fTypeInfo) == 0x64, "Vector2fTypeInfo size must be 0x64");
-  static_assert(sizeof(Vector3fTypeInfo) == 0x64, "Vector3fTypeInfo size must be 0x64");
-  static_assert(sizeof(Vector4fTypeInfo) == 0x64, "Vector4fTypeInfo size must be 0x64");
-  static_assert(sizeof(QuaternionfTypeInfo) == 0x64, "QuaternionfTypeInfo size must be 0x64");
-  static_assert(sizeof(VEulers3TypeInfo) == 0x64, "VEulers3TypeInfo size must be 0x64");
-  static_assert(sizeof(VAxes3TypeInfo) == 0x64, "VAxes3TypeInfo size must be 0x64");
-  static_assert(sizeof(VMatrix4TypeInfo) == 0x64, "VMatrix4TypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(AxisAlignedBox3fTypeInfo) == 0x64, "AxisAlignedBox3fTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(Vector2iTypeInfo) == 0x64, "Vector2iTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(Vector3iTypeInfo) == 0x64, "Vector3iTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(Vector2fTypeInfo) == 0x64, "Vector2fTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(Vector3fTypeInfo) == 0x64, "Vector3fTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(Vector4fTypeInfo) == 0x64, "Vector4fTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(QuaternionfTypeInfo) == 0x64, "QuaternionfTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(VEulers3TypeInfo) == 0x64, "VEulers3TypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(VAxes3TypeInfo) == 0x64, "VAxes3TypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(VMatrix4TypeInfo) == 0x64, "VMatrix4TypeInfo size must be 0x64");
 
-  static_assert(sizeof(VEulers3) == 0x0C, "VEulers3 size must be 0x0C");
-  static_assert(offsetof(VEulers3, r) == 0x00, "VEulers3::r offset must be 0x00");
-  static_assert(offsetof(VEulers3, p) == 0x04, "VEulers3::p offset must be 0x04");
-  static_assert(offsetof(VEulers3, y) == 0x08, "VEulers3::y offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(VEulers3) == 0x0C, "VEulers3 size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(VEulers3, r) == 0x00, "VEulers3::r offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(VEulers3, p) == 0x04, "VEulers3::p offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(VEulers3, y) == 0x08, "VEulers3::y offset must be 0x08");
 
-  static_assert(sizeof(VAxes3) == 0x24, "VAxes3 size must be 0x24");
-  static_assert(offsetof(VAxes3, vX) == 0x00, "VAxes3::vX offset must be 0x00");
-  static_assert(offsetof(VAxes3, vY) == 0x0C, "VAxes3::vY offset must be 0x0C");
-  static_assert(offsetof(VAxes3, vZ) == 0x18, "VAxes3::vZ offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(VAxes3) == 0x24, "VAxes3 size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(VAxes3, vX) == 0x00, "VAxes3::vX offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(VAxes3, vY) == 0x0C, "VAxes3::vY offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(VAxes3, vZ) == 0x18, "VAxes3::vZ offset must be 0x18");
 } // namespace moho
 
 /**

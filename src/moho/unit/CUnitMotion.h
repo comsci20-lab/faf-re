@@ -1,5 +1,6 @@
 #pragma once
 
+#include "moho/core/PartSlab.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -69,9 +70,9 @@ namespace moho
     Wm3::Vector3f force;  // +0x00
     Wm3::Vector3f torque; // +0x0C
   };
-  static_assert(sizeof(SControlOutput) == 0x18, "SControlOutput size must be 0x18");
-  static_assert(offsetof(SControlOutput, force) == 0x00, "SControlOutput::force offset must be 0x00");
-  static_assert(offsetof(SControlOutput, torque) == 0x0C, "SControlOutput::torque offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SControlOutput) == 0x18, "SControlOutput size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SControlOutput, force) == 0x00, "SControlOutput::force offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SControlOutput, torque) == 0x0C, "SControlOutput::torque offset must be 0x0C");
 
   /**
    * Steering-facing ABI surface used by CAiSteeringImpl.
@@ -84,7 +85,8 @@ namespace moho
   class CUnitMotion
   {
   public:
-    static gpg::RType* sType;
+    FAF_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
+      static gpg::RType* sType;
     [[nodiscard]] static gpg::RType* StaticGetClass();
 
     /**
@@ -778,37 +780,43 @@ namespace moho
     gpg::core::FastVectorN<WeakPtr<Entity>, 10> mRaisedPlatformCandidates; // +0x178
   };
 
-  static_assert(sizeof(CUnitMotion) == 0x1D8, "CUnitMotion size must be 0x1D8");
-  static_assert(offsetof(CUnitMotion, mUnit) == 0x00, "CUnitMotion::mUnit offset must be 0x00");
-  static_assert(offsetof(CUnitMotion, mNextWaypoint) == 0x04, "CUnitMotion::mNextWaypoint offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CUnitMotion) == 0x1D8, "CUnitMotion size must be 0x1D8");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mUnit) == 0x00, "CUnitMotion::mUnit offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mNextWaypoint) == 0x04, "CUnitMotion::mNextWaypoint offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMotion, mFollowingWaypoint) == 0x08,
     "CUnitMotion::mFollowingWaypoint offset must be 0x08"
   );
-  static_assert(offsetof(CUnitMotion, mFuelUseTime) == 0x0C, "CUnitMotion::mFuelUseTime offset must be 0x0C");
-  static_assert(offsetof(CUnitMotion, mPos) == 0x2C, "CUnitMotion::mPos offset must be 0x2C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mFuelUseTime) == 0x0C, "CUnitMotion::mFuelUseTime offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mPos) == 0x2C, "CUnitMotion::mPos offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMotion, mAlwaysUseTopSpeed) == 0x8C,
     "CUnitMotion::mAlwaysUseTopSpeed offset must be 0x8C"
   );
-  static_assert(offsetof(CUnitMotion, mIsBeingPushed) == 0x8D, "CUnitMotion::mIsBeingPushed offset must be 0x8D");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mIsBeingPushed) == 0x8D, "CUnitMotion::mIsBeingPushed offset must be 0x8D");
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMotion, mInStateTransition) == 0x8E,
     "CUnitMotion::mInStateTransition offset must be 0x8E"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMotion, mProcessSurfaceCollision) == 0x90,
     "CUnitMotion::mProcessSurfaceCollision offset must be 0x90"
   );
-  static_assert(offsetof(CUnitMotion, mLayer) == 0x74, "CUnitMotion::mLayer offset must be 0x74");
-  static_assert(offsetof(CUnitMotion, mMotionState) == 0x78, "CUnitMotion::mMotionState offset must be 0x78");
-  static_assert(offsetof(CUnitMotion, mHeight) == 0x64, "CUnitMotion::mHeight offset must be 0x64");
-  static_assert(offsetof(CUnitMotion, mVertEvent) == 0x80, "CUnitMotion::mVertEvent offset must be 0x80");
-  static_assert(offsetof(CUnitMotion, mCombatState) == 0xA0, "CUnitMotion::mCombatState offset must be 0xA0");
-  static_assert(offsetof(CUnitMotion, mPreparationTick) == 0xAC, "CUnitMotion::mPreparationTick offset must be 0xAC");
-  static_assert(offsetof(CUnitMotion, mStateWordB0) == 0xB0, "CUnitMotion::mStateWordB0 offset must be 0xB0");
-  static_assert(offsetof(CUnitMotion, mPreviousVelocity) == 0xB4, "CUnitMotion::mPreviousVelocity offset must be 0xB4");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mLayer) == 0x74, "CUnitMotion::mLayer offset must be 0x74");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mMotionState) == 0x78, "CUnitMotion::mMotionState offset must be 0x78");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mHeight) == 0x64, "CUnitMotion::mHeight offset must be 0x64");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mVertEvent) == 0x80, "CUnitMotion::mVertEvent offset must be 0x80");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mCombatState) == 0xA0, "CUnitMotion::mCombatState offset must be 0xA0");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitMotion, mPreparationTick) == 0xAC,
+    "CUnitMotion::mPreparationTick offset must be 0xAC"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mStateWordB0) == 0xB0, "CUnitMotion::mStateWordB0 offset must be 0xB0");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitMotion, mPreviousVelocity) == 0xB4,
+    "CUnitMotion::mPreviousVelocity offset must be 0xB4"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMotion, mRaisedPlatformUnit) == 0x114,
     "CUnitMotion::mRaisedPlatformUnit offset must be 0x114"
   );
@@ -816,20 +824,26 @@ namespace moho
   // reads its begin/end at `[ebx+178h]`/`[ebx+17Ch]` (0x006B9055 / 0x006B904F)
   // and `FindIntersectingRaisedPlatform` at the same pair (0x006C2F33 /
   // 0x006C2F39), so the inline weak-slot vector starts at 0x178.
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMotion, mRaisedPlatformCandidates) == 0x178,
     "CUnitMotion::mRaisedPlatformCandidates offset must be 0x178"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorN<WeakPtr<Entity>, 10>) == 0x60,
     "CUnitMotion::mRaisedPlatformCandidates size must be 0x60"
   );
-  static_assert(offsetof(CUnitMotion, mLastTrans) == 0x120, "CUnitMotion::mLastTrans offset must be 0x120");
-  static_assert(offsetof(CUnitMotion, mCurTrans) == 0x13C, "CUnitMotion::mCurTrans offset must be 0x13C");
-  static_assert(offsetof(CUnitMotion, mReservation) == 0x158, "CUnitMotion::mReservation offset must be 0x158");
-  static_assert(offsetof(CUnitMotion, mHasDoneCallback) == 0x168, "CUnitMotion::mHasDoneCallback offset must be 0x168");
-  static_assert(offsetof(CUnitMotion, mEconomyRequest) == 0x16C, "CUnitMotion::mEconomyRequest offset must be 0x16C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mLastTrans) == 0x120, "CUnitMotion::mLastTrans offset must be 0x120");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mCurTrans) == 0x13C, "CUnitMotion::mCurTrans offset must be 0x13C");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitMotion, mReservation) == 0x158, "CUnitMotion::mReservation offset must be 0x158");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitMotion, mHasDoneCallback) == 0x168,
+    "CUnitMotion::mHasDoneCallback offset must be 0x168"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CUnitMotion, mEconomyRequest) == 0x16C,
+    "CUnitMotion::mEconomyRequest offset must be 0x16C"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CUnitMotion, mRepairConsumption) == 0x170,
     "CUnitMotion::mRepairConsumption offset must be 0x170"
   );

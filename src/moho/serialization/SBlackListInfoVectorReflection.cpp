@@ -155,7 +155,7 @@ const gpg::RIndexed* gpg::RVectorType<moho::SBlackListInfo>::IsIndexed() const
  */
 void gpg::RVectorType<moho::SBlackListInfo>::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::SBlackListInfo>) == 0x10, "fa::vector<moho::SBlackListInfo> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::SBlackListInfo>);

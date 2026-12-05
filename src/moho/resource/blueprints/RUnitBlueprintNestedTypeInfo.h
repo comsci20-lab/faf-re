@@ -508,14 +508,17 @@ namespace moho
    */
   void register_RUnitBlueprintWeaponTypeInfo();
 
-  static_assert(sizeof(RUnitBlueprintGeneralTypeInfo) == 0x64, "RUnitBlueprintGeneralTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintDisplayTypeInfo) == 0x64, "RUnitBlueprintDisplayTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintPhysicsTypeInfo) == 0x64, "RUnitBlueprintPhysicsTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintAirTypeInfo) == 0x64, "RUnitBlueprintAirTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintTransportTypeInfo) == 0x64, "RUnitBlueprintTransportTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintAITypeInfo) == 0x64, "RUnitBlueprintAITypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintDefenseTypeInfo) == 0x64, "RUnitBlueprintDefenseTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintIntelTypeInfo) == 0x64, "RUnitBlueprintIntelTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintEconomyTypeInfo) == 0x64, "RUnitBlueprintEconomyTypeInfo size must be 0x64");
-  static_assert(sizeof(RUnitBlueprintWeaponTypeInfo) == 0x64, "RUnitBlueprintWeaponTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintGeneralTypeInfo) == 0x64, "RUnitBlueprintGeneralTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintDisplayTypeInfo) == 0x64, "RUnitBlueprintDisplayTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintPhysicsTypeInfo) == 0x64, "RUnitBlueprintPhysicsTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintAirTypeInfo) == 0x64, "RUnitBlueprintAirTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(
+    sizeof(RUnitBlueprintTransportTypeInfo) == 0x64,
+    "RUnitBlueprintTransportTypeInfo size must be 0x64"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintAITypeInfo) == 0x64, "RUnitBlueprintAITypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintDefenseTypeInfo) == 0x64, "RUnitBlueprintDefenseTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintIntelTypeInfo) == 0x64, "RUnitBlueprintIntelTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintEconomyTypeInfo) == 0x64, "RUnitBlueprintEconomyTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(RUnitBlueprintWeaponTypeInfo) == 0x64, "RUnitBlueprintWeaponTypeInfo size must be 0x64");
 } // namespace moho

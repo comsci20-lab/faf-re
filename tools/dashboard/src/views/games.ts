@@ -76,7 +76,8 @@ export function gamesView(): View {
     submit,
     formNote,
   );
-  const seats: SeatDraft[] = [{ kind: "ai", name: "", ai: "adaptive", team: 3, faction: 5 }];
+  // The other seats; one open player seat to start with: games on our servers are players against players.
+  const seats: SeatDraft[] = [{ kind: "human", name: "", ai: "", team: 3, faction: 5 }];
   let sending = false;
 
   function renderSeats(): void {
@@ -138,6 +139,10 @@ export function gamesView(): View {
     if (map === "") {
       toast("bad", "Pick a map", "Type its id, for example scmp_009.");
       mapInput.focus();
+      return;
+    }
+    if (seats.every((seat) => seat.kind !== "human")) {
+      toast("bad", "Add a player", "Games on our servers are for 2 or more players; AIs may fill the other seats.");
       return;
     }
     const request: ServiceNewRequest = {

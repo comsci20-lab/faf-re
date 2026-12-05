@@ -47,6 +47,6 @@ namespace moho
     Callback mHandler; // +0x0C
   };
 
-  static_assert(sizeof(CSimConFunc) == 0x10, "CSimConFunc size must be 0x10");
-  static_assert(offsetof(CSimConFunc, mHandler) == 0x0C, "CSimConFunc::mHandler offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CSimConFunc) == 0x10, "CSimConFunc size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CSimConFunc, mHandler) == 0x0C, "CSimConFunc::mHandler offset must be 0x0C");
 } // namespace moho

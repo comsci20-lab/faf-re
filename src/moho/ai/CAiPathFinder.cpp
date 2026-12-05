@@ -1,6 +1,9 @@
 #include "moho/ai/CAiPathFinder.h"
+#include "moho/ai/CAiPathFinderSearch.h"
 
+#include "moho/path/FlowField.h"
 #include "moho/path/PathTables.h"
+#include "moho/path/SNamedFootprint.h"
 #include "moho/sim/SimConVarAccess.h"
 
 #include <utility>
@@ -396,7 +399,7 @@ const char* moho::RBroadcasterRType_NavPath::GetName() const
  */
 void moho::RBroadcasterRType_NavPath::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(moho::Broadcaster<const moho::SNavPath&>) == 8, "moho::Broadcaster<const moho::SNavPath&> is 8 bytes on x86"
   );
   size_ = sizeof(moho::Broadcaster<const moho::SNavPath&>);
@@ -451,7 +454,7 @@ const char* moho::RListenerRType_NavPath::GetName() const
  */
 void moho::RListenerRType_NavPath::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(moho::Listener<const moho::SNavPath&>) == 12, "moho::Listener<const moho::SNavPath&> is 12 bytes on x86"
   );
   size_ = sizeof(moho::Listener<const moho::SNavPath&>);
@@ -773,51 +776,10 @@ bool CAiPathFinder::IsInBounds(
 ) const
 {
   // This override admits an edge purely on where it lands: neither the source
-  // cell nor the running cost is consulted.
+  // cell nor the running cost is consulted (CAiPathFinderSearch.h).
   (void)fromCell;
   (void)edgeCost;
-
-  if (mUseWholeMap != 0u) {
-    return true;
-  }
-  if (mInsidePlayableRect == 0u) {
-    return true;
-  }
-
-  // Coordinates are widened through their unsigned 16-bit representation, so a
-  // cell that has wrapped past 0x7FFF reads as a large positive and fails the
-  // upper-bound test rather than passing the lower one.
-  const float margin = static_cast<float>(static_cast<std::int32_t>(mMaxFootprintSpan));
-  const float x = static_cast<float>(static_cast<std::uint16_t>(toCell.x));
-  const float z = static_cast<float>(static_cast<std::uint16_t>(toCell.z));
-
-  const gpg::Rect2i& bounds = mSim->mMapData->mPlayableRect;
-  if (static_cast<float>(bounds.x0) > (x - margin)) {
-    return false;
-  }
-  return static_cast<float>(bounds.z0) <= (z - margin) && (x + margin) <= static_cast<float>(bounds.x1) &&
-    (z + margin) <= static_cast<float>(bounds.z1);
-}
-
-/**
- * Address: 0x005A9D60 (FUN_005A9D60)
- *
- * What it does:
- * Computes the octile-distance core term `max(|a|,|b|) + min(|a|,|b|) *
- * 0.41421354f` used by AI pathfinder heuristic lanes.
- */
-float moho::ComputeOctileDistanceCore(
-  const float a,
-  const float b
-) noexcept
-{
-  float major = std::fabs(a);
-  float minor = std::fabs(b);
-  if (minor > major) {
-    std::swap(major, minor);
-  }
-
-  return major + minor * 0.41421354f;
+  return SearchInBounds(toCell);
 }
 
 /**
@@ -827,17 +789,7 @@ float CAiPathFinder::GetHeuristicCost(
   const SOCellPos& cellPos
 ) const
 {
-  const gpg::Rect2i outer = GoalOuterRect(mGoal);
-
-  int dx = std::max(0, outer.x0 - static_cast<int>(cellPos.x));
-  dx = std::max(dx, static_cast<int>(cellPos.x) - outer.x1 + 1);
-
-  int dz = std::max(0, outer.z0 - static_cast<int>(cellPos.z));
-  dz = std::max(dz, static_cast<int>(cellPos.z) - outer.z1 + 1);
-
-  const float adx = std::fabs(static_cast<float>(dx));
-  const float adz = std::fabs(static_cast<float>(dz));
-  return ComputeOctileDistanceCore(adx, adz) * 1.01f;
+  return SearchHeuristic(cellPos);
 }
 
 /**
@@ -860,16 +812,7 @@ bool CAiPathFinder::IsGoalCandidateCell(
   const SOCellPos& cellPos
 ) const
 {
-  const gpg::Rect2i outer = GoalOuterRect(mGoal);
-  if (!CellInRectInclusiveExclusive(cellPos, outer)) {
-    return false;
-  }
-
-  const gpg::Rect2i inner = GoalInnerRect(mGoal);
-  if (static_cast<int>(cellPos.x) < inner.x0 || inner.x1 <= static_cast<int>(cellPos.x)) {
-    return true;
-  }
-  return static_cast<int>(cellPos.z) < inner.z0 || inner.z1 <= static_cast<int>(cellPos.z);
+  return SearchIsGoalCell(cellPos);
 }
 
 /**
@@ -892,52 +835,75 @@ bool CAiPathFinder::ShouldSearchRect(
   const gpg::Rect2i& rect
 ) const
 {
+  return SearchWantsRect(rect);
+}
+
+/**
+ * Engine addition (flow-field pathing, FlowField.h). A search whose goal border the footprint fits nowhere
+ * (`mGoalBoundaryFits == 0`) hands back its closest approach after a capped search, and a goal-boundary probe
+ * ignores structures: both keep the original A*, as nothing would share their field.
+ */
+bool CAiPathFinder::GetFlowFieldKey(
+  SFlowFieldKey& outKey
+) const
+{
+  if (mGoalBoundaryFits == 0u || mUseGoalBoundaryProbe != 0u || mUnit == nullptr || mOGrid == nullptr) {
+    return false;
+  }
+  const SFootprint* const footprint = GetFootprint();
+  if (footprint == nullptr) {
+    return false;
+  }
+  outKey.footprintIndex = static_cast<const SNamedFootprint*>(footprint)->mIndex;
+  outKey.goalOuter = GoalOuterRect(mGoal);
+  outKey.goalInner = GoalInnerRect(mGoal);
+  // The square of side kFlowFieldBlockSize holding the goal's centre (floor division: cells are never negative here).
+  const int centreX = (outKey.goalOuter.x0 + outKey.goalOuter.x1) / 2;
+  const int centreZ = (outKey.goalOuter.z0 + outKey.goalOuter.z1) / 2;
+  outKey.block.x0 = (centreX / kFlowFieldBlockSize) * kFlowFieldBlockSize;
+  outKey.block.z0 = (centreZ / kFlowFieldBlockSize) * kFlowFieldBlockSize;
+  outKey.block.x1 = outKey.block.x0 + kFlowFieldBlockSize;
+  outKey.block.z1 = outKey.block.z0 + kFlowFieldBlockSize;
+  outKey.footprint = mUnit->GetFootprint();
+  outKey.waterLayer = (mUnit->mVarDat.mLayerMask == LAYER_Water) ? 1u : 0u;
+  outKey.useWholeMap = mUseWholeMap;
+  outKey.insidePlayableRect = mInsidePlayableRect;
+  outKey.maxFootprintSpan = mMaxFootprintSpan;
+  return true;
+}
+
+/**
+ * Engine addition (flow-field pathing): the footprint-fit test of `CanTraverseCell` (0x005AA710) as it runs with an
+ * occupancy mask, without the mobile-unit test: what a cell is for every unit of this footprint, now and later.
+ */
+bool CAiPathFinder::CanTraverseCellStatic(
+  const SOCellPos& cellPos
+) const
+{
+  const SFootprint& footprint = mUnit->GetFootprint();
+  EOccupancyCaps caps = OCCUPY_MobileCheck(footprint, *mOGrid->sim->mMapData, cellPos);
+  if (mUnit->mVarDat.mLayerMask == LAYER_Water) {
+    caps = static_cast<EOccupancyCaps>(std::to_underlying(caps) & ~std::to_underlying(EOccupancyCaps::OC_SUB));
+  }
+  return std::to_underlying(OCCUPY_FootprintFits(*mOGrid, cellPos, footprint, caps)) != 0u;
+}
+
+/**
+ * Engine addition (flow-field pathing): `ShouldSearchRect` (0x005AA860) from its goal arm on, so a field searches
+ * finely only around the goal, whoever's search started it.
+ */
+bool CAiPathFinder::ShouldSearchGoalRect(
+  const gpg::Rect2i& rect
+) const
+{
   if (!IsStrictRect(rect)) {
     return false;
   }
-
-  // Both of the first two tests fall THROUGH to the goal test when they fail -
-  // neither one is the whole answer. 0x005AA860 threads them that way: the
-  // `mSearchType == 0` / probe arm at 0x005AA8D5 jumps to the goal arm at
-  // 0x005AA8F0 on each of its four misses (0x005AA8DF, 0x005AA8E4, 0x005AA8E9)
-  // and only returns true at 0x005AA8EE, and the history walk likewise drops
-  // into 0x005AA8F0 once it runs off the end of the ring (0x005AA8C7).
-  //
-  // Returning the anchor test's result directly - which is what this did -
-  // meant that on an idle-type search, which is what every *initial* path
-  // request is (`BeginThinking` sets `mPathRequestMode = 0`, confirmed at
-  // 0x005ADBAB), level-0 refinement was permitted only on the unit's own cell
-  // and never anywhere near the goal. The search then had no way to finish: it
-  // flooded the cluster graph and ran the open set dry short of the goal
-  // (measured: 81 level-0 expansions against 11610 cluster edges, failing 8.9
-  // cells out). The unit followed the partial path into whatever stood in the
-  // way and wedged there.
-  if (mSearchType == AIPATHSEARCH_None || mUseGoalBoundaryProbe != 0u) {
-    // 0x005AA8D5 reads the anchor with `movzx`: the uint16 lanes widen
-    // unsigned, so they are compared as they are rather than through the
-    // signed SOCellPos (which made 0x8000..0xFFFF negative).
-    const int anchorX = static_cast<int>(mAnchorCell.x);
-    const int anchorZ = static_cast<int>(mAnchorCell.z);
-    if (rect.x0 <= anchorX && anchorX < rect.x1 && rect.z0 <= anchorZ && anchorZ < rect.z1) {
-      return true;
-    }
-  } else if (RectHistoryIntersects(rect)) {
-    return true;
-  }
-
   const gpg::Rect2i goalOuter = GoalOuterRect(mGoal);
-  if (!RectsOverlapStrict(rect, goalOuter)) {
+  if (!RectsOverlapStrict(rect, goalOuter) || !IsStrictRect(goalOuter)) {
     return false;
   }
-
-  // 0x005AA917 / 0x005AA91B: a degenerate goal rectangle answers false rather
-  // than falling into the inner-rect comparison.
-  if (!IsStrictRect(goalOuter)) {
-    return false;
-  }
-
-  const gpg::Rect2i goalInner = GoalInnerRect(mGoal);
-  return !RectInsideRect(rect, goalInner);
+  return !RectInsideRect(rect, GoalInnerRect(mGoal));
 }
 
 /**
@@ -1182,75 +1148,6 @@ void CAiPathFinder::UpdatePlayableRectGate()
      ((pos.x + span) <= static_cast<float>(bounds.x1)) && ((pos.z + span) <= static_cast<float>(bounds.z1)))
     ? 1u
     : 0u;
-}
-
-/**
- * Inlined block from FUN_005AA860: test the recent search rectangles.
- *
- * 0x005AA886..0x005AA8A5 skip an entry only when one rect lies wholly past
- * the other's far edge (`history.x1 < rect.x0`, ...), so rects that merely
- * share an edge still count. Both rects must then be non-empty
- * (0x005AA8A7..0x005AA8B6, `FUN_00416F40` = `Rect2i::IsEmpty` on the entry).
- */
-bool CAiPathFinder::RectHistoryIntersects(
-  const gpg::Rect2i& rect
-) const
-{
-  for (const gpg::Rect2i& historyRect : mRecentSearchRects) {
-    const bool touches =
-      rect.x0 <= historyRect.x1 && historyRect.x0 <= rect.x1 && rect.z0 <= historyRect.z1 && historyRect.z0 <= rect.z1;
-    if (touches && IsStrictRect(rect) && IsStrictRect(historyRect)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool CAiPathFinder::IsStrictRect(
-  const gpg::Rect2i& rect
-)
-{
-  return rect.x0 < rect.x1 && rect.z0 < rect.z1;
-}
-
-bool CAiPathFinder::CellInRectInclusiveExclusive(
-  const SOCellPos& cellPos,
-  const gpg::Rect2i& rect
-)
-{
-  const int x = static_cast<int>(cellPos.x);
-  const int z = static_cast<int>(cellPos.z);
-  return rect.x0 <= x && x < rect.x1 && rect.z0 <= z && z < rect.z1;
-}
-
-bool CAiPathFinder::RectsOverlapStrict(
-  const gpg::Rect2i& lhs,
-  const gpg::Rect2i& rhs
-)
-{
-  return lhs.x0 < rhs.x1 && rhs.x0 < lhs.x1 && lhs.z0 < rhs.z1 && rhs.z0 < lhs.z1;
-}
-
-bool CAiPathFinder::RectInsideRect(
-  const gpg::Rect2i& inner,
-  const gpg::Rect2i& outer
-)
-{
-  return outer.x0 <= inner.x0 && inner.x1 <= outer.x1 && outer.z0 <= inner.z0 && inner.z1 <= outer.z1;
-}
-
-gpg::Rect2i CAiPathFinder::GoalOuterRect(
-  const SAiNavigatorGoal& goal
-)
-{
-  return {goal.minX, goal.minZ, goal.maxX, goal.maxZ};
-}
-
-gpg::Rect2i CAiPathFinder::GoalInnerRect(
-  const SAiNavigatorGoal& goal
-)
-{
-  return {goal.aux0, goal.aux1, goal.aux2, goal.aux3};
 }
 
 HPathCell CAiPathFinder::LastPathCell(

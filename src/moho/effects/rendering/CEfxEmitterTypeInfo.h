@@ -70,7 +70,7 @@ namespace moho
     static void AddBase_CEffectImpl(gpg::RType* typeInfo);
   };
 
-  static_assert(sizeof(CEfxEmitterTypeInfo) == 0x64, "CEfxEmitterTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CEfxEmitterTypeInfo) == 0x64, "CEfxEmitterTypeInfo size must be 0x64");
 
   /**
    * Alias of FUN_0065DFE0 (non-canonical helper lane).

@@ -57,5 +57,5 @@ namespace gpg::gal
     virtual DepthStencilTargetContext* GetContext() = 0;
   };
 
-  static_assert(sizeof(DepthStencilTarget) == 0x04, "DepthStencilTarget size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(DepthStencilTarget) == 0x04, "DepthStencilTarget size must be 0x04");
 } // namespace gpg::gal

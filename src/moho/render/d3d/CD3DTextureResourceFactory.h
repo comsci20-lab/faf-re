@@ -72,7 +72,7 @@ namespace moho
    */
   void register_PrefetchType_d3d_textures();
 
-  static_assert(sizeof(CD3DTextureResourceFactory) == 0x0C, "CD3DTextureResourceFactory size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CD3DTextureResourceFactory) == 0x0C, "CD3DTextureResourceFactory size must be 0x0C");
 
   /**
    * Address: 0x00BC4210 (FUN_00BC4210, dynamic initializer for `gTextureResourceFactory`)

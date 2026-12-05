@@ -75,7 +75,7 @@ namespace moho
     ~ResourceFactoryBase();
   };
 
-  static_assert(sizeof(ResourceFactoryBase) == 0x0C, "ResourceFactoryBase size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceFactoryBase) == 0x0C, "ResourceFactoryBase size must be 0x0C");
 
   /**
    * A factory whose prefetch step produces the resource itself: `Preload`
@@ -280,5 +280,5 @@ namespace moho
     std::shared_ptr<RScmResource> LoadImpl(gpg::StrArg path) override;
   };
 
-  static_assert(sizeof(CScmResourceFactory) == 0x0C, "CScmResourceFactory size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(CScmResourceFactory) == 0x0C, "CScmResourceFactory size must be 0x0C");
 } // namespace moho

@@ -20,6 +20,10 @@ export interface Seat {
   ready?: string;
   /** The lobby slot the host's lobby gave it; 0 before. */
   slot?: number;
+  /** The player's country code (the lobby's flag, from their game's /country), upper case; "" or absent when unknown. */
+  country?: string;
+  /** Where the player's game last joined from ("ip:port"); only for those who run the lobby. */
+  address?: string;
   speed_limit?: number | null;
   camera_updates?: number;
   backlog_kb?: number;

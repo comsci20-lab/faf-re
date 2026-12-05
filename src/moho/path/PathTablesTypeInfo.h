@@ -43,7 +43,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(PathTablesTypeInfo) == 0x64, "PathTablesTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(PathTablesTypeInfo) == 0x64, "PathTablesTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDCA50 (FUN_00BDCA50, register_PathTablesTypeInfo)

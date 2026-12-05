@@ -49,13 +49,16 @@ namespace moho
     float mPitchMaxSlew;   // +0x14
   };
 
-  static_assert(offsetof(CAimFiringArc, mMinHeading) == 0x00, "CAimFiringArc::mMinHeading offset must be 0x00");
-  static_assert(offsetof(CAimFiringArc, mMaxHeading) == 0x04, "CAimFiringArc::mMaxHeading offset must be 0x04");
-  static_assert(offsetof(CAimFiringArc, mHeadingMaxSlew) == 0x08, "CAimFiringArc::mHeadingMaxSlew offset must be 0x08");
-  static_assert(offsetof(CAimFiringArc, mMinPitch) == 0x0C, "CAimFiringArc::mMinPitch offset must be 0x0C");
-  static_assert(offsetof(CAimFiringArc, mMaxPitch) == 0x10, "CAimFiringArc::mMaxPitch offset must be 0x10");
-  static_assert(offsetof(CAimFiringArc, mPitchMaxSlew) == 0x14, "CAimFiringArc::mPitchMaxSlew offset must be 0x14");
-  static_assert(sizeof(CAimFiringArc) == 0x18, "CAimFiringArc size must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CAimFiringArc, mMinHeading) == 0x00, "CAimFiringArc::mMinHeading offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CAimFiringArc, mMaxHeading) == 0x04, "CAimFiringArc::mMaxHeading offset must be 0x04");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAimFiringArc, mHeadingMaxSlew) == 0x08,
+    "CAimFiringArc::mHeadingMaxSlew offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAimFiringArc, mMinPitch) == 0x0C, "CAimFiringArc::mMinPitch offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CAimFiringArc, mMaxPitch) == 0x10, "CAimFiringArc::mMaxPitch offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CAimFiringArc, mPitchMaxSlew) == 0x14, "CAimFiringArc::mPitchMaxSlew offset must be 0x14");
+  FAF_LAYOUT_ASSERT(sizeof(CAimFiringArc) == 0x18, "CAimFiringArc size must be 0x18");
 
   /// The `pi/180` constant at 0x00DFF090, which every degree-taking aim path in
   /// this subsystem multiplies by (0x0062FEB4, 0x006305FB, 0x00632B87, ...).
@@ -456,23 +459,23 @@ namespace moho
     float mHeadingOffset = 0.0f;    // +0x10C
   };
 
-  static_assert(sizeof(CAimManipulator) == 0x110, "moho::CAimManipulator size must be 0x110");
-  static_assert(offsetof(CAimManipulator, mUnit) == 0x80, "CAimManipulator::mUnit offset must be 0x80");
-  static_assert(offsetof(CAimManipulator, mWeapon) == 0x88, "CAimManipulator::mWeapon offset must be 0x88");
-  static_assert(offsetof(CAimManipulator, mLabel) == 0x90, "CAimManipulator::mLabel offset must be 0x90");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAimManipulator) == 0x110, "moho::CAimManipulator size must be 0x110");
+  FAF_LAYOUT_ASSERT(offsetof(CAimManipulator, mUnit) == 0x80, "CAimManipulator::mUnit offset must be 0x80");
+  FAF_LAYOUT_ASSERT(offsetof(CAimManipulator, mWeapon) == 0x88, "CAimManipulator::mWeapon offset must be 0x88");
+  FAF_LAYOUT_ASSERT(offsetof(CAimManipulator, mLabel) == 0x90, "CAimManipulator::mLabel offset must be 0x90");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAimManipulator, mUnitWepBlueprint) == 0xAC,
     "CAimManipulator::mUnitWepBlueprint offset must be 0xAC"
   );
-  static_assert(offsetof(CAimManipulator, mHeading) == 0xB8, "CAimManipulator::mHeading offset must be 0xB8");
-  static_assert(offsetof(CAimManipulator, mMinHeading) == 0xC8, "CAimManipulator::mMinHeading offset must be 0xC8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAimManipulator, mHeading) == 0xB8, "CAimManipulator::mHeading offset must be 0xB8");
+  FAF_LAYOUT_ASSERT(offsetof(CAimManipulator, mMinHeading) == 0xC8, "CAimManipulator::mMinHeading offset must be 0xC8");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAimManipulator, mResetPoseTime) == 0xE4,
     "CAimManipulator::mResetPoseTime offset must be 0xE4"
   );
-  static_assert(offsetof(CAimManipulator, mHeadingRot) == 0xEC, "CAimManipulator::mHeadingRot offset must be 0xEC");
-  static_assert(offsetof(CAimManipulator, mPitchRot) == 0xFC, "CAimManipulator::mPitchRot offset must be 0xFC");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAimManipulator, mHeadingRot) == 0xEC, "CAimManipulator::mHeadingRot offset must be 0xEC");
+  FAF_LAYOUT_ASSERT(offsetof(CAimManipulator, mPitchRot) == 0xFC, "CAimManipulator::mPitchRot offset must be 0xFC");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAimManipulator, mHeadingOffset) == 0x10C,
     "CAimManipulator::mHeadingOffset offset must be 0x10C"
   );
@@ -500,7 +503,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CAimManipulator>) == 0x08,
     "CScrLuaMetatableFactory<CAimManipulator> size must be 0x8"
   );

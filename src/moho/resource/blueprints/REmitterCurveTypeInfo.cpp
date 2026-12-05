@@ -53,7 +53,7 @@ namespace
     void SetCount(void* obj, int count) const override;
   };
 
-  static_assert(sizeof(CurveKeyVectorTypeInfo) == 0x68, "CurveKeyVectorTypeInfo size must be 0x68");
+  FAF_LAYOUT_ASSERT(sizeof(CurveKeyVectorTypeInfo) == 0x68, "CurveKeyVectorTypeInfo size must be 0x68");
 
   struct EmitterCurveValueTriplet
   {
@@ -62,7 +62,7 @@ namespace
     float Z{0.0f};
   };
 
-  static_assert(sizeof(EmitterCurveValueTriplet) == 0x0C, "EmitterCurveValueTriplet size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(EmitterCurveValueTriplet) == 0x0C, "EmitterCurveValueTriplet size must be 0x0C");
 
   /**
    * Address: 0x00517570 (FUN_00517570, gpg::RVectorType_REmitterCurveKey::dtr)

@@ -13,6 +13,8 @@ namespace faf::remote
 {
   /** `Entity::SetStrategicUnderlay`: the entity's underlay is now `path` (empty: none). */
   void SetUnderlayPath(std::uint32_t entityId, const std::string& path);
+  /** Whether any entity has an underlay. Only the sim thread changes it; its workers may ask. */
+  [[nodiscard]] bool HasUnderlayPaths() noexcept;
   /** A recon blip takes its unit's underlay. */
   void CopyUnderlayPath(std::uint32_t fromEntityId, std::uint32_t toEntityId);
   /** The entity is gone. */

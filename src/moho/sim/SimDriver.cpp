@@ -533,7 +533,7 @@ namespace
     StatItem* mStat;         // +0x00
     gpg::time::Timer mTimer; // +0x08
   };
-  static_assert(sizeof(ScopedStatTimer) == 0x10, "ScopedStatTimer size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(ScopedStatTimer) == 0x10, "ScopedStatTimer size must be 0x10");
 
   bool IsZeroDigest(
     const gpg::MD5Digest& digest
@@ -636,6 +636,11 @@ SEntityVariableUpdateEntry* moho::QueueEntityVariableUpdate(
     return nullptr;
   }
 
+  // Engine change (sim_SyncBuildOnce): the same record, written once.
+  if (sim_SyncBuildOnce) {
+    return &syncData->mEntityUpdates.emplace_back(entityId, variableData);
+  }
+
   syncData->mEntityUpdates.push_back(SEntityVariableUpdateEntry{});
   if (syncData->mEntityUpdates.empty()) {
     return nullptr;
@@ -697,6 +702,11 @@ moho::SUnitVariableUpdateEntry* moho::QueueUnitVariableUpdate(
 {
   if (!syncData) {
     return nullptr;
+  }
+
+  // Engine change (sim_SyncBuildOnce): the same record, written once.
+  if (sim_SyncBuildOnce) {
+    return &syncData->mUnitUpdates.emplace_back(entityId, variableData);
   }
 
   // Engine change (sim_SyncInPlace): the same record without building and copying a default one.

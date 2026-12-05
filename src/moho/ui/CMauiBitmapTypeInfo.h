@@ -31,7 +31,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CMauiBitmapTypeInfo) == 0x64, "CMauiBitmapTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CMauiBitmapTypeInfo) == 0x64, "CMauiBitmapTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDD9D0 (FUN_00BDD9D0, register_CMauiBitmapTypeInfoStartup)

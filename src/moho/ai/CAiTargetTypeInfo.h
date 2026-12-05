@@ -50,5 +50,5 @@ namespace moho
    */
   void register_CAiTargetTypeInfo();
 
-  static_assert(sizeof(CAiTargetTypeInfo) == 0x64, "CAiTargetTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiTargetTypeInfo) == 0x64, "CAiTargetTypeInfo size must be 0x64");
 } // namespace moho

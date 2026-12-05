@@ -265,7 +265,8 @@ function selectMap(id: string): void {
   mapId = id;
   const map = selectedMap();
   slots.slots = [];
-  slots.setSpots(map === undefined ? 0 : spotsOf(map).length, (index) => (index === 0 ? "human" : index === 1 ? "ai" : "empty"));
+  // The player and one open seat: games here are players against players.
+  slots.setSpots(map === undefined ? 0 : spotsOf(map).length, (index) => (index <= 1 ? "human" : "empty"));
   if (slots.slots[1] !== undefined) slots.slots[1].team = 3;
   if (slots.slots[0] !== undefined) slots.slots[0].team = 2;
   slots.render();
@@ -283,10 +284,16 @@ function renderPicked(): void {
   submitNote.classList.toggle("bad-text", problem !== "");
 }
 
+/** The players a game here needs (the host refuses fewer): players against players, not one player and the AI. */
+const MIN_PLAYERS = 2;
+
 function problemText(): string {
   if (nameInput.value.trim() === "") return "Type your name.";
   if (pool?.access === "code" && codeInput.value.trim() === "") return "Type the access code.";
   if (selectedMap() === undefined) return "Pick a map.";
+  if (slots.seats().filter((seat) => seat.kind === "human").length < MIN_PLAYERS) {
+    return `Games here are for ${MIN_PLAYERS} or more players: make another spot a player (AIs may fill the rest).`;
+  }
   return slots.problem();
 }
 

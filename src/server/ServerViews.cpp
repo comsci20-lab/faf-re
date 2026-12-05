@@ -4,13 +4,21 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <memory>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "gpg/core/utils/Logging.h"
+#include "moho/audio/HSound.h"
+#include "moho/audio/SAudioRequest.h"
+#include "moho/render/CDecalBuffer.h"
+#include "moho/render/CDecalHandle.h"
 #include "moho/sim/Sim.h"
+#include "moho/sim/SimDriver.h"
+#include "remote/FrameBuilder.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 #include "remote/SyncRouting.h"
@@ -40,10 +48,12 @@ namespace faf::server
     const float mapSizeX,
     const float mapSizeZ,
     const std::int32_t army,
-    const std::uint32_t source
+    const std::uint32_t source,
+    const bool fogOfWar
   )
   {
-    std::vector<std::uint8_t> message(1u + 2u * sizeof(float) + sizeof(army) + sizeof(source));
+    // The fog byte last: a client that reads only the first fields still takes the message (ReadGameInfo).
+    std::vector<std::uint8_t> message(1u + 2u * sizeof(float) + sizeof(army) + sizeof(source) + 1u);
     message[0] = static_cast<std::uint8_t>(remote::net::ESeatMessage::GameInfo);
     std::uint8_t* out = message.data() + 1;
     const float sizes[2] = {mapSizeX, mapSizeZ};
@@ -52,6 +62,8 @@ namespace faf::server
     std::memcpy(out, &army, sizeof(army));
     out += sizeof(army);
     std::memcpy(out, &source, sizeof(source));
+    out += sizeof(source);
+    *out = fogOfWar ? 1u : 0u;
     return message;
   }
 
@@ -311,16 +323,43 @@ namespace faf::server
         mEffectBytes.fetch_add(lane.size(), std::memory_order_relaxed);
         mEffectLanes.fetch_add(lane.empty() ? 0u : 1u, std::memory_order_relaxed);
       }
-      // Plan WP5.14: the eighth, the command records of the units its army has (remote/wire/CommandLane.h). Without the
-      // effects lane an empty one stands in its place (no op), so the client finds this one where it looks.
+      // The lanes after the effects: the eighth, the command records of the units its army has (plan WP5.14,
+      // remote/wire/CommandLane.h); the ninth and tenth, the decals and the sounds its army may see and hear
+      // (remote/wire/DecalSoundLanes.h); the eleventh, the beat's state: who paused the game (`SSyncData::mPausedBy`,
+      // the command source + 1 as a varint), only while it is paused. A lane absent before one that goes is written
+      // empty (no change), the effects lane too, so the client finds each where it looks.
+      const std::vector<std::uint8_t>* const decals = army < mDecalLanes.size() ? &mDecalLanes[army] : nullptr;
+      const std::vector<std::uint8_t>* const sounds = army < mSoundLanes.size() ? &mSoundLanes[army] : nullptr;
+      std::vector<std::uint8_t> state;
+      if (mBeatPausedBy >= 0) {
+        remote::net::ByteWriter stateWriter(state);
+        stateWriter.Varint(static_cast<std::uint64_t>(mBeatPausedBy) + 1u);
+      }
+      const auto span = [](const std::vector<std::uint8_t>* const bytes) {
+        return bytes != nullptr ? std::span<const std::uint8_t>(*bytes) : std::span<const std::uint8_t>();
+      };
+      const std::span<const std::uint8_t> later[] = {span(lanes.commands), span(decals), span(sounds), state};
+      const bool present[] = {lanes.commands != nullptr, !later[1].empty(), !later[2].empty(), !state.empty()};
+      std::size_t lanesAfter = 0;
+      for (std::size_t lane = 0; lane < std::size(present); ++lane) {
+        lanesAfter = present[lane] ? lane + 1u : lanesAfter;
+      }
+      if (lanesAfter != 0u && !effectsWritten) {
+        writer.Varint(0u);
+      }
+      for (std::size_t lane = 0; lane < lanesAfter; ++lane) {
+        writer.Varint(later[lane].size());
+        writer.Bytes(later[lane].data(), later[lane].size());
+      }
       if (lanes.commands != nullptr) {
-        if (!effectsWritten) {
-          writer.Varint(0u);
-        }
-        writer.Varint(lanes.commands->size());
-        writer.Bytes(lanes.commands->data(), lanes.commands->size());
         mCommandBytes.fetch_add(lanes.commands->size(), std::memory_order_relaxed);
         mCommandLanes.fetch_add(lanes.commands->empty() ? 0u : 1u, std::memory_order_relaxed);
+      }
+      mDecalBytes.fetch_add(later[1].size(), std::memory_order_relaxed);
+      mSoundBytes.fetch_add(later[2].size(), std::memory_order_relaxed);
+      if (lanes.fresh && army < mDecalLanes.size()) {
+        // Its client holds nothing: the next beat's decals and sounds lanes go whole.
+        mWholeDecalsAndSounds.fetch_or(std::uint32_t{1} << army, std::memory_order_relaxed);
       }
     }
     mNet.QueueView(player->second, std::move(message), lanes.fresh);
@@ -382,6 +421,8 @@ namespace faf::server
         });
       }
     }
+    GatherDecalsAndSounds(sim);                 // interns names and sounds: before the session tables go
+    mBeatPausedBy = sim.mPausedByCommandSource; // for the beat's state lane
     // The builders are done with the beat (they interned what the frames name); its views go out after this.
     if (mSessionTables.HasPending()) {
       remote::wire::BitWriter record;
@@ -400,6 +441,146 @@ namespace faf::server
       }
     }
     CViewLanes::OnViewFrames(sim);
+  }
+
+  void CServerViews::GatherDecalsAndSounds(
+    moho::Sim& sim
+  )
+  {
+    ++mGathers;
+    const std::uint32_t whole = mWholeDecalsAndSounds.exchange(0u, std::memory_order_relaxed);
+    std::uint32_t watching = 0u;
+    for (const auto& [army, uid] : mPlayers) {
+      if (army < 32u && WatchesEverything(army)) {
+        watching |= std::uint32_t{1} << army;
+      }
+    }
+
+    // Decals: the ones each player's army may see, by the sim's own per-army flags (`CDecalBuffer::CleanupTick`,
+    // 0x00779710, keeps them; a lockstep client gets those of its focus army).
+    mLiveDecals.clear();
+    if (moho::CDecalBuffer* const buffer = sim.mDecalBuffer; buffer != nullptr) {
+      moho::CDecalHandleListNode* const head = &buffer->mHandleListHead;
+      for (moho::CDecalHandleListNode* node = buffer->mHandleListHead.mNext; node != head; node = node->mNext) {
+        const moho::CDecalHandle* const handle = moho::CDecalHandle::FromListNode(node);
+        const moho::SDecalInfo& info = handle->mInfo;
+        SDecalCache& cached = mDecalCache[info.mObj];
+        if (cached.seen == 0u || cached.created != handle->mCreatedAtTick) {
+          mSplatsMade += info.mIsSplat != 0u ? 1u : 0u;
+          cached.created = handle->mCreatedAtTick;
+          remote::wire::SDecalRecord& record = cached.record;
+          record.object = info.mObj;
+          record.position = {info.mPos.x, info.mPos.y, info.mPos.z};
+          record.size = {info.mSize.x, info.mSize.y, info.mSize.z};
+          record.rotation = {info.mRot.x, info.mRot.y, info.mRot.z};
+          record.texture1 = mSessionTables.Name(info.mTexName1.c_str());
+          record.texture2 = mSessionTables.Name(info.mTexName2.c_str());
+          record.type = mSessionTables.Name(info.mType.c_str());
+          record.splat = info.mIsSplat != 0u;
+          record.lod = info.mLODParam;
+          record.startTick = info.mStartTick;
+          record.army = info.mArmy;
+          record.fidelity = info.mFidelity;
+        }
+        cached.seen = mGathers;
+        mLiveDecals.push_back(
+          {info.mObj, handle->mCreatedAtTick, (handle->mArmyVisibilityFlags | watching) & mPlayerViews, &cached.record}
+        );
+      }
+    }
+    std::erase_if(mDecalCache, [this](const auto& entry) {
+      return entry.second.seen != mGathers;
+    });
+    std::sort(
+      mLiveDecals.begin(),
+      mLiveDecals.end(),
+      [](const remote::wire::SLiveDecal& lhs, const remote::wire::SLiveDecal& rhs) {
+      return lhs.object < rhs.object;
+    }
+    );
+    mDecalRoutes.Beat(mLiveDecals, mPlayerViews, whole, mDecalLaneData);
+
+    // Sounds: a one-shot to each player whose army sees the spot (under water, by sonar), as the client's
+    // `CUserSoundManager::FilterSound` would filter it; the sim's loops to everyone, as lockstep gives them.
+    std::array<remote::wire::SSoundLane, remote::wire::CDecalRoutes::kArmies> soundLanes;
+    std::vector<remote::wire::SLoopStart> starts;
+    std::vector<std::uint32_t> stops;
+    if (const moho::SSyncData* const packet = SyncPacket(); packet != nullptr) {
+      for (const moho::SAudioRequest& request : packet->mAudioRequests) {
+        switch (request.requestType) {
+        case moho::EAudioRequestType::EntitySound: {
+          const std::uint32_t sound = remote::SessionSoundId(request.params, &mSessionTables);
+          if (sound == remote::wire::COrdinalTable::kNone) {
+            break;
+          }
+          const auto layer = static_cast<std::int32_t>(request.layer);
+          const bool underwater = layer == 2 || layer == 4; // seabed, sub: `FilterSound` tests the water grid
+          for (const auto& [army, uid] : mPlayers) {
+            if (army >= 32u) {
+              continue;
+            }
+            const bool hears = ((watching >> army) & 1u) != 0u ||
+              remote::ViewCanSeePoint(sim, static_cast<std::int32_t>(army), request.position, underwater);
+            if (hears) {
+              soundLanes[army].oneShots.push_back(
+                {sound, {request.position.x, request.position.y, request.position.z}, static_cast<std::uint32_t>(layer)}
+              );
+              ++mOneShots;
+            }
+          }
+          break;
+        }
+        case moho::EAudioRequestType::StartLoop: {
+          if (request.sound == nullptr) {
+            break;
+          }
+          const std::uint32_t sound = remote::SessionSoundId(request.sound->mLoopOwnerContext, &mSessionTables);
+          if (sound == remote::wire::COrdinalTable::kNone) {
+            break;
+          }
+          SLoop& loop = mLoops[request.sound];
+          if (loop.id != 0u) {
+            stops.push_back(loop.id); // the same handle again: the old one ends
+          }
+          loop = SLoop{mNextLoop++, sound};
+          starts.push_back({loop.id, sound});
+          ++mLoopStarts;
+          break;
+        }
+        case moho::EAudioRequestType::StopLoop: {
+          if (const auto loop = mLoops.find(request.sound); loop != mLoops.end()) {
+            stops.push_back(loop->second.id);
+            mLoops.erase(loop);
+          }
+          break;
+        }
+        }
+      }
+    }
+
+    for (std::size_t army = 0; army < remote::wire::CDecalRoutes::kArmies; ++army) {
+      mDecalLanes[army].clear();
+      mSoundLanes[army].clear();
+      if (((mPlayerViews >> army) & 1u) == 0u) {
+        continue;
+      }
+      mDecalsAdded += mDecalLaneData[army].added.size();
+      for (const remote::wire::SDecalRecord& added : mDecalLaneData[army].added) {
+        mSplatsAdded += added.splat ? 1u : 0u;
+      }
+      remote::wire::EncodeDecalLane(mDecalLaneData[army], mDecalLanes[army]);
+      remote::wire::SSoundLane& lane = soundLanes[army];
+      if (((whole >> army) & 1u) != 0u) {
+        lane.whole = true;
+        for (const auto& [handle, loop] : mLoops) {
+          lane.loopStarts.push_back({loop.id, loop.sound});
+        }
+      } else {
+        lane.loopStarts = starts;
+        lane.loopStops = stops;
+      }
+      remote::wire::EncodeSoundLane(lane, mSoundLanes[army]);
+    }
   }
 
   void CServerViews::OnLuaRouterBeat(
@@ -508,7 +689,12 @@ namespace faf::server
       (CommandRecordsOn()
          ? " MB, commands " + std::to_string(mCommandBytes.load(std::memory_order_relaxed) / 1024u) + " KB"
          : std::string(" MB")) +
-      ", session tables " + std::to_string(mTableRecords.load(std::memory_order_relaxed)) + " records of " +
+      ", decals " + std::to_string(mDecalBytes.load(std::memory_order_relaxed) / 1024u) + " KB (" +
+      std::to_string(mDecalsAdded) + " sent, " + std::to_string(mDecalCache.size()) +
+      " live; splats: " + std::to_string(mSplatsMade) + " made, " + std::to_string(mSplatsAdded) + " sent), sounds " +
+      std::to_string(mSoundBytes.load(std::memory_order_relaxed) / 1024u) + " KB (" + std::to_string(mOneShots) +
+      " one-shots, " + std::to_string(mLoopStarts) + " loops)" + ", session tables " +
+      std::to_string(mTableRecords.load(std::memory_order_relaxed)) + " records of " +
       std::to_string(mTableBytes.load(std::memory_order_relaxed) / 1024u) + " KB to each player";
   }
 

@@ -114,20 +114,26 @@ namespace moho
     /// mWeight`); `GetPriority` turns it into the unit's integer priority.
     float mWeight; // +0x2C
   };
-  static_assert(sizeof(SUnitOffsetInfo) == 0x30, "SUnitOffsetInfo size must be 0x30");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SUnitOffsetInfo) == 0x30, "SUnitOffsetInfo size must be 0x30");
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitOffsetInfo, mLeaderPriority) == 0x08,
     "SUnitOffsetInfo::mLeaderPriority offset must be 0x08"
   );
-  static_assert(offsetof(SUnitOffsetInfo, mOffset) == 0x0C, "SUnitOffsetInfo::mOffset offset must be 0x0C");
-  static_assert(offsetof(SUnitOffsetInfo, mTargetPos) == 0x14, "SUnitOffsetInfo::mTargetPos offset must be 0x14");
-  static_assert(offsetof(SUnitOffsetInfo, mHeadingAngle) == 0x20, "SUnitOffsetInfo::mHeadingAngle offset must be 0x20");
-  static_assert(offsetof(SUnitOffsetInfo, mDistToTarget) == 0x24, "SUnitOffsetInfo::mDistToTarget offset must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SUnitOffsetInfo, mOffset) == 0x0C, "SUnitOffsetInfo::mOffset offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SUnitOffsetInfo, mTargetPos) == 0x14, "SUnitOffsetInfo::mTargetPos offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SUnitOffsetInfo, mHeadingAngle) == 0x20,
+    "SUnitOffsetInfo::mHeadingAngle offset must be 0x20"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SUnitOffsetInfo, mDistToTarget) == 0x24,
+    "SUnitOffsetInfo::mDistToTarget offset must be 0x24"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitOffsetInfo, mDistFromLeader) == 0x28,
     "SUnitOffsetInfo::mDistFromLeader offset must be 0x28"
   );
-  static_assert(offsetof(SUnitOffsetInfo, mWeight) == 0x2C, "SUnitOffsetInfo::mWeight offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(SUnitOffsetInfo, mWeight) == 0x2C, "SUnitOffsetInfo::mWeight offset must be 0x2C");
 
   /**
    * RTTI: `.?AUSOffsetInfo@Moho@@` (dumps/rtti_dump_all.hpp).
@@ -243,17 +249,23 @@ namespace moho
     /// Cached leader, resolved lazily by `GetLeader`.
     WeakPtr<IUnit> mLeader; // +0x44
   };
-  static_assert(sizeof(SOffsetInfo) == 0x4C, "SOffsetInfo size must be 0x4C");
-  static_assert(offsetof(SOffsetInfo, mPos) == 0x0C, "SOffsetInfo::mPos offset must be 0x0C");
-  static_assert(offsetof(SOffsetInfo, mSlotCenter) == 0x18, "SOffsetInfo::mSlotCenter offset must be 0x18");
-  static_assert(offsetof(SOffsetInfo, mCenter) == 0x20, "SOffsetInfo::mCenter offset must be 0x20");
-  static_assert(offsetof(SOffsetInfo, mDynamicOffset) == 0x28, "SOffsetInfo::mDynamicOffset offset must be 0x28");
-  static_assert(offsetof(SOffsetInfo, mExtent) == 0x30, "SOffsetInfo::mExtent offset must be 0x30");
-  static_assert(offsetof(SOffsetInfo, mUseDynamicOffset) == 0x38, "SOffsetInfo::mUseDynamicOffset offset must be 0x38");
-  static_assert(offsetof(SOffsetInfo, mInFormation) == 0x39, "SOffsetInfo::mInFormation offset must be 0x39");
-  static_assert(offsetof(SOffsetInfo, mSpeed) == 0x3C, "SOffsetInfo::mSpeed offset must be 0x3C");
-  static_assert(offsetof(SOffsetInfo, mAvgDistToTarget) == 0x40, "SOffsetInfo::mAvgDistToTarget offset must be 0x40");
-  static_assert(offsetof(SOffsetInfo, mLeader) == 0x44, "SOffsetInfo::mLeader offset must be 0x44");
+  FAF_LAYOUT_ASSERT(sizeof(SOffsetInfo) == 0x4C, "SOffsetInfo size must be 0x4C");
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mPos) == 0x0C, "SOffsetInfo::mPos offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mSlotCenter) == 0x18, "SOffsetInfo::mSlotCenter offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mCenter) == 0x20, "SOffsetInfo::mCenter offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mDynamicOffset) == 0x28, "SOffsetInfo::mDynamicOffset offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mExtent) == 0x30, "SOffsetInfo::mExtent offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SOffsetInfo, mUseDynamicOffset) == 0x38,
+    "SOffsetInfo::mUseDynamicOffset offset must be 0x38"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mInFormation) == 0x39, "SOffsetInfo::mInFormation offset must be 0x39");
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mSpeed) == 0x3C, "SOffsetInfo::mSpeed offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SOffsetInfo, mAvgDistToTarget) == 0x40,
+    "SOffsetInfo::mAvgDistToTarget offset must be 0x40"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SOffsetInfo, mLeader) == 0x44, "SOffsetInfo::mLeader offset must be 0x44");
 
   /**
    * Static reflection serializer callback for `SOffsetInfo`.
@@ -343,21 +355,21 @@ namespace moho
      */
     static void MemberSerialize(const SAssignedLocInfo* slot, gpg::WriteArchive* archive);
   };
-  static_assert(sizeof(SAssignedLocInfo) == 0x10, "SAssignedLocInfo size must be 0x10");
-  static_assert(offsetof(SAssignedLocInfo, mSize) == 0x08, "SAssignedLocInfo::mSize offset must be 0x08");
-  static_assert(offsetof(SAssignedLocInfo, mLayer) == 0x0C, "SAssignedLocInfo::mLayer offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SAssignedLocInfo) == 0x10, "SAssignedLocInfo size must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SAssignedLocInfo, mSize) == 0x08, "SAssignedLocInfo::mSize offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SAssignedLocInfo, mLayer) == 0x0C, "SAssignedLocInfo::mLayer offset must be 0x0C");
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::fastvector_n<WeakPtr<IUnit>, 4>) == 0x30,
     "fastvector_n<WeakPtr<IUnit>,4> size must be 0x30"
   );
-  static_assert(sizeof(gpg::fastvector_n<SOffsetInfo, 2>) == 0xA8, "fastvector_n<SOffsetInfo,2> size must be 0xA8");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(gpg::fastvector_n<SOffsetInfo, 2>) == 0xA8, "fastvector_n<SOffsetInfo,2> size must be 0xA8");
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::fastvector_n<SAssignedLocInfo, 16>) == 0x110,
     "fastvector_n<SAssignedLocInfo,16> size must be 0x110"
   );
-  static_assert(sizeof(fa::map<EntId, SUnitOffsetInfo>) == 0x0C, "map<EntId,SUnitOffsetInfo> size must be 0x0C");
-  static_assert(sizeof(fa::map<EntId, SCoordsVec2>) == 0x0C, "map<EntId,SCoordsVec2> size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(fa::map<EntId, SUnitOffsetInfo>) == 0x0C, "map<EntId,SUnitOffsetInfo> size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(fa::map<EntId, SCoordsVec2>) == 0x0C, "map<EntId,SCoordsVec2> size must be 0x0C");
 
   /**
    * Address: 0x0056DEC0 (FUN_0056DEC0, gpg::RFastVectorType_SOffsetInfo::SerLoad)
@@ -632,7 +644,7 @@ namespace moho
      * Slot: 4
      * Demangled: Moho::CFormationInstance::GetLayer
      */
-    std::int32_t GetLayer(Unit* unit) const override;
+    std::int32_t GetLayer(IUnit* unit) const override;
 
     /**
      * Address: 0x005669A0 (FUN_005669A0)
@@ -643,21 +655,21 @@ namespace moho
      * whose unit map holds its entity id. Warns and returns null when the
      * unit is in no group.
      */
-    SOffsetInfo* GetOffsetInfo(Unit* unit) override;
+    SOffsetInfo* GetOffsetInfo(IUnit* unit) override;
 
     /**
      * Address: 0x00569CB0 (FUN_00569CB0)
      * Slot: 6
      * Demangled: Moho::CFormationInstance::GetFormationPosition
      */
-    SCoordsVec2* GetFormationPosition(SCoordsVec2* dest, Unit* unit, SOffsetInfo* info) override;
+    SCoordsVec2* GetFormationPosition(SCoordsVec2* dest, IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x00569EA0 (FUN_00569EA0)
      * Slot: 7
      * Demangled: Moho::CFormationInstance::GetAdjustedFormationPosition
      */
-    SOCellPos* GetAdjustedFormationPosition(SOCellPos* dest, Unit* unit, SOffsetInfo* info) override;
+    SOCellPos* GetAdjustedFormationPosition(SOCellPos* dest, IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x00569F70 (FUN_00569F70)
@@ -667,7 +679,7 @@ namespace moho
      * The unit's raw slot position (`mCoords + mOffset`, no free-slot
      * search), cached in `mOffsetPosCache`.
      */
-    SCoordsVec2* GetOffsetPosition(SCoordsVec2* dest, Unit* unit, SOffsetInfo* info) override;
+    SCoordsVec2* GetOffsetPosition(SCoordsVec2* dest, IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x0056A150 (FUN_0056A150)
@@ -677,7 +689,7 @@ namespace moho
      * The unit's smoothed `SUnitOffsetInfo::mTargetPos`, or its own position
      * before the first update has produced one.
      */
-    Wm3::Vec3f* GetTargetPosition(Wm3::Vec3f* out, Unit* unit, SOffsetInfo* info) override;
+    Wm3::Vec3f* GetTargetPosition(Wm3::Vec3f* out, IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x00566070 (FUN_00566070)
@@ -686,7 +698,7 @@ namespace moho
      * What it does:
      * Base implementation: no leader distance, always zero.
      */
-    float GetDistFromLeader(Unit* unit, SOffsetInfo* info) override;
+    float GetDistFromLeader(IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x00566080 (FUN_00566080)
@@ -695,13 +707,13 @@ namespace moho
      * What it does:
      * Base implementation: every unit has priority 1.
      */
-    std::int32_t GetPriority(Unit* unit, SOffsetInfo* info) override;
+    std::int32_t GetPriority(IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x00569CA0 (FUN_00569CA0, Moho::CFormationInstance::CalcFormationSpeed)
      * Slot: 12
      */
-    float CalcFormationSpeed(Unit* unit, float* speedScaleOut, SOffsetInfo* info) override;
+    float CalcFormationSpeed(IUnit* unit, float* speedScaleOut, SOffsetInfo* info) override;
 
     /**
      * Address: 0x0056A6E0 (FUN_0056A6E0)
@@ -710,21 +722,21 @@ namespace moho
      * What it does:
      * Base implementation: no leader, always null.
      */
-    Unit* GetLeader(Unit* unit, SOffsetInfo* info) override;
+    Unit* GetLeader(IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x0056A220 (FUN_0056A220)
      * Slot: 14
      * Demangled: Moho::CFormationInstance::AddUnit
      */
-    void AddUnit(Unit* unit) override;
+    void AddUnit(IUnit* unit) override;
 
     /**
      * Address: 0x0056A300 (FUN_0056A300)
      * Slot: 15
      * Demangled: Moho::CFormationInstance::RemoveUnit
      */
-    void RemoveUnit(Unit* unit) override;
+    void RemoveUnit(IUnit* unit) override;
 
     /**
      * Address: 0x0056A440 (FUN_0056A440, Moho::CFormationInstance::Contains)
@@ -734,7 +746,7 @@ namespace moho
      * Membership test: placed in a group of the unit's layer, or (with
      * `checkAll`) merely listed in `mUnits`.
      */
-    bool Contains(Unit* unit, bool checkAll) const override;
+    bool Contains(IUnit* unit, bool checkAll) const override;
 
     /**
      * Address: 0x00568AC0 (FUN_00568AC0, Moho::CFormationInstance::CleanupFormation)
@@ -773,7 +785,7 @@ namespace moho
      * What it does:
      * The formation forward vector for a placed unit, zero otherwise.
      */
-    Wm3::Vec3f* GetForwardVector(Wm3::Vec3f* out, Unit* unit) const override;
+    Wm3::Vec3f* GetForwardVector(Wm3::Vec3f* out, IUnit* unit) const override;
 
     /**
      * Address: 0x00569BF0 (FUN_00569BF0)
@@ -790,7 +802,7 @@ namespace moho
      * The unit's group `mInFormation` flag, or every group's when no valid
      * unit is given.
      */
-    bool IsInFormation(Unit* unit) const override;
+    bool IsInFormation(IUnit* unit) const override;
 
     /**
      * Address: 0x0056A4F0 (FUN_0056A4F0)
@@ -831,7 +843,7 @@ namespace moho
      * consults the assigned-slot table; `CAiFormationInstance` overrides it
      * with the real slot search.
      */
-    virtual SCoordsVec2* FindSlotFor(SCoordsVec2* dest, const SCoordsVec2* pos, Unit* unit);
+    virtual SCoordsVec2* FindSlotFor(SCoordsVec2* dest, const SCoordsVec2* pos, IUnit* unit);
 
     /**
      * Address: 0x005691E0 (FUN_005691E0, Moho::CFormationInstance::RemoveDeadUnits)
@@ -840,7 +852,7 @@ namespace moho
      * Erases every null, dead or destroy-queued unit from `mUnits` and
      * reports whether `checkForUnit` is still in the set.
      */
-    bool RemoveDeadUnits(Unit* checkForUnit);
+    bool RemoveDeadUnits(IUnit* checkForUnit);
 
     /**
      * Address: 0x00566A30 (FUN_00566A30, Moho::CFormationInstance::ComputeRunScriptOffset)
@@ -962,7 +974,7 @@ namespace moho
     void ClearSlotCaches();
   };
 
-  static_assert(sizeof(CFormationInstance) == 0x328, "CFormationInstance size must be 0x328");
+  FAF_LAYOUT_ASSERT(sizeof(CFormationInstance) == 0x328, "CFormationInstance size must be 0x328");
 
   /**
    * VFTABLE: 0x00E1B47C
@@ -1049,7 +1061,7 @@ namespace moho
      * The unit's `SUnitOffsetInfo::mDistFromLeader`, zero when it has no
      * slot in `info`.
      */
-    float GetDistFromLeader(Unit* unit, SOffsetInfo* info) override;
+    float GetDistFromLeader(IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x0059A7D0 (FUN_0059A7D0)
@@ -1059,14 +1071,14 @@ namespace moho
      * The unit's priority order: `10 * (int)SUnitOffsetInfo::mWeight`,
      * floored at 1; always 1 for guarding units and units without a slot.
      */
-    std::int32_t GetPriority(Unit* unit, SOffsetInfo* info) override;
+    std::int32_t GetPriority(IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x0059A620 (FUN_0059A620)
      * Slot: 12
      * Demangled: Moho::CAiFormationInstance::CalcFormationSpeed
      */
-    float CalcFormationSpeed(Unit* unit, float* speedScaleOut, SOffsetInfo* info) override;
+    float CalcFormationSpeed(IUnit* unit, float* speedScaleOut, SOffsetInfo* info) override;
 
     /**
      * Address: 0x0059A870 (FUN_0059A870)
@@ -1077,7 +1089,7 @@ namespace moho
      * its group's leader (air groups follow the first overlapping ground
      * group's leader instead).
      */
-    Unit* GetLeader(Unit* unit, SOffsetInfo* info) override;
+    Unit* GetLeader(IUnit* unit, SOffsetInfo* info) override;
 
     /**
      * Address: 0x0059AE80 (FUN_0059AE80, Moho::CAiFormationInstance::Update)
@@ -1102,7 +1114,7 @@ namespace moho
      * and falls back to the current unit position when no free slot can be
      * found.
      */
-    SCoordsVec2* FindSlotFor(SCoordsVec2* dest, const SCoordsVec2* pos, Unit* unit) override;
+    SCoordsVec2* FindSlotFor(SCoordsVec2* dest, const SCoordsVec2* pos, IUnit* unit) override;
 
     /**
      * Address: 0x0059A570 (FUN_0059A570, Moho::CAiFormationInstance::PosIsFree)
@@ -1156,61 +1168,70 @@ namespace moho
   // `IFormationInstance`'s two base subobjects now, so `offsetof` cannot name
   // them here; `sizeof(IFormationInstance) == 0x10` guards them instead, and
   // this first own-member assert re-checks the far edge.
-  static_assert(offsetof(CAiFormationInstance, mState) == 0x10, "CAiFormationInstance::mState offset must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiFormationInstance, mState) == 0x10, "CAiFormationInstance::mState offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mGamerules) == 0x14,
     "CAiFormationInstance::mGamerules offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mCommandType) == 0x18,
     "CAiFormationInstance::mCommandType offset must be 0x18"
   );
-  static_assert(offsetof(CAiFormationInstance, mUnits) == 0x20, "CAiFormationInstance::mUnits offset must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiFormationInstance, mUnits) == 0x20, "CAiFormationInstance::mUnits offset must be 0x20");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mOffsetInfo) == 0x50,
     "CAiFormationInstance::mOffsetInfo offset must be 0x50"
   );
-  static_assert(offsetof(CAiFormationInstance, mSlots) == 0x1A0, "CAiFormationInstance::mSlots offset must be 0x1A0");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiFormationInstance, mSlots) == 0x1A0,
+    "CAiFormationInstance::mSlots offset must be 0x1A0"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mFormationPosCache) == 0x2B0,
     "CAiFormationInstance::mFormationPosCache offset must be 0x2B0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mOffsetPosCache) == 0x2BC,
     "CAiFormationInstance::mOffsetPosCache offset must be 0x2BC"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mForwardVector) == 0x2C8,
     "CAiFormationInstance::mForwardVector offset must be 0x2C8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mOrientation) == 0x2D4,
     "CAiFormationInstance::mOrientation offset must be 0x2D4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mOrientationChange) == 0x2E4,
     "CAiFormationInstance::mOrientationChange offset must be 0x2E4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mScriptName) == 0x2F4,
     "CAiFormationInstance::mScriptName offset must be 0x2F4"
   );
-  static_assert(offsetof(CAiFormationInstance, mCoords) == 0x310, "CAiFormationInstance::mCoords offset must be 0x310");
-  static_assert(offsetof(CAiFormationInstance, mScale) == 0x318, "CAiFormationInstance::mScale offset must be 0x318");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiFormationInstance, mCoords) == 0x310,
+    "CAiFormationInstance::mCoords offset must be 0x310"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiFormationInstance, mScale) == 0x318,
+    "CAiFormationInstance::mScale offset must be 0x318"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mPlanUpdate) == 0x31C,
     "CAiFormationInstance::mPlanUpdate offset must be 0x31C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mMaxSize) == 0x320,
     "CAiFormationInstance::mMaxSize offset must be 0x320"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiFormationInstance, mUnknown_0x324) == 0x324,
     "CAiFormationInstance::mUnknown_0x324 offset must be 0x324"
   );
-  static_assert(offsetof(CAiFormationInstance, mSim) == 0x328, "CAiFormationInstance::mSim offset must be 0x328");
-  static_assert(sizeof(CAiFormationInstance) == 0x330, "CAiFormationInstance size must be 0x330");
+  FAF_LAYOUT_ASSERT(offsetof(CAiFormationInstance, mSim) == 0x328, "CAiFormationInstance::mSim offset must be 0x328");
+  FAF_LAYOUT_ASSERT(sizeof(CAiFormationInstance) == 0x330, "CAiFormationInstance size must be 0x330");
 
   /**
    * Address: 0x005661C0 (FUN_005661C0, preregister_SUnitOffsetInfoTypeInfo)

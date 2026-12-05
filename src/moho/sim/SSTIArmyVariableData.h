@@ -27,9 +27,9 @@ namespace moho
     const SFootprint* mFootprint = nullptr; // +0x10
   };
 
-  static_assert(offsetof(SArmyPathPreview, mCells) == 0x00, "SArmyPathPreview::mCells offset must be 0x00");
-  static_assert(offsetof(SArmyPathPreview, mFootprint) == 0x10, "SArmyPathPreview::mFootprint offset must be 0x10");
-  static_assert(sizeof(SArmyPathPreview) == 0x14, "SArmyPathPreview size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(SArmyPathPreview, mCells) == 0x00, "SArmyPathPreview::mCells offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SArmyPathPreview, mFootprint) == 0x10, "SArmyPathPreview::mFootprint offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(SArmyPathPreview) == 0x14, "SArmyPathPreview size must be 0x14");
 
   /**
    * Address context:
@@ -129,72 +129,75 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mEconomyTotals) == 0x000,
     "SSTIArmyVariableData::mEconomyTotals offset must be 0x000"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNeutrals) == 0x040,
     "SSTIArmyVariableData::mNeutrals offset must be 0x040"
   );
-  static_assert(offsetof(SSTIArmyVariableData, mAllies) == 0x060, "SSTIArmyVariableData::mAllies offset must be 0x060");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SSTIArmyVariableData, mAllies) == 0x060,
+    "SSTIArmyVariableData::mAllies offset must be 0x060"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mEnemies) == 0x080,
     "SSTIArmyVariableData::mEnemies offset must be 0x080"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mValidCommandSources) == 0x0A8,
     "SSTIArmyVariableData::mValidCommandSources offset must be 0x0A8"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mArmyType) == 0x0D0,
     "SSTIArmyVariableData::mArmyType offset must be 0x0D0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mUseWholeMap) == 0x0F0,
     "SSTIArmyVariableData::mUseWholeMap offset must be 0x0F0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mPathPreview) == 0x0F4,
     "SSTIArmyVariableData::mPathPreview offset must be 0x0F4"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mShowScore) == 0x108,
     "SSTIArmyVariableData::mShowScore offset must be 0x108"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mCategoryFilterSet) == 0x110,
     "SSTIArmyVariableData::mCategoryFilterSet offset must be 0x110"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mIsOutOfGame) == 0x138,
     "SSTIArmyVariableData::mIsOutOfGame offset must be 0x138"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mArmyStart) == 0x13C,
     "SSTIArmyVariableData::mArmyStart offset must be 0x13C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNoRushTimer) == 0x144,
     "SSTIArmyVariableData::mNoRushTimer offset must be 0x144"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNoRushRadius) == 0x148,
     "SSTIArmyVariableData::mNoRushRadius offset must be 0x148"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNoRushOffset) == 0x14C,
     "SSTIArmyVariableData::mNoRushOffset offset must be 0x14C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mHandicapValue) == 0x154,
     "SSTIArmyVariableData::mHandicapValue offset must be 0x154"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mHandicapExtra) == 0x158,
     "SSTIArmyVariableData::mHandicapExtra offset must be 0x158"
   );
-  static_assert(sizeof(SSTIArmyVariableData) == 0x160, "SSTIArmyVariableData size must be 0x160");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIArmyVariableData) == 0x160, "SSTIArmyVariableData size must be 0x160");
 
   /**
    * VFTABLE: 0x00E17544
@@ -252,7 +255,7 @@ namespace moho
    */
   void register_SSTIArmyVariableDataTypeInfo();
 
-  static_assert(sizeof(SSTIArmyVariableDataTypeInfo) == 0x64, "SSTIArmyVariableDataTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIArmyVariableDataTypeInfo) == 0x64, "SSTIArmyVariableDataTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00700280 (FUN_00700280, func_CopyArmyData)

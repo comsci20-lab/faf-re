@@ -65,5 +65,5 @@ namespace moho
   private:
     platform::net::Socket mSocket{platform::net::kInvalidSocket}; // +0x04
   };
-  static_assert(sizeof(CNetTCPServerImpl) == 0x8, "CNetTCPServerImpl size must be 0x8");
+  FAF_LAYOUT_ASSERT(sizeof(CNetTCPServerImpl) == 0x8, "CNetTCPServerImpl size must be 0x8");
 } // namespace moho

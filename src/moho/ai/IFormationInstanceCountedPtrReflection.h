@@ -104,7 +104,7 @@ namespace moho
     static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(RCountedPtrType<moho::IFormationInstance>) == 0x68,
     "RCountedPtrType<IFormationInstance> size must be 0x68"
   );

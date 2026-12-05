@@ -45,7 +45,7 @@ namespace moho
     void Init() override;
   };
 
-  static_assert(sizeof(CAiNavigatorImplTypeInfo) == 0x64, "CAiNavigatorImplTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAiNavigatorImplTypeInfo) == 0x64, "CAiNavigatorImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCC700 (FUN_00BCC700, register_CAiNavigatorImplTypeInfo)

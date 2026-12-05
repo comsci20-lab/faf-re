@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <memory>
 #include "moho/particles/CWorldParticles.h"
 
 #include <optional>
@@ -14,6 +16,7 @@
 
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/SharedPtrUtils.h"
+#include "moho/particles/ParticleLowRes.h"
 #include "legacy/containers/AutoPtr.h"
 #include "gpg/gal/EffectVariable.hpp"
 #include "moho/misc/ID3DDeviceResources.h"
@@ -470,6 +473,29 @@ namespace moho
     &ren_LargeParticlePools
   );
 
+  /// Engine addition: the particles of one beat added per frame at most (0: all at once, as the original).
+  int ren_ParticlesPerFrame = 6000;
+  TConVar<int> gTConVar_ren_ParticlesPerFrame(
+    "ren_ParticlesPerFrame",
+    "At most this many new particles of a game tick are added to the screen per frame; the rest follow in the next "
+    "frames "
+    "of the tick, in the same order (0: all in one frame).",
+    &ren_ParticlesPerFrame
+  );
+
+  namespace
+  {
+    /** What AddParticlesOverFrames left. Client only, main thread. */
+    struct WaitingParticles
+    {
+      std::shared_ptr<const SParticleBuffer> batch;
+      std::size_t next = 0U;
+      std::size_t share = 0U;
+    };
+
+    WaitingParticles sWaitingParticles;
+  } // namespace
+
   /// Engine addition: switch for AddWorldParticle's cached-bucket shortcut (ParticleMatchesBucketKey). Live.
   bool ren_ParticleKeyShortcut = true;
   TConVar<bool> gTConVar_ren_ParticleKeyShortcut(
@@ -915,6 +941,49 @@ namespace moho
     }
   }
 
+  void CWorldParticles::AddParticlesOverFrames(
+    std::shared_ptr<const SParticleBuffer> batch
+  )
+  {
+    AddWaitingParticles(true); // the last beat's, so every list keeps its order
+    const std::size_t count = batch->mParticles.size();
+    const auto limit = static_cast<std::size_t>(std::max(ren_ParticlesPerFrame, 0));
+    if (limit == 0U || count <= limit) {
+      AddParticles(*batch);
+      return;
+    }
+    for (std::size_t index = 0; index < limit; ++index) {
+      AddWorldParticle(batch->mParticles[index], nullptr);
+    }
+    for (const SWorldTrail& trail : batch->mTrails) {
+      AddTrail(trail, nullptr);
+    }
+    for (const SWorldBeam& beam : batch->mBeams) {
+      AddBeam(beam);
+    }
+    // At least a quarter of the rest per frame, so a very large batch is in within four frames.
+    sWaitingParticles = {std::move(batch), limit, std::max(limit, (count - limit + 3U) / 4U)};
+  }
+
+  void CWorldParticles::AddWaitingParticles(
+    const bool all
+  )
+  {
+    if (sWaitingParticles.batch == nullptr) {
+      return;
+    }
+    const fa::vector<SWorldParticle>& particles = sWaitingParticles.batch->mParticles;
+    const std::size_t left = particles.size() - sWaitingParticles.next;
+    const std::size_t end = sWaitingParticles.next + (all ? left : std::min(left, sWaitingParticles.share));
+    for (std::size_t index = sWaitingParticles.next; index < end; ++index) {
+      AddWorldParticle(particles[index], nullptr);
+    }
+    sWaitingParticles.next = end;
+    if (end == particles.size()) {
+      sWaitingParticles = {};
+    }
+  }
+
   /**
    * Address: 0x00492E30 (FUN_00492E30)
    * Mangled: ?AdvancementBeat@CWorldParticles@Moho@@UAEXXZ
@@ -965,19 +1034,30 @@ namespace moho
     const float waterSurface = efx_ParticleWaterSurface;
 
     std::optional<gpg::gal::RenderProfileScope> profileStep(std::in_place, "EffParticles"); // FAF instrumentation
+    // Engine addition (ParticleLowRes.h): soft particles, and the large quads of a bucket in a lower-resolution target.
+    const bool particlePass = suppressTLight == 0 && camera != nullptr && moho::particlelowres::Begin(*camera);
+    const auto renderBucket = [&](SParticleRenderBucket& bucket) {
+      const float frameValue = static_cast<float>(tick);
+      if (!particlePass || !moho::particlelowres::RenderBucket(bucket, frameValue, frameAlpha)) {
+        (void)moho::RenderParticleBucket(bucket, frameValue, suppressTLight != 0);
+      }
+    };
     for (const auto& [bucketKey, bucket] : mParticleBuckets) {
       if (renderAboveSurface) {
         if (bucketKey.sortScalar >= waterSurface && bucket != nullptr) {
-          (void)moho::RenderParticleBucket(*bucket, static_cast<float>(tick), suppressTLight != 0);
+          renderBucket(*bucket);
         }
       } else {
         if (bucketKey.sortScalar > waterSurface) {
           break;
         }
         if (bucket != nullptr) {
-          (void)moho::RenderParticleBucket(*bucket, static_cast<float>(tick), suppressTLight != 0);
+          renderBucket(*bucket);
         }
       }
+    }
+    if (particlePass) {
+      moho::particlelowres::End();
     }
 
     profileStep.reset();
@@ -1105,6 +1185,7 @@ namespace moho
   void CWorldParticles::ClearRenderBuckets()
   {
     CWorldParticles& worldParticles = *this;
+    sWaitingParticles = {}; // engine addition (ren_ParticlesPerFrame)
 
     // Each entry owns its bucket, so the payload goes before the node.
     for (const auto& [bucketKey, bucket] : mParticleBuckets) {

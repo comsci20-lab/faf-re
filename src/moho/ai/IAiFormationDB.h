@@ -73,13 +73,19 @@ namespace moho
     /// element stride is provably 0x38 and the fields above end at 0x34.
     std::uint32_t mReserved34{0}; // +0x34
   };
-  static_assert(sizeof(SFormationScriptSlot) == 0x38, "SFormationScriptSlot size must be 0x38");
-  static_assert(offsetof(SFormationScriptSlot, mOffset) == 0x00, "SFormationScriptSlot::mOffset offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SFormationScriptSlot) == 0x38, "SFormationScriptSlot size must be 0x38");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SFormationScriptSlot, mOffset) == 0x00,
+    "SFormationScriptSlot::mOffset offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SFormationScriptSlot, mCategory) == 0x08,
     "SFormationScriptSlot::mCategory offset must be 0x08"
   );
-  static_assert(offsetof(SFormationScriptSlot, mWeight) == 0x30, "SFormationScriptSlot::mWeight offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SFormationScriptSlot, mWeight) == 0x30,
+    "SFormationScriptSlot::mWeight offset must be 0x30"
+  );
 
   /**
    * Address: 0x00570390 (FUN_00570390, sub_570390)
@@ -138,12 +144,15 @@ namespace moho
      */
     ~SFormationScriptResult();
   };
-  static_assert(sizeof(SFormationScriptResult) == 0x478, "SFormationScriptResult size must be 0x478");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SFormationScriptResult) == 0x478, "SFormationScriptResult size must be 0x478");
+  FAF_LAYOUT_ASSERT(
     offsetof(SFormationScriptResult, mSuccess) == 0x00,
     "SFormationScriptResult::mSuccess offset must be 0x00"
   );
-  static_assert(offsetof(SFormationScriptResult, mObjs) == 0x08, "SFormationScriptResult::mObjs offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SFormationScriptResult, mObjs) == 0x08,
+    "SFormationScriptResult::mObjs offset must be 0x08"
+  );
 
   /**
    * Address: 0x00575A30 (FUN_00575A30, ?FORMATION_GetNumScripts@Moho@@YAIPAVLuaState@LuaPlus@@W4EFormationType@1@@Z)
@@ -311,5 +320,5 @@ namespace moho
     ) = 0;
   };
 
-  static_assert(sizeof(IAiFormationDB) == 0x04, "IAiFormationDB size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(IAiFormationDB) == 0x04, "IAiFormationDB size must be 0x04");
 } // namespace moho

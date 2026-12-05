@@ -57,17 +57,23 @@ namespace moho
     gpg::fastvector_n<CPlatoon*, 8> platoons;
   };
 
-  static_assert(sizeof(gpg::fastvector_n<CPlatoon*, 8>) == 0x30, "gpg::fastvector_n<CPlatoon*,8> size must be 0x30");
-  static_assert(sizeof(ArmyPool) == 0x30, "ArmyPool size must be 0x30");
-  static_assert(offsetof(ArmyPool, platoons) == 0x00, "ArmyPool::platoons offset must be 0x00");
-  static_assert(offsetof(ArmyPool, platoons.start_) == 0x00, "ArmyPool::platoons.start_ offset must be 0x00");
-  static_assert(offsetof(ArmyPool, platoons.end_) == 0x04, "ArmyPool::platoons.end_ offset must be 0x04");
-  static_assert(offsetof(ArmyPool, platoons.capacity_) == 0x08, "ArmyPool::platoons.capacity_ offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    sizeof(gpg::fastvector_n<CPlatoon*, 8>) == 0x30,
+    "gpg::fastvector_n<CPlatoon*,8> size must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(ArmyPool) == 0x30, "ArmyPool size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(ArmyPool, platoons) == 0x00, "ArmyPool::platoons offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(ArmyPool, platoons.start_) == 0x00, "ArmyPool::platoons.start_ offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(ArmyPool, platoons.end_) == 0x04, "ArmyPool::platoons.end_ offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(ArmyPool, platoons.capacity_) == 0x08, "ArmyPool::platoons.capacity_ offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
     offsetof(ArmyPool, platoons.originalVec_) == 0x0C,
     "ArmyPool::platoons.originalVec_ offset must be 0x0C"
   );
-  static_assert(offsetof(ArmyPool, platoons.inlineVec_) == 0x10, "ArmyPool::platoons.inlineVec_ offset must be 0x10");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ArmyPool, platoons.inlineVec_) == 0x10,
+    "ArmyPool::platoons.inlineVec_ offset must be 0x10"
+  );
 
   class CArmyImpl : public SimArmy
   {
@@ -344,23 +350,26 @@ namespace moho
   // base at +0x08 from the derived side. GenerateArmyStart (0x006FFCB0) stores
   // mVarDat.mArmyStart at 0x006FFD5B / 0x006FFD61 as `fstp [esi+1C4h]` /
   // `[esi+1C8h]`: 0x08 + 0x80 + 0x13C.
-  static_assert(offsetof(CArmyImpl, Simulation) == 0x1E8, "CArmyImpl::Simulation offset must be 0x1E8");
-  static_assert(offsetof(CArmyImpl, ArmyPlans) == 0x1F8, "CArmyImpl::ArmyPlans offset must be 0x1F8");
-  static_assert(offsetof(CArmyImpl, InfluenceMap) == 0x218, "CArmyImpl::InfluenceMap offset must be 0x218");
-  static_assert(offsetof(CArmyImpl, PathFinder) == 0x21C, "CArmyImpl::PathFinder offset must be 0x21C");
-  static_assert(offsetof(CArmyImpl, UnknownShared220) == 0x220, "CArmyImpl::UnknownShared220 offset must be 0x220");
-  static_assert(offsetof(CArmyImpl, PlatoonPool) == 0x228, "CArmyImpl::PlatoonPool offset must be 0x228");
-  static_assert(offsetof(CArmyImpl, UnitCategorySets) == 0x258, "CArmyImpl::UnitCategorySets offset must be 0x258");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CArmyImpl, Simulation) == 0x1E8, "CArmyImpl::Simulation offset must be 0x1E8");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyImpl, ArmyPlans) == 0x1F8, "CArmyImpl::ArmyPlans offset must be 0x1F8");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyImpl, InfluenceMap) == 0x218, "CArmyImpl::InfluenceMap offset must be 0x218");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyImpl, PathFinder) == 0x21C, "CArmyImpl::PathFinder offset must be 0x21C");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyImpl, UnknownShared220) == 0x220, "CArmyImpl::UnknownShared220 offset must be 0x220");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyImpl, PlatoonPool) == 0x228, "CArmyImpl::PlatoonPool offset must be 0x228");
+  FAF_LAYOUT_ASSERT(offsetof(CArmyImpl, UnitCategorySets) == 0x258, "CArmyImpl::UnitCategorySets offset must be 0x258");
+  FAF_LAYOUT_ASSERT(
     offsetof(CArmyImpl, UnitCategoryBaseIndex) == 0x268,
     "CArmyImpl::UnitCategoryBaseIndex offset must be 0x268"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CArmyImpl, UnitCategoryMaxIndex) == 0x26C,
     "CArmyImpl::UnitCategoryMaxIndex offset must be 0x26C"
   );
-  static_assert(offsetof(CArmyImpl, IgnoreUnitCapFlag) == 0x274, "CArmyImpl::IgnoreUnitCapFlag offset must be 0x274");
-  static_assert(sizeof(CArmyImpl) == 0x288, "CArmyImpl size must be 0x288");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CArmyImpl, IgnoreUnitCapFlag) == 0x274,
+    "CArmyImpl::IgnoreUnitCapFlag offset must be 0x274"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(CArmyImpl) == 0x288, "CArmyImpl size must be 0x288");
 
   /**
    * Address: 0x006FE530 (FUN_006FE530, func_SimArmyAlloc)

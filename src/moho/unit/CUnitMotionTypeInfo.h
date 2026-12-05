@@ -52,5 +52,5 @@ namespace moho
    */
   void register_CUnitMotionTypeInfo();
 
-  static_assert(sizeof(CUnitMotionTypeInfo) == 0x64, "CUnitMotionTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitMotionTypeInfo) == 0x64, "CUnitMotionTypeInfo size must be 0x64");
 } // namespace moho

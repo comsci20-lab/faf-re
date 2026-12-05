@@ -49,9 +49,9 @@ namespace faf::remote
 
   /**
    * Plan WP12.2: one connection string's parts, as a launcher hands them over (the switches, or GPGNet's
-   * `JoinServer address token uid`), checked as the switches are: an IPv4 `a.b.c.d:port` or an IPv6 `[address]:port`, a
-   * token of 1 to 1024 printable characters without spaces, a uid above 0. The error says what is wrong; the token
-   * never appears in it.
+   * `JoinServer address token uid`), checked as the switches are: an IPv4 `a.b.c.d:port`, an IPv6 `[address]:port` or
+   * a host name `name:port` (looked up when the session's channel opens), a token of 1 to 1024 printable characters
+   * without spaces, a uid above 0. The error says what is wrong; the token never appears in it.
    */
   [[nodiscard]] std::expected<void, std::string> MakeServerConnectRequest(
     std::string_view endpoint,
@@ -96,8 +96,26 @@ namespace faf::remote
   [[nodiscard]] EServerSessionStart
   StartServerSession(const SServerConnectRequest& request, bool (*startLobbyUi)(), std::string& error);
 
+  /**
+   * Engine addition (in-game launcher): the same start in steps, so the game's frames go on while the server answers.
+   * `BeginServerSession` starts it (false and `error` when one already runs); `PollServerSession`, called each frame,
+   * moves it: `NotRequested` while a host name is looked up on a thread of its own (up to 15 s) and while it waits
+   * for the server's answer (up to 15 s more), then `Started` (the lobby UI is up) or `Failed` with `error`. No message
+   * box: the caller shows why. `EndServerSession` gives up a start still looking up its name.
+   */
+  [[nodiscard]] bool BeginServerSession(const SServerConnectRequest& request, std::string& error);
+  [[nodiscard]] EServerSessionStart PollServerSession(bool (*startLobbyUi)(), std::string& error);
+
   /** A server session was started in this process (from the command line or a launcher's `JoinServer`). */
   [[nodiscard]] bool ServerSessionStarted();
+
+  /**
+   * Engine addition (in-game launcher): the session ends without the process: what the game still has for the server
+   * (the driver's `Leaving`) goes out for up to `flushMs`, the channel closes, and the next session is a lockstep one
+   * again (`client::ClearServerLaunch`). Call it once no world session runs and the lobby task is gone. Does nothing
+   * outside a server session.
+   */
+  void EndServerSession(int flushMs = 300);
 
   /**
    * Plan WP2.12: the server's next lobby signal (remote/net/LobbySignals.h), if it is next in line: the lobby's own
