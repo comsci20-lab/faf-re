@@ -4,6 +4,7 @@ Thanks for helping. This engine has one job above all others: play every game ex
 
 ## Before you start
 
+- Track this fork's defects, workflow labels and project-board updates on GitHub in `comsci20-lab/faf-re`.
 - For anything bigger than a small fix, open an issue first (or comment on one) and say what you plan to do. A short plan saves a rewrite.
 - Say when you start, so nobody else does the same work: comment "working on this" on the issue, or open a draft PR early. Check open issues and draft PRs before you begin. If you stop, say so, so someone else can take it over.
 - One topic per pull request. A bug fix, a refactor and a new switch are three PRs.
