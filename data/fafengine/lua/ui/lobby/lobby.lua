@@ -357,9 +357,41 @@ local function ApplyPreferredColour()
     end
 end
 
+-- Classic multiplayer lobby addition: take a newly vacant seat while observing.
+local observerComm, previousOpenSlots
+local function JoinNewlyOpenSlot()
+    if singlePlayer or not lobbyComm or not localPlayerID or not GUI.uiCreated
+        or rawget(_G, 'ServerLobbyControl') == 'organiser'
+        or not gameInfo or not gameInfo.Observers or not gameInfo.Observers.pairs
+        or not IsObserver(localPlayerID) then
+        previousOpenSlots = nil
+        return
+    end
+    local view = import('/fafengine/modules/lua/ui/lobby/lobbyview.lua').Current()
+    if view and not view.classic then
+        previousOpenSlots = nil
+        return
+    end
+    local openSlots = {}
+    local target
+    for slot = 1, numOpenSlots do
+        if not gameInfo.ClosedSlots[slot] and not gameInfo.PlayerOptions[slot] then
+            openSlots[slot] = true
+            if not target and lobbyComm == observerComm and previousOpenSlots and not previousOpenSlots[slot] then
+                target = slot
+            end
+        end
+    end
+    observerComm, previousOpenSlots = lobbyComm, openSlots
+    if target then
+        DoSlotBehavior(target, 'occupy')
+    end
+end
+
 local originalColourUpdate = UpdateGame
 UpdateGame = function(...)
     local result = originalColourUpdate(unpack(arg))
+    JoinNewlyOpenSlot()
     ApplyPreferredColour()
     return result
 end
