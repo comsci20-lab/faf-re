@@ -483,7 +483,11 @@ void RestoreCoroutineAfterError(
   state->nCcalls = 0;
 
   luaF_close(state, state->base);
-  (void)PushLuaStringAtStackSlot(state, state->base, errorText);
+  if (errorText) {
+    (void)PushLuaStringAtStackSlot(state, state->base, errorText);
+  } else {
+    state->top = state->base;
+  }
 
   state->l_G->allowhook = savedAllowHook;
   (void)luaD_refreshstacklimit(state);
@@ -593,6 +597,9 @@ extern "C" int lua_resume(
   } catch (const lua::lua_Error& error) {
     RestoreCoroutineAfterError(state, error.what(), savedAllowHook);
     return error.code;
+  } catch (const lua::EntityFactoryOutOfMemory&) {
+    RestoreCoroutineAfterError(state, nullptr, savedAllowHook);
+    throw;
   } catch (const std::exception& error) {
     RestoreCoroutineAfterError(state, error.what(), savedAllowHook);
     return LUA_ERRRUN;

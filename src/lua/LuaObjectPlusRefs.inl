@@ -1734,6 +1734,24 @@ void* luaM_realloc(
     );
 
     if (result == nullptr) {
+      static std::atomic_flag reported = ATOMIC_FLAG_INIT;
+      if (!reported.test_and_set(std::memory_order_relaxed)) {
+#if INTPTR_MAX == INT64_MAX
+        const auto usage = lua::ArenaReadUsage();
+        gpg::Warnf(
+          "Lua allocation failed: requested=%zu reserved=%zu committed=%zu smallSpans=%zu freeRunsBytes=%zu "
+          "lastCommitError=%lu",
+          static_cast<std::size_t>(size),
+          usage.reservedBytes,
+          usage.committedBytes,
+          usage.smallSpanBytes,
+          usage.freeRunBytes,
+          usage.lastCommitError
+        );
+#else
+        gpg::Warnf("Lua allocation failed: requested=%zu", static_cast<std::size_t>(size));
+#endif
+      }
       throw lua_MemError(lua::lua_Error(state, LUA_ERRMEM, "out of memory"));
     }
   }

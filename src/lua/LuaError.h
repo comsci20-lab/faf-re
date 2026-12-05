@@ -1,12 +1,24 @@
 #pragma once
 
 #include <cstddef>
+#include <exception>
 
 #include "legacy/exceptions/StdExcept.h"
 #include "lua/LuaPrimitives.h"
 
 namespace lua
 {
+  // A simulation entity cannot be published without its script object. This exception
+  // crosses script protection boundaries to the simulation driver's failed-beat handler.
+  class EntityFactoryOutOfMemory final : public std::exception
+  {
+  public:
+    const char* what() const noexcept override
+    {
+      return "out of Lua memory while creating a simulation entity";
+    }
+  };
+
   /**
    * VFTABLE: `lua_Error::`vftable''
    * COL: from callers at `luaD_growCI`, `luaD_call`, `luaM_realloc`.

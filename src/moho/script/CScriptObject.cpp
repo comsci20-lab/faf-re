@@ -560,7 +560,7 @@ fa::string CScriptObject::GetErrorDescription()
 /**
  * Address: 0x004C70D0
  */
-void CScriptObject::CreateLuaObject(
+int CScriptObject::CreateLuaObject(
   const LuaPlus::LuaObject& metaOrFactory,
   const LuaPlus::LuaObject& arg1,
   const LuaPlus::LuaObject& arg2,
@@ -575,7 +575,7 @@ void CScriptObject::CreateLuaObject(
   // LuaObject, exactly as the binary does at 0x006D4310.
   LuaPlus::LuaState* const state = metaOrFactory.m_state;
   if (!state) {
-    return;
+    return 0;
   }
 
   lua_State* lstate = state->GetCState();
@@ -610,11 +610,12 @@ void CScriptObject::CreateLuaObject(
     }
 
     const int nargs = lua_gettop(lstate) - funcTop;
-    if (LuaCallProtected(lstate, nargs, 1) != 0) {
+    const int status = LuaCallProtected(lstate, nargs, 1);
+    if (status != 0) {
       const LuaPlus::LuaStackObject err(state, -1);
       gpg::Warnf("Error in lua: %s", err.GetString());
       lua_settop(lstate, stackTop);
-      return;
+      return status;
     }
 
     created = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, -1));
@@ -622,6 +623,22 @@ void CScriptObject::CreateLuaObject(
   }
 
   SetLuaObject(created);
+  return 0;
+}
+
+void CScriptObject::CreateEntityLuaObject(
+  const LuaPlus::LuaObject& factory
+)
+{
+  const LuaPlus::LuaObject empty;
+  try {
+    if (CreateLuaObject(factory, empty, empty, empty) == LUA_ERRMEM) {
+      throw lua::EntityFactoryOutOfMemory{};
+    }
+  } catch (const lua_MemError&) {
+    // Table creation and argument setup can allocate outside the protected factory call.
+    throw lua::EntityFactoryOutOfMemory{};
+  }
 }
 
 /**
