@@ -219,6 +219,56 @@ do
     end
 end
 
+-- The classic lobby refreshes the observer list for both full roster updates and
+-- individual slot changes, including when an AI is removed or a closed slot reopens.
+do
+    local function IsOpenPlayerSlot(slot)
+        return slot <= numOpenSlots and not gameInfo.PlayerOptions[slot] and not gameInfo.ClosedSlots[slot]
+    end
+
+    local function NextObserverSeat(screen)
+        if singlePlayer or not screen.uiCreated or not lobbyComm or not localPlayerID or not hostID
+            or rawget(_G, 'ServerLobbyControl') == 'organiser'
+            or not gameInfo or not gameInfo.firstUpdateAvailableSlotsDone
+            or not gameInfo.Observers or not gameInfo.Observers.pairs
+            or not gameInfo.PlayerOptions or not gameInfo.PlayerOptions.pairs
+            or not IsObserver(localPlayerID) or IsPlayer(localPlayerID) then
+            screen.microchipRequestedSlot = nil
+            return
+        end
+
+        -- Keep one request outstanding while its target still appears free.
+        if screen.microchipRequestedSlot and IsOpenPlayerSlot(screen.microchipRequestedSlot) then return end
+        screen.microchipRequestedSlot = nil
+        for slot = 1, numOpenSlots do
+            if IsOpenPlayerSlot(slot) then return slot end
+        end
+    end
+
+    local originalRefreshObserverList = refreshObserverList
+    refreshObserverList = function()
+        originalRefreshObserverList()
+        local screen = GUI
+        if not screen or not NextObserverSeat(screen) or screen.microchipSeatCheckQueued then return end
+
+        -- A redraw can occur midway through a host broadcast or map change.
+        -- Let it finish, then choose from the final roster using FAF's normal slot action.
+        screen.microchipSeatCheckQueued = true
+        local connection = lobbyComm
+        ForkThread(function()
+            WaitFrames(1)
+            if GUI ~= screen then return end
+            screen.microchipSeatCheckQueued = false
+            if lobbyComm ~= connection then return end
+            local slot = NextObserverSeat(screen)
+            if slot then
+                screen.microchipRequestedSlot = slot
+                DoSlotBehavior(slot, 'occupy')
+            end
+        end)
+    end
+end
+
 --- Engine addition (plan WP2.14): on a game server a launch is a request the server may refuse. FAF's TryLaunch
 --- flattens gameInfo (GameInfo.Flatten) and leaves windowed mode before it sends the launch, as a launch in a
 --- peer-to-peer lobby always goes ahead. Until the server answers, the lobby keeps running (its ping thread walks
