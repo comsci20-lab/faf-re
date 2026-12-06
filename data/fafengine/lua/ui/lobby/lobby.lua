@@ -597,7 +597,7 @@ local function StartClassicPingReadings()
         cells[index] = cell
     end
     ForkThread(function()
-        while lobbyComm and GUI and GUI.labelGroup == header and not header:IsDestroyed() do
+        while lobbyComm and GUI and GUI.labelGroup == header and not IsDestroyed(header) do
             local pings = {}
             for _, peer in lobbyComm:GetPeers() do
                 if peer.id and peer.ping and peer.ping > 0 then
