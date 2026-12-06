@@ -452,6 +452,21 @@ local function SortClassicLobbyRows()
     end
 end
 
+-- FAF also redraws individual slots on joins, leaves and seat changes.
+-- Their shared refresh can run midway through a roster update.
+local refreshBeforeRatingSort = refreshObserverList
+refreshObserverList = function()
+    refreshBeforeRatingSort()
+    local screen = GUI
+    if not screen or not screen.uiCreated or screen.ratingSortQueued then return end
+    screen.ratingSortQueued = true
+    ForkThread(function()
+        WaitFrames(1)
+        screen.ratingSortQueued = false
+        if GUI == screen and screen.uiCreated then SortClassicLobbyRows() end
+    end)
+end
+
 UpdateGame = function(...)
     local result = originalColourUpdate(unpack(arg))
     ApplyPreferredColour()
