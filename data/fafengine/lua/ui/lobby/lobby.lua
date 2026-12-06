@@ -416,7 +416,7 @@ end
 local originalColourUpdate = UpdateGame
 -- Sort only the classic lobby's visual rows. FAF still indexes each row,
 -- its controls and its map start position by the original slot number.
-local function SortClassicLobbyRows()
+local function SortClassicLobbyRows(updateSeats)
     if not GUI.labelGroup or not GUI.slots or not gameInfo or not gameInfo.PlayerOptions then return end
     local order = {}
     for index, row in ipairs(GUI.slots) do
@@ -440,6 +440,49 @@ local function SortClassicLobbyRows()
         end
         return a.slot < b.slot
     end)
+    -- Only the host can move real seats. Sort once per roster/rating change so
+    -- an ordinary redraw or a host's later manual swap does not unready players.
+    if updateSeats and not singlePlayer and lobbyComm and lobbyComm:IsHost()
+        and HostUtils and gameInfo.firstUpdateAvailableSlotsDone
+        and rawget(_G, 'ServerLobbyControl') ~= 'organiser' then
+        local roster, seats, positions = {}, {}, {}
+        local previous = GUI.classicRatedRoster or {}
+        local changed = false
+        for slot = 1, numOpenSlots do
+            local player = gameInfo.PlayerOptions[slot]
+            if player and player.Human and not gameInfo.ClosedSlots[slot] then
+                local id = player.OwnerID
+                if not id then return end
+                roster[id] = tonumber(player.PL) or false
+                positions[id] = slot
+                table.insert(seats, slot)
+                if previous[id] ~= roster[id] then changed = true end
+            end
+        end
+        for id in pairs(previous) do
+            if roster[id] == nil then changed = true end
+        end
+        GUI.classicRatedRoster = roster
+        if changed then
+            local ranked = {}
+            for _, entry in ipairs(order) do
+                local player = gameInfo.PlayerOptions[entry.slot]
+                if player and positions[player.OwnerID] == entry.slot then
+                    table.insert(ranked, player.OwnerID)
+                end
+            end
+            for i, id in ipairs(ranked) do
+                local target, source = seats[i], positions[id]
+                if source ~= target then
+                    local displaced = gameInfo.PlayerOptions[target].OwnerID
+                    HostUtils.SwapPlayers(source, target)
+                    positions[id], positions[displaced] = target, source
+                end
+            end
+            -- The native swaps refreshed the rows. The original order is stale.
+            return
+        end
+    end
     for position, entry in ipairs(order) do
         local row = GUI.slots[entry.slot]
         if row.classicDisplayPosition ~= position then
@@ -463,7 +506,7 @@ refreshObserverList = function()
     ForkThread(function()
         WaitFrames(1)
         screen.ratingSortQueued = false
-        if GUI == screen and screen.uiCreated then SortClassicLobbyRows() end
+        if GUI == screen and screen.uiCreated then SortClassicLobbyRows(true) end
     end)
 end
 
