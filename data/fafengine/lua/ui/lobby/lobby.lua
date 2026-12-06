@@ -584,10 +584,52 @@ local function ShowColourPreferences()
     end
 end
 
+local function StartClassicPingReadings()
+    local header = GUI.labelGroup
+    local slots = GUI.slots
+    local cells = {}
+    for index, slot in ipairs(slots) do
+        local cell = UIUtil.CreateText(slot.pingGroup, '', 13, 'Arial')
+        LayoutHelpers.AtCenterIn(cell, slot.pingGroup)
+        cell.Depth:Set(function() return slot.pingStatus.Depth() + 2 end)
+        cell:SetDropShadow(true)
+        cell:DisableHitTest()
+        cells[index] = cell
+    end
+    ForkThread(function()
+        while lobbyComm and GUI and GUI.labelGroup == header and not header:IsDestroyed() do
+            local pings = {}
+            for _, peer in lobbyComm:GetPeers() do
+                if peer.id and peer.ping and peer.ping > 0 then
+                    pings[tostring(peer.id)] = math.floor(peer.ping)
+                end
+            end
+            local links = rawget(_G, 'FafNet_Links') and FafNet_Links()
+            for _, link in ipairs(links and links.peers or {}) do
+                local id = tostring(link.id)
+                if not pings[id] and link.rttMs and link.rttMs >= 0 then
+                    pings[id] = math.floor(link.rttMs + 0.5)
+                end
+            end
+            for index, cell in ipairs(cells) do
+                local player = gameInfo.PlayerOptions[index]
+                local text = ''
+                if player and player.Human then
+                    local ping = pings[tostring(player.OwnerID)]
+                    text = player.OwnerID == localPlayerID and '-' or (ping and ping .. ' ms' or '...')
+                end
+                cell:SetText(text)
+            end
+            WaitSeconds(1)
+        end
+    end)
+end
+
 function CreateUI(maxPlayers)
     buttonAnchor, optionsAnchor = nil, nil
     if not rebuildingLobbyForScale then colourAttempt = nil end
     originalCreateUI(maxPlayers)
+    if not singlePlayer then StartClassicPingReadings() end
     if buttonAnchor and optionsAnchor then
         local panel = buttonAnchor:GetParent()
         local offset = panel.Top() - panel:GetParent().Top()
