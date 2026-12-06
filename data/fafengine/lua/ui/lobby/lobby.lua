@@ -414,9 +414,48 @@ local function ApplyPreferredColour()
 end
 
 local originalColourUpdate = UpdateGame
+-- Sort only the classic lobby's visual rows. FAF still indexes each row,
+-- its controls and its map start position by the original slot number.
+local function SortClassicLobbyRows()
+    if not GUI.labelGroup or not GUI.slots or not gameInfo or not gameInfo.PlayerOptions then return end
+    local order = {}
+    for index, row in ipairs(GUI.slots) do
+        local player = gameInfo.PlayerOptions[index]
+        local group = 4
+        if not row:IsHidden() then
+            if player then
+                group = player.Human and 1 or 2
+            else
+                group = 3
+            end
+        end
+        table.insert(order, { slot = index, group = group, rating = player and tonumber(player.PL) })
+    end
+    table.sort(order, function(a, b)
+        if a.group ~= b.group then return a.group < b.group end
+        if a.group == 1 and a.rating ~= b.rating then
+            if not a.rating then return false end
+            if not b.rating then return true end
+            return a.rating > b.rating
+        end
+        return a.slot < b.slot
+    end)
+    for position, entry in ipairs(order) do
+        local row = GUI.slots[entry.slot]
+        if row.classicDisplayPosition ~= position then
+            local offset = position - 1
+            row.Top:Set(function()
+                return GUI.labelGroup.Bottom() + offset * (row.Height() + LayoutHelpers.ScaleNumber(3))
+            end)
+            row.classicDisplayPosition = position
+        end
+    end
+end
+
 UpdateGame = function(...)
     local result = originalColourUpdate(unpack(arg))
     ApplyPreferredColour()
+    SortClassicLobbyRows()
     return result
 end
 local originalColourSlot = SetSlotInfo
