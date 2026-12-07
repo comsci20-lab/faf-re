@@ -1,0 +1,24 @@
+19: debug: Session time: 01:00:06	Game time: 00:32:39	Heap: 627.4M / 627.4M
+79: warning: Error running lua script: out of memory
+80: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+81: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+82: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+83: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+84: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+85: warning: Error running lua script: out of memory
+86: warning: Error running '/lua/user/prefs.lua:GetOption' : out of memory
+87: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+88: warning: Error running OnFrame script in CScriptObject at 00007FE41D739580: out of memory
+89: warning: Error running '/lua/user/prefs.lua:GetOption' : out of memory
+90: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+91: warning: Error running OnFrame script in CScriptObject at 00007FE41D739580: out of memory
+93:          out of memory
+94: warning: Error running '/lua/user/prefs.lua:GetOption' : out of memory
+95: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+96: warning: Error running OnFrame script in CScriptObject at 00007FE41D739580: out of memory
+97: warning: Error running '/lua/user/prefs.lua:GetOption' : out of memory
+98: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+99: warning: Error running OnFrame script in CScriptObject at 00007FE41D739580: out of memory
+100: warning: Error running '/lua/user/prefs.lua:GetOption' : out of memory
+101: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE41C02C000: out of memory
+102: warning: Error running OnFrame script in CScriptObject at 00007FE41D739580: out of memory

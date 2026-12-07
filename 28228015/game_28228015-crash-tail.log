@@ -1,0 +1,80 @@
+2: warning: Error in lua: out of memory
+3: warning: Error in lua: out of memory
+5: warning: Error in lua: out of memory
+6: warning: Error in lua: out of memory
+7: warning: Error in lua: out of memory
+9: warning: Error in lua: out of memory
+11: warning: Error in lua: out of memory
+13: warning: Error in lua: out of memory
+15: warning: Error in lua: out of memory
+17: warning: Error in lua: out of memory
+19: warning: Error in lua: out of memory
+21: warning: Error in lua: out of memory
+23: warning: Error running OnImpact script in Entity /projectiles/aaafizz01/aaafizz01_proj.bp at 00007FE472A9F000: out of memory
+24: warning: Error running OnImpact script in Entity /projectiles/saaolarisaaartillery03/saaolarisaaartillery03_proj.bp at 00007FE472475800: out of memory
+25: warning: Error running lua command: out of memory
+26: warning: Error running OnHealthChanged script in Entity xsa0303 at 000001E808FF6700: out of memory
+27: warning: Error in lua: out of memory
+28: warning: Error in lua: out of memory
+29: warning: Error in lua: out of memory
+30: warning: Error in lua: out of memory
+31: warning: Error in lua: out of memory
+32: warning: Error in lua: out of memory
+33: warning: Error in lua: out of memory
+34: warning: Error in lua: out of memory
+35: warning: Error in lua: out of memory
+36: warning: Error in lua: out of memory
+37: warning: Error in lua: out of memory
+38: warning: Error in lua: out of memory
+39: warning: Error in lua: out of memory
+40: warning: Error in lua: out of memory
+41: warning: Error in lua: out of memory
+42: warning: Error in lua: out of memory
+43: warning: Error in lua: out of memory
+44: warning: Error in lua: out of memory
+45: warning: Error in lua: out of memory
+46: warning: Error in lua: out of memory
+47: warning: Error in lua: out of memory
+48: warning: Error in lua: out of memory
+49: warning: Error in lua: out of memory
+50: warning: Error in lua: out of memory
+51: warning: Error in lua: out of memory
+52: warning: Error in lua: out of memory
+53: warning: Error in lua: out of memory
+54: warning: Error in lua: out of memory
+55: warning: Error in lua: out of memory
+56: warning: Error in lua: out of memory
+57: warning: Error in lua: out of memory
+58: warning: Error in lua: out of memory
+59: warning: Error in lua: out of memory
+60: warning: Error in lua: out of memory
+61: warning: Error in lua: out of memory
+62: warning: Error in lua: out of memory
+63: warning: Error in lua: out of memory
+64: warning: Error in lua: out of memory
+65: warning: Error in lua: out of memory
+66: warning: Error in lua: out of memory
+67: warning: Error in lua: out of memory
+69: warning: Error in lua: out of memory
+70: warning: Error in lua: out of memory
+71: warning: Error in lua: out of memory
+72: warning: Error in lua: out of memory
+73: warning: Error in lua: out of memory
+74: warning: Error running OnAnimCollision script in Entity ual0401 at 000001E7FF2C6C10: out of memory
+75: warning: Error in lua: out of memory
+77: warning: Error in lua: out of memory
+79: warning: Error in lua: out of memory
+81: warning: Error in lua: out of memory
+83: warning: Error in lua: out of memory
+85: warning: Error in lua: out of memory
+87: warning: Error in lua: out of memory
+89: warning: Error in lua: out of memory
+91: warning: Error in lua: out of memory
+93: warning: Error in lua: out of memory
+95: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE471BBC000: out of memory
+96: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE4724D7800: out of memory
+97: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE476D13800: out of memory
+98: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE472A90000: out of memory
+99: warning: Error running OnImpact script in Entity /projectiles/taamissileflayer01/taamissileflayer01_proj.bp at 00007FE4758F2800: out of memory
+100: warning: Error running OnImpact script in Entity /projectiles/taamissileflayer01/taamissileflayer01_proj.bp at 00007FE478305000: out of memory
+101: warning: Error running lua command: out of memory

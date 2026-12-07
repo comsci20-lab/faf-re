@@ -1,0 +1,1940 @@
+3834: debug: Session time: 00:11:38	Game time: 00:00:00	Heap: 231.7M / 231.7M
+3947: debug: Session time: 00:11:54	Game time: 00:00:12	Heap: 243.9M / 243.9M
+4041: debug: Session time: 00:12:14	Game time: 00:00:25	Heap: 247.6M / 247.6M
+4173: debug: Session time: 00:12:34	Game time: 00:00:34	Heap: 247.3M / 247.3M
+4234: debug: Session time: 00:12:44	Game time: 00:00:38	Heap: 248.0M / 248.0M
+4366: debug: Session time: 00:13:04	Game time: 00:00:56	Heap: 250.8M / 250.8M
+4426: debug: Session time: 00:13:14	Game time: 00:01:05	Heap: 251.5M / 251.5M
+4486: debug: Session time: 00:13:24	Game time: 00:01:13	Heap: 252.7M / 252.7M
+4560: debug: Session time: 00:13:34	Game time: 00:01:22	Heap: 253.1M / 253.1M
+4623: debug: Session time: 00:13:44	Game time: 00:01:31	Heap: 253.4M / 253.4M
+4684: debug: Session time: 00:13:54	Game time: 00:01:40	Heap: 254.1M / 254.1M
+4733: debug: Session time: 00:14:04	Game time: 00:01:48	Heap: 255.6M / 255.6M
+4795: debug: Session time: 00:14:14	Game time: 00:01:57	Heap: 256.3M / 256.3M
+4856: debug: Session time: 00:14:24	Game time: 00:02:05	Heap: 257.4M / 257.4M
+4920: debug: Session time: 00:14:34	Game time: 00:02:14	Heap: 260.2M / 260.2M
+5043: debug: Session time: 00:14:55	Game time: 00:02:31	Heap: 262.3M / 262.3M
+5116: debug: Session time: 00:15:05	Game time: 00:02:40	Heap: 265.3M / 265.3M
+5179: debug: Session time: 00:15:15	Game time: 00:02:49	Heap: 264.6M / 264.6M
+5227: debug: Session time: 00:15:25	Game time: 00:02:58	Heap: 264.9M / 264.9M
+5361: debug: Session time: 00:15:45	Game time: 00:03:15	Heap: 271.1M / 271.1M
+5434: debug: Session time: 00:15:55	Game time: 00:03:24	Heap: 272.0M / 272.0M
+5483: debug: Session time: 00:16:05	Game time: 00:03:32	Heap: 279.3M / 279.3M
+5621: debug: Session time: 00:16:25	Game time: 00:03:49	Heap: 276.0M / 276.0M
+5696: debug: Session time: 00:16:35	Game time: 00:03:57	Heap: 276.7M / 276.7M
+5757: debug: Session time: 00:16:45	Game time: 00:04:06	Heap: 281.2M / 281.2M
+5807: debug: Session time: 00:16:55	Game time: 00:04:15	Heap: 282.2M / 282.2M
+5856: debug: Session time: 00:17:05	Game time: 00:04:23	Heap: 283.0M / 283.0M
+5918: debug: Session time: 00:17:15	Game time: 00:04:32	Heap: 290.1M / 290.1M
+5969: debug: Session time: 00:17:25	Game time: 00:04:40	Heap: 291.3M / 291.3M
+6043: debug: Session time: 00:17:35	Game time: 00:04:49	Heap: 287.0M / 287.0M
+6108: debug: Session time: 00:17:45	Game time: 00:04:58	Heap: 291.3M / 291.3M
+6170: debug: Session time: 00:17:55	Game time: 00:05:07	Heap: 297.1M / 297.1M
+6264: debug: Session time: 00:18:15	Game time: 00:05:24	Heap: 298.1M / 298.1M
+6338: debug: Session time: 00:18:25	Game time: 00:05:33	Heap: 298.9M / 298.9M
+6399: debug: Session time: 00:18:35	Game time: 00:05:41	Heap: 297.0M / 297.0M
+6535: debug: Session time: 00:18:55	Game time: 00:05:59	Heap: 301.1M / 301.1M
+6596: debug: Session time: 00:19:05	Game time: 00:06:07	Heap: 304.8M / 304.8M
+6657: debug: Session time: 00:19:15	Game time: 00:06:16	Heap: 307.9M / 307.9M
+6790: debug: Session time: 00:19:36	Game time: 00:06:33	Heap: 304.6M / 304.6M
+6850: debug: Session time: 00:19:46	Game time: 00:06:42	Heap: 308.1M / 308.1M
+6999: debug: Session time: 00:20:06	Game time: 00:06:59	Heap: 311.7M / 311.7M
+7061: debug: Session time: 00:20:16	Game time: 00:07:08	Heap: 312.5M / 312.5M
+7122: debug: Session time: 00:20:26	Game time: 00:07:16	Heap: 315.9M / 315.9M
+7172: debug: Session time: 00:20:36	Game time: 00:07:24	Heap: 311.3M / 311.3M
+7292: debug: Session time: 00:20:56	Game time: 00:07:41	Heap: 316.2M / 316.2M
+7365: debug: Session time: 00:21:06	Game time: 00:07:50	Heap: 313.7M / 313.7M
+7428: debug: Session time: 00:21:16	Game time: 00:07:59	Heap: 320.8M / 320.8M
+7534: debug: Session time: 00:21:36	Game time: 00:08:16	Heap: 316.9M / 316.9M
+7599: debug: Session time: 00:21:46	Game time: 00:08:24	Heap: 320.9M / 320.9M
+7721: debug: Session time: 00:22:06	Game time: 00:08:41	Heap: 321.2M / 321.2M
+7768: debug: Session time: 00:22:17	Game time: 00:08:49	Heap: 325.2M / 325.2M
+7900: debug: Session time: 00:22:37	Game time: 00:09:06	Heap: 328.2M / 328.2M
+7994: debug: Session time: 00:22:57	Game time: 00:09:22	Heap: 330.1M / 330.1M
+8068: debug: Session time: 00:23:07	Game time: 00:09:31	Heap: 335.4M / 335.4M
+8143: debug: Session time: 00:23:17	Game time: 00:09:40	Heap: 328.9M / 328.9M
+8276: debug: Session time: 00:23:37	Game time: 00:09:57	Heap: 335.0M / 335.0M
+8351: debug: Session time: 00:23:48	Game time: 00:10:06	Heap: 331.5M / 331.5M
+8484: debug: Session time: 00:24:09	Game time: 00:10:23	Heap: 341.5M / 341.5M
+8607: debug: Session time: 00:24:29	Game time: 00:10:39	Heap: 341.1M / 341.1M
+8682: debug: Session time: 00:24:39	Game time: 00:10:48	Heap: 337.9M / 337.9M
+8759: debug: Session time: 00:24:50	Game time: 00:10:57	Heap: 339.8M / 339.8M
+8853: debug: Session time: 00:25:09	Game time: 00:11:12	Heap: 344.4M / 344.4M
+8916: debug: Session time: 00:25:20	Game time: 00:11:21	Heap: 349.9M / 349.9M
+9038: debug: Session time: 00:25:40	Game time: 00:11:37	Heap: 343.5M / 343.5M
+9088: debug: Session time: 00:25:50	Game time: 00:11:46	Heap: 346.0M / 346.0M
+9237: debug: Session time: 00:26:10	Game time: 00:12:03	Heap: 353.8M / 353.8M
+9317: debug: Session time: 00:26:20	Game time: 00:12:12	Heap: 355.3M / 355.3M
+9366: debug: Session time: 00:26:34	Game time: 00:12:24	Heap: 349.5M / 349.5M
+9441: debug: Session time: 00:26:45	Game time: 00:12:33	Heap: 352.6M / 352.6M
+9481: debug: Session time: 00:26:55	Game time: 00:12:41	Heap: 352.9M / 352.9M
+9541: debug: Session time: 00:27:05	Game time: 00:12:50	Heap: 354.7M / 354.7M
+9665: debug: Session time: 00:27:25	Game time: 00:13:07	Heap: 356.5M / 356.5M
+9740: debug: Session time: 00:27:35	Game time: 00:13:15	Heap: 348.5M / 348.5M
+9800: debug: Session time: 00:27:45	Game time: 00:13:24	Heap: 349.7M / 349.7M
+9852: debug: Session time: 00:27:55	Game time: 00:13:31	Heap: 353.4M / 353.4M
+9927: debug: Session time: 00:28:06	Game time: 00:13:40	Heap: 352.1M / 352.1M
+10052: debug: Session time: 00:28:26	Game time: 00:13:56	Heap: 352.2M / 352.2M
+10112: debug: Session time: 00:28:36	Game time: 00:14:04	Heap: 364.9M / 364.9M
+10175: debug: Session time: 00:28:46	Game time: 00:14:13	Heap: 350.1M / 350.1M
+10285: debug: Session time: 00:29:06	Game time: 00:14:29	Heap: 355.7M / 355.7M
+10335: debug: Session time: 00:29:16	Game time: 00:14:37	Heap: 363.7M / 363.7M
+10398: debug: Session time: 00:29:26	Game time: 00:14:46	Heap: 353.6M / 353.6M
+10450: debug: Session time: 00:29:36	Game time: 00:14:55	Heap: 359.3M / 359.3M
+10560: debug: Session time: 00:29:56	Game time: 00:15:11	Heap: 360.3M / 360.3M
+10621: debug: Session time: 00:30:07	Game time: 00:15:19	Heap: 362.0M / 362.0M
+10763: debug: Session time: 00:30:27	Game time: 00:15:36	Heap: 368.5M / 368.5M
+10877: debug: Session time: 00:30:47	Game time: 00:15:53	Heap: 361.3M / 361.3M
+10940: debug: Session time: 00:30:57	Game time: 00:16:02	Heap: 361.3M / 361.3M
+11074: debug: Session time: 00:31:17	Game time: 00:16:18	Heap: 362.6M / 362.6M
+11211: debug: Session time: 00:31:37	Game time: 00:16:35	Heap: 377.2M / 377.2M
+11274: debug: Session time: 00:31:47	Game time: 00:16:43	Heap: 367.4M / 367.4M
+11341: debug: Session time: 00:31:57	Game time: 00:16:51	Heap: 374.8M / 374.8M
+11388: debug: Session time: 00:32:07	Game time: 00:16:58	Heap: 370.8M / 370.8M
+11537: debug: Session time: 00:32:27	Game time: 00:17:15	Heap: 379.5M / 379.5M
+11600: debug: Session time: 00:32:37	Game time: 00:17:24	Heap: 382.6M / 382.6M
+11730: debug: Session time: 00:32:58	Game time: 00:17:40	Heap: 379.8M / 379.8M
+11869: debug: Session time: 00:33:18	Game time: 00:17:57	Heap: 383.3M / 383.3M
+12007: debug: Session time: 00:33:38	Game time: 00:18:13	Heap: 385.3M / 385.3M
+12118: debug: Session time: 00:33:58	Game time: 00:18:29	Heap: 391.0M / 391.0M
+12183: debug: Session time: 00:34:08	Game time: 00:18:38	Heap: 395.4M / 395.4M
+12292: debug: Session time: 00:34:29	Game time: 00:18:55	Heap: 404.6M / 404.6M
+12420: debug: Session time: 00:34:49	Game time: 00:19:12	Heap: 397.0M / 397.0M
+12482: debug: Session time: 00:34:59	Game time: 00:19:20	Heap: 403.4M / 403.4M
+12545: debug: Session time: 00:35:09	Game time: 00:19:28	Heap: 403.4M / 403.4M
+12606: debug: Session time: 00:35:19	Game time: 00:19:36	Heap: 404.7M / 404.7M
+12678: debug: Session time: 00:35:29	Game time: 00:19:45	Heap: 397.7M / 397.7M
+12773: debug: Session time: 00:35:49	Game time: 00:20:02	Heap: 410.9M / 410.9M
+12835: debug: Session time: 00:36:00	Game time: 00:20:10	Heap: 417.4M / 417.4M
+12909: debug: Session time: 00:36:10	Game time: 00:20:18	Heap: 406.3M / 406.3M
+13027: debug: Session time: 00:36:30	Game time: 00:20:33	Heap: 414.7M / 414.7M
+13088: debug: Session time: 00:36:40	Game time: 00:20:42	Heap: 426.5M / 426.5M
+13150: debug: Session time: 00:36:50	Game time: 00:20:50	Heap: 413.6M / 413.6M
+13285: debug: Session time: 00:37:10	Game time: 00:21:07	Heap: 419.1M / 419.1M
+13423: debug: Session time: 00:37:30	Game time: 00:21:23	Heap: 432.4M / 432.4M
+13534: debug: Session time: 00:37:50	Game time: 00:21:39	Heap: 444.1M / 444.1M
+13599: debug: Session time: 00:38:01	Game time: 00:21:48	Heap: 446.3M / 446.3M
+13662: debug: Session time: 00:38:12	Game time: 00:21:56	Heap: 441.4M / 441.4M
+13798: debug: Session time: 00:38:31	Game time: 00:22:13	Heap: 452.2M / 452.2M
+13848: debug: Session time: 00:38:42	Game time: 00:22:21	Heap: 454.0M / 454.0M
+13958: debug: Session time: 00:39:01	Game time: 00:22:37	Heap: 467.2M / 467.2M
+14006: debug: Session time: 00:39:11	Game time: 00:22:45	Heap: 449.7M / 449.7M
+14144: debug: Session time: 00:39:31	Game time: 00:23:01	Heap: 466.8M / 466.8M
+14195: debug: Session time: 00:39:42	Game time: 00:23:10	Heap: 453.9M / 453.9M
+14341: debug: Session time: 00:40:02	Game time: 00:23:26	Heap: 465.1M / 465.1M
+14404: debug: Session time: 00:40:12	Game time: 00:23:34	Heap: 465.7M / 465.7M
+14469: debug: Session time: 00:40:22	Game time: 00:23:42	Heap: 459.2M / 459.2M
+14535: debug: Session time: 00:40:33	Game time: 00:23:51	Heap: 459.8M / 459.8M
+14602: debug: Session time: 00:40:43	Game time: 00:24:00	Heap: 470.4M / 470.4M
+14709: debug: Session time: 00:41:02	Game time: 00:24:15	Heap: 480.3M / 480.3M
+14832: debug: Session time: 00:41:23	Game time: 00:24:31	Heap: 475.3M / 475.3M
+14906: debug: Session time: 00:41:33	Game time: 00:24:39	Heap: 469.1M / 469.1M
+14969: debug: Session time: 00:41:44	Game time: 00:24:48	Heap: 473.5M / 473.5M
+15081: debug: Session time: 00:42:03	Game time: 00:25:04	Heap: 497.5M / 497.5M
+15191: debug: Session time: 00:42:23	Game time: 00:25:21	Heap: 486.5M / 486.5M
+15264: debug: Session time: 00:42:34	Game time: 00:25:28	Heap: 505.0M / 505.0M
+15324: debug: Session time: 00:42:44	Game time: 00:25:37	Heap: 500.5M / 500.5M
+15406: debug: Session time: 00:43:03	Game time: 00:25:53	Heap: 497.3M / 497.3M
+15467: debug: Session time: 00:43:14	Game time: 00:26:01	Heap: 503.4M / 503.4M
+15546: debug: Session time: 00:43:33	Game time: 00:26:16	Heap: 508.3M / 508.3M
+15606: debug: Session time: 00:43:44	Game time: 00:26:25	Heap: 511.4M / 511.4M
+15713: debug: Session time: 00:44:04	Game time: 00:26:42	Heap: 503.8M / 503.8M
+15857: debug: Session time: 00:44:25	Game time: 00:26:59	Heap: 506.9M / 506.9M
+15934: debug: Session time: 00:44:36	Game time: 00:27:08	Heap: 508.2M / 508.2M
+16027: debug: Session time: 00:44:56	Game time: 00:27:23	Heap: 509.5M / 509.5M
+16103: debug: Session time: 00:45:07	Game time: 00:27:33	Heap: 511.1M / 511.1M
+16163: debug: Session time: 00:45:17	Game time: 00:27:41	Heap: 501.5M / 501.5M
+16266: debug: Session time: 00:45:37	Game time: 00:27:57	Heap: 507.3M / 507.3M
+16313: debug: Session time: 00:45:47	Game time: 00:28:05	Heap: 504.6M / 504.6M
+16435: debug: Session time: 00:46:09	Game time: 00:28:22	Heap: 514.7M / 514.7M
+16497: debug: Session time: 00:46:19	Game time: 00:28:31	Heap: 536.8M / 536.8M
+16623: debug: Session time: 00:46:41	Game time: 00:28:48	Heap: 530.4M / 530.4M
+16696: debug: Session time: 00:46:52	Game time: 00:28:57	Heap: 540.5M / 540.5M
+16821: debug: Session time: 00:47:12	Game time: 00:29:13	Heap: 555.3M / 555.3M
+16880: debug: Session time: 00:47:23	Game time: 00:29:22	Heap: 543.7M / 543.7M
+16941: debug: Session time: 00:47:34	Game time: 00:29:31	Heap: 547.9M / 547.9M
+17031: debug: Session time: 00:47:53	Game time: 00:29:46	Heap: 558.9M / 558.9M
+17078: debug: Session time: 00:48:04	Game time: 00:29:54	Heap: 561.4M / 561.4M
+17186: debug: Session time: 00:48:20	Game time: 00:30:07	Heap: 547.0M / 547.0M
+17266: debug: Session time: 00:48:33	Game time: 00:30:17	Heap: 556.9M / 556.9M
+17356: debug: Session time: 00:48:52	Game time: 00:30:33	Heap: 565.8M / 565.8M
+17402: debug: Session time: 00:49:03	Game time: 00:30:42	Heap: 557.8M / 557.8M
+17521: debug: Session time: 00:49:25	Game time: 00:30:59	Heap: 579.7M / 579.7M
+17569: debug: Session time: 00:49:35	Game time: 00:31:07	Heap: 553.6M / 553.6M
+17659: debug: Session time: 00:49:53	Game time: 00:31:22	Heap: 572.2M / 572.2M
+17719: debug: Session time: 00:50:04	Game time: 00:31:31	Heap: 576.7M / 576.7M
+17831: debug: Session time: 00:50:24	Game time: 00:31:48	Heap: 559.6M / 559.6M
+17906: debug: Session time: 00:50:36	Game time: 00:31:58	Heap: 573.9M / 573.9M
+17983: debug: Session time: 00:50:52	Game time: 00:32:12	Heap: 574.5M / 574.5M
+18058: debug: Session time: 00:51:05	Game time: 00:32:23	Heap: 564.3M / 564.3M
+18213: debug: Session time: 00:51:26	Game time: 00:32:40	Heap: 567.9M / 567.9M
+18324: debug: Session time: 00:51:47	Game time: 00:32:58	Heap: 577.0M / 577.0M
+18368: debug: Session time: 00:51:58	Game time: 00:33:07	Heap: 547.9M / 547.9M
+18493: debug: Session time: 00:52:17	Game time: 00:33:22	Heap: 551.8M / 551.8M
+18571: debug: Session time: 00:52:29	Game time: 00:33:33	Heap: 552.0M / 552.0M
+18674: debug: Session time: 00:52:52	Game time: 00:33:50	Heap: 556.3M / 556.3M
+18718: debug: Session time: 00:53:02	Game time: 00:33:59	Heap: 565.9M / 565.9M
+18763: debug: Session time: 00:53:12	Game time: 00:34:08	Heap: 547.4M / 547.4M
+18825: warning: Lua allocation failed: requested=32 reserved=2147483648 committed=2147483648 smallSpans=2141257728 freeRunsBytes=0 lastCommitError=0
+18826: warning: Error in lua: out of memory
+18827: warning: Error running OnFrame script in CScriptObject at 00007FE4777AB2C0: out of memory
+18828: warning: Error running OnFrame script in CScriptObject at 00007FE4734171C0: out of memory
+18829: warning: Error running OnFrame script in CScriptObject at 00007FE478F0BC80: out of memory
+18830: warning: Error running OnFrame script in CScriptObject at 00007FE478F0A900: out of memory
+18831: warning: Error running OnFrame script in CScriptObject at 00007FE4799B3740: out of memory
+18832: warning: Error running OnFrame script in CScriptObject at 00007FE47686F700: out of memory
+18833: warning: Error running OnFrame script in CScriptObject at 00007FE478601380: out of memory
+18834: warning: Error running OnFrame script in CScriptObject at 00007FE479A76180: out of memory
+18835: warning: Error running OnFrame script in CScriptObject at 00007FE4744AB940: out of memory
+18836: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8F00: out of memory
+18837: warning: Error running OnFrame script in CScriptObject at 00007FE4737E23C0: out of memory
+18838: warning: Error running OnFrame script in CScriptObject at 00007FE46C5409C0: out of memory
+18839: warning: Error running OnFrame script in CScriptObject at 00007FE479706180: out of memory
+18840: warning: Error running OnFrame script in CScriptObject at 00007FE4799DA900: out of memory
+18841: warning: Error running OnFrame script in CScriptObject at 00007FE47A6F16C0: out of memory
+18842: warning: Error running OnFrame script in CScriptObject at 00007FE479E6CCC0: out of memory
+18843: warning: Error running OnFrame script in CScriptObject at 00007FE477DDD9C0: out of memory
+18844: warning: Error running OnFrame script in CScriptObject at 00007FE47A603740: out of memory
+18845: warning: Error running OnFrame script in CScriptObject at 00007FE4785D8540: out of memory
+18846: warning: Error running OnFrame script in CScriptObject at 00007FE477788F00: out of memory
+18847: warning: Error running OnFrame script in CScriptObject at 00007FE473827EC0: out of memory
+18848: warning: Error running OnFrame script in CScriptObject at 00007FE4799C8F00: out of memory
+18849: warning: Error running OnFrame script in CScriptObject at 00007FE4773EAF80: out of memory
+18850: warning: Error running OnFrame script in CScriptObject at 00007FE4799CBFC0: out of memory
+18851: warning: Error running OnFrame script in CScriptObject at 00007FE478F00000: out of memory
+18852: warning: Error running OnFrame script in CScriptObject at 00007FE478EEEA00: out of memory
+18853: warning: Error running OnFrame script in CScriptObject at 00007FE478F009C0: out of memory
+18854: warning: Error running OnFrame script in CScriptObject at 00007FE46C513740: out of memory
+18855: warning: Error running OnFrame script in CScriptObject at 00007FE4760BF080: out of memory
+18856: warning: Error running OnFrame script in CScriptObject at 00007FE473EB1380: out of memory
+18857: warning: Error running OnFrame script in CScriptObject at 00007FE47662E380: out of memory
+18858: warning: Error running OnFrame script in CScriptObject at 00007FE479EAEA00: out of memory
+18859: warning: Error running OnFrame script in CScriptObject at 00007FE479E52D80: out of memory
+18860: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D9580: out of memory
+18861: warning: Error running OnFrame script in CScriptObject at 00007FE479721D40: out of memory
+18862: warning: Error running OnFrame script in CScriptObject at 00007FE475452A40: out of memory
+18863: warning: Error running OnFrame script in CScriptObject at 00007FE4744A98C0: out of memory
+18864: warning: Error running OnFrame script in CScriptObject at 00007FE4730EC300: out of memory
+18865: warning: Error running OnFrame script in CScriptObject at 00007FE47778D000: out of memory
+18866: warning: Error running OnFrame script in CScriptObject at 00007FE476C21D40: out of memory
+18867: warning: Error running OnFrame script in CScriptObject at 00007FE479613A80: out of memory
+18868: warning: Error running OnFrame script in CScriptObject at 00007FE47427BFC0: out of memory
+18869: warning: Error running OnFrame script in CScriptObject at 00007FE4796D1040: out of memory
+18870: warning: Error running OnFrame script in CScriptObject at 00007FE476C18BC0: out of memory
+18871: warning: Error running OnFrame script in CScriptObject at 00007FE477DC6E80: out of memory
+18872: warning: Error running OnFrame script in CScriptObject at 00007FE479EAC980: out of memory
+18873: warning: Error running OnFrame script in CScriptObject at 00007FE47645BC80: out of memory
+18874: warning: Error running OnFrame script in CScriptObject at 00007FE479946E80: out of memory
+18875: warning: Error running OnFrame script in CScriptObject at 00007FE477DC8540: out of memory
+18876: warning: Error running OnFrame script in CScriptObject at 00007FE479E52A40: out of memory
+18877: warning: Error running OnFrame script in CScriptObject at 00007FE478608200: out of memory
+18878: warning: Error running OnFrame script in CScriptObject at 00007FE476AEE380: out of memory
+18879: warning: Error running OnFrame script in CScriptObject at 00007FE477DC98C0: out of memory
+18880: warning: Error running OnFrame script in CScriptObject at 00007FE47646D000: out of memory
+18881: warning: Error running OnFrame script in CScriptObject at 00007FE474273A80: out of memory
+18882: warning: Error running OnFrame script in CScriptObject at 00007FE476464AC0: out of memory
+18883: warning: Error running OnFrame script in CScriptObject at 00007FE47A601380: out of memory
+18884: warning: Error running OnFrame script in CScriptObject at 00007FE477796B40: out of memory
+18885: warning: Error running OnFrame script in CScriptObject at 00007FE479E5B2C0: out of memory
+18886: warning: Error running OnFrame script in CScriptObject at 00007FE477DB0340: out of memory
+18887: warning: Error running OnFrame script in CScriptObject at 00007FE476C2C300: out of memory
+18888: warning: Error running OnFrame script in CScriptObject at 00007FE475E8D340: out of memory
+18889: warning: Error running OnFrame script in CScriptObject at 00007FE476AE8540: out of memory
+18890: warning: Error running OnFrame script in CScriptObject at 00007FE476474E00: out of memory
+18891: warning: Error running OnFrame script in CScriptObject at 00007FE479A8D680: out of memory
+18892: warning: Error running OnFrame script in CScriptObject at 00007FE474810000: out of memory
+18893: warning: Error running OnFrame script in CScriptObject at 00007FE479609240: out of memory
+18894: warning: Error running OnFrame script in CScriptObject at 00007FE47862BC80: out of memory
+18895: warning: Error running OnFrame script in CScriptObject at 00007FE4780DD340: out of memory
+18896: warning: Error running OnFrame script in CScriptObject at 00007FE478EE8540: out of memory
+18897: warning: Error running OnFrame script in CScriptObject at 00007FE4796F1D40: out of memory
+18898: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C1380: out of memory
+18899: warning: Error running OnFrame script in CScriptObject at 00007FE476476800: out of memory
+18900: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CED40: out of memory
+18901: warning: Error running OnFrame script in CScriptObject at 00007FE472F68540: out of memory
+18902: warning: Error running OnFrame script in CScriptObject at 00007FE47A5DD9C0: out of memory
+18903: warning: Error running OnFrame script in CScriptObject at 00007FE476C27EC0: out of memory
+18904: warning: Error running OnFrame script in CScriptObject at 00007FE4799CF700: out of memory
+18905: warning: Error running OnFrame script in CScriptObject at 00007FE4780223C0: out of memory
+18906: warning: Error running OnFrame script in CScriptObject at 00007FE478024AC0: out of memory
+18907: warning: Error running OnFrame script in CScriptObject at 00007FE479604E00: out of memory
+18908: warning: Error running OnFrame script in CScriptObject at 00007FE476C25B00: out of memory
+18909: warning: Error running OnFrame script in CScriptObject at 00007FE479EABFC0: out of memory
+18910: warning: Error running OnFrame script in CScriptObject at 00007FE476897840: out of memory
+18911: warning: Error running OnFrame script in CScriptObject at 00007FE476091040: out of memory
+18912: warning: Error running OnFrame script in CScriptObject at 00007FE478F04E00: out of memory
+18913: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CA280: out of memory
+18914: warning: Error running OnFrame script in CScriptObject at 00007FE478629C00: out of memory
+18915: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D09C0: out of memory
+18916: warning: Error in lua: out of memory
+18918: warning: Error in lua: out of memory
+18920: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE471BBC000: out of memory
+18921: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE4724D7800: out of memory
+18922: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE476D13800: out of memory
+18923: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE472A90000: out of memory
+18924: warning: Error running OnImpact script in Entity /projectiles/taamissileflayer01/taamissileflayer01_proj.bp at 00007FE4758F2800: out of memory
+18925: warning: Error running OnImpact script in Entity /projectiles/saalosaareautocannon04/saalosaareautocannon04_proj.bp at 00007FE478315800: out of memory
+18926: warning: Error in lua: out of memory
+18931: warning: Error running lua command: out of memory
+18932: warning: Error running OnFrame script in CScriptObject at 00007FE46C6157C0: out of memory
+18933: warning: Error running OnFrame script in CScriptObject at 00007FE46C5C2D80: out of memory
+18934: warning: Error running OnFrame script in CScriptObject at 00007FE46C7364C0: out of memory
+18935: warning: Error running OnFrame script in CScriptObject at 00007FE46C735140: out of memory
+18936: warning: Error running OnFrame script in CScriptObject at 00007FE46C6ADD00: out of memory
+18937: warning: Error running OnFrame script in CScriptObject at 00007FE46C6AF080: out of memory
+18938: warning: Error running OnFrame script in CScriptObject at 00007FE46C4816C0: out of memory
+18939: warning: Error running OnFrame script in CScriptObject at 00007FE46C301380: out of memory
+18940: warning: Error running OnFrame script in CScriptObject at 00007FE46C374780: out of memory
+18941: warning: Error running OnFrame script in CScriptObject at 00007FE473C0E380: out of memory
+18942: warning: Error running OnFrame script in CScriptObject at 00007FE4730E09C0: out of memory
+18943: warning: Error running OnFrame script in CScriptObject at 00007FE4737B4AC0: out of memory
+18944: warning: Error running OnFrame script in CScriptObject at 00007FE473EB8F00: out of memory
+18945: warning: Error running OnFrame script in CScriptObject at 00007FE473823740: out of memory
+18946: warning: Error running OnFrame script in CScriptObject at 00007FE47420C980: out of memory
+18947: warning: Error running OnFrame script in CScriptObject at 00007FE473822A40: out of memory
+18948: warning: Error running OnFrame script in CScriptObject at 00007FE46C345E40: out of memory
+18949: warning: Error running OnFrame script in CScriptObject at 00007FE4744AD340: out of memory
+18950: warning: Error running OnFrame script in CScriptObject at 00007FE46C31D680: out of memory
+18951: warning: Error running OnFrame script in CScriptObject at 00007FE46C7BAF80: out of memory
+18952: warning: Error running OnFrame script in CScriptObject at 00007FE473C0B2C0: out of memory
+18953: warning: Error running OnFrame script in CScriptObject at 00007FE474269F40: out of memory
+18954: warning: Error running OnFrame script in CScriptObject at 00007FE4754564C0: out of memory
+18955: warning: Error running OnFrame script in CScriptObject at 00007FE475614440: out of memory
+18956: warning: Error running OnFrame script in CScriptObject at 00007FE473846800: out of memory
+18957: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C7EC0: out of memory
+18958: warning: Error running OnFrame script in CScriptObject at 00007FE47426CCC0: out of memory
+18959: warning: Error running OnFrame script in CScriptObject at 00007FE474805E40: out of memory
+18960: warning: Error running OnFrame script in CScriptObject at 00007FE46C31F3C0: out of memory
+18961: warning: Error running OnFrame script in CScriptObject at 00007FE47481CCC0: out of memory
+18962: warning: Error running OnFrame script in CScriptObject at 00007FE47646E380: out of memory
+18963: warning: Error running OnFrame script in CScriptObject at 00007FE474B14780: out of memory
+18964: warning: Error running OnFrame script in CScriptObject at 00007FE476098880: out of memory
+18965: warning: Error running OnFrame script in CScriptObject at 00007FE4752DC300: out of memory
+18966: warning: Error running OnFrame script in CScriptObject at 00007FE47663AC40: out of memory
+18967: warning: Error running OnFrame script in CScriptObject at 00007FE476466180: out of memory
+18968: warning: Error running OnFrame script in CScriptObject at 00007FE475B01D40: out of memory
+18969: warning: Error running OnFrame script in CScriptObject at 00007FE473CDAC40: out of memory
+18970: warning: Error running OnFrame script in CScriptObject at 00007FE46C549F40: out of memory
+18971: warning: Error running OnFrame script in CScriptObject at 00007FE475D47500: out of memory
+18972: warning: Error running OnFrame script in CScriptObject at 00007FE476861A00: out of memory
+18973: warning: Error running OnFrame script in CScriptObject at 00007FE46C54EA00: out of memory
+18974: warning: Error running OnFrame script in CScriptObject at 00007FE476884E00: out of memory
+18975: warning: Error running OnFrame script in CScriptObject at 00007FE475D4D000: out of memory
+18976: warning: Error running OnFrame script in CScriptObject at 00007FE4760BA280: out of memory
+18977: warning: Error running OnFrame script in CScriptObject at 00007FE476B2E380: out of memory
+18978: warning: Error running OnFrame script in CScriptObject at 00007FE476336800: out of memory
+18979: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7B80: out of memory
+18980: warning: Error running OnFrame script in CScriptObject at 00007FE476B24780: out of memory
+18981: warning: Error running OnFrame script in CScriptObject at 00007FE473828BC0: out of memory
+18982: warning: Error running OnFrame script in CScriptObject at 00007FE475D5C300: out of memory
+18983: warning: Error running OnFrame script in CScriptObject at 00007FE4773D0340: out of memory
+18984: warning: Error running OnFrame script in CScriptObject at 00007FE46C70CCC0: out of memory
+18985: warning: Error running OnFrame script in CScriptObject at 00007FE477DBBC80: out of memory
+18986: warning: Error running OnFrame script in CScriptObject at 00007FE477DDE6C0: out of memory
+18987: warning: Error running OnFrame script in CScriptObject at 00007FE47802F3C0: out of memory
+18988: warning: Error running OnFrame script in CScriptObject at 00007FE4773E6B40: out of memory
+18989: warning: Error running OnFrame script in CScriptObject at 00007FE476C17840: out of memory
+18990: warning: Error running OnFrame script in CScriptObject at 00007FE477DCE6C0: out of memory
+18991: warning: Error running OnFrame script in CScriptObject at 00007FE4737B1040: out of memory
+18992: warning: Error running OnFrame script in CScriptObject at 00007FE4760A4100: out of memory
+18993: warning: Error running OnFrame script in CScriptObject at 00007FE4737BC980: out of memory
+18994: warning: Error running OnFrame script in CScriptObject at 00007FE476ABF080: out of memory
+18995: warning: Error running OnFrame script in CScriptObject at 00007FE478EE4E00: out of memory
+18996: warning: Error running OnFrame script in CScriptObject at 00007FE4752D71C0: out of memory
+18997: warning: Error running OnFrame script in CScriptObject at 00007FE47960D680: out of memory
+18998: warning: Error running OnFrame script in CScriptObject at 00007FE47971D340: out of memory
+18999: warning: Error running OnFrame script in CScriptObject at 00007FE4796FE6C0: out of memory
+19000: warning: Error running OnFrame script in CScriptObject at 00007FE4737B2A40: out of memory
+19001: warning: Error running OnFrame script in CScriptObject at 00007FE479944E00: out of memory
+19002: warning: Error running OnFrame script in CScriptObject at 00007FE4799DDD00: out of memory
+19003: warning: Error running OnFrame script in CScriptObject at 00007FE479E98540: out of memory
+19004: warning: Error running OnFrame script in CScriptObject at 00007FE479E54E00: out of memory
+19005: warning: Error running OnFrame script in CScriptObject at 00007FE4737E6E80: out of memory
+19006: warning: Error running OnFrame script in CScriptObject at 00007FE4780D0340: out of memory
+19007: warning: Error running OnFrame script in CScriptObject at 00007FE478607EC0: out of memory
+19008: warning: Error running OnFrame script in CScriptObject at 00007FE472F62700: out of memory
+19009: warning: Error running OnFrame script in CScriptObject at 00007FE47633F700: out of memory
+19010: warning: Error running OnFrame script in CScriptObject at 00007FE478604E00: out of memory
+19011: warning: Error running OnFrame script in CScriptObject at 00007FE46C738BC0: out of memory
+19012: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C0D00: out of memory
+19013: warning: Error running OnFrame script in CScriptObject at 00007FE47688C640: out of memory
+19014: warning: Error running OnFrame script in CScriptObject at 00007FE4777A7500: out of memory
+19015: warning: Error running OnFrame script in CScriptObject at 00007FE47687D000: out of memory
+19016: warning: Error running OnFrame script in CScriptObject at 00007FE4796730C0: out of memory
+19017: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8200: out of memory
+19018: warning: Error running OnFrame script in CScriptObject at 00007FE479635140: out of memory
+19019: warning: Error running OnFrame script in CScriptObject at 00007FE47A60D9C0: out of memory
+19020: warning: Error running OnFrame script in CScriptObject at 00007FE47963CCC0: out of memory
+19021: warning: Error running OnFrame script in CScriptObject at 00007FE4744B4780: out of memory
+19022: warning: Error running OnFrame script in CScriptObject at 00007FE477751380: out of memory
+19023: warning: Error running OnFrame script in CScriptObject at 00007FE476C09240: out of memory
+19024: warning: Error running OnFrame script in CScriptObject at 00007FE47A875140: out of memory
+19025: warning: Error running OnFrame script in CScriptObject at 00007FE47A6ED680: out of memory
+19026: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C9F40: out of memory
+19027: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C6800: out of memory
+19028: warning: Error running OnFrame script in CScriptObject at 00007FE479E93DC0: out of memory
+19029: warning: Error running OnFrame script in CScriptObject at 00007FE479614100: out of memory
+19030: warning: Error running OnFrame script in CScriptObject at 00007FE47647A900: out of memory
+19031: warning: Error running OnFrame script in CScriptObject at 00007FE47A8330C0: out of memory
+19032: warning: Error running OnFrame script in CScriptObject at 00007FE47861F3C0: out of memory
+19033: warning: Error running OnFrame script in CScriptObject at 00007FE475603DC0: out of memory
+19034: warning: Error running OnFrame script in CScriptObject at 00007FE47688F700: out of memory
+19035: warning: Error running OnFrame script in CScriptObject at 00007FE47A6E4440: out of memory
+19036: warning: Error running OnFrame script in CScriptObject at 00007FE473C057C0: out of memory
+19037: warning: Error running OnFrame script in CScriptObject at 00007FE478F02700: out of memory
+19038: warning: Error running OnFrame script in CScriptObject at 00007FE4785D16C0: out of memory
+19039: warning: Error running OnFrame script in CScriptObject at 00007FE46C380340: out of memory
+19040: warning: Error running OnFrame script in CScriptObject at 00007FE478F04100: out of memory
+19041: warning: Error running OnFrame script in CScriptObject at 00007FE479E6C980: out of memory
+19042: warning: Error running OnFrame script in CScriptObject at 00007FE479E99F40: out of memory
+19043: warning: Error running OnFrame script in CScriptObject at 00007FE4773E9F40: out of memory
+19044: warning: Error running OnFrame script in CScriptObject at 00007FE46C54A900: out of memory
+19045: warning: Error running OnFrame script in CScriptObject at 00007FE479A7EA00: out of memory
+19046: warning: Error running OnFrame script in CScriptObject at 00007FE47A5C0340: out of memory
+19047: warning: Error running OnFrame script in CScriptObject at 00007FE479634100: out of memory
+19048: warning: Error running OnFrame script in CScriptObject at 00007FE47A87F700: out of memory
+19049: warning: Error running OnFrame script in CScriptObject at 00007FE4773DAF80: out of memory
+19050: warning: Error running OnFrame script in CScriptObject at 00007FE478615E40: out of memory
+19051: warning: Error running OnFrame script in CScriptObject at 00007FE477799C00: out of memory
+19052: warning: Error running OnFrame script in CScriptObject at 00007FE476099C00: out of memory
+19053: warning: Error running OnFrame script in CScriptObject at 00007FE473CE3740: out of memory
+19054: warning: Error running OnFrame script in CScriptObject at 00007FE477DD1040: out of memory
+19055: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CCCC0: out of memory
+19056: warning: Error running OnFrame script in CScriptObject at 00007FE46C36D000: out of memory
+19057: warning: Error running OnFrame script in CScriptObject at 00007FE4780CD9C0: out of memory
+19058: warning: Error running OnFrame script in CScriptObject at 00007FE478125480: out of memory
+19059: warning: Error running OnFrame script in CScriptObject at 00007FE479612700: out of memory
+19060: warning: Error running OnFrame script in CScriptObject at 00007FE476AE5480: out of memory
+19061: warning: Error running OnFrame script in CScriptObject at 00007FE476C13740: out of memory
+19062: warning: Error running OnFrame script in CScriptObject at 00007FE476885480: out of memory
+19063: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7840: out of memory
+19064: warning: Error running OnFrame script in CScriptObject at 00007FE4777AB2C0: out of memory
+19065: warning: Error running OnFrame script in CScriptObject at 00007FE4734171C0: out of memory
+19066: warning: Error running OnFrame script in CScriptObject at 00007FE478F0BC80: out of memory
+19067: warning: Error running OnFrame script in CScriptObject at 00007FE478F0A900: out of memory
+19068: warning: Error running OnFrame script in CScriptObject at 00007FE4799B3740: out of memory
+19069: warning: Error running OnFrame script in CScriptObject at 00007FE47686F700: out of memory
+19070: warning: Error running OnFrame script in CScriptObject at 00007FE478601380: out of memory
+19071: warning: Error running OnFrame script in CScriptObject at 00007FE479A76180: out of memory
+19072: warning: Error running OnFrame script in CScriptObject at 00007FE4744AB940: out of memory
+19073: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8F00: out of memory
+19074: warning: Error running OnFrame script in CScriptObject at 00007FE4737E23C0: out of memory
+19075: warning: Error running OnFrame script in CScriptObject at 00007FE46C5409C0: out of memory
+19076: warning: Error running OnFrame script in CScriptObject at 00007FE479706180: out of memory
+19077: warning: Error running OnFrame script in CScriptObject at 00007FE4799DA900: out of memory
+19078: warning: Error running OnFrame script in CScriptObject at 00007FE47A6F16C0: out of memory
+19079: warning: Error running OnFrame script in CScriptObject at 00007FE479E6CCC0: out of memory
+19080: warning: Error running OnFrame script in CScriptObject at 00007FE477DDD9C0: out of memory
+19081: warning: Error running OnFrame script in CScriptObject at 00007FE47A603740: out of memory
+19082: warning: Error running OnFrame script in CScriptObject at 00007FE4785D8540: out of memory
+19083: warning: Error running OnFrame script in CScriptObject at 00007FE477788F00: out of memory
+19084: warning: Error running OnFrame script in CScriptObject at 00007FE473827EC0: out of memory
+19085: warning: Error running OnFrame script in CScriptObject at 00007FE4799C8F00: out of memory
+19086: warning: Error running OnFrame script in CScriptObject at 00007FE4773EAF80: out of memory
+19087: warning: Error running OnFrame script in CScriptObject at 00007FE4799CBFC0: out of memory
+19088: warning: Error running OnFrame script in CScriptObject at 00007FE478F00000: out of memory
+19089: warning: Error running OnFrame script in CScriptObject at 00007FE478EEEA00: out of memory
+19090: warning: Error running OnFrame script in CScriptObject at 00007FE478F009C0: out of memory
+19091: warning: Error running OnFrame script in CScriptObject at 00007FE46C513740: out of memory
+19092: warning: Error running OnFrame script in CScriptObject at 00007FE4760BF080: out of memory
+19093: warning: Error running OnFrame script in CScriptObject at 00007FE473EB1380: out of memory
+19094: warning: Error running OnFrame script in CScriptObject at 00007FE47662E380: out of memory
+19095: warning: Error running OnFrame script in CScriptObject at 00007FE479EAEA00: out of memory
+19096: warning: Error running OnFrame script in CScriptObject at 00007FE479E52D80: out of memory
+19097: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D9580: out of memory
+19098: warning: Error running OnFrame script in CScriptObject at 00007FE479721D40: out of memory
+19099: warning: Error running OnFrame script in CScriptObject at 00007FE475452A40: out of memory
+19100: warning: Error running OnFrame script in CScriptObject at 00007FE4744A98C0: out of memory
+19101: warning: Error running OnFrame script in CScriptObject at 00007FE4730EC300: out of memory
+19102: warning: Error running OnFrame script in CScriptObject at 00007FE47778D000: out of memory
+19103: warning: Error running OnFrame script in CScriptObject at 00007FE476C21D40: out of memory
+19104: warning: Error running OnFrame script in CScriptObject at 00007FE479613A80: out of memory
+19105: warning: Error running OnFrame script in CScriptObject at 00007FE47427BFC0: out of memory
+19106: warning: Error running OnFrame script in CScriptObject at 00007FE4796D1040: out of memory
+19107: warning: Error running OnFrame script in CScriptObject at 00007FE476C18BC0: out of memory
+19108: warning: Error running OnFrame script in CScriptObject at 00007FE477DC6E80: out of memory
+19109: warning: Error running OnFrame script in CScriptObject at 00007FE479EAC980: out of memory
+19110: warning: Error running OnFrame script in CScriptObject at 00007FE47645BC80: out of memory
+19111: warning: Error running OnFrame script in CScriptObject at 00007FE479946E80: out of memory
+19112: warning: Error running OnFrame script in CScriptObject at 00007FE477DC8540: out of memory
+19113: warning: Error running OnFrame script in CScriptObject at 00007FE479E52A40: out of memory
+19114: warning: Error running OnFrame script in CScriptObject at 00007FE478608200: out of memory
+19115: warning: Error running OnFrame script in CScriptObject at 00007FE476AEE380: out of memory
+19116: warning: Error running OnFrame script in CScriptObject at 00007FE477DC98C0: out of memory
+19117: warning: Error running OnFrame script in CScriptObject at 00007FE47646D000: out of memory
+19118: warning: Error running OnFrame script in CScriptObject at 00007FE474273A80: out of memory
+19119: warning: Error running OnFrame script in CScriptObject at 00007FE476464AC0: out of memory
+19120: warning: Error running OnFrame script in CScriptObject at 00007FE47A601380: out of memory
+19121: warning: Error running OnFrame script in CScriptObject at 00007FE477796B40: out of memory
+19122: warning: Error running OnFrame script in CScriptObject at 00007FE479E5B2C0: out of memory
+19123: warning: Error running OnFrame script in CScriptObject at 00007FE477DB0340: out of memory
+19124: warning: Error running OnFrame script in CScriptObject at 00007FE476C2C300: out of memory
+19125: warning: Error running OnFrame script in CScriptObject at 00007FE475E8D340: out of memory
+19126: warning: Error running OnFrame script in CScriptObject at 00007FE476AE8540: out of memory
+19127: warning: Error running OnFrame script in CScriptObject at 00007FE476474E00: out of memory
+19128: warning: Error running OnFrame script in CScriptObject at 00007FE479A8D680: out of memory
+19129: warning: Error running OnFrame script in CScriptObject at 00007FE474810000: out of memory
+19130: warning: Error running OnFrame script in CScriptObject at 00007FE479609240: out of memory
+19131: warning: Error running OnFrame script in CScriptObject at 00007FE47862BC80: out of memory
+19132: warning: Error running OnFrame script in CScriptObject at 00007FE4780DD340: out of memory
+19133: warning: Error running OnFrame script in CScriptObject at 00007FE478EE8540: out of memory
+19134: warning: Error running OnFrame script in CScriptObject at 00007FE4796F1D40: out of memory
+19135: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C1380: out of memory
+19136: warning: Error running OnFrame script in CScriptObject at 00007FE476476800: out of memory
+19137: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CED40: out of memory
+19138: warning: Error running OnFrame script in CScriptObject at 00007FE472F68540: out of memory
+19139: warning: Error running OnFrame script in CScriptObject at 00007FE47A5DD9C0: out of memory
+19140: warning: Error running OnFrame script in CScriptObject at 00007FE476C27EC0: out of memory
+19141: warning: Error running OnFrame script in CScriptObject at 00007FE4799CF700: out of memory
+19142: warning: Error running OnFrame script in CScriptObject at 00007FE4780223C0: out of memory
+19143: warning: Error running OnFrame script in CScriptObject at 00007FE478024AC0: out of memory
+19144: warning: Error running OnFrame script in CScriptObject at 00007FE479604E00: out of memory
+19145: warning: Error running OnFrame script in CScriptObject at 00007FE476C25B00: out of memory
+19146: warning: Error running OnFrame script in CScriptObject at 00007FE479EABFC0: out of memory
+19147: warning: Error running OnFrame script in CScriptObject at 00007FE476897840: out of memory
+19148: warning: Error running OnFrame script in CScriptObject at 00007FE476091040: out of memory
+19149: warning: Error running OnFrame script in CScriptObject at 00007FE478F04E00: out of memory
+19150: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CA280: out of memory
+19151: warning: Error running OnFrame script in CScriptObject at 00007FE478629C00: out of memory
+19152: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D09C0: out of memory
+19153: warning: Error running lua script: out of memory
+19154: warning: Error running '/lua/ui/uimain.lua:UpdateDisconnectDialog': out of memory
+19155: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE46AE06800: out of memory
+19156: warning: Error running OnFrame script in CScriptObject at 00007FE46C6A30C0: out of memory
+19157: warning: Error running OnFrame script in CScriptObject at 00007FE46BFB0B40: out of memory
+19158: warning: Error running OnFrame script in CScriptObject at 00007FE46C0FD800: out of memory
+19159: warning: Error running OnFrame script in CScriptObject at 00007FE471CCE100: out of memory
+19160: warning: Error running OnFrame script in CScriptObject at 00007FE46C698B80: out of memory
+19161: warning: Error running OnFrame script in CScriptObject at 00007FE4739921C0: out of memory
+19162: warning: Error running OnFrame script in CScriptObject at 00007FE4745E0D80: out of memory
+19163: warning: Error running OnFrame script in CScriptObject at 00007FE473930240: out of memory
+19164: warning: Error running OnFrame script in CScriptObject at 00007FE46C6D21C0: out of memory
+19165: warning: Error running OnFrame script in CScriptObject at 00007FE472707500: out of memory
+19166: warning: Error running OnFrame script in CScriptObject at 00007FE473969D80: out of memory
+19167: warning: Error running OnFrame script in CScriptObject at 00007FE4755084C0: out of memory
+19168: warning: Error running OnFrame script in CScriptObject at 00007FE4759C0480: out of memory
+19169: warning: Error running OnFrame script in CScriptObject at 00007FE4759B9FC0: out of memory
+19170: warning: Error running OnFrame script in CScriptObject at 00007FE475997E00: out of memory
+19171: warning: Error running OnFrame script in CScriptObject at 00007FE4766A8940: out of memory
+19172: warning: Error running OnFrame script in CScriptObject at 00007FE477613840: out of memory
+19173: warning: Error running OnFrame script in CScriptObject at 00007FE4766E7080: out of memory
+19174: warning: Error running OnFrame script in CScriptObject at 00007FE478C40000: out of memory
+19175: warning: Error running OnFrame script in CScriptObject at 00007FE474DB4380: out of memory
+19176: warning: Error running OnFrame script in CScriptObject at 00007FE4787E4140: out of memory
+19177: warning: Error running OnFrame script in CScriptObject at 00007FE46C68ED40: out of memory
+19178: warning: Error running OnFrame script in CScriptObject at 00007FE46C6157C0: out of memory
+19179: warning: Error running OnFrame script in CScriptObject at 00007FE46C5C2D80: out of memory
+19180: warning: Error running OnFrame script in CScriptObject at 00007FE46C7364C0: out of memory
+19181: warning: Error running OnFrame script in CScriptObject at 00007FE46C735140: out of memory
+19182: warning: Error running OnFrame script in CScriptObject at 00007FE46C6ADD00: out of memory
+19183: warning: Error running OnFrame script in CScriptObject at 00007FE46C6AF080: out of memory
+19184: warning: Error running OnFrame script in CScriptObject at 00007FE46C4816C0: out of memory
+19185: warning: Error running OnFrame script in CScriptObject at 00007FE46C301380: out of memory
+19186: warning: Error running OnFrame script in CScriptObject at 00007FE46C374780: out of memory
+19187: warning: Error running OnFrame script in CScriptObject at 00007FE473C0E380: out of memory
+19188: warning: Error running OnFrame script in CScriptObject at 00007FE4730E09C0: out of memory
+19189: warning: Error running OnFrame script in CScriptObject at 00007FE4737B4AC0: out of memory
+19190: warning: Error running OnFrame script in CScriptObject at 00007FE473EB8F00: out of memory
+19191: warning: Error running OnFrame script in CScriptObject at 00007FE473823740: out of memory
+19192: warning: Error running OnFrame script in CScriptObject at 00007FE47420C980: out of memory
+19193: warning: Error running OnFrame script in CScriptObject at 00007FE473822A40: out of memory
+19194: warning: Error running OnFrame script in CScriptObject at 00007FE46C345E40: out of memory
+19195: warning: Error running OnFrame script in CScriptObject at 00007FE4744AD340: out of memory
+19196: warning: Error running OnFrame script in CScriptObject at 00007FE46C31D680: out of memory
+19197: warning: Error running OnFrame script in CScriptObject at 00007FE46C7BAF80: out of memory
+19198: warning: Error running OnFrame script in CScriptObject at 00007FE473C0B2C0: out of memory
+19199: warning: Error running OnFrame script in CScriptObject at 00007FE474269F40: out of memory
+19200: warning: Error running OnFrame script in CScriptObject at 00007FE4754564C0: out of memory
+19201: warning: Error running OnFrame script in CScriptObject at 00007FE475614440: out of memory
+19202: warning: Error running OnFrame script in CScriptObject at 00007FE473846800: out of memory
+19203: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C7EC0: out of memory
+19204: warning: Error running OnFrame script in CScriptObject at 00007FE47426CCC0: out of memory
+19205: warning: Error running OnFrame script in CScriptObject at 00007FE474805E40: out of memory
+19206: warning: Error running OnFrame script in CScriptObject at 00007FE46C31F3C0: out of memory
+19207: warning: Error running OnFrame script in CScriptObject at 00007FE47481CCC0: out of memory
+19208: warning: Error running OnFrame script in CScriptObject at 00007FE47646E380: out of memory
+19209: warning: Error running OnFrame script in CScriptObject at 00007FE474B14780: out of memory
+19210: warning: Error running OnFrame script in CScriptObject at 00007FE476098880: out of memory
+19211: warning: Error running OnFrame script in CScriptObject at 00007FE4752DC300: out of memory
+19212: warning: Error running OnFrame script in CScriptObject at 00007FE47663AC40: out of memory
+19213: warning: Error running OnFrame script in CScriptObject at 00007FE476466180: out of memory
+19214: warning: Error running OnFrame script in CScriptObject at 00007FE475B01D40: out of memory
+19215: warning: Error running OnFrame script in CScriptObject at 00007FE473CDAC40: out of memory
+19216: warning: Error running OnFrame script in CScriptObject at 00007FE46C549F40: out of memory
+19217: warning: Error running OnFrame script in CScriptObject at 00007FE475D47500: out of memory
+19218: warning: Error running OnFrame script in CScriptObject at 00007FE476861A00: out of memory
+19219: warning: Error running OnFrame script in CScriptObject at 00007FE46C54EA00: out of memory
+19220: warning: Error running OnFrame script in CScriptObject at 00007FE476884E00: out of memory
+19221: warning: Error running OnFrame script in CScriptObject at 00007FE475D4D000: out of memory
+19222: warning: Error running OnFrame script in CScriptObject at 00007FE4760BA280: out of memory
+19223: warning: Error running OnFrame script in CScriptObject at 00007FE476B2E380: out of memory
+19224: warning: Error running OnFrame script in CScriptObject at 00007FE476336800: out of memory
+19225: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7B80: out of memory
+19226: warning: Error running OnFrame script in CScriptObject at 00007FE476B24780: out of memory
+19227: warning: Error running OnFrame script in CScriptObject at 00007FE473828BC0: out of memory
+19228: warning: Error running OnFrame script in CScriptObject at 00007FE475D5C300: out of memory
+19229: warning: Error running OnFrame script in CScriptObject at 00007FE4773D0340: out of memory
+19230: warning: Error running OnFrame script in CScriptObject at 00007FE46C70CCC0: out of memory
+19231: warning: Error running OnFrame script in CScriptObject at 00007FE477DBBC80: out of memory
+19232: warning: Error running OnFrame script in CScriptObject at 00007FE477DDE6C0: out of memory
+19233: warning: Error running OnFrame script in CScriptObject at 00007FE47802F3C0: out of memory
+19234: warning: Error running OnFrame script in CScriptObject at 00007FE4773E6B40: out of memory
+19235: warning: Error running OnFrame script in CScriptObject at 00007FE476C17840: out of memory
+19236: warning: Error running OnFrame script in CScriptObject at 00007FE477DCE6C0: out of memory
+19237: warning: Error running OnFrame script in CScriptObject at 00007FE4737B1040: out of memory
+19238: warning: Error running OnFrame script in CScriptObject at 00007FE4760A4100: out of memory
+19239: warning: Error running OnFrame script in CScriptObject at 00007FE4737BC980: out of memory
+19240: warning: Error running OnFrame script in CScriptObject at 00007FE476ABF080: out of memory
+19241: warning: Error running OnFrame script in CScriptObject at 00007FE478EE4E00: out of memory
+19242: warning: Error running OnFrame script in CScriptObject at 00007FE4752D71C0: out of memory
+19243: warning: Error running OnFrame script in CScriptObject at 00007FE47960D680: out of memory
+19244: warning: Error running OnFrame script in CScriptObject at 00007FE47971D340: out of memory
+19245: warning: Error running OnFrame script in CScriptObject at 00007FE4796FE6C0: out of memory
+19246: warning: Error running OnFrame script in CScriptObject at 00007FE4737B2A40: out of memory
+19247: warning: Error running OnFrame script in CScriptObject at 00007FE479944E00: out of memory
+19248: warning: Error running OnFrame script in CScriptObject at 00007FE4799DDD00: out of memory
+19249: warning: Error running OnFrame script in CScriptObject at 00007FE479E98540: out of memory
+19250: warning: Error running OnFrame script in CScriptObject at 00007FE479E54E00: out of memory
+19251: warning: Error running OnFrame script in CScriptObject at 00007FE4737E6E80: out of memory
+19252: warning: Error running OnFrame script in CScriptObject at 00007FE4780D0340: out of memory
+19253: warning: Error running OnFrame script in CScriptObject at 00007FE478607EC0: out of memory
+19254: warning: Error running OnFrame script in CScriptObject at 00007FE472F62700: out of memory
+19255: warning: Error running OnFrame script in CScriptObject at 00007FE47633F700: out of memory
+19256: warning: Error running OnFrame script in CScriptObject at 00007FE478604E00: out of memory
+19257: warning: Error running OnFrame script in CScriptObject at 00007FE46C738BC0: out of memory
+19258: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C0D00: out of memory
+19259: warning: Error running OnFrame script in CScriptObject at 00007FE47688C640: out of memory
+19260: warning: Error running OnFrame script in CScriptObject at 00007FE4777A7500: out of memory
+19261: warning: Error running OnFrame script in CScriptObject at 00007FE47687D000: out of memory
+19262: warning: Error running OnFrame script in CScriptObject at 00007FE4796730C0: out of memory
+19263: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8200: out of memory
+19264: warning: Error running OnFrame script in CScriptObject at 00007FE479635140: out of memory
+19265: warning: Error running OnFrame script in CScriptObject at 00007FE47A60D9C0: out of memory
+19266: warning: Error running OnFrame script in CScriptObject at 00007FE47963CCC0: out of memory
+19267: warning: Error running OnFrame script in CScriptObject at 00007FE4744B4780: out of memory
+19268: warning: Error running OnFrame script in CScriptObject at 00007FE477751380: out of memory
+19269: warning: Error running OnFrame script in CScriptObject at 00007FE476C09240: out of memory
+19270: warning: Error running OnFrame script in CScriptObject at 00007FE47A875140: out of memory
+19271: warning: Error running OnFrame script in CScriptObject at 00007FE47A6ED680: out of memory
+19272: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C9F40: out of memory
+19273: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C6800: out of memory
+19274: warning: Error running OnFrame script in CScriptObject at 00007FE479E93DC0: out of memory
+19275: warning: Error running OnFrame script in CScriptObject at 00007FE479614100: out of memory
+19276: warning: Error running OnFrame script in CScriptObject at 00007FE47647A900: out of memory
+19277: warning: Error running OnFrame script in CScriptObject at 00007FE47A8330C0: out of memory
+19278: warning: Error running OnFrame script in CScriptObject at 00007FE47861F3C0: out of memory
+19279: warning: Error running OnFrame script in CScriptObject at 00007FE475603DC0: out of memory
+19280: warning: Error running OnFrame script in CScriptObject at 00007FE47688F700: out of memory
+19281: warning: Error running OnFrame script in CScriptObject at 00007FE47A6E4440: out of memory
+19282: warning: Error running OnFrame script in CScriptObject at 00007FE473C057C0: out of memory
+19283: warning: Error running OnFrame script in CScriptObject at 00007FE478F02700: out of memory
+19284: warning: Error running OnFrame script in CScriptObject at 00007FE4785D16C0: out of memory
+19285: warning: Error running OnFrame script in CScriptObject at 00007FE46C380340: out of memory
+19286: warning: Error running OnFrame script in CScriptObject at 00007FE478F04100: out of memory
+19287: warning: Error running OnFrame script in CScriptObject at 00007FE479E6C980: out of memory
+19288: warning: Error running OnFrame script in CScriptObject at 00007FE479E99F40: out of memory
+19289: warning: Error running OnFrame script in CScriptObject at 00007FE4773E9F40: out of memory
+19290: warning: Error running OnFrame script in CScriptObject at 00007FE46C54A900: out of memory
+19291: warning: Error running OnFrame script in CScriptObject at 00007FE479A7EA00: out of memory
+19292: warning: Error running OnFrame script in CScriptObject at 00007FE47A5C0340: out of memory
+19293: warning: Error running OnFrame script in CScriptObject at 00007FE479634100: out of memory
+19294: warning: Error running OnFrame script in CScriptObject at 00007FE47A87F700: out of memory
+19295: warning: Error running OnFrame script in CScriptObject at 00007FE4773DAF80: out of memory
+19296: warning: Error running OnFrame script in CScriptObject at 00007FE478615E40: out of memory
+19297: warning: Error running OnFrame script in CScriptObject at 00007FE477799C00: out of memory
+19298: warning: Error running OnFrame script in CScriptObject at 00007FE476099C00: out of memory
+19299: warning: Error running OnFrame script in CScriptObject at 00007FE473CE3740: out of memory
+19300: warning: Error running OnFrame script in CScriptObject at 00007FE477DD1040: out of memory
+19301: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CCCC0: out of memory
+19302: warning: Error running OnFrame script in CScriptObject at 00007FE46C36D000: out of memory
+19303: warning: Error running OnFrame script in CScriptObject at 00007FE4780CD9C0: out of memory
+19304: warning: Error running OnFrame script in CScriptObject at 00007FE478125480: out of memory
+19305: warning: Error running OnFrame script in CScriptObject at 00007FE479612700: out of memory
+19306: warning: Error running OnFrame script in CScriptObject at 00007FE476AE5480: out of memory
+19307: warning: Error running OnFrame script in CScriptObject at 00007FE476C13740: out of memory
+19308: warning: Error running OnFrame script in CScriptObject at 00007FE476885480: out of memory
+19309: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7840: out of memory
+19310: warning: Error running OnFrame script in CScriptObject at 00007FE4777AB2C0: out of memory
+19311: warning: Error running OnFrame script in CScriptObject at 00007FE4734171C0: out of memory
+19312: warning: Error running OnFrame script in CScriptObject at 00007FE478F0BC80: out of memory
+19313: warning: Error running OnFrame script in CScriptObject at 00007FE478F0A900: out of memory
+19314: warning: Error running OnFrame script in CScriptObject at 00007FE4799B3740: out of memory
+19315: warning: Error running OnFrame script in CScriptObject at 00007FE47686F700: out of memory
+19316: warning: Error running OnFrame script in CScriptObject at 00007FE478601380: out of memory
+19317: warning: Error running OnFrame script in CScriptObject at 00007FE479A76180: out of memory
+19318: warning: Error running OnFrame script in CScriptObject at 00007FE4744AB940: out of memory
+19319: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8F00: out of memory
+19320: warning: Error running OnFrame script in CScriptObject at 00007FE4737E23C0: out of memory
+19321: warning: Error running OnFrame script in CScriptObject at 00007FE46C5409C0: out of memory
+19322: warning: Error running OnFrame script in CScriptObject at 00007FE479706180: out of memory
+19323: warning: Error running OnFrame script in CScriptObject at 00007FE4799DA900: out of memory
+19324: warning: Error running OnFrame script in CScriptObject at 00007FE47A6F16C0: out of memory
+19325: warning: Error running OnFrame script in CScriptObject at 00007FE479E6CCC0: out of memory
+19326: warning: Error running OnFrame script in CScriptObject at 00007FE477DDD9C0: out of memory
+19327: warning: Error running OnFrame script in CScriptObject at 00007FE47A603740: out of memory
+19328: warning: Error running OnFrame script in CScriptObject at 00007FE4785D8540: out of memory
+19329: warning: Error running OnFrame script in CScriptObject at 00007FE477788F00: out of memory
+19330: warning: Error running OnFrame script in CScriptObject at 00007FE473827EC0: out of memory
+19331: warning: Error running OnFrame script in CScriptObject at 00007FE4799C8F00: out of memory
+19332: warning: Error running OnFrame script in CScriptObject at 00007FE4773EAF80: out of memory
+19333: warning: Error running OnFrame script in CScriptObject at 00007FE4799CBFC0: out of memory
+19334: warning: Error running OnFrame script in CScriptObject at 00007FE478F00000: out of memory
+19335: warning: Error running OnFrame script in CScriptObject at 00007FE478EEEA00: out of memory
+19336: warning: Error running OnFrame script in CScriptObject at 00007FE478F009C0: out of memory
+19337: warning: Error running OnFrame script in CScriptObject at 00007FE46C513740: out of memory
+19338: warning: Error running OnFrame script in CScriptObject at 00007FE4760BF080: out of memory
+19339: warning: Error running OnFrame script in CScriptObject at 00007FE473EB1380: out of memory
+19340: warning: Error running OnFrame script in CScriptObject at 00007FE47662E380: out of memory
+19341: warning: Error running OnFrame script in CScriptObject at 00007FE479EAEA00: out of memory
+19342: warning: Error running OnFrame script in CScriptObject at 00007FE479E52D80: out of memory
+19343: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D9580: out of memory
+19344: warning: Error running OnFrame script in CScriptObject at 00007FE479721D40: out of memory
+19345: warning: Error running OnFrame script in CScriptObject at 00007FE475452A40: out of memory
+19346: warning: Error running OnFrame script in CScriptObject at 00007FE4744A98C0: out of memory
+19347: warning: Error running OnFrame script in CScriptObject at 00007FE4730EC300: out of memory
+19348: warning: Error running OnFrame script in CScriptObject at 00007FE47778D000: out of memory
+19349: warning: Error running OnFrame script in CScriptObject at 00007FE476C21D40: out of memory
+19350: warning: Error running OnFrame script in CScriptObject at 00007FE479613A80: out of memory
+19351: warning: Error running OnFrame script in CScriptObject at 00007FE47427BFC0: out of memory
+19352: warning: Error running OnFrame script in CScriptObject at 00007FE4796D1040: out of memory
+19353: warning: Error running OnFrame script in CScriptObject at 00007FE476C18BC0: out of memory
+19354: warning: Error running OnFrame script in CScriptObject at 00007FE477DC6E80: out of memory
+19355: warning: Error running OnFrame script in CScriptObject at 00007FE479EAC980: out of memory
+19356: warning: Error running OnFrame script in CScriptObject at 00007FE47645BC80: out of memory
+19357: warning: Error running OnFrame script in CScriptObject at 00007FE479946E80: out of memory
+19358: warning: Error running OnFrame script in CScriptObject at 00007FE477DC8540: out of memory
+19359: warning: Error running OnFrame script in CScriptObject at 00007FE479E52A40: out of memory
+19360: warning: Error running OnFrame script in CScriptObject at 00007FE478608200: out of memory
+19361: warning: Error running OnFrame script in CScriptObject at 00007FE476AEE380: out of memory
+19362: warning: Error running OnFrame script in CScriptObject at 00007FE477DC98C0: out of memory
+19363: warning: Error running OnFrame script in CScriptObject at 00007FE47646D000: out of memory
+19364: warning: Error running OnFrame script in CScriptObject at 00007FE474273A80: out of memory
+19365: warning: Error running OnFrame script in CScriptObject at 00007FE476464AC0: out of memory
+19366: warning: Error running OnFrame script in CScriptObject at 00007FE47A601380: out of memory
+19367: warning: Error running OnFrame script in CScriptObject at 00007FE477796B40: out of memory
+19368: warning: Error running OnFrame script in CScriptObject at 00007FE479E5B2C0: out of memory
+19369: warning: Error running OnFrame script in CScriptObject at 00007FE477DB0340: out of memory
+19370: warning: Error running OnFrame script in CScriptObject at 00007FE476C2C300: out of memory
+19371: warning: Error running OnFrame script in CScriptObject at 00007FE475E8D340: out of memory
+19372: warning: Error running OnFrame script in CScriptObject at 00007FE476AE8540: out of memory
+19373: warning: Error running OnFrame script in CScriptObject at 00007FE476474E00: out of memory
+19374: warning: Error running OnFrame script in CScriptObject at 00007FE479A8D680: out of memory
+19375: warning: Error running OnFrame script in CScriptObject at 00007FE474810000: out of memory
+19376: warning: Error running OnFrame script in CScriptObject at 00007FE479609240: out of memory
+19377: warning: Error running OnFrame script in CScriptObject at 00007FE47862BC80: out of memory
+19378: warning: Error running OnFrame script in CScriptObject at 00007FE4780DD340: out of memory
+19379: warning: Error running OnFrame script in CScriptObject at 00007FE478EE8540: out of memory
+19380: warning: Error running OnFrame script in CScriptObject at 00007FE4796F1D40: out of memory
+19381: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C1380: out of memory
+19382: warning: Error running OnFrame script in CScriptObject at 00007FE476476800: out of memory
+19383: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CED40: out of memory
+19384: warning: Error running OnFrame script in CScriptObject at 00007FE472F68540: out of memory
+19385: warning: Error running OnFrame script in CScriptObject at 00007FE47A5DD9C0: out of memory
+19386: warning: Error running OnFrame script in CScriptObject at 00007FE476C27EC0: out of memory
+19387: warning: Error running OnFrame script in CScriptObject at 00007FE4799CF700: out of memory
+19388: warning: Error running OnFrame script in CScriptObject at 00007FE4780223C0: out of memory
+19389: warning: Error running OnFrame script in CScriptObject at 00007FE478024AC0: out of memory
+19390: warning: Error running OnFrame script in CScriptObject at 00007FE479604E00: out of memory
+19391: warning: Error running OnFrame script in CScriptObject at 00007FE476C25B00: out of memory
+19392: warning: Error running OnFrame script in CScriptObject at 00007FE479EABFC0: out of memory
+19393: warning: Error running OnFrame script in CScriptObject at 00007FE476897840: out of memory
+19394: warning: Error running OnFrame script in CScriptObject at 00007FE476091040: out of memory
+19395: warning: Error running OnFrame script in CScriptObject at 00007FE478F04E00: out of memory
+19396: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CA280: out of memory
+19397: warning: Error running OnFrame script in CScriptObject at 00007FE478629C00: out of memory
+19398: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D09C0: out of memory
+19399: warning: Error running '/lua/ui/uimain.lua:UpdateDisconnectDialog': out of memory
+19400: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE46AE06800: out of memory
+19401: warning: Error running OnFrame script in CScriptObject at 00007FE46C6A30C0: out of memory
+19402: warning: Error running OnFrame script in CScriptObject at 00007FE46BFB0B40: out of memory
+19403: warning: Error running OnFrame script in CScriptObject at 00007FE46C0FD800: out of memory
+19404: warning: Error running OnFrame script in CScriptObject at 00007FE471CCE100: out of memory
+19405: warning: Error running OnFrame script in CScriptObject at 00007FE46C698B80: out of memory
+19406: warning: Error running OnFrame script in CScriptObject at 00007FE4739921C0: out of memory
+19407: warning: Error running OnFrame script in CScriptObject at 00007FE4745E0D80: out of memory
+19408: warning: Error running OnFrame script in CScriptObject at 00007FE473930240: out of memory
+19409: warning: Error running OnFrame script in CScriptObject at 00007FE46C6D21C0: out of memory
+19410: warning: Error running OnFrame script in CScriptObject at 00007FE472707500: out of memory
+19411: warning: Error running OnFrame script in CScriptObject at 00007FE473969D80: out of memory
+19412: warning: Error running OnFrame script in CScriptObject at 00007FE4755084C0: out of memory
+19413: warning: Error running OnFrame script in CScriptObject at 00007FE4759C0480: out of memory
+19414: warning: Error running OnFrame script in CScriptObject at 00007FE4759B9FC0: out of memory
+19415: warning: Error running OnFrame script in CScriptObject at 00007FE475997E00: out of memory
+19416: warning: Error running OnFrame script in CScriptObject at 00007FE4766A8940: out of memory
+19417: warning: Error running OnFrame script in CScriptObject at 00007FE477613840: out of memory
+19418: warning: Error running OnFrame script in CScriptObject at 00007FE4766E7080: out of memory
+19419: warning: Error running OnFrame script in CScriptObject at 00007FE478C40000: out of memory
+19420: warning: Error running OnFrame script in CScriptObject at 00007FE474DB4380: out of memory
+19421: warning: Error running OnFrame script in CScriptObject at 00007FE4787E4140: out of memory
+19422: warning: Error running OnFrame script in CScriptObject at 00007FE46C68ED40: out of memory
+19423: warning: Error running OnFrame script in CScriptObject at 00007FE46C6157C0: out of memory
+19424: warning: Error running OnFrame script in CScriptObject at 00007FE46C5C2D80: out of memory
+19425: warning: Error running OnFrame script in CScriptObject at 00007FE46C7364C0: out of memory
+19426: warning: Error running OnFrame script in CScriptObject at 00007FE46C735140: out of memory
+19427: warning: Error running OnFrame script in CScriptObject at 00007FE46C6ADD00: out of memory
+19428: warning: Error running OnFrame script in CScriptObject at 00007FE46C6AF080: out of memory
+19429: warning: Error running OnFrame script in CScriptObject at 00007FE46C4816C0: out of memory
+19430: warning: Error running OnFrame script in CScriptObject at 00007FE46C301380: out of memory
+19431: warning: Error running OnFrame script in CScriptObject at 00007FE46C374780: out of memory
+19432: warning: Error running OnFrame script in CScriptObject at 00007FE473C0E380: out of memory
+19433: warning: Error running OnFrame script in CScriptObject at 00007FE4730E09C0: out of memory
+19434: warning: Error running OnFrame script in CScriptObject at 00007FE4737B4AC0: out of memory
+19435: warning: Error running OnFrame script in CScriptObject at 00007FE473EB8F00: out of memory
+19436: warning: Error running OnFrame script in CScriptObject at 00007FE473823740: out of memory
+19437: warning: Error running OnFrame script in CScriptObject at 00007FE47420C980: out of memory
+19438: warning: Error running OnFrame script in CScriptObject at 00007FE473822A40: out of memory
+19439: warning: Error running OnFrame script in CScriptObject at 00007FE46C345E40: out of memory
+19440: warning: Error running OnFrame script in CScriptObject at 00007FE4744AD340: out of memory
+19441: warning: Error running OnFrame script in CScriptObject at 00007FE46C31D680: out of memory
+19442: warning: Error running OnFrame script in CScriptObject at 00007FE46C7BAF80: out of memory
+19443: warning: Error running OnFrame script in CScriptObject at 00007FE473C0B2C0: out of memory
+19444: warning: Error running OnFrame script in CScriptObject at 00007FE474269F40: out of memory
+19445: warning: Error running OnFrame script in CScriptObject at 00007FE4754564C0: out of memory
+19446: warning: Error running OnFrame script in CScriptObject at 00007FE475614440: out of memory
+19447: warning: Error running OnFrame script in CScriptObject at 00007FE473846800: out of memory
+19448: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C7EC0: out of memory
+19449: warning: Error running OnFrame script in CScriptObject at 00007FE47426CCC0: out of memory
+19450: warning: Error running OnFrame script in CScriptObject at 00007FE474805E40: out of memory
+19451: warning: Error running OnFrame script in CScriptObject at 00007FE46C31F3C0: out of memory
+19452: warning: Error running OnFrame script in CScriptObject at 00007FE47481CCC0: out of memory
+19453: warning: Error running OnFrame script in CScriptObject at 00007FE47646E380: out of memory
+19454: warning: Error running OnFrame script in CScriptObject at 00007FE474B14780: out of memory
+19455: warning: Error running OnFrame script in CScriptObject at 00007FE476098880: out of memory
+19456: warning: Error running OnFrame script in CScriptObject at 00007FE4752DC300: out of memory
+19457: warning: Error running OnFrame script in CScriptObject at 00007FE47663AC40: out of memory
+19458: warning: Error running OnFrame script in CScriptObject at 00007FE476466180: out of memory
+19459: warning: Error running OnFrame script in CScriptObject at 00007FE475B01D40: out of memory
+19460: warning: Error running OnFrame script in CScriptObject at 00007FE473CDAC40: out of memory
+19461: warning: Error running OnFrame script in CScriptObject at 00007FE46C549F40: out of memory
+19462: warning: Error running OnFrame script in CScriptObject at 00007FE475D47500: out of memory
+19463: warning: Error running OnFrame script in CScriptObject at 00007FE476861A00: out of memory
+19464: warning: Error running OnFrame script in CScriptObject at 00007FE46C54EA00: out of memory
+19465: warning: Error running OnFrame script in CScriptObject at 00007FE476884E00: out of memory
+19466: warning: Error running OnFrame script in CScriptObject at 00007FE475D4D000: out of memory
+19467: warning: Error running OnFrame script in CScriptObject at 00007FE4760BA280: out of memory
+19468: warning: Error running OnFrame script in CScriptObject at 00007FE476B2E380: out of memory
+19469: warning: Error running OnFrame script in CScriptObject at 00007FE476336800: out of memory
+19470: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7B80: out of memory
+19471: warning: Error running OnFrame script in CScriptObject at 00007FE476B24780: out of memory
+19472: warning: Error running OnFrame script in CScriptObject at 00007FE473828BC0: out of memory
+19473: warning: Error running OnFrame script in CScriptObject at 00007FE475D5C300: out of memory
+19474: warning: Error running OnFrame script in CScriptObject at 00007FE4773D0340: out of memory
+19475: warning: Error running OnFrame script in CScriptObject at 00007FE46C70CCC0: out of memory
+19476: warning: Error running OnFrame script in CScriptObject at 00007FE477DBBC80: out of memory
+19477: warning: Error running OnFrame script in CScriptObject at 00007FE477DDE6C0: out of memory
+19478: warning: Error running OnFrame script in CScriptObject at 00007FE47802F3C0: out of memory
+19479: warning: Error running OnFrame script in CScriptObject at 00007FE4773E6B40: out of memory
+19480: warning: Error running OnFrame script in CScriptObject at 00007FE476C17840: out of memory
+19481: warning: Error running OnFrame script in CScriptObject at 00007FE477DCE6C0: out of memory
+19482: warning: Error running OnFrame script in CScriptObject at 00007FE4737B1040: out of memory
+19483: warning: Error running OnFrame script in CScriptObject at 00007FE4760A4100: out of memory
+19484: warning: Error running OnFrame script in CScriptObject at 00007FE4737BC980: out of memory
+19485: warning: Error running OnFrame script in CScriptObject at 00007FE476ABF080: out of memory
+19486: warning: Error running OnFrame script in CScriptObject at 00007FE478EE4E00: out of memory
+19487: warning: Error running OnFrame script in CScriptObject at 00007FE4752D71C0: out of memory
+19488: warning: Error running OnFrame script in CScriptObject at 00007FE47960D680: out of memory
+19489: warning: Error running OnFrame script in CScriptObject at 00007FE47971D340: out of memory
+19490: warning: Error running OnFrame script in CScriptObject at 00007FE4796FE6C0: out of memory
+19491: warning: Error running OnFrame script in CScriptObject at 00007FE4737B2A40: out of memory
+19492: warning: Error running OnFrame script in CScriptObject at 00007FE479944E00: out of memory
+19493: warning: Error running OnFrame script in CScriptObject at 00007FE4799DDD00: out of memory
+19494: warning: Error running OnFrame script in CScriptObject at 00007FE479E98540: out of memory
+19495: warning: Error running OnFrame script in CScriptObject at 00007FE479E54E00: out of memory
+19496: warning: Error running OnFrame script in CScriptObject at 00007FE4737E6E80: out of memory
+19497: warning: Error running OnFrame script in CScriptObject at 00007FE4780D0340: out of memory
+19498: warning: Error running OnFrame script in CScriptObject at 00007FE478607EC0: out of memory
+19499: warning: Error running OnFrame script in CScriptObject at 00007FE472F62700: out of memory
+19500: warning: Error running OnFrame script in CScriptObject at 00007FE47633F700: out of memory
+19501: warning: Error running OnFrame script in CScriptObject at 00007FE478604E00: out of memory
+19502: warning: Error running OnFrame script in CScriptObject at 00007FE46C738BC0: out of memory
+19503: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C0D00: out of memory
+19504: warning: Error running OnFrame script in CScriptObject at 00007FE47688C640: out of memory
+19505: warning: Error running OnFrame script in CScriptObject at 00007FE4777A7500: out of memory
+19506: warning: Error running OnFrame script in CScriptObject at 00007FE47687D000: out of memory
+19507: warning: Error running OnFrame script in CScriptObject at 00007FE4796730C0: out of memory
+19508: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8200: out of memory
+19509: warning: Error running OnFrame script in CScriptObject at 00007FE479635140: out of memory
+19510: warning: Error running OnFrame script in CScriptObject at 00007FE47A60D9C0: out of memory
+19511: warning: Error running OnFrame script in CScriptObject at 00007FE47963CCC0: out of memory
+19512: warning: Error running OnFrame script in CScriptObject at 00007FE4744B4780: out of memory
+19513: warning: Error running OnFrame script in CScriptObject at 00007FE477751380: out of memory
+19514: warning: Error running OnFrame script in CScriptObject at 00007FE476C09240: out of memory
+19515: warning: Error running OnFrame script in CScriptObject at 00007FE47A875140: out of memory
+19516: warning: Error running OnFrame script in CScriptObject at 00007FE47A6ED680: out of memory
+19517: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C9F40: out of memory
+19518: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C6800: out of memory
+19519: warning: Error running OnFrame script in CScriptObject at 00007FE479E93DC0: out of memory
+19520: warning: Error running OnFrame script in CScriptObject at 00007FE479614100: out of memory
+19521: warning: Error running OnFrame script in CScriptObject at 00007FE47647A900: out of memory
+19522: warning: Error running OnFrame script in CScriptObject at 00007FE47A8330C0: out of memory
+19523: warning: Error running OnFrame script in CScriptObject at 00007FE47861F3C0: out of memory
+19524: warning: Error running OnFrame script in CScriptObject at 00007FE475603DC0: out of memory
+19525: warning: Error running OnFrame script in CScriptObject at 00007FE47688F700: out of memory
+19526: warning: Error running OnFrame script in CScriptObject at 00007FE47A6E4440: out of memory
+19527: warning: Error running OnFrame script in CScriptObject at 00007FE473C057C0: out of memory
+19528: warning: Error running OnFrame script in CScriptObject at 00007FE478F02700: out of memory
+19529: warning: Error running OnFrame script in CScriptObject at 00007FE4785D16C0: out of memory
+19530: warning: Error running OnFrame script in CScriptObject at 00007FE46C380340: out of memory
+19531: warning: Error running OnFrame script in CScriptObject at 00007FE478F04100: out of memory
+19532: warning: Error running OnFrame script in CScriptObject at 00007FE479E6C980: out of memory
+19533: warning: Error running OnFrame script in CScriptObject at 00007FE479E99F40: out of memory
+19534: warning: Error running OnFrame script in CScriptObject at 00007FE4773E9F40: out of memory
+19535: warning: Error running OnFrame script in CScriptObject at 00007FE46C54A900: out of memory
+19536: warning: Error running OnFrame script in CScriptObject at 00007FE479A7EA00: out of memory
+19537: warning: Error running OnFrame script in CScriptObject at 00007FE47A5C0340: out of memory
+19538: warning: Error running OnFrame script in CScriptObject at 00007FE479634100: out of memory
+19539: warning: Error running OnFrame script in CScriptObject at 00007FE47A87F700: out of memory
+19540: warning: Error running OnFrame script in CScriptObject at 00007FE4773DAF80: out of memory
+19541: warning: Error running OnFrame script in CScriptObject at 00007FE478615E40: out of memory
+19542: warning: Error running OnFrame script in CScriptObject at 00007FE477799C00: out of memory
+19543: warning: Error running OnFrame script in CScriptObject at 00007FE476099C00: out of memory
+19544: warning: Error running OnFrame script in CScriptObject at 00007FE473CE3740: out of memory
+19545: warning: Error running OnFrame script in CScriptObject at 00007FE477DD1040: out of memory
+19546: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CCCC0: out of memory
+19547: warning: Error running OnFrame script in CScriptObject at 00007FE46C36D000: out of memory
+19548: warning: Error running OnFrame script in CScriptObject at 00007FE4780CD9C0: out of memory
+19549: warning: Error running OnFrame script in CScriptObject at 00007FE478125480: out of memory
+19550: warning: Error running OnFrame script in CScriptObject at 00007FE479612700: out of memory
+19551: warning: Error running OnFrame script in CScriptObject at 00007FE476AE5480: out of memory
+19552: warning: Error running OnFrame script in CScriptObject at 00007FE476C13740: out of memory
+19553: warning: Error running OnFrame script in CScriptObject at 00007FE476885480: out of memory
+19554: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7840: out of memory
+19555: warning: Error running OnFrame script in CScriptObject at 00007FE4777AB2C0: out of memory
+19556: warning: Error running OnFrame script in CScriptObject at 00007FE4734171C0: out of memory
+19557: warning: Error running OnFrame script in CScriptObject at 00007FE478F0BC80: out of memory
+19558: warning: Error running OnFrame script in CScriptObject at 00007FE478F0A900: out of memory
+19559: warning: Error running OnFrame script in CScriptObject at 00007FE4799B3740: out of memory
+19560: warning: Error running OnFrame script in CScriptObject at 00007FE47686F700: out of memory
+19561: warning: Error running OnFrame script in CScriptObject at 00007FE478601380: out of memory
+19562: warning: Error running OnFrame script in CScriptObject at 00007FE479A76180: out of memory
+19563: warning: Error running OnFrame script in CScriptObject at 00007FE4744AB940: out of memory
+19564: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8F00: out of memory
+19565: warning: Error running OnFrame script in CScriptObject at 00007FE4737E23C0: out of memory
+19566: warning: Error running OnFrame script in CScriptObject at 00007FE46C5409C0: out of memory
+19567: warning: Error running OnFrame script in CScriptObject at 00007FE479706180: out of memory
+19568: warning: Error running OnFrame script in CScriptObject at 00007FE4799DA900: out of memory
+19569: warning: Error running OnFrame script in CScriptObject at 00007FE47A6F16C0: out of memory
+19570: warning: Error running OnFrame script in CScriptObject at 00007FE479E6CCC0: out of memory
+19571: warning: Error running OnFrame script in CScriptObject at 00007FE477DDD9C0: out of memory
+19572: warning: Error running OnFrame script in CScriptObject at 00007FE47A603740: out of memory
+19573: warning: Error running OnFrame script in CScriptObject at 00007FE4785D8540: out of memory
+19574: warning: Error running OnFrame script in CScriptObject at 00007FE477788F00: out of memory
+19575: warning: Error running OnFrame script in CScriptObject at 00007FE473827EC0: out of memory
+19576: warning: Error running OnFrame script in CScriptObject at 00007FE4799C8F00: out of memory
+19577: warning: Error running OnFrame script in CScriptObject at 00007FE4773EAF80: out of memory
+19578: warning: Error running OnFrame script in CScriptObject at 00007FE4799CBFC0: out of memory
+19579: warning: Error running OnFrame script in CScriptObject at 00007FE478F00000: out of memory
+19580: warning: Error running OnFrame script in CScriptObject at 00007FE478EEEA00: out of memory
+19581: warning: Error running OnFrame script in CScriptObject at 00007FE478F009C0: out of memory
+19582: warning: Error running OnFrame script in CScriptObject at 00007FE46C513740: out of memory
+19583: warning: Error running OnFrame script in CScriptObject at 00007FE4760BF080: out of memory
+19584: warning: Error running OnFrame script in CScriptObject at 00007FE473EB1380: out of memory
+19585: warning: Error running OnFrame script in CScriptObject at 00007FE47662E380: out of memory
+19586: warning: Error running OnFrame script in CScriptObject at 00007FE479EAEA00: out of memory
+19587: warning: Error running OnFrame script in CScriptObject at 00007FE479E52D80: out of memory
+19588: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D9580: out of memory
+19589: warning: Error running OnFrame script in CScriptObject at 00007FE479721D40: out of memory
+19590: warning: Error running OnFrame script in CScriptObject at 00007FE475452A40: out of memory
+19591: warning: Error running OnFrame script in CScriptObject at 00007FE4744A98C0: out of memory
+19592: warning: Error running OnFrame script in CScriptObject at 00007FE4730EC300: out of memory
+19593: warning: Error running OnFrame script in CScriptObject at 00007FE47778D000: out of memory
+19594: warning: Error running OnFrame script in CScriptObject at 00007FE476C21D40: out of memory
+19595: warning: Error running OnFrame script in CScriptObject at 00007FE479613A80: out of memory
+19596: warning: Error running OnFrame script in CScriptObject at 00007FE47427BFC0: out of memory
+19597: warning: Error running OnFrame script in CScriptObject at 00007FE4796D1040: out of memory
+19598: warning: Error running OnFrame script in CScriptObject at 00007FE476C18BC0: out of memory
+19599: warning: Error running OnFrame script in CScriptObject at 00007FE477DC6E80: out of memory
+19600: warning: Error running OnFrame script in CScriptObject at 00007FE479EAC980: out of memory
+19601: warning: Error running OnFrame script in CScriptObject at 00007FE47645BC80: out of memory
+19602: warning: Error running OnFrame script in CScriptObject at 00007FE479946E80: out of memory
+19603: warning: Error running OnFrame script in CScriptObject at 00007FE477DC8540: out of memory
+19604: warning: Error running OnFrame script in CScriptObject at 00007FE479E52A40: out of memory
+19605: warning: Error running OnFrame script in CScriptObject at 00007FE478608200: out of memory
+19606: warning: Error running OnFrame script in CScriptObject at 00007FE476AEE380: out of memory
+19607: warning: Error running OnFrame script in CScriptObject at 00007FE477DC98C0: out of memory
+19608: warning: Error running OnFrame script in CScriptObject at 00007FE47646D000: out of memory
+19609: warning: Error running OnFrame script in CScriptObject at 00007FE474273A80: out of memory
+19610: warning: Error running OnFrame script in CScriptObject at 00007FE476464AC0: out of memory
+19611: warning: Error running OnFrame script in CScriptObject at 00007FE47A601380: out of memory
+19612: warning: Error running OnFrame script in CScriptObject at 00007FE477796B40: out of memory
+19613: warning: Error running OnFrame script in CScriptObject at 00007FE479E5B2C0: out of memory
+19614: warning: Error running OnFrame script in CScriptObject at 00007FE477DB0340: out of memory
+19615: warning: Error running OnFrame script in CScriptObject at 00007FE476C2C300: out of memory
+19616: warning: Error running OnFrame script in CScriptObject at 00007FE475E8D340: out of memory
+19617: warning: Error running OnFrame script in CScriptObject at 00007FE476AE8540: out of memory
+19618: warning: Error running OnFrame script in CScriptObject at 00007FE476474E00: out of memory
+19619: warning: Error running OnFrame script in CScriptObject at 00007FE479A8D680: out of memory
+19620: warning: Error running OnFrame script in CScriptObject at 00007FE474810000: out of memory
+19621: warning: Error running OnFrame script in CScriptObject at 00007FE479609240: out of memory
+19622: warning: Error running OnFrame script in CScriptObject at 00007FE47862BC80: out of memory
+19623: warning: Error running OnFrame script in CScriptObject at 00007FE4780DD340: out of memory
+19624: warning: Error running OnFrame script in CScriptObject at 00007FE478EE8540: out of memory
+19625: warning: Error running OnFrame script in CScriptObject at 00007FE4796F1D40: out of memory
+19626: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C1380: out of memory
+19627: warning: Error running OnFrame script in CScriptObject at 00007FE476476800: out of memory
+19628: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CED40: out of memory
+19629: warning: Error running OnFrame script in CScriptObject at 00007FE472F68540: out of memory
+19630: warning: Error running OnFrame script in CScriptObject at 00007FE47A5DD9C0: out of memory
+19631: warning: Error running OnFrame script in CScriptObject at 00007FE476C27EC0: out of memory
+19632: warning: Error running OnFrame script in CScriptObject at 00007FE4799CF700: out of memory
+19633: warning: Error running OnFrame script in CScriptObject at 00007FE4780223C0: out of memory
+19634: warning: Error running OnFrame script in CScriptObject at 00007FE478024AC0: out of memory
+19635: warning: Error running OnFrame script in CScriptObject at 00007FE479604E00: out of memory
+19636: warning: Error running OnFrame script in CScriptObject at 00007FE476C25B00: out of memory
+19637: warning: Error running OnFrame script in CScriptObject at 00007FE479EABFC0: out of memory
+19638: warning: Error running OnFrame script in CScriptObject at 00007FE476897840: out of memory
+19639: warning: Error running OnFrame script in CScriptObject at 00007FE476091040: out of memory
+19640: warning: Error running OnFrame script in CScriptObject at 00007FE478F04E00: out of memory
+19641: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CA280: out of memory
+19642: warning: Error running OnFrame script in CScriptObject at 00007FE478629C00: out of memory
+19643: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D09C0: out of memory
+19644: warning: Error running lua script: out of memory
+19645: warning: Error running '/lua/ui/uimain.lua:UpdateDisconnectDialog': out of memory
+19646: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE46AE06800: out of memory
+19647: warning: Error running OnFrame script in CScriptObject at 00007FE46C6A30C0: out of memory
+19648: warning: Error running OnFrame script in CScriptObject at 00007FE46BFB0B40: out of memory
+19649: warning: Error running OnFrame script in CScriptObject at 00007FE46C0FD800: out of memory
+19650: warning: Error running OnFrame script in CScriptObject at 00007FE471CCE100: out of memory
+19651: warning: Error running OnFrame script in CScriptObject at 00007FE46C698B80: out of memory
+19652: warning: Error running OnFrame script in CScriptObject at 00007FE4739921C0: out of memory
+19653: warning: Error running OnFrame script in CScriptObject at 00007FE4745E0D80: out of memory
+19654: warning: Error running OnFrame script in CScriptObject at 00007FE473930240: out of memory
+19655: warning: Error running OnFrame script in CScriptObject at 00007FE46C6D21C0: out of memory
+19656: warning: Error running OnFrame script in CScriptObject at 00007FE472707500: out of memory
+19657: warning: Error running OnFrame script in CScriptObject at 00007FE473969D80: out of memory
+19658: warning: Error running OnFrame script in CScriptObject at 00007FE4755084C0: out of memory
+19659: warning: Error running OnFrame script in CScriptObject at 00007FE4759C0480: out of memory
+19660: warning: Error running OnFrame script in CScriptObject at 00007FE4759B9FC0: out of memory
+19661: warning: Error running OnFrame script in CScriptObject at 00007FE475997E00: out of memory
+19662: warning: Error running OnFrame script in CScriptObject at 00007FE4766A8940: out of memory
+19663: warning: Error running OnFrame script in CScriptObject at 00007FE477613840: out of memory
+19664: warning: Error running OnFrame script in CScriptObject at 00007FE4766E7080: out of memory
+19665: warning: Error running OnFrame script in CScriptObject at 00007FE478C40000: out of memory
+19666: warning: Error running OnFrame script in CScriptObject at 00007FE474DB4380: out of memory
+19667: warning: Error running OnFrame script in CScriptObject at 00007FE4787E4140: out of memory
+19668: warning: Error running OnFrame script in CScriptObject at 00007FE46C68ED40: out of memory
+19669: warning: Error running OnFrame script in CScriptObject at 00007FE46C6157C0: out of memory
+19670: warning: Error running OnFrame script in CScriptObject at 00007FE46C5C2D80: out of memory
+19671: warning: Error running OnFrame script in CScriptObject at 00007FE46C7364C0: out of memory
+19672: warning: Error running OnFrame script in CScriptObject at 00007FE46C735140: out of memory
+19673: warning: Error running OnFrame script in CScriptObject at 00007FE46C6ADD00: out of memory
+19674: warning: Error running OnFrame script in CScriptObject at 00007FE46C6AF080: out of memory
+19675: warning: Error running OnFrame script in CScriptObject at 00007FE46C4816C0: out of memory
+19676: warning: Error running OnFrame script in CScriptObject at 00007FE46C301380: out of memory
+19677: warning: Error running OnFrame script in CScriptObject at 00007FE46C374780: out of memory
+19678: warning: Error running OnFrame script in CScriptObject at 00007FE473C0E380: out of memory
+19679: warning: Error running OnFrame script in CScriptObject at 00007FE4730E09C0: out of memory
+19680: warning: Error running OnFrame script in CScriptObject at 00007FE4737B4AC0: out of memory
+19681: warning: Error running OnFrame script in CScriptObject at 00007FE473EB8F00: out of memory
+19682: warning: Error running OnFrame script in CScriptObject at 00007FE473823740: out of memory
+19683: warning: Error running OnFrame script in CScriptObject at 00007FE47420C980: out of memory
+19684: warning: Error running OnFrame script in CScriptObject at 00007FE473822A40: out of memory
+19685: warning: Error running OnFrame script in CScriptObject at 00007FE46C345E40: out of memory
+19686: warning: Error running OnFrame script in CScriptObject at 00007FE4744AD340: out of memory
+19687: warning: Error running OnFrame script in CScriptObject at 00007FE46C31D680: out of memory
+19688: warning: Error running OnFrame script in CScriptObject at 00007FE46C7BAF80: out of memory
+19689: warning: Error running OnFrame script in CScriptObject at 00007FE473C0B2C0: out of memory
+19690: warning: Error running OnFrame script in CScriptObject at 00007FE474269F40: out of memory
+19691: warning: Error running OnFrame script in CScriptObject at 00007FE4754564C0: out of memory
+19692: warning: Error running OnFrame script in CScriptObject at 00007FE475614440: out of memory
+19693: warning: Error running OnFrame script in CScriptObject at 00007FE473846800: out of memory
+19694: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C7EC0: out of memory
+19695: warning: Error running OnFrame script in CScriptObject at 00007FE47426CCC0: out of memory
+19696: warning: Error running OnFrame script in CScriptObject at 00007FE474805E40: out of memory
+19697: warning: Error running OnFrame script in CScriptObject at 00007FE46C31F3C0: out of memory
+19698: warning: Error running OnFrame script in CScriptObject at 00007FE47481CCC0: out of memory
+19699: warning: Error running OnFrame script in CScriptObject at 00007FE47646E380: out of memory
+19700: warning: Error running OnFrame script in CScriptObject at 00007FE474B14780: out of memory
+19701: warning: Error running OnFrame script in CScriptObject at 00007FE476098880: out of memory
+19702: warning: Error running OnFrame script in CScriptObject at 00007FE4752DC300: out of memory
+19703: warning: Error running OnFrame script in CScriptObject at 00007FE47663AC40: out of memory
+19704: warning: Error running OnFrame script in CScriptObject at 00007FE476466180: out of memory
+19705: warning: Error running OnFrame script in CScriptObject at 00007FE475B01D40: out of memory
+19706: warning: Error running OnFrame script in CScriptObject at 00007FE473CDAC40: out of memory
+19707: warning: Error running OnFrame script in CScriptObject at 00007FE46C549F40: out of memory
+19708: warning: Error running OnFrame script in CScriptObject at 00007FE475D47500: out of memory
+19709: warning: Error running OnFrame script in CScriptObject at 00007FE476861A00: out of memory
+19710: warning: Error running OnFrame script in CScriptObject at 00007FE46C54EA00: out of memory
+19711: warning: Error running OnFrame script in CScriptObject at 00007FE476884E00: out of memory
+19712: warning: Error running OnFrame script in CScriptObject at 00007FE475D4D000: out of memory
+19713: warning: Error running OnFrame script in CScriptObject at 00007FE4760BA280: out of memory
+19714: warning: Error running OnFrame script in CScriptObject at 00007FE476B2E380: out of memory
+19715: warning: Error running OnFrame script in CScriptObject at 00007FE476336800: out of memory
+19716: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7B80: out of memory
+19717: warning: Error running OnFrame script in CScriptObject at 00007FE476B24780: out of memory
+19718: warning: Error running OnFrame script in CScriptObject at 00007FE473828BC0: out of memory
+19719: warning: Error running OnFrame script in CScriptObject at 00007FE475D5C300: out of memory
+19720: warning: Error running OnFrame script in CScriptObject at 00007FE4773D0340: out of memory
+19721: warning: Error running OnFrame script in CScriptObject at 00007FE46C70CCC0: out of memory
+19722: warning: Error running OnFrame script in CScriptObject at 00007FE477DBBC80: out of memory
+19723: warning: Error running OnFrame script in CScriptObject at 00007FE477DDE6C0: out of memory
+19724: warning: Error running OnFrame script in CScriptObject at 00007FE47802F3C0: out of memory
+19725: warning: Error running OnFrame script in CScriptObject at 00007FE4773E6B40: out of memory
+19726: warning: Error running OnFrame script in CScriptObject at 00007FE476C17840: out of memory
+19727: warning: Error running OnFrame script in CScriptObject at 00007FE477DCE6C0: out of memory
+19728: warning: Error running OnFrame script in CScriptObject at 00007FE4737B1040: out of memory
+19729: warning: Error running OnFrame script in CScriptObject at 00007FE4760A4100: out of memory
+19730: warning: Error running OnFrame script in CScriptObject at 00007FE4737BC980: out of memory
+19731: warning: Error running OnFrame script in CScriptObject at 00007FE476ABF080: out of memory
+19732: warning: Error running OnFrame script in CScriptObject at 00007FE478EE4E00: out of memory
+19733: warning: Error running OnFrame script in CScriptObject at 00007FE4752D71C0: out of memory
+19734: warning: Error running OnFrame script in CScriptObject at 00007FE47960D680: out of memory
+19735: warning: Error running OnFrame script in CScriptObject at 00007FE47971D340: out of memory
+19736: warning: Error running OnFrame script in CScriptObject at 00007FE4796FE6C0: out of memory
+19737: warning: Error running OnFrame script in CScriptObject at 00007FE4737B2A40: out of memory
+19738: warning: Error running OnFrame script in CScriptObject at 00007FE479944E00: out of memory
+19739: warning: Error running OnFrame script in CScriptObject at 00007FE4799DDD00: out of memory
+19740: warning: Error running OnFrame script in CScriptObject at 00007FE479E98540: out of memory
+19741: warning: Error running OnFrame script in CScriptObject at 00007FE479E54E00: out of memory
+19742: warning: Error running OnFrame script in CScriptObject at 00007FE4737E6E80: out of memory
+19743: warning: Error running OnFrame script in CScriptObject at 00007FE4780D0340: out of memory
+19744: warning: Error running OnFrame script in CScriptObject at 00007FE478607EC0: out of memory
+19745: warning: Error running OnFrame script in CScriptObject at 00007FE472F62700: out of memory
+19746: warning: Error running OnFrame script in CScriptObject at 00007FE47633F700: out of memory
+19747: warning: Error running OnFrame script in CScriptObject at 00007FE478604E00: out of memory
+19748: warning: Error running OnFrame script in CScriptObject at 00007FE46C738BC0: out of memory
+19749: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C0D00: out of memory
+19750: warning: Error running OnFrame script in CScriptObject at 00007FE47688C640: out of memory
+19751: warning: Error running OnFrame script in CScriptObject at 00007FE4777A7500: out of memory
+19752: warning: Error running OnFrame script in CScriptObject at 00007FE47687D000: out of memory
+19753: warning: Error running OnFrame script in CScriptObject at 00007FE4796730C0: out of memory
+19754: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8200: out of memory
+19755: warning: Error running OnFrame script in CScriptObject at 00007FE479635140: out of memory
+19756: warning: Error running OnFrame script in CScriptObject at 00007FE47A60D9C0: out of memory
+19757: warning: Error running OnFrame script in CScriptObject at 00007FE47963CCC0: out of memory
+19758: warning: Error running OnFrame script in CScriptObject at 00007FE4744B4780: out of memory
+19759: warning: Error running OnFrame script in CScriptObject at 00007FE477751380: out of memory
+19760: warning: Error running OnFrame script in CScriptObject at 00007FE476C09240: out of memory
+19761: warning: Error running OnFrame script in CScriptObject at 00007FE47A875140: out of memory
+19762: warning: Error running OnFrame script in CScriptObject at 00007FE47A6ED680: out of memory
+19763: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C9F40: out of memory
+19764: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C6800: out of memory
+19765: warning: Error running OnFrame script in CScriptObject at 00007FE479E93DC0: out of memory
+19766: warning: Error running OnFrame script in CScriptObject at 00007FE479614100: out of memory
+19767: warning: Error running OnFrame script in CScriptObject at 00007FE47647A900: out of memory
+19768: warning: Error running OnFrame script in CScriptObject at 00007FE47A8330C0: out of memory
+19769: warning: Error running OnFrame script in CScriptObject at 00007FE47861F3C0: out of memory
+19770: warning: Error running OnFrame script in CScriptObject at 00007FE475603DC0: out of memory
+19771: warning: Error running OnFrame script in CScriptObject at 00007FE47688F700: out of memory
+19772: warning: Error running OnFrame script in CScriptObject at 00007FE47A6E4440: out of memory
+19773: warning: Error running OnFrame script in CScriptObject at 00007FE473C057C0: out of memory
+19774: warning: Error running OnFrame script in CScriptObject at 00007FE478F02700: out of memory
+19775: warning: Error running OnFrame script in CScriptObject at 00007FE4785D16C0: out of memory
+19776: warning: Error running OnFrame script in CScriptObject at 00007FE46C380340: out of memory
+19777: warning: Error running OnFrame script in CScriptObject at 00007FE478F04100: out of memory
+19778: warning: Error running OnFrame script in CScriptObject at 00007FE479E6C980: out of memory
+19779: warning: Error running OnFrame script in CScriptObject at 00007FE479E99F40: out of memory
+19780: warning: Error running OnFrame script in CScriptObject at 00007FE4773E9F40: out of memory
+19781: warning: Error running OnFrame script in CScriptObject at 00007FE46C54A900: out of memory
+19782: warning: Error running OnFrame script in CScriptObject at 00007FE479A7EA00: out of memory
+19783: warning: Error running OnFrame script in CScriptObject at 00007FE47A5C0340: out of memory
+19784: warning: Error running OnFrame script in CScriptObject at 00007FE479634100: out of memory
+19785: warning: Error running OnFrame script in CScriptObject at 00007FE47A87F700: out of memory
+19786: warning: Error running OnFrame script in CScriptObject at 00007FE4773DAF80: out of memory
+19787: warning: Error running OnFrame script in CScriptObject at 00007FE478615E40: out of memory
+19788: warning: Error running OnFrame script in CScriptObject at 00007FE477799C00: out of memory
+19789: warning: Error running OnFrame script in CScriptObject at 00007FE476099C00: out of memory
+19790: warning: Error running OnFrame script in CScriptObject at 00007FE473CE3740: out of memory
+19791: warning: Error running OnFrame script in CScriptObject at 00007FE477DD1040: out of memory
+19792: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CCCC0: out of memory
+19793: warning: Error running OnFrame script in CScriptObject at 00007FE46C36D000: out of memory
+19794: warning: Error running OnFrame script in CScriptObject at 00007FE4780CD9C0: out of memory
+19795: warning: Error running OnFrame script in CScriptObject at 00007FE478125480: out of memory
+19796: warning: Error running OnFrame script in CScriptObject at 00007FE479612700: out of memory
+19797: warning: Error running OnFrame script in CScriptObject at 00007FE476AE5480: out of memory
+19798: warning: Error running OnFrame script in CScriptObject at 00007FE476C13740: out of memory
+19799: warning: Error running OnFrame script in CScriptObject at 00007FE476885480: out of memory
+19800: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7840: out of memory
+19801: warning: Error running OnFrame script in CScriptObject at 00007FE4777AB2C0: out of memory
+19802: warning: Error running OnFrame script in CScriptObject at 00007FE4734171C0: out of memory
+19803: warning: Error running OnFrame script in CScriptObject at 00007FE478F0BC80: out of memory
+19804: warning: Error running OnFrame script in CScriptObject at 00007FE478F0A900: out of memory
+19805: warning: Error running OnFrame script in CScriptObject at 00007FE4799B3740: out of memory
+19806: warning: Error running OnFrame script in CScriptObject at 00007FE47686F700: out of memory
+19807: warning: Error running OnFrame script in CScriptObject at 00007FE478601380: out of memory
+19808: warning: Error running OnFrame script in CScriptObject at 00007FE479A76180: out of memory
+19809: warning: Error running OnFrame script in CScriptObject at 00007FE4744AB940: out of memory
+19810: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8F00: out of memory
+19811: warning: Error running OnFrame script in CScriptObject at 00007FE4737E23C0: out of memory
+19812: warning: Error running OnFrame script in CScriptObject at 00007FE46C5409C0: out of memory
+19813: warning: Error running OnFrame script in CScriptObject at 00007FE479706180: out of memory
+19814: warning: Error running OnFrame script in CScriptObject at 00007FE4799DA900: out of memory
+19815: warning: Error running OnFrame script in CScriptObject at 00007FE47A6F16C0: out of memory
+19816: warning: Error running OnFrame script in CScriptObject at 00007FE479E6CCC0: out of memory
+19817: warning: Error running OnFrame script in CScriptObject at 00007FE477DDD9C0: out of memory
+19818: warning: Error running OnFrame script in CScriptObject at 00007FE47A603740: out of memory
+19819: warning: Error running OnFrame script in CScriptObject at 00007FE4785D8540: out of memory
+19820: warning: Error running OnFrame script in CScriptObject at 00007FE477788F00: out of memory
+19821: warning: Error running OnFrame script in CScriptObject at 00007FE473827EC0: out of memory
+19822: warning: Error running OnFrame script in CScriptObject at 00007FE4799C8F00: out of memory
+19823: warning: Error running OnFrame script in CScriptObject at 00007FE4773EAF80: out of memory
+19824: warning: Error running OnFrame script in CScriptObject at 00007FE4799CBFC0: out of memory
+19825: warning: Error running OnFrame script in CScriptObject at 00007FE478F00000: out of memory
+19826: warning: Error running OnFrame script in CScriptObject at 00007FE478EEEA00: out of memory
+19827: warning: Error running OnFrame script in CScriptObject at 00007FE478F009C0: out of memory
+19828: warning: Error running OnFrame script in CScriptObject at 00007FE46C513740: out of memory
+19829: warning: Error running OnFrame script in CScriptObject at 00007FE4760BF080: out of memory
+19830: warning: Error running OnFrame script in CScriptObject at 00007FE473EB1380: out of memory
+19831: warning: Error running OnFrame script in CScriptObject at 00007FE47662E380: out of memory
+19832: warning: Error running OnFrame script in CScriptObject at 00007FE479EAEA00: out of memory
+19833: warning: Error running OnFrame script in CScriptObject at 00007FE479E52D80: out of memory
+19834: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D9580: out of memory
+19835: warning: Error running OnFrame script in CScriptObject at 00007FE479721D40: out of memory
+19836: warning: Error running OnFrame script in CScriptObject at 00007FE475452A40: out of memory
+19837: warning: Error running OnFrame script in CScriptObject at 00007FE4744A98C0: out of memory
+19838: warning: Error running OnFrame script in CScriptObject at 00007FE4730EC300: out of memory
+19839: warning: Error running OnFrame script in CScriptObject at 00007FE47778D000: out of memory
+19840: warning: Error running OnFrame script in CScriptObject at 00007FE476C21D40: out of memory
+19841: warning: Error running OnFrame script in CScriptObject at 00007FE479613A80: out of memory
+19842: warning: Error running OnFrame script in CScriptObject at 00007FE47427BFC0: out of memory
+19843: warning: Error running OnFrame script in CScriptObject at 00007FE4796D1040: out of memory
+19844: warning: Error running OnFrame script in CScriptObject at 00007FE476C18BC0: out of memory
+19845: warning: Error running OnFrame script in CScriptObject at 00007FE477DC6E80: out of memory
+19846: warning: Error running OnFrame script in CScriptObject at 00007FE479EAC980: out of memory
+19847: warning: Error running OnFrame script in CScriptObject at 00007FE47645BC80: out of memory
+19848: warning: Error running OnFrame script in CScriptObject at 00007FE479946E80: out of memory
+19849: warning: Error running OnFrame script in CScriptObject at 00007FE477DC8540: out of memory
+19850: warning: Error running OnFrame script in CScriptObject at 00007FE479E52A40: out of memory
+19851: warning: Error running OnFrame script in CScriptObject at 00007FE478608200: out of memory
+19852: warning: Error running OnFrame script in CScriptObject at 00007FE476AEE380: out of memory
+19853: warning: Error running OnFrame script in CScriptObject at 00007FE477DC98C0: out of memory
+19854: warning: Error running OnFrame script in CScriptObject at 00007FE47646D000: out of memory
+19855: warning: Error running OnFrame script in CScriptObject at 00007FE474273A80: out of memory
+19856: warning: Error running OnFrame script in CScriptObject at 00007FE476464AC0: out of memory
+19857: warning: Error running OnFrame script in CScriptObject at 00007FE47A601380: out of memory
+19858: warning: Error running OnFrame script in CScriptObject at 00007FE477796B40: out of memory
+19859: warning: Error running OnFrame script in CScriptObject at 00007FE479E5B2C0: out of memory
+19860: warning: Error running OnFrame script in CScriptObject at 00007FE477DB0340: out of memory
+19861: warning: Error running OnFrame script in CScriptObject at 00007FE476C2C300: out of memory
+19862: warning: Error running OnFrame script in CScriptObject at 00007FE475E8D340: out of memory
+19863: warning: Error running OnFrame script in CScriptObject at 00007FE476AE8540: out of memory
+19864: warning: Error running OnFrame script in CScriptObject at 00007FE476474E00: out of memory
+19865: warning: Error running OnFrame script in CScriptObject at 00007FE479A8D680: out of memory
+19866: warning: Error running OnFrame script in CScriptObject at 00007FE474810000: out of memory
+19867: warning: Error running OnFrame script in CScriptObject at 00007FE479609240: out of memory
+19868: warning: Error running OnFrame script in CScriptObject at 00007FE47862BC80: out of memory
+19869: warning: Error running OnFrame script in CScriptObject at 00007FE4780DD340: out of memory
+19870: warning: Error running OnFrame script in CScriptObject at 00007FE478EE8540: out of memory
+19871: warning: Error running OnFrame script in CScriptObject at 00007FE4796F1D40: out of memory
+19872: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C1380: out of memory
+19873: warning: Error running OnFrame script in CScriptObject at 00007FE476476800: out of memory
+19874: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CED40: out of memory
+19875: warning: Error running OnFrame script in CScriptObject at 00007FE472F68540: out of memory
+19876: warning: Error running OnFrame script in CScriptObject at 00007FE47A5DD9C0: out of memory
+19877: warning: Error running OnFrame script in CScriptObject at 00007FE476C27EC0: out of memory
+19878: warning: Error running OnFrame script in CScriptObject at 00007FE4799CF700: out of memory
+19879: warning: Error running OnFrame script in CScriptObject at 00007FE4780223C0: out of memory
+19880: warning: Error running OnFrame script in CScriptObject at 00007FE478024AC0: out of memory
+19881: warning: Error running OnFrame script in CScriptObject at 00007FE479604E00: out of memory
+19882: warning: Error running OnFrame script in CScriptObject at 00007FE476C25B00: out of memory
+19883: warning: Error running OnFrame script in CScriptObject at 00007FE479EABFC0: out of memory
+19884: warning: Error running OnFrame script in CScriptObject at 00007FE476897840: out of memory
+19885: warning: Error running OnFrame script in CScriptObject at 00007FE476091040: out of memory
+19886: warning: Error running OnFrame script in CScriptObject at 00007FE478F04E00: out of memory
+19887: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CA280: out of memory
+19888: warning: Error running OnFrame script in CScriptObject at 00007FE478629C00: out of memory
+19889: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D09C0: out of memory
+19890: warning: Error running '/lua/ui/uimain.lua:UpdateDisconnectDialog': out of memory
+19891: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE46AE06800: out of memory
+19892: warning: Error running OnFrame script in CScriptObject at 00007FE46C6A30C0: out of memory
+19893: warning: Error running OnFrame script in CScriptObject at 00007FE46BFB0B40: out of memory
+19894: warning: Error running OnFrame script in CScriptObject at 00007FE46C0FD800: out of memory
+19895: warning: Error running OnFrame script in CScriptObject at 00007FE471CCE100: out of memory
+19896: warning: Error running OnFrame script in CScriptObject at 00007FE46C698B80: out of memory
+19897: warning: Error running OnFrame script in CScriptObject at 00007FE4739921C0: out of memory
+19898: warning: Error running OnFrame script in CScriptObject at 00007FE4745E0D80: out of memory
+19899: warning: Error running OnFrame script in CScriptObject at 00007FE473930240: out of memory
+19900: warning: Error running OnFrame script in CScriptObject at 00007FE46C6D21C0: out of memory
+19901: warning: Error running OnFrame script in CScriptObject at 00007FE472707500: out of memory
+19902: warning: Error running OnFrame script in CScriptObject at 00007FE473969D80: out of memory
+19903: warning: Error running OnFrame script in CScriptObject at 00007FE4755084C0: out of memory
+19904: warning: Error running OnFrame script in CScriptObject at 00007FE4759C0480: out of memory
+19905: warning: Error running OnFrame script in CScriptObject at 00007FE4759B9FC0: out of memory
+19906: warning: Error running OnFrame script in CScriptObject at 00007FE475997E00: out of memory
+19907: warning: Error running OnFrame script in CScriptObject at 00007FE4766A8940: out of memory
+19908: warning: Error running OnFrame script in CScriptObject at 00007FE477613840: out of memory
+19909: warning: Error running OnFrame script in CScriptObject at 00007FE4766E7080: out of memory
+19910: warning: Error running OnFrame script in CScriptObject at 00007FE478C40000: out of memory
+19911: warning: Error running OnFrame script in CScriptObject at 00007FE474DB4380: out of memory
+19912: warning: Error running OnFrame script in CScriptObject at 00007FE4787E4140: out of memory
+19913: warning: Error running OnFrame script in CScriptObject at 00007FE46C68ED40: out of memory
+19914: warning: Error running OnFrame script in CScriptObject at 00007FE46C6157C0: out of memory
+19915: warning: Error running OnFrame script in CScriptObject at 00007FE46C5C2D80: out of memory
+19916: warning: Error running OnFrame script in CScriptObject at 00007FE46C7364C0: out of memory
+19917: warning: Error running OnFrame script in CScriptObject at 00007FE46C735140: out of memory
+19918: warning: Error running OnFrame script in CScriptObject at 00007FE46C6ADD00: out of memory
+19919: warning: Error running OnFrame script in CScriptObject at 00007FE46C6AF080: out of memory
+19920: warning: Error running OnFrame script in CScriptObject at 00007FE46C4816C0: out of memory
+19921: warning: Error running OnFrame script in CScriptObject at 00007FE46C301380: out of memory
+19922: warning: Error running OnFrame script in CScriptObject at 00007FE46C374780: out of memory
+19923: warning: Error running OnFrame script in CScriptObject at 00007FE473C0E380: out of memory
+19924: warning: Error running OnFrame script in CScriptObject at 00007FE4730E09C0: out of memory
+19925: warning: Error running OnFrame script in CScriptObject at 00007FE4737B4AC0: out of memory
+19926: warning: Error running OnFrame script in CScriptObject at 00007FE473EB8F00: out of memory
+19927: warning: Error running OnFrame script in CScriptObject at 00007FE473823740: out of memory
+19928: warning: Error running OnFrame script in CScriptObject at 00007FE47420C980: out of memory
+19929: warning: Error running OnFrame script in CScriptObject at 00007FE473822A40: out of memory
+19930: warning: Error running OnFrame script in CScriptObject at 00007FE46C345E40: out of memory
+19931: warning: Error running OnFrame script in CScriptObject at 00007FE4744AD340: out of memory
+19932: warning: Error running OnFrame script in CScriptObject at 00007FE46C31D680: out of memory
+19933: warning: Error running OnFrame script in CScriptObject at 00007FE46C7BAF80: out of memory
+19934: warning: Error running OnFrame script in CScriptObject at 00007FE473C0B2C0: out of memory
+19935: warning: Error running OnFrame script in CScriptObject at 00007FE474269F40: out of memory
+19936: warning: Error running OnFrame script in CScriptObject at 00007FE4754564C0: out of memory
+19937: warning: Error running OnFrame script in CScriptObject at 00007FE475614440: out of memory
+19938: warning: Error running OnFrame script in CScriptObject at 00007FE473846800: out of memory
+19939: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C7EC0: out of memory
+19940: warning: Error running OnFrame script in CScriptObject at 00007FE47426CCC0: out of memory
+19941: warning: Error running OnFrame script in CScriptObject at 00007FE474805E40: out of memory
+19942: warning: Error running OnFrame script in CScriptObject at 00007FE46C31F3C0: out of memory
+19943: warning: Error running OnFrame script in CScriptObject at 00007FE47481CCC0: out of memory
+19944: warning: Error running OnFrame script in CScriptObject at 00007FE47646E380: out of memory
+19945: warning: Error running OnFrame script in CScriptObject at 00007FE474B14780: out of memory
+19946: warning: Error running OnFrame script in CScriptObject at 00007FE476098880: out of memory
+19947: warning: Error running OnFrame script in CScriptObject at 00007FE4752DC300: out of memory
+19948: warning: Error running OnFrame script in CScriptObject at 00007FE47663AC40: out of memory
+19949: warning: Error running OnFrame script in CScriptObject at 00007FE476466180: out of memory
+19950: warning: Error running OnFrame script in CScriptObject at 00007FE475B01D40: out of memory
+19951: warning: Error running OnFrame script in CScriptObject at 00007FE473CDAC40: out of memory
+19952: warning: Error running OnFrame script in CScriptObject at 00007FE46C549F40: out of memory
+19953: warning: Error running OnFrame script in CScriptObject at 00007FE475D47500: out of memory
+19954: warning: Error running OnFrame script in CScriptObject at 00007FE476861A00: out of memory
+19955: warning: Error running OnFrame script in CScriptObject at 00007FE46C54EA00: out of memory
+19956: warning: Error running OnFrame script in CScriptObject at 00007FE476884E00: out of memory
+19957: warning: Error running OnFrame script in CScriptObject at 00007FE475D4D000: out of memory
+19958: warning: Error running OnFrame script in CScriptObject at 00007FE4760BA280: out of memory
+19959: warning: Error running OnFrame script in CScriptObject at 00007FE476B2E380: out of memory
+19960: warning: Error running OnFrame script in CScriptObject at 00007FE476336800: out of memory
+19961: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7B80: out of memory
+19962: warning: Error running OnFrame script in CScriptObject at 00007FE476B24780: out of memory
+19963: warning: Error running OnFrame script in CScriptObject at 00007FE473828BC0: out of memory
+19964: warning: Error running OnFrame script in CScriptObject at 00007FE475D5C300: out of memory
+19965: warning: Error running OnFrame script in CScriptObject at 00007FE4773D0340: out of memory
+19966: warning: Error running OnFrame script in CScriptObject at 00007FE46C70CCC0: out of memory
+19967: warning: Error running OnFrame script in CScriptObject at 00007FE477DBBC80: out of memory
+19968: warning: Error running OnFrame script in CScriptObject at 00007FE477DDE6C0: out of memory
+19969: warning: Error running OnFrame script in CScriptObject at 00007FE47802F3C0: out of memory
+19970: warning: Error running OnFrame script in CScriptObject at 00007FE4773E6B40: out of memory
+19971: warning: Error running OnFrame script in CScriptObject at 00007FE476C17840: out of memory
+19972: warning: Error running OnFrame script in CScriptObject at 00007FE477DCE6C0: out of memory
+19973: warning: Error running OnFrame script in CScriptObject at 00007FE4737B1040: out of memory
+19974: warning: Error running OnFrame script in CScriptObject at 00007FE4760A4100: out of memory
+19975: warning: Error running OnFrame script in CScriptObject at 00007FE4737BC980: out of memory
+19976: warning: Error running OnFrame script in CScriptObject at 00007FE476ABF080: out of memory
+19977: warning: Error running OnFrame script in CScriptObject at 00007FE478EE4E00: out of memory
+19978: warning: Error running OnFrame script in CScriptObject at 00007FE4752D71C0: out of memory
+19979: warning: Error running OnFrame script in CScriptObject at 00007FE47960D680: out of memory
+19980: warning: Error running OnFrame script in CScriptObject at 00007FE47971D340: out of memory
+19981: warning: Error running OnFrame script in CScriptObject at 00007FE4796FE6C0: out of memory
+19982: warning: Error running OnFrame script in CScriptObject at 00007FE4737B2A40: out of memory
+19983: warning: Error running OnFrame script in CScriptObject at 00007FE479944E00: out of memory
+19984: warning: Error running OnFrame script in CScriptObject at 00007FE4799DDD00: out of memory
+19985: warning: Error running OnFrame script in CScriptObject at 00007FE479E98540: out of memory
+19986: warning: Error running OnFrame script in CScriptObject at 00007FE479E54E00: out of memory
+19987: warning: Error running OnFrame script in CScriptObject at 00007FE4737E6E80: out of memory
+19988: warning: Error running OnFrame script in CScriptObject at 00007FE4780D0340: out of memory
+19989: warning: Error running OnFrame script in CScriptObject at 00007FE478607EC0: out of memory
+19990: warning: Error running OnFrame script in CScriptObject at 00007FE472F62700: out of memory
+19991: warning: Error running OnFrame script in CScriptObject at 00007FE47633F700: out of memory
+19992: warning: Error running OnFrame script in CScriptObject at 00007FE478604E00: out of memory
+19993: warning: Error running OnFrame script in CScriptObject at 00007FE46C738BC0: out of memory
+19994: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C0D00: out of memory
+19995: warning: Error running OnFrame script in CScriptObject at 00007FE47688C640: out of memory
+19996: warning: Error running OnFrame script in CScriptObject at 00007FE4777A7500: out of memory
+19997: warning: Error running OnFrame script in CScriptObject at 00007FE47687D000: out of memory
+19998: warning: Error running OnFrame script in CScriptObject at 00007FE4796730C0: out of memory
+19999: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8200: out of memory
+20000: warning: Error running OnFrame script in CScriptObject at 00007FE479635140: out of memory
+20001: warning: Error running OnFrame script in CScriptObject at 00007FE47A60D9C0: out of memory
+20002: warning: Error running OnFrame script in CScriptObject at 00007FE47963CCC0: out of memory
+20003: warning: Error running OnFrame script in CScriptObject at 00007FE4744B4780: out of memory
+20004: warning: Error running OnFrame script in CScriptObject at 00007FE477751380: out of memory
+20005: warning: Error running OnFrame script in CScriptObject at 00007FE476C09240: out of memory
+20006: warning: Error running OnFrame script in CScriptObject at 00007FE47A875140: out of memory
+20007: warning: Error running OnFrame script in CScriptObject at 00007FE47A6ED680: out of memory
+20008: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C9F40: out of memory
+20009: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C6800: out of memory
+20010: warning: Error running OnFrame script in CScriptObject at 00007FE479E93DC0: out of memory
+20011: warning: Error running OnFrame script in CScriptObject at 00007FE479614100: out of memory
+20012: warning: Error running OnFrame script in CScriptObject at 00007FE47647A900: out of memory
+20013: warning: Error running OnFrame script in CScriptObject at 00007FE47A8330C0: out of memory
+20014: warning: Error running OnFrame script in CScriptObject at 00007FE47861F3C0: out of memory
+20015: warning: Error running OnFrame script in CScriptObject at 00007FE475603DC0: out of memory
+20016: warning: Error running OnFrame script in CScriptObject at 00007FE47688F700: out of memory
+20017: warning: Error running OnFrame script in CScriptObject at 00007FE47A6E4440: out of memory
+20018: warning: Error running OnFrame script in CScriptObject at 00007FE473C057C0: out of memory
+20019: warning: Error running OnFrame script in CScriptObject at 00007FE478F02700: out of memory
+20020: warning: Error running OnFrame script in CScriptObject at 00007FE4785D16C0: out of memory
+20021: warning: Error running OnFrame script in CScriptObject at 00007FE46C380340: out of memory
+20022: warning: Error running OnFrame script in CScriptObject at 00007FE478F04100: out of memory
+20023: warning: Error running OnFrame script in CScriptObject at 00007FE479E6C980: out of memory
+20024: warning: Error running OnFrame script in CScriptObject at 00007FE479E99F40: out of memory
+20025: warning: Error running OnFrame script in CScriptObject at 00007FE4773E9F40: out of memory
+20026: warning: Error running OnFrame script in CScriptObject at 00007FE46C54A900: out of memory
+20027: warning: Error running OnFrame script in CScriptObject at 00007FE479A7EA00: out of memory
+20028: warning: Error running OnFrame script in CScriptObject at 00007FE47A5C0340: out of memory
+20029: warning: Error running OnFrame script in CScriptObject at 00007FE479634100: out of memory
+20030: warning: Error running OnFrame script in CScriptObject at 00007FE47A87F700: out of memory
+20031: warning: Error running OnFrame script in CScriptObject at 00007FE4773DAF80: out of memory
+20032: warning: Error running OnFrame script in CScriptObject at 00007FE478615E40: out of memory
+20033: warning: Error running OnFrame script in CScriptObject at 00007FE477799C00: out of memory
+20034: warning: Error running OnFrame script in CScriptObject at 00007FE476099C00: out of memory
+20035: warning: Error running OnFrame script in CScriptObject at 00007FE473CE3740: out of memory
+20036: warning: Error running OnFrame script in CScriptObject at 00007FE477DD1040: out of memory
+20037: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CCCC0: out of memory
+20038: warning: Error running OnFrame script in CScriptObject at 00007FE46C36D000: out of memory
+20039: warning: Error running OnFrame script in CScriptObject at 00007FE4780CD9C0: out of memory
+20040: warning: Error running OnFrame script in CScriptObject at 00007FE478125480: out of memory
+20041: warning: Error running OnFrame script in CScriptObject at 00007FE479612700: out of memory
+20042: warning: Error running OnFrame script in CScriptObject at 00007FE476AE5480: out of memory
+20043: warning: Error running OnFrame script in CScriptObject at 00007FE476C13740: out of memory
+20044: warning: Error running OnFrame script in CScriptObject at 00007FE476885480: out of memory
+20045: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7840: out of memory
+20046: warning: Error running OnFrame script in CScriptObject at 00007FE4777AB2C0: out of memory
+20047: warning: Error running OnFrame script in CScriptObject at 00007FE4734171C0: out of memory
+20048: warning: Error running OnFrame script in CScriptObject at 00007FE478F0BC80: out of memory
+20049: warning: Error running OnFrame script in CScriptObject at 00007FE478F0A900: out of memory
+20050: warning: Error running OnFrame script in CScriptObject at 00007FE4799B3740: out of memory
+20051: warning: Error running OnFrame script in CScriptObject at 00007FE47686F700: out of memory
+20052: warning: Error running OnFrame script in CScriptObject at 00007FE478601380: out of memory
+20053: warning: Error running OnFrame script in CScriptObject at 00007FE479A76180: out of memory
+20054: warning: Error running OnFrame script in CScriptObject at 00007FE4744AB940: out of memory
+20055: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8F00: out of memory
+20056: warning: Error running OnFrame script in CScriptObject at 00007FE4737E23C0: out of memory
+20057: warning: Error running OnFrame script in CScriptObject at 00007FE46C5409C0: out of memory
+20058: warning: Error running OnFrame script in CScriptObject at 00007FE479706180: out of memory
+20059: warning: Error running OnFrame script in CScriptObject at 00007FE4799DA900: out of memory
+20060: warning: Error running OnFrame script in CScriptObject at 00007FE47A6F16C0: out of memory
+20061: warning: Error running OnFrame script in CScriptObject at 00007FE479E6CCC0: out of memory
+20062: warning: Error running OnFrame script in CScriptObject at 00007FE477DDD9C0: out of memory
+20063: warning: Error running OnFrame script in CScriptObject at 00007FE47A603740: out of memory
+20064: warning: Error running OnFrame script in CScriptObject at 00007FE4785D8540: out of memory
+20065: warning: Error running OnFrame script in CScriptObject at 00007FE477788F00: out of memory
+20066: warning: Error running OnFrame script in CScriptObject at 00007FE473827EC0: out of memory
+20067: warning: Error running OnFrame script in CScriptObject at 00007FE4799C8F00: out of memory
+20068: warning: Error running OnFrame script in CScriptObject at 00007FE4773EAF80: out of memory
+20069: warning: Error running OnFrame script in CScriptObject at 00007FE4799CBFC0: out of memory
+20070: warning: Error running OnFrame script in CScriptObject at 00007FE478F00000: out of memory
+20071: warning: Error running OnFrame script in CScriptObject at 00007FE478EEEA00: out of memory
+20072: warning: Error running OnFrame script in CScriptObject at 00007FE478F009C0: out of memory
+20073: warning: Error running OnFrame script in CScriptObject at 00007FE46C513740: out of memory
+20074: warning: Error running OnFrame script in CScriptObject at 00007FE4760BF080: out of memory
+20075: warning: Error running OnFrame script in CScriptObject at 00007FE473EB1380: out of memory
+20076: warning: Error running OnFrame script in CScriptObject at 00007FE47662E380: out of memory
+20077: warning: Error running OnFrame script in CScriptObject at 00007FE479EAEA00: out of memory
+20078: warning: Error running OnFrame script in CScriptObject at 00007FE479E52D80: out of memory
+20079: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D9580: out of memory
+20080: warning: Error running OnFrame script in CScriptObject at 00007FE479721D40: out of memory
+20081: warning: Error running OnFrame script in CScriptObject at 00007FE475452A40: out of memory
+20082: warning: Error running OnFrame script in CScriptObject at 00007FE4744A98C0: out of memory
+20083: warning: Error running OnFrame script in CScriptObject at 00007FE4730EC300: out of memory
+20084: warning: Error running OnFrame script in CScriptObject at 00007FE47778D000: out of memory
+20085: warning: Error running OnFrame script in CScriptObject at 00007FE476C21D40: out of memory
+20086: warning: Error running OnFrame script in CScriptObject at 00007FE479613A80: out of memory
+20087: warning: Error running OnFrame script in CScriptObject at 00007FE47427BFC0: out of memory
+20088: warning: Error running OnFrame script in CScriptObject at 00007FE4796D1040: out of memory
+20089: warning: Error running OnFrame script in CScriptObject at 00007FE476C18BC0: out of memory
+20090: warning: Error running OnFrame script in CScriptObject at 00007FE477DC6E80: out of memory
+20091: warning: Error running OnFrame script in CScriptObject at 00007FE479EAC980: out of memory
+20092: warning: Error running OnFrame script in CScriptObject at 00007FE47645BC80: out of memory
+20093: warning: Error running OnFrame script in CScriptObject at 00007FE479946E80: out of memory
+20094: warning: Error running OnFrame script in CScriptObject at 00007FE477DC8540: out of memory
+20095: warning: Error running OnFrame script in CScriptObject at 00007FE479E52A40: out of memory
+20096: warning: Error running OnFrame script in CScriptObject at 00007FE478608200: out of memory
+20097: warning: Error running OnFrame script in CScriptObject at 00007FE476AEE380: out of memory
+20098: warning: Error running OnFrame script in CScriptObject at 00007FE477DC98C0: out of memory
+20099: warning: Error running OnFrame script in CScriptObject at 00007FE47646D000: out of memory
+20100: warning: Error running OnFrame script in CScriptObject at 00007FE474273A80: out of memory
+20101: warning: Error running OnFrame script in CScriptObject at 00007FE476464AC0: out of memory
+20102: warning: Error running OnFrame script in CScriptObject at 00007FE47A601380: out of memory
+20103: warning: Error running OnFrame script in CScriptObject at 00007FE477796B40: out of memory
+20104: warning: Error running OnFrame script in CScriptObject at 00007FE479E5B2C0: out of memory
+20105: warning: Error running OnFrame script in CScriptObject at 00007FE477DB0340: out of memory
+20106: warning: Error running OnFrame script in CScriptObject at 00007FE476C2C300: out of memory
+20107: warning: Error running OnFrame script in CScriptObject at 00007FE475E8D340: out of memory
+20108: warning: Error running OnFrame script in CScriptObject at 00007FE476AE8540: out of memory
+20109: warning: Error running OnFrame script in CScriptObject at 00007FE476474E00: out of memory
+20110: warning: Error running OnFrame script in CScriptObject at 00007FE479A8D680: out of memory
+20111: warning: Error running OnFrame script in CScriptObject at 00007FE474810000: out of memory
+20112: warning: Error running OnFrame script in CScriptObject at 00007FE479609240: out of memory
+20113: warning: Error running OnFrame script in CScriptObject at 00007FE47862BC80: out of memory
+20114: warning: Error running OnFrame script in CScriptObject at 00007FE4780DD340: out of memory
+20115: warning: Error running OnFrame script in CScriptObject at 00007FE478EE8540: out of memory
+20116: warning: Error running OnFrame script in CScriptObject at 00007FE4796F1D40: out of memory
+20117: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C1380: out of memory
+20118: warning: Error running OnFrame script in CScriptObject at 00007FE476476800: out of memory
+20119: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CED40: out of memory
+20120: warning: Error running OnFrame script in CScriptObject at 00007FE472F68540: out of memory
+20121: warning: Error running OnFrame script in CScriptObject at 00007FE47A5DD9C0: out of memory
+20122: warning: Error running OnFrame script in CScriptObject at 00007FE476C27EC0: out of memory
+20123: warning: Error running OnFrame script in CScriptObject at 00007FE4799CF700: out of memory
+20124: warning: Error running OnFrame script in CScriptObject at 00007FE4780223C0: out of memory
+20125: warning: Error running OnFrame script in CScriptObject at 00007FE478024AC0: out of memory
+20126: warning: Error running OnFrame script in CScriptObject at 00007FE479604E00: out of memory
+20127: warning: Error running OnFrame script in CScriptObject at 00007FE476C25B00: out of memory
+20128: warning: Error running OnFrame script in CScriptObject at 00007FE479EABFC0: out of memory
+20129: warning: Error running OnFrame script in CScriptObject at 00007FE476897840: out of memory
+20130: warning: Error running OnFrame script in CScriptObject at 00007FE476091040: out of memory
+20131: warning: Error running OnFrame script in CScriptObject at 00007FE478F04E00: out of memory
+20132: warning: Error running OnFrame script in CScriptObject at 00007FE47A5CA280: out of memory
+20133: warning: Error running OnFrame script in CScriptObject at 00007FE478629C00: out of memory
+20134: warning: Error running OnFrame script in CScriptObject at 00007FE47A5D09C0: out of memory
+20135: warning: Error running '/lua/ui/uimain.lua:UpdateDisconnectDialog': out of memory
+20136: warning: Error running OnUpdateCursor script in CScriptObject at 00007FE46AE06800: out of memory
+20137: warning: Error running OnFrame script in CScriptObject at 00007FE46C6A30C0: out of memory
+20138: warning: Error running OnFrame script in CScriptObject at 00007FE46BFB0B40: out of memory
+20139: warning: Error running OnFrame script in CScriptObject at 00007FE46C0FD800: out of memory
+20140: warning: Error running OnFrame script in CScriptObject at 00007FE471CCE100: out of memory
+20141: warning: Error running OnFrame script in CScriptObject at 00007FE46C698B80: out of memory
+20142: warning: Error running OnFrame script in CScriptObject at 00007FE4739921C0: out of memory
+20143: warning: Error running OnFrame script in CScriptObject at 00007FE4745E0D80: out of memory
+20144: warning: Error running OnFrame script in CScriptObject at 00007FE473930240: out of memory
+20145: warning: Error running OnFrame script in CScriptObject at 00007FE46C6D21C0: out of memory
+20146: warning: Error running OnFrame script in CScriptObject at 00007FE472707500: out of memory
+20147: warning: Error running OnFrame script in CScriptObject at 00007FE473969D80: out of memory
+20148: warning: Error running OnFrame script in CScriptObject at 00007FE4755084C0: out of memory
+20149: warning: Error running OnFrame script in CScriptObject at 00007FE4759C0480: out of memory
+20150: warning: Error running OnFrame script in CScriptObject at 00007FE4759B9FC0: out of memory
+20151: warning: Error running OnFrame script in CScriptObject at 00007FE475997E00: out of memory
+20152: warning: Error running OnFrame script in CScriptObject at 00007FE4766A8940: out of memory
+20153: warning: Error running OnFrame script in CScriptObject at 00007FE477613840: out of memory
+20154: warning: Error running OnFrame script in CScriptObject at 00007FE4766E7080: out of memory
+20155: warning: Error running OnFrame script in CScriptObject at 00007FE478C40000: out of memory
+20156: warning: Error running OnFrame script in CScriptObject at 00007FE474DB4380: out of memory
+20157: warning: Error running OnFrame script in CScriptObject at 00007FE4787E4140: out of memory
+20158: warning: Error running OnFrame script in CScriptObject at 00007FE46C68ED40: out of memory
+20159: warning: Error running OnFrame script in CScriptObject at 00007FE46C6157C0: out of memory
+20160: warning: Error running OnFrame script in CScriptObject at 00007FE46C5C2D80: out of memory
+20161: warning: Error running OnFrame script in CScriptObject at 00007FE46C7364C0: out of memory
+20162: warning: Error running OnFrame script in CScriptObject at 00007FE46C735140: out of memory
+20163: warning: Error running OnFrame script in CScriptObject at 00007FE46C6ADD00: out of memory
+20164: warning: Error running OnFrame script in CScriptObject at 00007FE46C6AF080: out of memory
+20165: warning: Error running OnFrame script in CScriptObject at 00007FE46C4816C0: out of memory
+20166: warning: Error running OnFrame script in CScriptObject at 00007FE46C301380: out of memory
+20167: warning: Error running OnFrame script in CScriptObject at 00007FE46C374780: out of memory
+20168: warning: Error running OnFrame script in CScriptObject at 00007FE473C0E380: out of memory
+20169: warning: Error running OnFrame script in CScriptObject at 00007FE4730E09C0: out of memory
+20170: warning: Error running OnFrame script in CScriptObject at 00007FE4737B4AC0: out of memory
+20171: warning: Error running OnFrame script in CScriptObject at 00007FE473EB8F00: out of memory
+20172: warning: Error running OnFrame script in CScriptObject at 00007FE473823740: out of memory
+20173: warning: Error running OnFrame script in CScriptObject at 00007FE47420C980: out of memory
+20174: warning: Error running OnFrame script in CScriptObject at 00007FE473822A40: out of memory
+20175: warning: Error running OnFrame script in CScriptObject at 00007FE46C345E40: out of memory
+20176: warning: Error running OnFrame script in CScriptObject at 00007FE4744AD340: out of memory
+20177: warning: Error running OnFrame script in CScriptObject at 00007FE46C31D680: out of memory
+20178: warning: Error running OnFrame script in CScriptObject at 00007FE46C7BAF80: out of memory
+20179: warning: Error running OnFrame script in CScriptObject at 00007FE473C0B2C0: out of memory
+20180: warning: Error running OnFrame script in CScriptObject at 00007FE474269F40: out of memory
+20181: warning: Error running OnFrame script in CScriptObject at 00007FE4754564C0: out of memory
+20182: warning: Error running OnFrame script in CScriptObject at 00007FE475614440: out of memory
+20183: warning: Error running OnFrame script in CScriptObject at 00007FE473846800: out of memory
+20184: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C7EC0: out of memory
+20185: warning: Error running OnFrame script in CScriptObject at 00007FE47426CCC0: out of memory
+20186: warning: Error running OnFrame script in CScriptObject at 00007FE474805E40: out of memory
+20187: warning: Error running OnFrame script in CScriptObject at 00007FE46C31F3C0: out of memory
+20188: warning: Error running OnFrame script in CScriptObject at 00007FE47481CCC0: out of memory
+20189: warning: Error running OnFrame script in CScriptObject at 00007FE47646E380: out of memory
+20190: warning: Error running OnFrame script in CScriptObject at 00007FE474B14780: out of memory
+20191: warning: Error running OnFrame script in CScriptObject at 00007FE476098880: out of memory
+20192: warning: Error running OnFrame script in CScriptObject at 00007FE4752DC300: out of memory
+20193: warning: Error running OnFrame script in CScriptObject at 00007FE47663AC40: out of memory
+20194: warning: Error running OnFrame script in CScriptObject at 00007FE476466180: out of memory
+20195: warning: Error running OnFrame script in CScriptObject at 00007FE475B01D40: out of memory
+20196: warning: Error running OnFrame script in CScriptObject at 00007FE473CDAC40: out of memory
+20197: warning: Error running OnFrame script in CScriptObject at 00007FE46C549F40: out of memory
+20198: warning: Error running OnFrame script in CScriptObject at 00007FE475D47500: out of memory
+20199: warning: Error running OnFrame script in CScriptObject at 00007FE476861A00: out of memory
+20200: warning: Error running OnFrame script in CScriptObject at 00007FE46C54EA00: out of memory
+20201: warning: Error running OnFrame script in CScriptObject at 00007FE476884E00: out of memory
+20202: warning: Error running OnFrame script in CScriptObject at 00007FE475D4D000: out of memory
+20203: warning: Error running OnFrame script in CScriptObject at 00007FE4760BA280: out of memory
+20204: warning: Error running OnFrame script in CScriptObject at 00007FE476B2E380: out of memory
+20205: warning: Error running OnFrame script in CScriptObject at 00007FE476336800: out of memory
+20206: warning: Error running OnFrame script in CScriptObject at 00007FE4773E7B80: out of memory
+20207: warning: Error running OnFrame script in CScriptObject at 00007FE476B24780: out of memory
+20208: warning: Error running OnFrame script in CScriptObject at 00007FE473828BC0: out of memory
+20209: warning: Error running OnFrame script in CScriptObject at 00007FE475D5C300: out of memory
+20210: warning: Error running OnFrame script in CScriptObject at 00007FE4773D0340: out of memory
+20211: warning: Error running OnFrame script in CScriptObject at 00007FE46C70CCC0: out of memory
+20212: warning: Error running OnFrame script in CScriptObject at 00007FE477DBBC80: out of memory
+20213: warning: Error running OnFrame script in CScriptObject at 00007FE477DDE6C0: out of memory
+20214: warning: Error running OnFrame script in CScriptObject at 00007FE47802F3C0: out of memory
+20215: warning: Error running OnFrame script in CScriptObject at 00007FE4773E6B40: out of memory
+20216: warning: Error running OnFrame script in CScriptObject at 00007FE476C17840: out of memory
+20217: warning: Error running OnFrame script in CScriptObject at 00007FE477DCE6C0: out of memory
+20218: warning: Error running OnFrame script in CScriptObject at 00007FE4737B1040: out of memory
+20219: warning: Error running OnFrame script in CScriptObject at 00007FE4760A4100: out of memory
+20220: warning: Error running OnFrame script in CScriptObject at 00007FE4737BC980: out of memory
+20221: warning: Error running OnFrame script in CScriptObject at 00007FE476ABF080: out of memory
+20222: warning: Error running OnFrame script in CScriptObject at 00007FE478EE4E00: out of memory
+20223: warning: Error running OnFrame script in CScriptObject at 00007FE4752D71C0: out of memory
+20224: warning: Error running OnFrame script in CScriptObject at 00007FE47960D680: out of memory
+20225: warning: Error running OnFrame script in CScriptObject at 00007FE47971D340: out of memory
+20226: warning: Error running OnFrame script in CScriptObject at 00007FE4796FE6C0: out of memory
+20227: warning: Error running OnFrame script in CScriptObject at 00007FE4737B2A40: out of memory
+20228: warning: Error running OnFrame script in CScriptObject at 00007FE479944E00: out of memory
+20229: warning: Error running OnFrame script in CScriptObject at 00007FE4799DDD00: out of memory
+20230: warning: Error running OnFrame script in CScriptObject at 00007FE479E98540: out of memory
+20231: warning: Error running OnFrame script in CScriptObject at 00007FE479E54E00: out of memory
+20232: warning: Error running OnFrame script in CScriptObject at 00007FE4737E6E80: out of memory
+20233: warning: Error running OnFrame script in CScriptObject at 00007FE4780D0340: out of memory
+20234: warning: Error running OnFrame script in CScriptObject at 00007FE478607EC0: out of memory
+20235: warning: Error running OnFrame script in CScriptObject at 00007FE472F62700: out of memory
+20236: warning: Error running OnFrame script in CScriptObject at 00007FE47633F700: out of memory
+20237: warning: Error running OnFrame script in CScriptObject at 00007FE478604E00: out of memory
+20238: warning: Error running OnFrame script in CScriptObject at 00007FE46C738BC0: out of memory
+20239: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C0D00: out of memory
+20240: warning: Error running OnFrame script in CScriptObject at 00007FE47688C640: out of memory
+20241: warning: Error running OnFrame script in CScriptObject at 00007FE4777A7500: out of memory
+20242: warning: Error running OnFrame script in CScriptObject at 00007FE47687D000: out of memory
+20243: warning: Error running OnFrame script in CScriptObject at 00007FE4796730C0: out of memory
+20244: warning: Error running OnFrame script in CScriptObject at 00007FE477DD8200: out of memory
+20245: warning: Error running OnFrame script in CScriptObject at 00007FE479635140: out of memory
+20246: warning: Error running OnFrame script in CScriptObject at 00007FE47A60D9C0: out of memory
+20247: warning: Error running OnFrame script in CScriptObject at 00007FE47963CCC0: out of memory
+20248: warning: Error running OnFrame script in CScriptObject at 00007FE4744B4780: out of memory
+20249: warning: Error running OnFrame script in CScriptObject at 00007FE477751380: out of memory
+20250: warning: Error running OnFrame script in CScriptObject at 00007FE476C09240: out of memory
+20251: warning: Error running OnFrame script in CScriptObject at 00007FE47A875140: out of memory
+20252: warning: Error running OnFrame script in CScriptObject at 00007FE47A6ED680: out of memory
+20253: warning: Error running OnFrame script in CScriptObject at 00007FE46C3C9F40: out of memory
+20254: warning: Error running OnFrame script in CScriptObject at 00007FE47A8C6800: out of memory
+20255: warning: Error running OnFrame script in CScriptObject at 00007FE479E93DC0: out of memory
+20256: warning: Error running OnFrame script in CScriptObject at 00007FE479614100: out of memory
+20257: warning: Error running OnFrame script in CScriptObject at 00007FE47647A900: out of memory
+20258: warning: Error running OnFrame script in CScriptObject at 00007FE47A8330C0: out of memory
+20259: warning: Error running OnFrame script in CScriptObject at 00007FE47861F3C0: out of memory
+20260: warning: Error running OnFrame script in CScriptObject at 00007FE475603DC0: out of memory
+20261: warning: Error running OnFrame script in CScriptObject at 00007FE47688F700: out of memory
+20262: warning: Error running OnFrame script in CScriptObject at 00007FE47A6E4440: out of memory
+20263: warning: Error running OnFrame script in CScriptObject at 00007FE473C057C0: out of memory
+20264: warning: Error running OnFrame script in CScriptObject at 00007FE478F02700: out of memory
+20265: warning: Error running OnFrame script in CScriptObject at 00007FE4785D16C0: out of memory
+20266: warning: Error running OnFrame script in CScriptObject at 00007FE46C380340: out of memory
+20267: warning: Error running OnFrame script in CScriptObject at 00007FE478F04100: out of memory
+20268: warning: Error running OnFrame script in CScriptObject at 00007FE479E6C980: out of memory
+20269: warning: Error running OnFrame script in CScriptObject at 00007FE479E99F40: out of memory
+20270: warning: Error running OnFrame script in CScriptObject at 00007FE4773E9F40: out of memory
+20271: warning: Error running OnFrame script in CScriptObject at 00007FE46C54A900: out of memory
+20272: warning: Error running OnFrame script in CScriptObject at 00007FE479A7EA00: out of memory
+20273: warning: Error running OnFrame script in CScriptObject at 00007FE47A5C0340: out of memory
+20274: warning: Error running OnFrame script in CScriptObject at 00007FE479634100: out of memory
+20275: warning: Error running OnFrame script in CScriptObject at 00007FE47A87F700: out of memory
+20276: warning: Error running OnFrame script in CScriptObject at 00007FE4773DAF80: out of memory
+20277: warning: Error running OnFrame script in CScriptObject at 00007FE478615E40: out of memory
+20278: warning: Error running OnFrame script in CScriptObject at 00007FE477799C00: out of memory
+20279: warning: Error running OnFrame script in CScriptObject at 00007FE476099C00: out of memory
+20280: warning: Error running OnFrame script in CScriptObject at 00007FE473CE3740: out of memory
+20281: warning: Error in lua: out of memory
+20283: warning: Error running OnStopBuild script in Entity urb0103 at 000001E721D42D40: out of memory
+20284: warning: Error in lua: out of memory
+20285: warning: Unhandled error -- aborting thread: out of Lua memory while creating a simulation entity
+20286: warning: Error running lua script: out of memory
+20287: warning: Error running lua script: out of memory
+20288: warning: Error running lua script: out of memory
+20289: warning: Error running lua script: out of memory
+20290: warning: Error running lua script: out of memory
+20291: warning: Error running lua script: out of memory
+20292: warning: Error running lua script: out of memory
+20293: warning: Error running lua script: out of memory
+20294: warning: Error running lua script: out of memory
+20295: warning: Error running lua script: out of memory
+20296: warning: Error running lua script: out of memory
+20297: warning: Error running lua script: out of memory
+20298: warning: Error running lua script: out of memory
+20299: warning: Error in lua: out of memory
+20300: warning: Error in lua: out of memory
+20301: warning: Error in lua: out of memory
+20302: warning: Error in lua: out of memory
+20303: warning: Error in lua: out of memory
+20304: warning: Error in lua: out of memory
+20305: warning: Error in lua: out of memory
+20306: warning: Error in lua: out of memory
+20307: warning: Error in lua: out of memory
+20308: warning: Error in lua: out of memory
+20309: warning: Error in lua: out of memory
+20310: warning: Error in lua: out of memory
+20311: warning: Error in lua: out of memory
+20312: warning: Error in lua: out of memory
+20313: warning: Error in lua: out of memory
+20314: warning: Error in lua: out of memory
+20315: warning: Error in lua: out of memory
+20316: warning: Error in lua: out of memory
+20317: warning: Error in lua: out of memory
+20318: warning: Error in lua: out of memory
+20319: warning: Error in lua: out of memory
+20320: warning: Error in lua: out of memory
+20321: warning: Error in lua: out of memory
+20323: warning: Error in lua: out of memory
+20325: warning: Error in lua: out of memory
+20326: warning: Error in lua: out of memory
+20327: warning: Error in lua: out of memory
+20328: warning: Error in lua: out of memory
+20329: warning: Error in lua: out of memory
+20330: warning: Error in lua: out of memory
+20331: warning: Error in lua: out of memory
+20332: warning: Error in lua: out of memory
+20333: warning: Error in lua: out of memory
+20334: warning: Error in lua: out of memory
+20335: warning: Error in lua: out of memory
+20336: warning: Error in lua: out of memory
+20337: warning: Error in lua: out of memory
+20338: warning: Error in lua: out of memory
+20339: warning: Error in lua: out of memory
+20340: warning: Error in lua: out of memory
+20341: warning: Error in lua: out of memory
+20342: warning: Error in lua: out of memory
+20343: warning: Error in lua: out of memory
+20344: warning: Error in lua: out of memory
+20345: warning: Error in lua: out of memory
+20346: warning: Error in lua: out of memory
+20348: warning: Error in lua: out of memory
+20349: warning: Error in lua: out of memory
+20350: warning: Error in lua: out of memory
+20352: warning: Error in lua: out of memory
+20354: warning: Error in lua: out of memory
+20356: warning: Error in lua: out of memory
+20358: warning: Error in lua: out of memory
+20360: warning: Error in lua: out of memory
+20362: warning: Error in lua: out of memory
+20364: warning: Error in lua: out of memory
+20366: warning: Error running OnImpact script in Entity /projectiles/aaafizz01/aaafizz01_proj.bp at 00007FE472A9F000: out of memory
+20367: warning: Error running OnImpact script in Entity /projectiles/saaolarisaaartillery03/saaolarisaaartillery03_proj.bp at 00007FE472475800: out of memory
+20368: warning: Error running lua command: out of memory
+20369: warning: Error running OnHealthChanged script in Entity xsa0303 at 000001E808FF6700: out of memory
+20370: warning: Error in lua: out of memory
+20371: warning: Error in lua: out of memory
+20372: warning: Error in lua: out of memory
+20373: warning: Error in lua: out of memory
+20374: warning: Error in lua: out of memory
+20375: warning: Error in lua: out of memory
+20376: warning: Error in lua: out of memory
+20377: warning: Error in lua: out of memory
+20378: warning: Error in lua: out of memory
+20379: warning: Error in lua: out of memory
+20380: warning: Error in lua: out of memory
+20381: warning: Error in lua: out of memory
+20382: warning: Error in lua: out of memory
+20383: warning: Error in lua: out of memory
+20384: warning: Error in lua: out of memory
+20385: warning: Error in lua: out of memory
+20386: warning: Error in lua: out of memory
+20387: warning: Error in lua: out of memory
+20388: warning: Error in lua: out of memory
+20389: warning: Error in lua: out of memory
+20390: warning: Error in lua: out of memory
+20391: warning: Error in lua: out of memory
+20392: warning: Error in lua: out of memory
+20393: warning: Error in lua: out of memory
+20394: warning: Error in lua: out of memory
+20395: warning: Error in lua: out of memory
+20396: warning: Error in lua: out of memory
+20397: warning: Error in lua: out of memory
+20398: warning: Error in lua: out of memory
+20399: warning: Error in lua: out of memory
+20400: warning: Error in lua: out of memory
+20401: warning: Error in lua: out of memory
+20402: warning: Error in lua: out of memory
+20403: warning: Error in lua: out of memory
+20404: warning: Error in lua: out of memory
+20405: warning: Error in lua: out of memory
+20406: warning: Error in lua: out of memory
+20407: warning: Error in lua: out of memory
+20408: warning: Error in lua: out of memory
+20409: warning: Error in lua: out of memory
+20410: warning: Error in lua: out of memory
+20412: warning: Error in lua: out of memory
+20413: warning: Error in lua: out of memory
+20414: warning: Error in lua: out of memory
+20415: warning: Error in lua: out of memory
+20416: warning: Error in lua: out of memory
+20417: warning: Error running OnAnimCollision script in Entity ual0401 at 000001E7FF2C6C10: out of memory
+20418: warning: Error in lua: out of memory
+20420: warning: Error in lua: out of memory
+20422: warning: Error in lua: out of memory
+20424: warning: Error in lua: out of memory
+20426: warning: Error in lua: out of memory
+20428: warning: Error in lua: out of memory
+20430: warning: Error in lua: out of memory
+20432: warning: Error in lua: out of memory
+20434: warning: Error in lua: out of memory
+20436: warning: Error in lua: out of memory
+20438: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE471BBC000: out of memory
+20439: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE4724D7800: out of memory
+20440: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE476D13800: out of memory
+20441: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE472A90000: out of memory
+20442: warning: Error running OnImpact script in Entity /projectiles/taamissileflayer01/taamissileflayer01_proj.bp at 00007FE4758F2800: out of memory
+20443: warning: Error running OnImpact script in Entity /projectiles/taamissileflayer01/taamissileflayer01_proj.bp at 00007FE478305000: out of memory
+20444: warning: Error running lua command: out of memory
+20445: warning: Error running OnHealthChanged script in Entity xal0203 at 000001E80AB24770: out of memory
+20446: warning: Error in lua: out of memory
+20447: warning: Unhandled error -- aborting thread: out of Lua memory while creating a simulation entity
+20448: warning: Error in lua: out of memory
+20449: warning: Error in lua: out of memory
+20450: warning: Error in lua: out of memory
+20451: warning: Error in lua: out of memory
+20452: warning: Error in lua: out of memory
+20453: warning: Error in lua: out of memory
+20454: warning: Error in lua: out of memory
+20455: warning: Error running lua script: out of memory
+20456: warning: Error running lua script: out of memory
+20457: warning: Error running lua script: out of memory
+20458: warning: Error in lua: out of memory
+20459: warning: Error in lua: out of memory
+20460: warning: Error in lua: out of memory
+20461: warning: Error in lua: out of memory
+20462: warning: Error in lua: out of memory
+20463: warning: Unhandled error -- aborting thread: out of Lua memory while creating a simulation entity
+20464: warning: Error in lua: out of memory
+20465: warning: Error in lua: out of memory
+20466: warning: Error in lua: out of memory
+20467: warning: Error in lua: out of memory
+20468: warning: Error in lua: out of memory
+20469: warning: Error in lua: out of memory
+20470: warning: Error in lua: out of memory
+20471: warning: Error in lua: out of memory
+20472: warning: Error in lua: out of memory
+20473: warning: Error in lua: out of memory
+20474: warning: Error in lua: out of memory
+20475: warning: Error in lua: out of memory
+20476: warning: Error in lua: out of memory
+20477: warning: Error in lua: out of memory
+20478: warning: Error in lua: out of memory
+20479: warning: Error in lua: out of memory
+20480: warning: Error in lua: out of memory
+20481: warning: Error in lua: out of memory
+20482: warning: Error in lua: out of memory
+20483: warning: Error in lua: out of memory
+20484: warning: Error in lua: out of memory
+20485: warning: Error in lua: out of memory
+20486: warning: Error in lua: out of memory
+20487: warning: Error in lua: out of memory
+20488: warning: Error in lua: out of memory
+20489: warning: Error in lua: out of memory
+20491: warning: Error in lua: out of memory
+20492: warning: Error in lua: out of memory
+20493: warning: Error in lua: out of memory
+20494: warning: Error in lua: out of memory
+20495: warning: Error in lua: out of memory
+20496: warning: Error in lua: out of memory
+20497: warning: Error in lua: out of memory
+20498: warning: Error in lua: out of memory
+20499: warning: Error in lua: out of memory
+20501: warning: Error in lua: out of memory
+20502: warning: Error in lua: out of memory
+20503: warning: Error in lua: out of memory
+20504: warning: Error in lua: out of memory
+20505: warning: Error in lua: out of memory
+20506: warning: Error in lua: out of memory
+20507: warning: Error in lua: out of memory
+20508: warning: Error in lua: out of memory
+20509: warning: Error in lua: out of memory
+20511: warning: Error in lua: out of memory
+20513: warning: Error running lua script: out of memory
+20514: warning: Error in lua: out of memory
+20516: warning: Error in lua: out of memory
+20518: warning: Error in lua: out of memory
+20520: warning: Error in lua: out of memory
+20522: warning: Error in lua: out of memory
+20524: warning: Error in lua: out of memory
+20526: warning: Error in lua: out of memory
+20528: warning: Error in lua: out of memory
+20530: warning: Error in lua: out of memory
+20532: warning: Error in lua: out of memory
+20534: warning: Error in lua: out of memory
+20536: warning: Error in lua: out of memory
+20538: warning: Error running OnStartTracking script in CScriptObject at 00007FE474DB0B60: out of memory
+20539: warning: Error in lua: out of memory
+20541: warning: Error in lua: out of memory
+20543: warning: Error in lua: out of memory
+20545: warning: Error running OnImpact script in Entity /projectiles/aaafizz01/aaafizz01_proj.bp at 00007FE472A9F000: out of memory
+20546: warning: Error running OnImpact script in Entity /projectiles/saaolarisaaartillery03/saaolarisaaartillery03_proj.bp at 00007FE472475800: out of memory
+20547: warning: Error running OnImpact script in Entity /projectiles/saalosaareautocannon04/saalosaareautocannon04_proj.bp at 00007FE470AA9000: out of memory
+20548: warning: Error running lua command: out of memory
+20549: warning: Error in lua: out of memory
+20550: warning: Error in lua: out of memory
+20551: warning: Error in lua: out of memory
+20552: warning: Error in lua: out of memory
+20553: warning: Error in lua: out of memory
+20554: warning: Error in lua: out of memory
+20555: warning: Error in lua: out of memory
+20556: warning: Error in lua: out of memory
+20557: warning: Error in lua: out of memory
+20558: warning: Error in lua: out of memory
+20559: warning: Error in lua: out of memory
+20560: warning: Error in lua: out of memory
+20561: warning: Error running lua script: out of memory
+20562: warning: Error in lua: out of memory
+20563: warning: Error in lua: out of memory
+20564: warning: Error in lua: out of memory
+20566: warning: Error in lua: out of memory
+20567: warning: Error in lua: out of memory
+20568: warning: Error in lua: out of memory
+20569: warning: Error in lua: out of memory
+20570: warning: Error in lua: out of memory
+20571: warning: Error in lua: out of memory
+20572: warning: Error in lua: out of memory
+20573: warning: Error in lua: out of memory
+20574: warning: Error in lua: out of memory
+20575: warning: Error in lua: out of memory
+20576: warning: Error in lua: out of memory
+20577: warning: Error in lua: out of memory
+20578: warning: Error in lua: out of memory
+20579: warning: Error in lua: out of memory
+20580: warning: Error in lua: out of memory
+20581: warning: Error in lua: out of memory
+20582: warning: Error in lua: out of memory
+20583: warning: Error in lua: out of memory
+20584: warning: Error in lua: out of memory
+20585: warning: Error in lua: out of memory
+20586: warning: Error in lua: out of memory
+20587: warning: Error in lua: out of memory
+20588: warning: Error in lua: out of memory
+20589: warning: Error in lua: out of memory
+20590: warning: Error in lua: out of memory
+20591: warning: Error in lua: out of memory
+20592: warning: Error in lua: out of memory
+20593: warning: Error in lua: out of memory
+20594: warning: Error in lua: out of memory
+20595: warning: Error in lua: out of memory
+20596: warning: Error in lua: out of memory
+20597: warning: Error in lua: out of memory
+20599: warning: Error running lua script: out of memory
+20600: warning: Error in lua: out of memory
+20601: warning: Error in lua: out of memory
+20603: warning: Error in lua: out of memory
+20605: warning: Error in lua: out of memory
+20607: warning: Error in lua: out of memory
+20609: warning: Error in lua: out of memory
+20611: warning: Error in lua: out of memory
+20613: warning: Error in lua: out of memory
+20615: warning: Error in lua: out of memory
+20617: warning: Error in lua: out of memory
+20619: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE471BBC000: out of memory
+20620: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE4724D7800: out of memory
+20621: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE476D13800: out of memory
+20622: warning: Error running OnImpact script in Entity /projectiles/caaautocannon01/caaautocannon01_proj.bp at 00007FE472A90000: out of memory
+20623: warning: Error running OnImpact script in Entity /projectiles/taamissileflayer01/taamissileflayer01_proj.bp at 00007FE472790000: out of memory
+20624: warning: Error running lua command: out of memory
+20625: info: Sim crashed hard in DoSimBeat(): out of memory
+20626: info: CRASH: EXCEPTION_BREAKPOINT (0x80000003) at address 00007FF6A32AFEE1
+20627: info: CRASH: fault is main_x64.exe+0xAFFEE1 (module base 00007FF6A27B0000)
+20628: info: CRASH callstack: 9 frames
+20629: info: CRASH   	gpg::Die + 113 bytes (%USER_PROFILE%\Documents\ChatGPT\faf-re\src\gpg\core\utils\Global.cpp(1970) + 0 bytes)
+20631: info: CRASH   	WinMain + 3125 bytes (%USER_PROFILE%\Documents\ChatGPT\faf-re\src\moho\app\WinMain.cpp(628) + 28 bytes)
+20633: info: CRASH   	_CallSettingFrame + 31 bytes (D:\a\_work\1\s\src\vctools\crt\vcruntime\src\eh\amd64\handlers.asm(49) + 1 bytes)
+20635: info: CRASH   	__FrameHandler3::CxxCallCatchBlock + 236 bytes (D:\a\_work\1\s\src\vctools\crt\vcruntime\src\eh\frame.cpp(1567) + 18 bytes)
+20637: info: CRASH   	RtlCaptureContext2 + 1189 bytes ((Unknown)(0) + 0 bytes)
+20639: info: CRASH   	WinMain + 1953 bytes (%USER_PROFILE%\Documents\ChatGPT\faf-re\src\moho\app\WinMain.cpp(615) + 11 bytes)
+20641: info: CRASH   	__scrt_common_main_seh + 261 bytes (D:\a\_work\1\s\src\vctools\crt\vcstartup\src\startup\exe_common.inl(288) + 32 bytes)
+20643: info: CRASH   	BaseThreadInitThunk + 22 bytes ((Unknown)(0) + 0 bytes)
+20645: info: CRASH   	RtlUserThreadStart + 43 bytes ((Unknown)(0) + 0 bytes)
+20647: info: CRASH   frame[0] = 00007FF6A32AFEE1
+20648: info: CRASH   frame[1] = 00007FF6A32AD525
+20649: info: CRASH   frame[2] = 00007FF6A3A04AAF
+20650: info: CRASH   frame[3] = 00007FF6A39F8ED0
+20651: info: CRASH   frame[4] = 00007FFD319D71E5
+20652: info: CRASH   frame[5] = 00007FF6A32AD091
+20653: info: CRASH   frame[6] = 00007FF6A3A05D49
+20654: info: CRASH   frame[7] = 00007FFD2FA9DDA6
+20655: info: CRASH   frame[8] = 00007FFD31979C5B
