@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Arrange (src/editor/tools/EdArrange.cpp): a selection's places aligned, distributed, on a circle, snapped, mirrored.
 
 #include "editor/tools/EdArrange.h"
@@ -11,11 +13,11 @@
 
 namespace
 {
-  using faf::editor::Arrange;
-  using faf::editor::ArrangeFromId;
-  using faf::editor::ArrangeId;
-  using faf::editor::ArrangeOp;
-  using faf::editor::ArrangePlaces;
+  using scfa::editor::Arrange;
+  using scfa::editor::ArrangeFromId;
+  using scfa::editor::ArrangeId;
+  using scfa::editor::ArrangeOp;
+  using scfa::editor::ArrangePlaces;
 
   constexpr float kPi = 3.14159265358979f;
 

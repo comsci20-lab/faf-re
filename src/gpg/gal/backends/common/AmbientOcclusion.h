@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -188,8 +190,8 @@ cbuffer AoConstants : register(b0)
 #ifdef __spirv__
 [[vk::binding(10, 0)]]
 #endif
-Texture2D<float> faf_depth : register(t6);
-Texture2D<float2> faf_ao : register(t4);
+Texture2D<float> scfa_depth : register(t6);
+Texture2D<float2> scfa_ao : register(t4);
 
 struct AoVertex { float4 position : SV_Position; float2 uv : TEXCOORD0; };
 AoVertex AoVS(uint id : SV_VertexID)
@@ -218,12 +220,12 @@ float AoViewZ(float depth) { return uProj.w / (depth - uProj.z); }
 
 int2 AoClampToRect(int2 p) { return clamp(p, int2(uRect.xy), int2(uRect.xy + uRect.zw) - 1); }
 
-float AoDepthAt(int2 p) { return faf_depth.Load(int3(AoClampToRect(p), 0)); }
+float AoDepthAt(int2 p) { return scfa_depth.Load(int3(AoClampToRect(p), 0)); }
 
 // Depth buffer value at a back buffer pixel; the sky (depth 1) and anything outside the rectangle read as the nearest valid pixel / far.
 float AoViewZAt(int2 p)
 {
-    float d = faf_depth.Load(int3(AoClampToRect(p), 0));
+    float d = scfa_depth.Load(int3(AoClampToRect(p), 0));
     return d >= 0.99999 ? 1.0e5 : AoViewZ(d);
 }
 
@@ -260,7 +262,7 @@ float2 AoComputePS(AoVertex v) : SV_Target0
 {
     int2 aoPixel = AoPixel(v.position);
     int2 p = int2(float2(aoPixel) * uSize.x);
-    float d = faf_depth.Load(int3(AoClampToRect(p), 0));
+    float d = scfa_depth.Load(int3(AoClampToRect(p), 0));
     if (d >= 0.99999)
         return float2(AO_OPEN, 1.0);
     float z = AoViewZ(d);
@@ -380,8 +382,8 @@ void AoWideTaps(int2 centre, int2 direction, float centreZ, float centreAo, inou
     [unroll] for (int j = 1; j <= 3; j++)
     {
         int offset = (int)round(spacing * float(j));
-        float2 tapA = faf_ao.Load(int3(clamp(centre + direction * offset, lo, hi), 0));
-        float2 tapB = faf_ao.Load(int3(clamp(centre - direction * offset, lo, hi), 0));
+        float2 tapA = scfa_ao.Load(int3(clamp(centre + direction * offset, lo, hi), 0));
+        float2 tapB = scfa_ao.Load(int3(clamp(centre - direction * offset, lo, hi), 0));
         float bend = abs(centreZ / max(tapA.y, 1.0e-4) + centreZ / max(tapB.y, 1.0e-4) - 2.0) * focal / float(offset);
         float valid = saturate(1.0 - bend / uShape.x);
         float wA = valid * saturate(1.0 - abs(tapA.x - centreAo) * AO_SMOOTH_RANGE_GAIN);
@@ -402,7 +404,7 @@ float2 AoBlurAt(int2 centre, int2 direction, float centreZ)
     int2 hi = int2(uAoRect.zw);
     [unroll] for (int i = -2; i <= 2; i++)
     {
-        float2 tap = faf_ao.Load(int3(clamp(centre + direction * i, lo, hi), 0));
+        float2 tap = scfa_ao.Load(int3(clamp(centre + direction * i, lo, hi), 0));
         float w = (i == -2 || i == 2) ? 0.5 : 1.0;
         float relative = abs(tap.y - centreZ) / (centreZ + 0.002);
         w *= saturate(1.0 - relative * uBlur.z);
@@ -420,7 +422,7 @@ float2 AoBlurAt(int2 centre, int2 direction, float centreZ)
 float2 AoWidePS(AoVertex v) : SV_Target0
 {
     int2 aoPixel = clamp(AoPixel(v.position), int2(uAoRect.xy), int2(uAoRect.zw));
-    float2 centre = faf_ao.Load(int3(aoPixel, 0));
+    float2 centre = scfa_ao.Load(int3(aoPixel, 0));
     if (centre.y >= 0.99999)
         return float2(AO_OPEN, 1.0);
     float sum = centre.x;
@@ -432,7 +434,7 @@ float2 AoWidePS(AoVertex v) : SV_Target0
 float2 AoBlurPS(AoVertex v) : SV_Target0
 {
     int2 aoPixel = AoPixel(v.position);
-    float2 centre = faf_ao.Load(int3(clamp(aoPixel, int2(uAoRect.xy), int2(uAoRect.zw)), 0));
+    float2 centre = scfa_ao.Load(int3(clamp(aoPixel, int2(uAoRect.xy), int2(uAoRect.zw)), 0));
     if (centre.y >= 0.99999)
         return float2(AO_OPEN, 1.0);
     return AoBlurAt(aoPixel, int2(uBlur.xy), centre.y);
@@ -441,7 +443,7 @@ float2 AoBlurPS(AoVertex v) : SV_Target0
 float4 AoCompositePS(AoVertex v) : SV_Target0
 {
     int2 pixel = AoPixel(v.position);
-    float d = faf_depth.Load(int3(AoClampToRect(pixel), 0));
+    float d = scfa_depth.Load(int3(AoClampToRect(pixel), 0));
     if (d >= 0.99999)
         return float4(0, 0, 0, 0);
     float zNorm = saturate(AoViewZ(d) * uSize.y);

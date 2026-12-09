@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -16,5 +18,5 @@ namespace moho
    */
   enum ECommandEvent : std::int32_t;
 
-  FAF_LAYOUT_ASSERT(sizeof(ECommandEvent) == 0x04, "ECommandEvent size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(ECommandEvent) == 0x04, "ECommandEvent size must be 0x04");
 } // namespace moho

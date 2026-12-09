@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Metatables and every tag method the fork dispatches. The event names are the eighteen of retail
 // luaT_eventname (0x00D47508): __index, __newindex, __mode, __eq, __add, __sub, __mul, __div,
 // __band, __bor, __bshl, __bshr, __pow, __unm, __lt, __le, __concat, __call. The VM numbers its
@@ -10,9 +12,9 @@
 
 namespace
 {
-  using faf_lua_tests::Contains;
+  using scfa_lua_tests::Contains;
 
-  class LuaMetatable : public faf_lua_tests::LuaFixture
+  class LuaMetatable : public scfa_lua_tests::LuaFixture
   {};
 
   TEST_F(

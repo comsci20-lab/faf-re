@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Properties panel for the game's own units, selected in the editor's view in front of a play (user ask 2026-11-11:
 // select, move and change any of the game's units while it plays): what it is, its health and veterancy, its toggles
 // (shield, cloak, stealth, jamming, production...), its enhancements by slot, and kill / destroy. Read through the
@@ -16,7 +18,7 @@
 #include "editor/view/EdLiveUnits.h"
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdShell::DrawLiveUnitPanel()
   {
@@ -191,4 +193,4 @@ namespace faf::editor
       "files."
     );
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -5,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * A wave generator as the `.scmap` keeps it (WaveGenerator::Save 0x00888250, FAForeverMapEditor's WaveGenerator):
@@ -94,4 +96,4 @@ namespace faf::editor
 
   /** A generator of `pattern` at a point, on the water, travelling to the shore; `seed` varies its speed and scale. */
   WaveRecord MakeShoreWave(const WavePattern& pattern, const ShorePoint& point, float waterLevel, std::uint32_t& seed);
-} // namespace faf::editor
+} // namespace scfa::editor

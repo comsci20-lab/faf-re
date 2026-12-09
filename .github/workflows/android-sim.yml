@@ -3,11 +3,11 @@ name: Android simulation
 # Builds the simulation for Android with the pinned NDK (the android-x64-release and
 # android-arm64-release presets, cmake/toolchains/android-*.cmake) and runs what runs without a
 # phone. A pull request gets what only this workflow can show: the arm64 build, whose toolchain
-# check, sim-math golden tests (tests/sim_math) and software x87 tests (tests/x87_soft) run on an
-# arm64 runner, where the x87 routines are the software ones (legacy/math/X87Soft.cpp). The whole
+# check, sim-math golden tests (tests/sim_math), software x87 tests (tests/x87_soft) and the sim job
+# stream's tests (tests/sim/JobStreamTests.cpp) run on an arm64 runner, where the x87 routines are the software ones (legacy/math/X87Soft.cpp). The whole
 # x86_64 build and its tests run on master pushes and manual runs; on a pull request the Linux
 # client workflow already builds and tests the simulation for x86_64. The programs are linked
-# statically (FAF_ANDROID_STATIC_EXECUTABLES), as a Linux runner has no Android dynamic linker. The
+# statically (SCFA_ANDROID_STATIC_EXECUTABLES), as a Linux runner has no Android dynamic linker. The
 # NDK runs on x86_64 hosts only, so the arm64 programs are built there and run on the arm64 runner.
 # A pull request's code runs here with a read-only token and no secrets, and only restores the caches.
 on:
@@ -58,25 +58,27 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/FafDependencies.cmake') }}
-      - run: cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/FafDependencies.cmake
-      - run: cmake --preset android-${{ matrix.abi }}-release -DFAF_ANDROID_STATIC_EXECUTABLES=ON
-      # The preset's targets: headless, faf_sim_math_tests, faf_x87_soft_tests, faf-sim-link and the
-      # toolchain check.
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+      - run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+      - run: cmake --preset android-${{ matrix.abi }}-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON
+      # The preset's targets: headless, scfa_sim_math_tests, scfa_x87_soft_tests, scfa_jobstream_tests,
+      # scfa-sim-link and the toolchain check.
       - run: cmake --build --preset android-${{ matrix.abi }}-release
       - if: matrix.abi == 'x64'
         run: |
-          build/android-x64-release/faf-linux-toolchain-check
-          build/android-x64-release/faf_sim_math_tests tests/sim_math/golden.txt
-          build/android-x64-release/faf_x87_soft_tests
+          build/android-x64-release/scfa-linux-toolchain-check
+          build/android-x64-release/scfa_sim_math_tests tests/sim_math/golden.txt
+          build/android-x64-release/scfa_x87_soft_tests
+          build/android-x64-release/scfa_jobstream_tests
       - if: matrix.abi == 'arm64'
         uses: actions/upload-artifact@v7
         with:
           name: android-arm64-tests
           path: |
-            build/android-arm64-release/faf_sim_math_tests
-            build/android-arm64-release/faf_x87_soft_tests
-            build/android-arm64-release/faf-linux-toolchain-check
+            build/android-arm64-release/scfa_sim_math_tests
+            build/android-arm64-release/scfa_x87_soft_tests
+            build/android-arm64-release/scfa_jobstream_tests
+            build/android-arm64-release/scfa-linux-toolchain-check
           retention-days: 7
 
   test-arm64:
@@ -94,6 +96,8 @@ jobs:
           path: bin
       - run: |
           chmod +x bin/*
-          bin/faf-linux-toolchain-check
-          bin/faf_sim_math_tests tests/sim_math/golden.txt --known tests/sim_math/known_android-arm64.txt
-          bin/faf_x87_soft_tests
+          bin/scfa-linux-toolchain-check
+          bin/scfa_sim_math_tests tests/sim_math/golden.txt --known tests/sim_math/known_android-arm64.txt
+          bin/scfa_x87_soft_tests
+          # The job stream's atomics on a weakly ordered CPU: every job runs once, many rounds over.
+          bin/scfa_jobstream_tests --gtest_repeat=20

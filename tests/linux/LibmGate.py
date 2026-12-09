@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Engine addition (dedicated-server plan WPL.13): the faf_sim objects call no host libm
+"""Engine addition (dedicated-server plan WPL.13): the scfa_sim objects call no host libm
 transcendental outside the reviewed list.
 
 A transcendental from the C library (sin, cos, tan, atan2, exp, log, pow, ...) can round
 differently on Windows (UCRT) and Linux (glibc), so the simulation's arithmetic goes through
 the engine's own implementations (legacy/math/X87Math). This gate lists every function in the
-faf_sim objects that calls one (nm -u, then objdump relocations) and fails on any pair
+scfa_sim objects that calls one (nm -u, then objdump relocations) and fails on any pair
 (symbol, function) that tests/linux/libm_allowlist.txt does not name. Static initialisers
 calling sin/cos are allowed as a class: they are the Wm3 axis-angle constants of
 QuaternionMath.h, whose float results are millions of ulps from any rounding boundary (WPR.57).
 
 Usage: LibmGate.py <allowlist> <object>|@<file with one object per line>...
 
-FAF_NM and FAF_OBJDUMP name the tools (default nm and objdump); the Android build passes the
-NDK's llvm-nm and llvm-objdump (cmake/FafPosix.cmake), which read its AArch64 objects. A tool
+SCFA_NM and SCFA_OBJDUMP (FAF_NM and FAF_OBJDUMP before 2026-12-08) name the tools (default nm and objdump); the Android build passes the
+NDK's llvm-nm and llvm-objdump (cmake/ScfaPosix.cmake), which read its AArch64 objects. A tool
 named so must read every object it is given: its failure fails the gate. nm and objdump from
 PATH are not held to that: the PGO preset's objects are ThinLTO bitcode, which objdump cannot
 disassemble (it exits 1), so the gate reads no call from them.
@@ -23,9 +23,13 @@ import re
 import subprocess
 import sys
 
-NM = os.environ.get("FAF_NM") or "nm"
-OBJDUMP = os.environ.get("FAF_OBJDUMP") or "objdump"
-NAMED_TOOLS = {tool for tool in (os.environ.get("FAF_NM"), os.environ.get("FAF_OBJDUMP")) if tool}
+def _tool(name):
+    return os.environ.get("SCFA_" + name) or os.environ.get("FAF_" + name)
+
+
+NM = _tool("NM") or "nm"
+OBJDUMP = _tool("OBJDUMP") or "objdump"
+NAMED_TOOLS = {tool for tool in (_tool("NM"), _tool("OBJDUMP")) if tool}
 
 TRANSCENDENTALS = {
     "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "exp2", "expm1", "log", "log2",

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -12,7 +14,7 @@ namespace moho
     float x; // +0x00
     float z; // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(ShoreCellPoint2) == 0x08, "ShoreCellPoint2 size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(ShoreCellPoint2) == 0x08, "ShoreCellPoint2 size must be 0x08");
 
   /**
    * Runtime shoreline cell generated from one 2x2 heightfield mask.
@@ -48,10 +50,10 @@ namespace moho
     Wm3::AxisAlignedBox3f mBounds;             // +0x40
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mType) == 0x04, "ShoreCell::mType offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mCenterX) == 0x08, "ShoreCell::mCenterX offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mPoints) == 0x10, "ShoreCell::mPoints offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mSpatialDbEntry) == 0x38, "ShoreCell::mSpatialDbEntry offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(ShoreCell, mBounds) == 0x40, "ShoreCell::mBounds offset must be 0x40");
-  FAF_LAYOUT_ASSERT(sizeof(ShoreCell) == 0x58, "ShoreCell size must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(ShoreCell, mType) == 0x04, "ShoreCell::mType offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(ShoreCell, mCenterX) == 0x08, "ShoreCell::mCenterX offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(ShoreCell, mPoints) == 0x10, "ShoreCell::mPoints offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(ShoreCell, mSpatialDbEntry) == 0x38, "ShoreCell::mSpatialDbEntry offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(ShoreCell, mBounds) == 0x40, "ShoreCell::mBounds offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(sizeof(ShoreCell) == 0x58, "ShoreCell size must be 0x58");
 } // namespace moho

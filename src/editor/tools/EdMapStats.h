@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The Statistics panel's per-start fairness (FAF Studio's mapstats.lua): each mass and hydrocarbon point and each
@@ -62,4 +64,4 @@ namespace faf::editor
     bool overlaps = false;        // another unit's footprint takes the same cells
   };
   [[nodiscard]] std::string FitProblem(const FitFacts& facts);
-} // namespace faf::editor
+} // namespace scfa::editor

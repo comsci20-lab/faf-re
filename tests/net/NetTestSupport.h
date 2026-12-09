@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // What the tests that run real UDP connectors in this process (tests/net) share: how to pump two connectors, when a
 // connector is gone, and how to end two that are connected. A connector is deleted by its thread once Destroy has been
 // called and its connections have said goodbye (CNetUDPConnector::Entry); a test's next connector may then take its

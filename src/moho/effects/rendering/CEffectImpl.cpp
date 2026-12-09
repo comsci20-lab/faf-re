@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/effects/rendering/CEffectImpl.h"
+#include "moho/effects/rendering/EffectSteps.h"
 #include "moho/effects/rendering/CEffectManagerImpl.h"
 
 #include <algorithm>
@@ -196,6 +199,7 @@ namespace moho
     const std::int32_t paramIndex
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     return mParams.start_[paramIndex];
   }
 
@@ -207,6 +211,7 @@ namespace moho
     const std::int32_t paramIndex
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     outValue->x = mParams.start_[paramIndex + 0];
     outValue->y = mParams.start_[paramIndex + 1];
     outValue->z = mParams.start_[paramIndex + 2];
@@ -221,6 +226,7 @@ namespace moho
     const std::int32_t paramIndex
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     outValue->x = mParams.start_[paramIndex + 0];
     outValue->y = mParams.start_[paramIndex + 1];
     outValue->z = mParams.start_[paramIndex + 2];
@@ -246,6 +252,7 @@ namespace moho
     const float value
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     mParams.start_[paramIndex] = value;
     Invalidate(paramIndex, 1);
   }
@@ -258,6 +265,7 @@ namespace moho
     const Wm3::Vector3f* const value
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     mParams.start_[paramIndex + 0] = value->x;
     mParams.start_[paramIndex + 1] = value->y;
     mParams.start_[paramIndex + 2] = value->z;
@@ -273,6 +281,7 @@ namespace moho
     const std::int32_t valueCount
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     // Raw float-lane blob write into the effect parameter array slice.
     std::copy_n(values, static_cast<std::size_t>(valueCount), &mParams.start_[paramIndex]);
     Invalidate(paramIndex, valueCount);
@@ -294,6 +303,7 @@ namespace moho
     Entity* const entity
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     mNewAttachment = 1;
     mEntityInfo.mAttachTargetWeak.ResetFromObject(entity);
     if (!EFFECT_LifetimeOnly()) { // nothing else reads the history
@@ -310,6 +320,7 @@ namespace moho
     const std::int32_t boneIndex
   )
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     mNewAttachment = 1;
     mEntityInfo.mParentBoneIndex = boneIndex < 0 ? 0 : boneIndex;
     mEntityInfo.mAttachTargetWeak.ResetFromObject(entity);

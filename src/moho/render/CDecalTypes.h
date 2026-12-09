@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -20,6 +23,11 @@ namespace moho
 
   using CDecalHandleListNode = TDatListItem<CDecalHandle, void>;
   using CDecalHandleList = TDatList<CDecalHandle, void>;
+  /// Engine addition (sim_DecalSettledSkip, 64-bit): the decals `CDecalBuffer::CleanupTick` still visits, in the
+  /// order of the handle list.
+  struct SDecalActiveListTag;
+  using CDecalActiveNode = TDatListItem<CDecalHandle, SDecalActiveListTag>;
+  using CDecalActiveList = TDatList<CDecalHandle, SDecalActiveListTag>;
 
   struct SDecalInfo
   {
@@ -86,9 +94,15 @@ namespace moho
      */
     void MemberSerialize(gpg::WriteArchive* archive) const;
 
-    Wm3::Vec3f mPos;       // +0x00
-    Wm3::Vec3f mSize;      // +0x0C
-    Wm3::Vec3f mRot;       // +0x18
+    SCFA_PACKED_PLACE(Wm3::Vec3f mPos);         // +0x00
+    SCFA_PACKED_PLACE(Wm3::Vec3f mSize);        // +0x0C
+    SCFA_PACKED_PLACE(Wm3::Vec3f mRot);         // +0x18
+    SCFA_PACKED_PLACE(std::uint32_t mObj);      // +0x84
+    SCFA_PACKED_PLACE(std::uint32_t mArmy);     // +0x88
+    SCFA_PACKED_PLACE(std::uint32_t mFidelity); // +0x8C
+    SCFA_RETAIL_PLACE(Wm3::Vec3f mPos);         // +0x00
+    SCFA_RETAIL_PLACE(Wm3::Vec3f mSize);        // +0x0C
+    SCFA_RETAIL_PLACE(Wm3::Vec3f mRot);         // +0x18
     fa::string mTexName1;  // +0x24
     fa::string mTexName2;  // +0x40
     std::uint8_t mIsSplat; // +0x5C
@@ -96,25 +110,25 @@ namespace moho
     float mLODParam;          // +0x60
     std::uint32_t mStartTick; // +0x64
     fa::string mType;         // +0x68
-    std::uint32_t mObj;       // +0x84
-    std::uint32_t mArmy;      // +0x88
-    std::uint32_t mFidelity;  // +0x8C
+    SCFA_RETAIL_PLACE(std::uint32_t mObj);      // +0x84
+    SCFA_RETAIL_PLACE(std::uint32_t mArmy);     // +0x88
+    SCFA_RETAIL_PLACE(std::uint32_t mFidelity); // +0x8C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mPos) == 0x00, "SDecalInfo::mPos offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mSize) == 0x0C, "SDecalInfo::mSize offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mRot) == 0x18, "SDecalInfo::mRot offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mTexName1) == 0x24, "SDecalInfo::mTexName1 offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mTexName2) == 0x40, "SDecalInfo::mTexName2 offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mIsSplat) == 0x5C, "SDecalInfo::mIsSplat offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mLODParam) == 0x60, "SDecalInfo::mLODParam offset must be 0x60");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mStartTick) == 0x64, "SDecalInfo::mStartTick offset must be 0x64");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mType) == 0x68, "SDecalInfo::mType offset must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mObj) == 0x84, "SDecalInfo::mObj offset must be 0x84");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mArmy) == 0x88, "SDecalInfo::mArmy offset must be 0x88");
-  FAF_LAYOUT_ASSERT(offsetof(SDecalInfo, mFidelity) == 0x8C, "SDecalInfo::mFidelity offset must be 0x8C");
-  FAF_LAYOUT_ASSERT(sizeof(SDecalInfo) == 0x90, "SDecalInfo size must be 0x90");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mPos) == 0x00, "SDecalInfo::mPos offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mSize) == 0x0C, "SDecalInfo::mSize offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mRot) == 0x18, "SDecalInfo::mRot offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mTexName1) == 0x24, "SDecalInfo::mTexName1 offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mTexName2) == 0x40, "SDecalInfo::mTexName2 offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mIsSplat) == 0x5C, "SDecalInfo::mIsSplat offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mLODParam) == 0x60, "SDecalInfo::mLODParam offset must be 0x60");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mStartTick) == 0x64, "SDecalInfo::mStartTick offset must be 0x64");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mType) == 0x68, "SDecalInfo::mType offset must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mObj) == 0x84, "SDecalInfo::mObj offset must be 0x84");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mArmy) == 0x88, "SDecalInfo::mArmy offset must be 0x88");
+  SCFA_LAYOUT_ASSERT(offsetof(SDecalInfo, mFidelity) == 0x8C, "SDecalInfo::mFidelity offset must be 0x8C");
+  SCFA_LAYOUT_ASSERT(sizeof(SDecalInfo) == 0x90, "SDecalInfo size must be 0x90");
 
-  FAF_LAYOUT_ASSERT(sizeof(CDecalHandleListNode) == 0x08, "CDecalHandleListNode size must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(CDecalHandleList) == 0x08, "CDecalHandleList size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CDecalHandleListNode) == 0x08, "CDecalHandleListNode size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CDecalHandleList) == 0x08, "CDecalHandleList size must be 0x08");
 } // namespace moho

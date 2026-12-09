@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // WriteArchive / ReadArchive (binary and text), the object and pointer framing in ArchiveSerialization.cpp,
 // and the ArchiveToken enum type. The expected bytes are built here from the format the recovered bodies
 // document: each scalar at its width, little-endian (BinaryWriteArchive 0x009057C0-0x00905A80); a string as a
@@ -28,7 +30,7 @@
 #include "gpg/core/reflection/Reflection.h"
 #include "gpg/core/reflection/SerializationError.h"
 
-namespace faf_core_tests
+namespace scfa_core_tests
 {
   /** A reflected value type with a member payload: an int, a float and a string. */
   struct ArchivePoint
@@ -43,16 +45,16 @@ namespace faf_core_tests
   {
     int key = 0;
   };
-} // namespace faf_core_tests
+} // namespace scfa_core_tests
 
 namespace
 {
   using namespace std::string_view_literals;
-  using faf_core_tests::ArchiveKeyed;
-  using faf_core_tests::ArchivePoint;
+  using scfa_core_tests::ArchiveKeyed;
+  using scfa_core_tests::ArchivePoint;
 
-  constexpr const char* kPointTypeName = "faf_core_tests::ArchivePoint";
-  constexpr const char* kKeyedTypeName = "faf_core_tests::ArchiveKeyed";
+  constexpr const char* kPointTypeName = "scfa_core_tests::ArchivePoint";
+  constexpr const char* kKeyedTypeName = "scfa_core_tests::ArchiveKeyed";
   constexpr int kPointVersion = 3;
   constexpr int kKeyedVersion = 1;
 
@@ -322,7 +324,7 @@ namespace
         body(*archive);
         archive->Close();
       }
-      return kind == WriterKind::FastSink ? sink.mBytes : faf_core_tests::ReadWholeFile(path);
+      return kind == WriterKind::FastSink ? sink.mBytes : scfa_core_tests::ReadWholeFile(path);
     }
 
     /** Runs `body` on a read archive over `bytes`. */
@@ -332,7 +334,7 @@ namespace
     )
     {
       const std::string path = mFolder.File(("read" + std::to_string(mCount++) + ".bin").c_str());
-      faf_core_tests::WriteWholeFile(path, bytes);
+      scfa_core_tests::WriteWholeFile(path, bytes);
       std::shared_ptr<std::FILE> file = OpenFile(path, "rb");
       std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateBinaryReadArchive(file));
       body(*archive);
@@ -343,7 +345,7 @@ namespace
       return gpg::RTypeOf<ArchivePoint>();
     }
 
-    faf_core_tests::TempDir mFolder;
+    scfa_core_tests::TempDir mFolder;
     int mCount = 0;
   };
 
@@ -533,7 +535,7 @@ namespace
                                    .Token('}')
                                    .str();
     EXPECT_EQ(
-      faf_core_tests::ToHex(bytes.data(), bytes.size()), faf_core_tests::ToHex(expected.data(), expected.size())
+      scfa_core_tests::ToHex(bytes.data(), bytes.size()), scfa_core_tests::ToHex(expected.data(), expected.size())
     );
 
     Read(bytes, [&](gpg::ReadArchive& archive) {
@@ -589,12 +591,12 @@ namespace
   {
     ArchivePoint point;
     // A type name nobody registered.
-    Read(Bytes().Token('{').I32(-1).Str("faf_core_tests::NoSuchType").I32(1).str(), [&](gpg::ReadArchive& archive) {
+    Read(Bytes().Token('{').I32(-1).Str("scfa_core_tests::NoSuchType").I32(1).str(), [&](gpg::ReadArchive& archive) {
       try {
         archive.Read(PointType(), &point, gpg::RRef{});
         FAIL() << "no throw";
       } catch (const gpg::SerializationError& error) {
-        EXPECT_NE(std::string(error.what()).find("No type named \"faf_core_tests::NoSuchType\""), std::string::npos)
+        EXPECT_NE(std::string(error.what()).find("No type named \"scfa_core_tests::NoSuchType\""), std::string::npos)
           << error.what();
       }
     });
@@ -688,7 +690,7 @@ namespace
                                    .Token('0')
                                    .str();
     EXPECT_EQ(
-      faf_core_tests::ToHex(bytes.data(), bytes.size()), faf_core_tests::ToHex(expected.data(), expected.size())
+      scfa_core_tests::ToHex(bytes.data(), bytes.size()), scfa_core_tests::ToHex(expected.data(), expected.size())
     );
 
     ArchivePoint* owned = nullptr;
@@ -753,7 +755,7 @@ namespace
       FAIL() << "no throw";
     } catch (const gpg::SerializationError& error) {
       EXPECT_NE(
-        std::string(error.what()).find("nobody claimed ownership of faf_core_tests::ArchivePoint"), std::string::npos
+        std::string(error.what()).find("nobody claimed ownership of scfa_core_tests::ArchivePoint"), std::string::npos
       ) << error.what();
     }
     // Shared after owned.

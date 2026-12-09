@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstdint>
 
@@ -106,5 +108,5 @@ namespace moho
     [[nodiscard]] bool Intersects(const Wm3::AxisAlignedBox3f& bounds, std::uint32_t* activePlaneMask) const;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CGeomSolid3) == 0x70, "CGeomSolid3 size must be 0x70");
+  SCFA_LAYOUT_ASSERT(sizeof(CGeomSolid3) == 0x70, "CGeomSolid3 size must be 0x70");
 } // namespace moho

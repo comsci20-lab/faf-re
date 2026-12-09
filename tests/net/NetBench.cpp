@@ -1,4 +1,6 @@
-// faf_netbench: how long the game's beat messages take between players over an impaired network, for each way the
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// scfa_netbench: how long the game's beat messages take between players over an impaired network, for each way the
 // engine can carry them. Not a pass/fail test: it writes one JSON object of raw numbers, and
 // tools/netbench/report.py turns many of them into the tables and charts of docs/NETWORK_MEASUREMENTS.md.
 //
@@ -14,12 +16,37 @@
 //           datagrams until acked, encrypted (#289); polled on send, on receive and every 50 ms, as Link does
 //   channel the game channel (net_GameChannel): the transport offers it, so each connection carries its stream on a
 //           net channel after the handshake, encrypted, with net_GameChannelRepeats repeats
+//   server  client-server: the dedicated server's link to one player (RunServer below), with no lockstep at all. The
+//           server ticks every 100 ms and sends each tick's view; the player sends each order as it is given and the
+//           client's own display code (RunDisplayModel) decides when each view is on screen
 //
-// Usage: faf_netbench key=value ...
+//   display the client's display alone (RunDisplay below) over view arrivals read from `arrivals=<file>`, lines of
+//           "<beat> <tick ms> <arrival ms>" in beat order: the network model (tools/netmodel) draws the arrivals, the
+//           engine's own display code decides what the player sees
+//
+// Usage: scfa_netbench key=value ...
 //   seconds=60 players=2 seed=1 carrier=plain|lane redundancy=2
 //   latency=25 jitter=0 loss=0 burst=1 (mean lost run length) bandwidth=0 (kbit/s uplink, 0 = unlimited) reorder=0
 //   partition=<start s>:<length s> (may repeat)
 //   apm=120 burstat=-1 burstbytes=0
+//   view=1000 viewspread=0.5 (carrier=server: a view's bytes on the wire on average, as the server's zstd stream
+//   carries them, and the spread of their log-normal sizes)
+//   cc=0 ackdelay=10 minrto=50 (carrier=server: the server's congestion window (--congestion-control), the channels'
+//   ack delay and least resend timeout in ms) clientcc=0 (carrier=server: the same window on the player's channel)
+//   tcopy=20 (carrier=server: the server's timeout copies in ms, --timeout-copy-ms, its default; 0 none)
+//   clientrto=0 serverrto=0 (carrier=server: the player's / the server's channel runs each resend timeout from the last
+//   acknowledgement that brought progress, net_ServerLinkTimeoutFromAck)
+//   srepeats=0 srepeatmax=16 srepeathold=10000 srepeatgap=30 (carrier=server: the server channel's repeats of the view
+//   stream, --view-repeats, their in-flight cap in KB, how long after a loss they run in ms, the first gap in ms)
+//   srepeatminloss=0 (carrier=server: repeats only while the share of recent datagrams lost is at least this, in %,
+//   --view-repeat-min-loss)
+//   beatmsg=after|before|none (carrier=server: the server's unreliable beat message each tick, in a datagram of its own
+//   after the view as the server sends it; it is acknowledged, so a view lost at a tick's end is found sooner)
+//   table=<file> (netem's delay table, e.g. tc/paretonormal.dist: jitter as netem draws it, reordering on)
+//   arrivalsout=<file> chanlog=<file> (carrier=server: each beat's tick and arrival; the server channel's counters
+//   every 10 ms)
+//   net_ClientInterp=1 net_ClientInterpAdaptive=1 net_ClientInterpTicks=1 net_ClientInterpMaxTicks=10
+//   net_ClientExtrapolateBeats=2 (carrier=server: the client's display buffer, as its console variables)
 //   flush=0 (1: the sender flushes its connections as soon as a beat is written, instead of waiting for net_SendDelay)
 //   any net_* console variable the connector reads, e.g. net_MaxSendRate=65536 net_FastRetransmit=1
 //   out=<file> (default stdout)
@@ -34,9 +61,12 @@
 #include "moho/net/NetPeerTransport.h"
 #include "platform/PlatformDefines.h"
 #include "remote/net/DatagramCipher.h"
+#include "remote/client/DisplayModel.h"
+#include "remote/client/InterpBuffer.h"
 #include "remote/net/NetChannel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -56,7 +86,7 @@
 #include <thread>
 #include <vector>
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <windows.h>
 #include <timeapi.h>
 #endif
@@ -95,12 +125,41 @@ namespace
     double burst = 1;
     double bandwidthKbps = 0;
     bool reorder = false;
+    // `table=<file>`: netem's delay table (iproute2's tc/*.dist, values in eighths of a thousand of a standard
+    // deviation): jitter is drawn as netem draws it, latency + jitter * t never below 0, and datagrams may pass each
+    // other (as netem without a rate), for the lab's links. Empty: the even spread +- jitter.
+    std::vector<double> table;
     std::vector<std::pair<double, double>> partitions; // start, length (s from the workload's start)
     double apm = 120;
     double burstAtS = -1;
     int burstBytes = 0;
     bool flush = false;
+    double viewBytes = 1000;
+    double viewSpread = 0.5;
+    bool congestionControl = false;
+    bool clientCongestionControl = false;
+    bool clientTimeoutFromProgress = false; // clientrto=1: the player's channel restarts its resend timeout on progress
+    bool serverTimeoutFromProgress = false; // serverrto=1: the same on the server's channel
+    std::uint32_t serverRepeats = 0;        // srepeats: the server channel's reliable repeats (--view-repeats)
+    double serverRepeatMaxKb = 16;          // srepeatmax: their in-flight cap in KB (--view-repeat-max-kb)
+    double serverRepeatHoldMs = 10000;      // srepeathold: repeats only this long after a loss (--view-repeat-hold-ms)
+    double serverRepeatGapMs = 30;          // srepeatgap: the first repeat's gap (ChannelConfig::redundantRepeatUs)
+    double serverRepeatMinLossPercent = 0;  // srepeatminloss: repeats only while recent loss is at least this (%)
+    double timeoutCopyMs = 20; // the server's default (--timeout-copy-ms)
+    double ackDelayMs = 10;
+    double minRtoMs = 50;
+    scfa::remote::client::SInterpConfig interp;
     std::string out;
+    std::string arrivals;
+    std::string arrivalsOut; // carrier=server: each beat's tick and view arrival, in the arrivals= format
+    std::string chanLog;     // carrier=server: the server channel's counters every 10 ms
+    // Issue #529: every datagram each wire carries ("<from> <to> <ms> <type> <sequence> <bytes> <lost>"; type and
+    // sequence from the engine's packet header, so a resend shows as a DATA packet with a sequence seen before).
+    std::string wireLog;
+    // carrier=server: the server's beat message each tick (ServerNet's ESeatMessage::Beat, unreliable, a datagram of
+    // its own as the lab's link lines count them): 0 none, 1 before the tick's view, 2 after it (the server's order:
+    // views are queued in the sim's sync, the beat when the loop takes the beat's packet).
+    int beatMessage = 2;
     std::vector<std::pair<std::string, std::string>> convars;
   };
 
@@ -142,10 +201,26 @@ namespace
     using Sink = std::function<void(const std::vector<std::uint8_t>&)>;
     Sink sink;
 
+    // False: no uplink limit on this direction (the server's side of a client-server link).
+    bool limited = true;
     std::atomic<std::uint64_t> datagrams{0};
     std::atomic<std::uint64_t> bytes{0}; // with IP and UDP headers
     std::atomic<std::uint64_t> dropped{0};
     std::vector<std::uint64_t> bytesPerBeat; // by 100 ms slot from the workload's start (guarded by mMutex)
+    struct SLogged
+    {
+      double ms;
+      std::uint8_t type;
+      std::uint16_t sequence;
+      std::uint32_t bytes;
+      bool lost;
+    };
+    bool logging = false;
+    std::vector<SLogged> log; // wirelog=: every datagram from the workload's start (guarded by mMutex)
+    std::mutex& LogMutex() noexcept
+    {
+      return mMutex;
+    }
     double workloadStartMs = 0;
 
     void Send(
@@ -170,17 +245,34 @@ namespace
       }
       // Uplink: one datagram at a time at the given rate (a queue that never overflows: the game sends little).
       double departure = now;
-      if (mOpt.bandwidthKbps > 0) {
+      if (mOpt.bandwidthKbps > 0 && limited) {
         departure = std::max(now, mUplinkFreeAt) + static_cast<double>(wireSize) * 8.0 / mOpt.bandwidthKbps;
         mUplinkFreeAt = departure;
       }
-      if (Lost(now)) {
+      const bool lost = Lost(now);
+      if (logging && workloadStartMs > 0 && now >= workloadStartMs) {
+        const auto* h = static_cast<const std::uint8_t*>(data);
+        const std::uint16_t sequence = size >= 11 ? static_cast<std::uint16_t>(h[9] | (h[10] << 8)) : 0;
+        log.push_back(
+          {now - workloadStartMs,
+           size > 0 ? h[0] : std::uint8_t{0xFF},
+           sequence,
+           static_cast<std::uint32_t>(wireSize),
+           lost}
+        );
+      }
+      if (lost) {
         dropped.fetch_add(1);
         return;
       }
       double delay = mOpt.latencyMs;
       if (mOpt.jitterMs > 0) {
-        delay += std::uniform_real_distribution<double>(-mOpt.jitterMs, mOpt.jitterMs)(mRng);
+        if (!mOpt.table.empty()) {
+          const auto i = std::uniform_int_distribution<std::size_t>(0, mOpt.table.size() - 1)(mRng);
+          delay += mOpt.jitterMs * mOpt.table[i];
+        } else {
+          delay += std::uniform_real_distribution<double>(-mOpt.jitterMs, mOpt.jitterMs)(mRng);
+        }
       }
       double at = departure + std::max(0.0, delay);
       if (!mOpt.reorder) {
@@ -266,12 +358,12 @@ namespace
       , mInitiator(initiator)
     {
       if (mLaneOn) {
-        faf::remote::net::ChannelConfig config;
+        scfa::remote::net::ChannelConfig config;
         config.redundancy = static_cast<std::uint32_t>(o.redundancy);
         config.timeoutUs = 24ull * 3600 * 1000 * 1000;
         config.keepaliveIntervalUs = 1'000'000;
-        mLane = std::make_unique<faf::remote::net::NetChannel>(config);
-        faf::remote::net::ChannelKeys keys;
+        mLane = std::make_unique<scfa::remote::net::NetChannel>(config);
+        scfa::remote::net::ChannelKeys keys;
         for (std::size_t i = 0; i < keys.send.size(); ++i) {
           keys.send[i] = static_cast<std::uint8_t>(initiator ? i : 0x80 + i);
           keys.receive[i] = static_cast<std::uint8_t>(initiator ? 0x80 + i : i);
@@ -331,7 +423,7 @@ namespace
     }
 
     [[nodiscard]] bool OffersGameChannel(
-      faf::remote::net::ChannelKeys& keys,
+      scfa::remote::net::ChannelKeys& keys,
       bool& keyed
     ) const override
     {
@@ -376,7 +468,7 @@ namespace
     bool mChannel;
     bool mInitiator;
     std::mutex mLaneMutex;
-    std::unique_ptr<faf::remote::net::NetChannel> mLane;
+    std::unique_ptr<scfa::remote::net::NetChannel> mLane;
   };
 
   // Arrival times of one sender's beats at one receiver.
@@ -485,6 +577,8 @@ namespace
       {"net_GameChannelRepeats", &net_GameChannelRepeats},
       {"net_GameChannelRepeatMs", &net_GameChannelRepeatMs},
       {"net_GameChannelRepeatHoldMs", &net_GameChannelRepeatHoldMs},
+      {"net_DuplicateGapMs", &net_DuplicateGapMs},
+      {"net_DuplicateLossySeconds", &net_DuplicateLossySeconds},
     };
     for (const Int& i : ints) {
       if (name == i.name) {
@@ -538,7 +632,23 @@ namespace
         o.burst = std::stod(v);
       else if (k == "bandwidth")
         o.bandwidthKbps = std::stod(v);
-      else if (k == "reorder")
+      else if (k == "table") {
+        std::ifstream f(v);
+        if (!f) {
+          std::fprintf(stderr, "cannot read %s\n", v.c_str());
+          return false;
+        }
+        std::string line;
+        while (std::getline(f, line)) {
+          line = line.substr(0, line.find('#'));
+          std::istringstream words(line);
+          long value = 0;
+          while (words >> value) {
+            o.table.push_back(static_cast<double>(value) / 8192.0);
+          }
+        }
+        o.reorder = true;
+      } else if (k == "reorder")
         o.reorder = v != "0";
       else if (k == "partition") {
         const auto colon = v.find(':');
@@ -551,8 +661,56 @@ namespace
         o.burstBytes = std::stoi(v);
       else if (k == "flush")
         o.flush = v != "0";
+      else if (k == "view")
+        o.viewBytes = std::stod(v);
+      else if (k == "viewspread")
+        o.viewSpread = std::stod(v);
+      else if (k == "cc")
+        o.congestionControl = v != "0";
+      else if (k == "clientcc")
+        o.clientCongestionControl = v != "0";
+      else if (k == "clientrto")
+        o.clientTimeoutFromProgress = v != "0";
+      else if (k == "serverrto")
+        o.serverTimeoutFromProgress = v != "0";
+      else if (k == "srepeats")
+        o.serverRepeats = static_cast<std::uint32_t>(std::stoul(v));
+      else if (k == "srepeatmax")
+        o.serverRepeatMaxKb = std::stod(v);
+      else if (k == "srepeathold")
+        o.serverRepeatHoldMs = std::stod(v);
+      else if (k == "srepeatminloss")
+        o.serverRepeatMinLossPercent = std::stod(v);
+      else if (k == "srepeatgap")
+        o.serverRepeatGapMs = std::stod(v);
+      else if (k == "tcopy")
+        o.timeoutCopyMs = std::stod(v);
+      else if (k == "ackdelay")
+        o.ackDelayMs = std::stod(v);
+      else if (k == "minrto")
+        o.minRtoMs = std::stod(v);
+      else if (k == "net_ClientInterp")
+        o.interp.enabled = v != "0";
+      else if (k == "net_ClientInterpAdaptive")
+        o.interp.adaptive = v != "0";
+      else if (k == "net_ClientInterpTicks")
+        o.interp.floorBeats = std::stoi(v);
+      else if (k == "net_ClientInterpMaxTicks")
+        o.interp.maxBeats = std::stoi(v);
+      else if (k == "net_ClientExtrapolateBeats")
+        o.interp.synthBeats = std::stoi(v);
       else if (k == "out")
         o.out = v;
+      else if (k == "arrivals")
+        o.arrivals = v;
+      else if (k == "arrivalsout")
+        o.arrivalsOut = v;
+      else if (k == "chanlog")
+        o.chanLog = v;
+      else if (k == "wirelog")
+        o.wireLog = v;
+      else if (k == "beatmsg")
+        o.beatMessage = v == "none" ? 0 : v == "before" ? 1 : 2;
       else if (k.rfind("net_", 0) == 0) {
         if (!SetConVar(k, v)) {
           std::fprintf(stderr, "unknown console variable %s\n", k.c_str());
@@ -564,8 +722,11 @@ namespace
         return false;
       }
     }
-    if (o.carrier != "plain" && o.carrier != "lane" && o.carrier != "channel") {
-      std::fprintf(stderr, "carrier must be plain, lane or channel\n");
+    if (
+      o.carrier != "plain" && o.carrier != "lane" && o.carrier != "channel" && o.carrier != "server" &&
+      o.carrier != "display"
+    ) {
+      std::fprintf(stderr, "carrier must be plain, lane, channel, server or display\n");
       return false;
     }
     return o.players >= 2 && o.players <= 8;
@@ -584,6 +745,442 @@ namespace
     }
     return r;
   }
+
+  void AppendList(
+    std::ostringstream& js,
+    const char* name,
+    const std::vector<double>& values
+  )
+  {
+    js << ",\"" << name << "\":[";
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      js << (i ? "," : "") << values[i];
+    }
+    js << "]";
+  }
+
+  void AppendList(
+    std::ostringstream& js,
+    const char* name,
+    const std::vector<std::uint64_t>& values
+  )
+  {
+    js << ",\"" << name << "\":[";
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      js << (i ? "," : "") << values[i];
+    }
+    js << "]";
+  }
+
+  // carrier=server: the dedicated server's link to one player. Two real NetChannels with the settings CServerNet and
+  // CClientLink give theirs (the defaults: encrypted, every message reliable, no congestion window), polled every
+  // millisecond as their loops poll them. Tick k is at start + k * 100 ms; the server sends that tick's view then, one
+  // message of about `view` bytes (incompressible: what the zstd stream carries). The player sends each order the
+  // moment it is given (Poisson at `apm`, each at a random moment). An order is in the first tick after it reached the
+  // server, and on screen when the client's display (RunDisplayModel with the client's defaults, net_ClientInterp and
+  // two made-up beats) starts showing that tick. Simulation time on the server is left out. `bandwidth` limits the
+  // player's uplink only; `burstat`/`burstbytes` is a large order from the player.
+  int RunServer(
+    const Options& o
+  )
+  {
+    namespace rn = scfa::remote::net;
+    namespace rc = scfa::remote::client;
+    constexpr std::uint8_t kView = 1;
+    constexpr std::uint8_t kOrder = 2;
+    constexpr std::uint8_t kBurst = 3;
+
+    gStart = Clock::now();
+    Wire down(o, o.seed * 7919u + 1u); // server to player
+    Wire up(o, o.seed * 7919u + 31u);  // player to server
+    down.limited = false;
+    rn::ChannelConfig config; // CClientLink's: the defaults
+    config.ackDelayUs = static_cast<std::uint64_t>(o.ackDelayMs * 1000.0);
+    config.minRtoUs = static_cast<std::uint64_t>(o.minRtoMs * 1000.0);
+    rn::ChannelConfig serverConfig = config; // CServerNet's: the defaults and --congestion-control
+    serverConfig.congestionControl = o.congestionControl;
+    serverConfig.timeoutCopyUs = static_cast<std::uint64_t>(o.timeoutCopyMs * 1000.0);
+    config.congestionControl = o.clientCongestionControl;
+    config.timeoutFromProgress = o.clientTimeoutFromProgress;
+    serverConfig.timeoutFromProgress = o.serverTimeoutFromProgress;
+    serverConfig.reliableRepeats = o.serverRepeats;
+    serverConfig.reliableRepeatMaxInFlight = static_cast<std::uint64_t>(o.serverRepeatMaxKb * 1024.0);
+    serverConfig.reliableRepeatHoldUs = static_cast<std::uint64_t>(o.serverRepeatHoldMs * 1000.0);
+    serverConfig.redundantRepeatUs = static_cast<std::uint64_t>(o.serverRepeatGapMs * 1000.0);
+    serverConfig.reliableRepeatMinLoss = o.serverRepeatMinLossPercent / 100.0;
+    rn::NetChannel server(serverConfig);
+    rn::NetChannel client(config);
+    rn::ChannelKeys serverKeys;
+    rn::ChannelKeys clientKeys;
+    for (std::size_t i = 0; i < serverKeys.send.size(); ++i) {
+      serverKeys.send[i] = static_cast<std::uint8_t>(0x20 + i);
+      serverKeys.receive[i] = static_cast<std::uint8_t>(0xA0 + i);
+      clientKeys.send[i] = serverKeys.receive[i];
+      clientKeys.receive[i] = serverKeys.send[i];
+    }
+    (void)server.SetKeys(serverKeys);
+    (void)client.SetKeys(clientKeys);
+
+    const double start = NowMs() + 200;
+    down.workloadStartMs = start;
+    up.workloadStartMs = start;
+    const int beats = static_cast<int>(o.seconds * 1000.0 / kBeatMs);
+
+    // The orders, given at random moments: Poisson per 100 ms as MakeBeat counts them.
+    struct Order
+    {
+      double givenMs;
+      int bytes;
+      double atServerMs = -1;
+      int beat = -1;
+    };
+    std::vector<Order> orders;
+    {
+      std::mt19937 rng(o.seed * 104729u);
+      std::poisson_distribution<int> count(o.apm / 600.0);
+      std::uniform_real_distribution<double> within(0.0, kBeatMs);
+      std::uniform_int_distribution<int> units(1, 12);
+      for (int k = 0; k < beats; ++k) {
+        const int n = count(rng);
+        for (int i = 0; i < n; ++i) {
+          orders.push_back({start + k * kBeatMs + within(rng), 32 + 4 * units(rng)});
+        }
+      }
+      std::sort(orders.begin(), orders.end(), [](const Order& a, const Order& b) {
+        return a.givenMs < b.givenMs;
+      });
+    }
+    std::mt19937 viewRng(o.seed * 15485863u);
+    const double sigma = std::max(0.0, o.viewSpread);
+    std::lognormal_distribution<double> viewSize(std::log(std::max(1.0, o.viewBytes)) - sigma * sigma / 2.0, sigma);
+    std::uniform_int_distribution<int> byte(0, 255);
+
+    std::vector<double> tickAt(static_cast<std::size_t>(beats), -1);
+    std::vector<double> viewAt(static_cast<std::size_t>(beats), -1);
+    // Issue #529: the server channel's counters through the run, to see what it did around a late view.
+    std::FILE* chanLog = o.chanLog.empty() ? nullptr : std::fopen(o.chanLog.c_str(), "w");
+    double chanLogAt = 0;
+    std::vector<std::uint64_t> viewBytes(static_cast<std::size_t>(beats), 0);
+    std::size_t nextOrder = 0;
+    std::vector<std::size_t> pending;
+    int nextTick = 0;
+    bool burstSent = o.burstAtS < 0 || o.burstBytes <= 0;
+    double burstSentAt = -1;
+    double burstDoneAt = -1;
+    int burstLeft = 0;
+    std::uint64_t upPayload = 0;
+    std::uint64_t downPayload = 0;
+    std::vector<std::vector<std::uint8_t>> out;
+    std::vector<std::vector<std::uint8_t>> due;
+    std::vector<std::uint8_t> m;
+    const double endAt = start + beats * kBeatMs + 10000.0;
+    while (NowMs() < endAt) {
+      const double now = NowMs();
+      const std::uint64_t nowUs = NowUs();
+      due.clear();
+      up.TakeDue(now, due);
+      for (const auto& d : due) {
+        (void)server.Receive(d.data(), d.size(), nowUs);
+      }
+      due.clear();
+      down.TakeDue(now, due);
+      for (const auto& d : due) {
+        (void)client.Receive(d.data(), d.size(), nowUs);
+      }
+      while (client.TakeUnreliable(m)) {
+        // beatmsg=: the beat messages, read and dropped
+      }
+      while (server.TakeReliable(m)) {
+        if (!m.empty() && m[0] == kOrder && m.size() >= 5) {
+          std::uint32_t id = 0;
+          std::memcpy(&id, &m[1], sizeof(id));
+          if (id < orders.size()) {
+            orders[id].atServerMs = now;
+            pending.push_back(id);
+          }
+        } else if (!m.empty() && m[0] == kBurst) {
+          burstLeft -= static_cast<int>(m.size());
+          if (burstLeft <= 0 && burstDoneAt < 0) {
+            burstDoneAt = now;
+          }
+        }
+      }
+      while (client.TakeReliable(m)) {
+        if (!m.empty() && m[0] == kView && m.size() >= 5) {
+          std::int32_t beat = 0;
+          std::memcpy(&beat, &m[1], sizeof(beat));
+          if (beat >= 0 && beat < beats && viewAt[beat] < 0) {
+            viewAt[beat] = now;
+          }
+        }
+      }
+      // The player's orders, each the moment it is given.
+      while (nextOrder < orders.size() && orders[nextOrder].givenMs <= now) {
+        m.assign(static_cast<std::size_t>(orders[nextOrder].bytes), 0);
+        m[0] = kOrder;
+        const auto id = static_cast<std::uint32_t>(nextOrder);
+        std::memcpy(&m[1], &id, sizeof(id));
+        for (std::size_t i = 5; i < m.size(); ++i) {
+          m[i] = static_cast<std::uint8_t>(byte(viewRng) & 0x3F); // order bytes are not random; zstd shrinks them
+        }
+        (void)client.SendReliable(m.data(), m.size());
+        upPayload += m.size();
+        ++nextOrder;
+      }
+      if (!burstSent && now >= start + o.burstAtS * 1000.0) {
+        std::mt19937 rng(o.seed);
+        int left = o.burstBytes;
+        burstLeft = 0;
+        while (left > 0) {
+          const int size = std::min(left, 4096);
+          m.assign(static_cast<std::size_t>(size) + 1, 0);
+          m[0] = kBurst;
+          for (std::size_t i = 1; i < m.size(); ++i) {
+            m[i] = static_cast<std::uint8_t>(byte(rng));
+          }
+          (void)client.SendReliable(m.data(), m.size());
+          upPayload += m.size();
+          burstLeft += static_cast<int>(m.size());
+          left -= size;
+        }
+        burstSent = true;
+        burstSentAt = now;
+      }
+      // The server's ticks: the orders in so far go into this tick, and its view goes out.
+      while (nextTick < beats && now >= start + nextTick * kBeatMs) {
+        for (const std::size_t id : pending) {
+          orders[id].beat = nextTick;
+        }
+        pending.clear();
+        // beatmsg=: the beat message in a datagram of its own, before or after the view's.
+        const auto flushServer = [&] {
+          out.clear();
+          server.Poll(nowUs, out);
+          for (const auto& d : out) {
+            down.Send(d.data(), d.size(), 0);
+          }
+        };
+        const std::uint8_t beatMessage[3] = {
+          0xB7, static_cast<std::uint8_t>(0x80 | (nextTick & 0x7F)), static_cast<std::uint8_t>((nextTick >> 7) & 0x7F)
+        };
+        if (o.beatMessage == 1) {
+          (void)server.SendUnreliable(beatMessage, sizeof(beatMessage));
+          flushServer();
+        }
+        const auto size = static_cast<std::size_t>(std::max(8.0, std::round(viewSize(viewRng))));
+        m.assign(size, 0);
+        m[0] = kView;
+        std::memcpy(&m[1], &nextTick, sizeof(nextTick));
+        for (std::size_t i = 5; i < m.size(); ++i) {
+          m[i] = static_cast<std::uint8_t>(byte(viewRng));
+        }
+        (void)server.SendReliable(m.data(), m.size());
+        downPayload += m.size();
+        viewBytes[nextTick] = m.size();
+        tickAt[nextTick] = now;
+        if (o.beatMessage == 2) {
+          flushServer();
+          (void)server.SendUnreliable(beatMessage, sizeof(beatMessage));
+        }
+        ++nextTick;
+      }
+      out.clear();
+      server.Poll(nowUs, out);
+      for (const auto& d : out) {
+        down.Send(d.data(), d.size(), 0);
+      }
+      if (chanLog != nullptr && now >= chanLogAt) {
+        const rn::ChannelStats& st = server.Stats();
+        std::fprintf(
+          chanLog,
+          "%.1f %llu %llu %llu %llu %u %u %u %.1f %.1f %llu %llu %llu %llu %llu %llu\n",
+          now - start,
+          static_cast<unsigned long long>(st.datagramsSent),
+          static_cast<unsigned long long>(st.datagramsLost),
+          static_cast<unsigned long long>(st.spuriousLosses),
+          static_cast<unsigned long long>(st.rtoTimeouts),
+          static_cast<unsigned>(st.rtoBackoff),
+          static_cast<unsigned>(st.reorderThreshold),
+          static_cast<unsigned>(st.reorderTimeEighths),
+          static_cast<double>(st.rtoUs) / 1000.0,
+          static_cast<double>(st.rttSmoothedUs) / 1000.0,
+          static_cast<unsigned long long>(st.reliableBytesResent),
+          static_cast<unsigned long long>(st.reliableBytesCopied),
+          static_cast<unsigned long long>(st.reliableDatagramsSent),
+          static_cast<unsigned long long>(st.unreliableOnlySent),
+          static_cast<unsigned long long>(st.ackOnlySent),
+          static_cast<unsigned long long>(st.keepalivesSent)
+        );
+        chanLogAt = now + 10.0;
+      }
+      out.clear();
+      client.Poll(nowUs, out);
+      for (const auto& d : out) {
+        up.Send(d.data(), d.size(), 0);
+      }
+      if (nextTick >= beats && std::all_of(viewAt.begin(), viewAt.end(), [](double t) {
+        return t >= 0;
+      })) {
+        break;
+      }
+      std::this_thread::sleep_for(std::chrono::microseconds(500));
+    }
+
+    if (chanLog != nullptr) {
+      std::fclose(chanLog);
+    }
+    // The client's display over the arrivals: when each real view started being shown.
+    std::vector<rc::SViewArrival> arrivals;
+    for (int b = 0; b < beats; ++b) {
+      if (viewAt[b] < 0) {
+        break; // the display needs them in order; a view that never came ends the run there
+      }
+      arrivals.push_back({b, tickAt[b] / 1000.0, viewAt[b] / 1000.0});
+    }
+    if (!o.arrivalsOut.empty()) {
+      // Issue #529: the same arrivals the display gets, to set the model's views beside the bench's.
+      if (std::FILE* f = std::fopen(o.arrivalsOut.c_str(), "w"); f != nullptr) {
+        for (const rc::SViewArrival& a : arrivals) {
+          std::fprintf(f, "%d %.3f %.3f\n", a.beat, a.serverSeconds * 1000.0, a.localSeconds * 1000.0);
+        }
+        std::fclose(f);
+      }
+    }
+    const rc::SDisplayRun run = rc::RunDisplayModel(arrivals, rc::EDisplayPolicy::Buffered, o.interp);
+    std::vector<double> shownMs(static_cast<std::size_t>(beats), -1);
+    for (const rc::SBeatShown& s : run.shown) {
+      if (s.beat >= 0 && s.beat < beats) {
+        shownMs[s.beat] = s.seconds * 1000.0;
+      }
+    }
+    std::vector<double> viewDelay(static_cast<std::size_t>(beats), -1);
+    std::vector<double> shownFromTick(static_cast<std::size_t>(beats), -1);
+    for (int b = 0; b < beats; ++b) {
+      if (viewAt[b] >= 0) {
+        viewDelay[b] = viewAt[b] - tickAt[b];
+      }
+      if (shownMs[b] >= 0) {
+        shownFromTick[b] = shownMs[b] - start;
+      }
+    }
+    std::vector<double> orderGiven;
+    std::vector<double> orderToServer;
+    std::vector<double> orderToScreen;
+    for (const Order& order : orders) {
+      orderGiven.push_back(order.givenMs - start);
+      orderToServer.push_back(order.atServerMs >= 0 ? order.atServerMs - order.givenMs : -1.0);
+      const double shown = order.beat >= 0 ? shownMs[order.beat] : -1.0;
+      orderToScreen.push_back(shown >= 0 ? shown - order.givenMs : -1.0);
+    }
+
+    std::ostringstream js;
+    js.setf(std::ios::fixed);
+    js.precision(2);
+    js << "{\"carrier\":\"server\",\"players\":1,\"seconds\":" << o.seconds << ",\"seed\":" << o.seed
+       << ",\"latency\":" << o.latencyMs << ",\"jitter\":" << o.jitterMs << ",\"loss\":" << o.loss
+       << ",\"burst\":" << o.burst << ",\"bandwidth\":" << o.bandwidthKbps << ",\"apm\":" << o.apm
+       << ",\"burstat\":" << o.burstAtS << ",\"burstbytes\":" << o.burstBytes << ",\"view\":" << o.viewBytes
+       << ",\"viewspread\":" << o.viewSpread << ",\"cc\":" << (o.congestionControl ? 1 : 0)
+       << ",\"clientcc\":" << (o.clientCongestionControl ? 1 : 0)
+       << ",\"clientrto\":" << (o.clientTimeoutFromProgress ? 1 : 0)
+       << ",\"serverrto\":" << (o.serverTimeoutFromProgress ? 1 : 0) << ",\"srepeats\":" << o.serverRepeats
+       << ",\"srepeatmax\":" << o.serverRepeatMaxKb << ",\"srepeathold\":" << o.serverRepeatHoldMs
+       << ",\"srepeatgap\":" << o.serverRepeatGapMs << ",\"srepeatminloss\":" << o.serverRepeatMinLossPercent
+       << ",\"tcopy\":" << o.timeoutCopyMs << ",\"beatmsg\":" << o.beatMessage << ",\"ackdelay\":" << o.ackDelayMs
+       << ",\"minrto\":" << o.minRtoMs << ",\"interp\":{\"enabled\":" << (o.interp.enabled ? 1 : 0)
+       << ",\"adaptive\":" << (o.interp.adaptive ? 1 : 0) << ",\"floor\":" << o.interp.floorBeats
+       << ",\"max\":" << o.interp.maxBeats << ",\"synth\":" << o.interp.synthBeats << "},\"partitions\":[";
+    for (std::size_t p = 0; p < o.partitions.size(); ++p) {
+      js << (p ? "," : "") << "[" << o.partitions[p].first << "," << o.partitions[p].second << "]";
+    }
+    js << "],\"beats\":" << beats << ",\"payloadUp\":" << upPayload << ",\"payloadDown\":" << downPayload
+       << ",\"up\":{\"datagrams\":" << up.datagrams.load() << ",\"bytes\":" << up.bytes.load()
+       << ",\"dropped\":" << up.dropped.load() << "},\"down\":{\"datagrams\":" << down.datagrams.load()
+       << ",\"bytes\":" << down.bytes.load() << ",\"dropped\":" << down.dropped.load() << "}"
+       << ",\"display\":{\"stallSeconds\":" << run.stallSeconds << ",\"stallEvents\":" << run.stallEvents
+       << ",\"longestStall\":" << run.longestStall << ",\"synthesized\":" << run.synthesized
+       << ",\"catchUps\":" << run.catchUps << ",\"jumpBeats\":" << run.jumpBeats
+       << ",\"meanDelayMs\":" << run.meanDelayMs << ",\"p95DelayMs\":" << run.p95DelayMs
+       << ",\"meanTarget\":" << run.meanTarget << ",\"mostTarget\":" << run.mostTarget
+       << ",\"raised\":" << run.buffer.raised << ",\"lowered\":" << run.buffer.lowered
+       << ",\"lateViews\":" << run.buffer.lateViews << ",\"outages\":" << run.buffer.outages
+       << ",\"lateness95Ms\":" << run.buffer.lateness95Ms << ",\"latenessMedianMs\":" << run.buffer.latenessMedianMs
+       << "}";
+    AppendList(js, "viewDelay", viewDelay);
+    AppendList(js, "shown", shownFromTick);
+    AppendList(js, "viewBytes", viewBytes);
+    AppendList(js, "orderGiven", orderGiven);
+    AppendList(js, "orderToServer", orderToServer);
+    AppendList(js, "orderToScreen", orderToScreen);
+    // The channels' own counts at the end: how each side found its losses (issue #529, the network model).
+    const auto stats = [&js](const char* name, const rn::ChannelStats& st) {
+      js << ",\"" << name << "\":{\"datagramsSent\":" << st.datagramsSent << ",\"datagramsAcked\":" << st.datagramsAcked
+         << ",\"datagramsLost\":" << st.datagramsLost << ",\"spuriousLosses\":" << st.spuriousLosses
+         << ",\"reorderThreshold\":" << st.reorderThreshold << ",\"reorderTimeEighths\":" << st.reorderTimeEighths
+         << ",\"reliableBytesResent\":" << st.reliableBytesResent
+         << ",\"reliableBytesCopied\":" << st.reliableBytesCopied << ",\"rtoTimeouts\":" << st.rtoTimeouts
+         << ",\"inboundMissing\":" << st.inboundMissing << ",\"inboundReordered\":" << st.inboundReordered
+         << ",\"rttSmoothedUs\":" << st.rttSmoothedUs << ",\"rttVarUs\":" << st.rttVarUs << ",\"rtoUs\":" << st.rtoUs
+         << ",\"ackOnlySent\":" << st.ackOnlySent << ",\"keepalivesSent\":" << st.keepalivesSent
+         << ",\"reliableDatagramsSent\":" << st.reliableDatagramsSent
+         << ",\"unreliableOnlySent\":" << st.unreliableOnlySent << "}";
+    };
+    stats("serverChannel", server.Stats());
+    stats("clientChannel", client.Stats());
+    js << ",\"burstMs\":" << (burstSentAt >= 0 && burstDoneAt >= 0 ? burstDoneAt - burstSentAt : -1.0);
+    js << "}\n";
+    if (o.out.empty()) {
+      std::fputs(js.str().c_str(), stdout);
+    } else {
+      std::ofstream f(o.out, std::ios::app);
+      f << js.str();
+    }
+    std::fflush(stdout);
+    std::_Exit(0);
+  }
+
+  // carrier=display: the client's display over arrivals from a file, the same counts as RunServer's "display" and
+  // "shown" (each real beat's first moment on screen, ms from tick 0).
+  int RunDisplay(
+    const Options& o
+  )
+  {
+    namespace rc = scfa::remote::client;
+    std::ifstream f(o.arrivals);
+    if (!f) {
+      std::fprintf(stderr, "cannot read %s\n", o.arrivals.c_str());
+      return 2;
+    }
+    std::vector<rc::SViewArrival> arrivals;
+    int beat = 0;
+    double tickMs = 0.0;
+    double atMs = 0.0;
+    while (f >> beat >> tickMs >> atMs) {
+      arrivals.push_back({beat, tickMs / 1000.0, atMs / 1000.0});
+    }
+    const rc::SDisplayRun run = rc::RunDisplayModel(arrivals, rc::EDisplayPolicy::Buffered, o.interp);
+    std::vector<double> shownMs(arrivals.size(), -1);
+    for (const rc::SBeatShown& sh : run.shown) {
+      if (sh.beat >= 0 && static_cast<std::size_t>(sh.beat) < shownMs.size()) {
+        shownMs[static_cast<std::size_t>(sh.beat)] = sh.seconds * 1000.0;
+      }
+    }
+    std::ostringstream js;
+    js.setf(std::ios::fixed);
+    js.precision(2);
+    js << "{\"carrier\":\"display\",\"beats\":" << arrivals.size()
+       << ",\"display\":{\"stallSeconds\":" << run.stallSeconds << ",\"stallEvents\":" << run.stallEvents
+       << ",\"longestStall\":" << run.longestStall << ",\"synthesized\":" << run.synthesized
+       << ",\"catchUps\":" << run.catchUps << ",\"jumpBeats\":" << run.jumpBeats
+       << ",\"meanDelayMs\":" << run.meanDelayMs << ",\"p95DelayMs\":" << run.p95DelayMs
+       << ",\"meanTarget\":" << run.meanTarget << ",\"mostTarget\":" << run.mostTarget
+       << ",\"raised\":" << run.buffer.raised << ",\"lowered\":" << run.buffer.lowered
+       << ",\"lateViews\":" << run.buffer.lateViews << "}";
+    AppendList(js, "shown", shownMs);
+    js << "}\n";
+    std::fputs(js.str().c_str(), stdout);
+    return 0;
+  }
 } // namespace
 
 int main(
@@ -595,10 +1192,16 @@ int main(
   if (!Parse(argc, argv, o)) {
     return 2;
   }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   // The game raises the timer resolution to 1 ms at startup (StartupClientHelpers.cpp); so does the bench.
   (void)::timeBeginPeriod(1u);
 #endif
+  if (o.carrier == "server") {
+    return RunServer(o);
+  }
+  if (o.carrier == "display") {
+    return RunDisplay(o);
+  }
   if (!NET_Init()) {
     std::fprintf(stderr, "NET_Init failed\n");
     return 3;
@@ -625,6 +1228,7 @@ int main(
     for (int j = 0; j < n; ++j) {
       if (i != j) {
         wires[i][j] = std::make_unique<Wire>(o, o.seed * 7919u + static_cast<std::uint32_t>(i * 31 + j));
+        wires[i][j]->logging = !o.wireLog.empty();
       }
     }
   }
@@ -852,6 +1456,23 @@ int main(
   js << "},\"beats\":" << beats << ",\"payloadBytes\":[";
   for (int i = 0; i < n; ++i) {
     js << (i ? "," : "") << beatBytes[i];
+  }
+  if (!o.wireLog.empty()) {
+    if (std::FILE* f = std::fopen(o.wireLog.c_str(), "w")) {
+      for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+          if (i == j) {
+            continue;
+          }
+          Wire& w = *wires[i][j];
+          std::lock_guard lock(w.LogMutex());
+          for (const Wire::SLogged& e : w.log) {
+            std::fprintf(f, "%d %d %.3f %u %u %u %d\n", i, j, e.ms, e.type, e.sequence, e.bytes, e.lost ? 1 : 0);
+          }
+        }
+      }
+      std::fclose(f);
+    }
   }
   js << "],\"links\":[";
   bool firstLink = true;

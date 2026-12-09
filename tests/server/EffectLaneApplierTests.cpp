@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WP9.3): remote/client/EffectLaneApplier.h, the client's end of the effects
 // lane. Lanes are made as the server makes them (server/EffectOpEncoder.h and its per-view names), then applied to a
 // target that records every call: each op kind reaches it with its arguments and names, under the server's effect id;
@@ -15,13 +17,13 @@
 #include "remote/wire/EffectLane.h"
 #include "server/EffectOpEncoder.h"
 
-using faf::remote::client::CEffectLaneApplier;
-using faf::remote::client::EEffectSkip;
-using faf::remote::client::IEffectLaneTarget;
-using faf::remote::wire::SEffectLaneOp;
-using faf::server::CEffectLaneNames;
-using faf::server::CEffectOpEncoder;
-using faf::server::SEffectBeat;
+using scfa::remote::client::CEffectLaneApplier;
+using scfa::remote::client::EEffectSkip;
+using scfa::remote::client::IEffectLaneTarget;
+using scfa::remote::wire::SEffectLaneOp;
+using scfa::server::CEffectLaneNames;
+using scfa::server::CEffectOpEncoder;
+using scfa::server::SEffectBeat;
 using moho::EEffectOp;
 using Bytes = std::vector<std::uint8_t>;
 
@@ -485,11 +487,11 @@ TEST(
 
   const Bytes paused = server.Lane(false);
   EXPECT_EQ(paused, (Bytes{0x00, 0x00}));
-  EXPECT_TRUE(faf::remote::wire::IsUntickedEffectLane(paused));
+  EXPECT_TRUE(scfa::remote::wire::IsUntickedEffectLane(paused));
   ASSERT_TRUE(applier.Apply(paused, false));
   EXPECT_EQ(target.Whats(), (std::vector<std::string>{"unticked"}));
   EXPECT_EQ(applier.Total().unticked, 1u);
-  faf::remote::wire::CEffectLaneReader older;
+  scfa::remote::wire::CEffectLaneReader older;
   std::vector<SEffectLaneOp> ops;
   EXPECT_TRUE(older.Read(paused, ops)) << "an older client reads it as a lane with no op";
   EXPECT_TRUE(ops.empty());
@@ -501,7 +503,7 @@ TEST(
     EEffectOp::CreateEmitterOnEntity, {.effect = Effect(1), .entity = 5, .army = 0, .blueprint = "/a.bp"}
   );
   const Bytes withOps = server.Lane(false);
-  EXPECT_FALSE(faf::remote::wire::IsUntickedEffectLane(withOps));
+  EXPECT_FALSE(scfa::remote::wire::IsUntickedEffectLane(withOps));
   ASSERT_TRUE(applier.Apply(withOps, false));
   EXPECT_EQ(target.Whats(), (std::vector<std::string>{"create"}));
 }

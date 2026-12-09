@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // EDITOR GPU compute: the erosion ops on the graphics card (docs/projects/editor/GPU_COMPUTE.md, "Erosion kernels").
 // Registered under the CPU ops' names (erode_hydraulic, erode_droplet), so the interceptor picks them for any field of
 // at least kMinCells samples; any parameter or input they do not handle returns Unsupported and the CPU op runs.
@@ -27,16 +29,16 @@
 #include "editor/terrain/EdErosion.h"
 #include "editor/terrain/gpu/EdGpuOps.h"
 
-namespace faf::editor::gpu::hk
+namespace scfa::editor::gpu::hk
 {
   using uint = std::uint32_t;
 #include "editor/terrain/gpu/blur_params.hlsli"
 #include "editor/terrain/gpu/erosion_drop_params.hlsli"
 #include "editor/terrain/gpu/erosion_hydro_params.hlsli"
 #include "editor/terrain/gpu/erosion_thermal_params.hlsli"
-} // namespace faf::editor::gpu::hk
+} // namespace scfa::editor::gpu::hk
 
-namespace faf::editor::gpu
+namespace scfa::editor::gpu
 {
   using field::Grid;
   using field::OpArgs;
@@ -120,8 +122,8 @@ namespace faf::editor::gpu
         const int h
       )
       {
-        FAF_GPU_TRY(MakeField(ex, w, h, f));
-        FAF_GPU_TRY(FillBuffer(ex, f.R(), 0u));
+        SCFA_GPU_TRY(MakeField(ex, w, h, f));
+        SCFA_GPU_TRY(FillBuffer(ex, f.R(), 0u));
         return {};
       }
       std::expected<void, std::string> Zero(
@@ -129,15 +131,15 @@ namespace faf::editor::gpu
         const u32 count
       )
       {
-        FAF_GPU_TRY(MakeBuffer(ex, count, r));
-        FAF_GPU_TRY(FillBuffer(ex, *r, 0u));
+        SCFA_GPU_TRY(MakeBuffer(ex, count, r));
+        SCFA_GPU_TRY(FillBuffer(ex, *r, 0u));
         return {};
       }
       std::expected<void, std::string> Dummies()
       {
         for (auto& d : dummy) {
-          FAF_GPU_TRY(MakeBuffer(ex, 1, d));
-          FAF_GPU_TRY(FillBuffer(ex, *d, 0u));
+          SCFA_GPU_TRY(MakeBuffer(ex, 1, d));
+          SCFA_GPU_TRY(FillBuffer(ex, *d, 0u));
         }
         return {};
       }
@@ -153,7 +155,7 @@ namespace faf::editor::gpu
         if (v.size() != static_cast<std::size_t>(w) * static_cast<std::size_t>(h)) {
           return std::unexpected("per cell factor of the wrong size");
         }
-        FAF_GPU_TRY(MakeField(ex, w, h, f));
+        SCFA_GPU_TRY(MakeField(ex, w, h, f));
         return UploadField(ex, f, v.data());
       }
     };
@@ -185,7 +187,7 @@ namespace faf::editor::gpu
         if (a == nullptr || b == nullptr) {
           return std::unexpected("kernel erosion_thermal_a / erosion_thermal_b is missing");
         }
-        FAF_GPU_TRY(MakeField(d.ex, w, h, share));
+        SCFA_GPU_TRY(MakeField(d.ex, w, h, share));
         return MakeField(d.ex, w, h, moved);
       }
       /** One slide step from pp.Src() into pp.Dst(), then flips. */
@@ -200,12 +202,12 @@ namespace faf::editor::gpu
         {
           Bindings bi;
           bi.Srv(0, pp.Src().R()).Srv(1, mask).Uav(0, share.R()).Uav(1, moved.R());
-          FAF_GPU_TRY(DispatchGrid(ex, *a, tp.w, tp.h, tp, bi));
+          SCFA_GPU_TRY(DispatchGrid(ex, *a, tp.w, tp.h, tp, bi));
         }
         {
           Bindings bi;
           bi.Srv(0, pp.Src().R()).Srv(1, share.R()).Srv(2, moved.R()).Uav(0, pp.Dst().R());
-          FAF_GPU_TRY(DispatchGrid(ex, *b, tp.w, tp.h, tp, bi));
+          SCFA_GPU_TRY(DispatchGrid(ex, *b, tp.w, tp.h, tp, bi));
         }
         (void)hasMask;
         pp.Flip();
@@ -272,26 +274,26 @@ namespace faf::editor::gpu
       Field D, S, SN, DO, dT, rain, rock, thermalRate, wear, dep, flow;
       std::unique_ptr<Resource> Fa, Fb;
       ThermalKit tk;
-      FAF_GPU_TRY(dev.Dummies());
-      FAF_GPU_TRY(MakeField(ex, w, h, T.f[1]));
-      FAF_GPU_TRY(UploadGrid(ex, *src, T.f[0]));
-      FAF_GPU_TRY(dev.Zero(D, w, h));
-      FAF_GPU_TRY(dev.Zero(S, w, h));
-      FAF_GPU_TRY(MakeField(ex, w, h, SN));
-      FAF_GPU_TRY(MakeField(ex, w, h, DO));
-      FAF_GPU_TRY(MakeField(ex, w, h, dT));
-      FAF_GPU_TRY(dev.Zero(Fa, static_cast<u32>(4 * n)));
-      FAF_GPU_TRY(dev.Zero(Fb, static_cast<u32>(4 * n)));
-      FAF_GPU_TRY(dev.Optional(fac.rain, w, h, rain));
-      FAF_GPU_TRY(dev.Optional(fac.rock, w, h, rock));
-      FAF_GPU_TRY(dev.Optional(fac.thermal, w, h, thermalRate));
+      SCFA_GPU_TRY(dev.Dummies());
+      SCFA_GPU_TRY(MakeField(ex, w, h, T.f[1]));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, T.f[0]));
+      SCFA_GPU_TRY(dev.Zero(D, w, h));
+      SCFA_GPU_TRY(dev.Zero(S, w, h));
+      SCFA_GPU_TRY(MakeField(ex, w, h, SN));
+      SCFA_GPU_TRY(MakeField(ex, w, h, DO));
+      SCFA_GPU_TRY(MakeField(ex, w, h, dT));
+      SCFA_GPU_TRY(dev.Zero(Fa, static_cast<u32>(4 * n)));
+      SCFA_GPU_TRY(dev.Zero(Fb, static_cast<u32>(4 * n)));
+      SCFA_GPU_TRY(dev.Optional(fac.rain, w, h, rain));
+      SCFA_GPU_TRY(dev.Optional(fac.rock, w, h, rock));
+      SCFA_GPU_TRY(dev.Optional(fac.thermal, w, h, thermalRate));
       if (masks) {
-        FAF_GPU_TRY(dev.Zero(wear, w, h));
-        FAF_GPU_TRY(dev.Zero(dep, w, h));
-        FAF_GPU_TRY(dev.Zero(flow, w, h));
+        SCFA_GPU_TRY(dev.Zero(wear, w, h));
+        SCFA_GPU_TRY(dev.Zero(dep, w, h));
+        SCFA_GPU_TRY(dev.Zero(flow, w, h));
       }
       if (thermalOn) {
-        FAF_GPU_TRY(tk.Make(dev, w, h));
+        SCFA_GPU_TRY(tk.Make(dev, w, h));
       }
 
       const int sides = p.pin_border ? (p.pin_sides & 15) : 0;
@@ -336,27 +338,27 @@ namespace faf::editor::gpu
         {
           Bindings b;
           b.Srv(0, T.Src().R()).Srv(1, D.R()).Srv(2, Or(rain, d0)).Uav(0, *Fa).Uav(1, *Fb);
-          FAF_GPU_TRY(DispatchGrid(ex, *kFlux, hp.w, hp.h, hp, b));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kFlux, hp.w, hp.h, hp, b));
         }
         {
           Bindings b;
           b.Srv(0, T.Src().R()).Srv(1, *Fa).Srv(2, *Fb).Srv(3, Or(rain, d0)).Srv(4, Or(rock, d0)).Srv(5, S.R());
           b.Uav(0, dT.R()).Uav(1, D.R()).Uav(2, SN.R()).Uav(3, DO.R()).Uav(4, wearR).Uav(5, depR).Uav(6, flowR);
-          FAF_GPU_TRY(DispatchGrid(ex, *kWater, hp.w, hp.h, hp, b));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kWater, hp.w, hp.h, hp, b));
         }
         {
           Bindings b;
           b.Srv(0, T.Src().R()).Srv(1, dT.R()).Uav(0, T.Dst().R());
-          FAF_GPU_TRY(DispatchGrid(ex, *kApply, hp.w, hp.h, hp, b));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kApply, hp.w, hp.h, hp, b));
         }
         T.Flip();
         {
           Bindings b;
           b.Srv(0, *Fa).Srv(1, *Fb).Srv(2, SN.R()).Srv(3, DO.R()).Uav(0, S.R()).Uav(1, D.R());
-          FAF_GPU_TRY(DispatchGrid(ex, *kTrans, hp.w, hp.h, hp, b));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kTrans, hp.w, hp.h, hp, b));
         }
         if (thermalOn && ((it + 1) % static_cast<u32>(p.thermal_every)) == 0) {
-          FAF_GPU_TRY(tk.Step(ex, T, Or(thermalRate, d0), !fac.thermal.empty(), tp));
+          SCFA_GPU_TRY(tk.Step(ex, T, Or(thermalRate, d0), !fac.thermal.empty(), tp));
         }
         return {};
       }, &st);
@@ -365,7 +367,7 @@ namespace faf::editor::gpu
       if (p.settle) {
         Bindings b;
         b.Uav(0, T.Src().R()).Uav(1, S.R()).Uav(2, depR);
-        FAF_GPU_TRY(DispatchGrid(ex, *kSettle, hp.w, hp.h, hp, b));
+        SCFA_GPU_TRY(DispatchGrid(ex, *kSettle, hp.w, hp.h, hp, b));
       }
 
       ero::HydroState hs;
@@ -373,18 +375,18 @@ namespace faf::editor::gpu
       hs.h = h;
       hs.cell = src->cell;
       hs.t.resize(static_cast<std::size_t>(n));
-      FAF_GPU_TRY(DownloadField(ex, T.Src(), hs.t.data()));
+      SCFA_GPU_TRY(DownloadField(ex, T.Src(), hs.t.data()));
       if (masks) {
         hs.d.resize(static_cast<std::size_t>(n));
         hs.s.resize(static_cast<std::size_t>(n));
         hs.wear.resize(static_cast<std::size_t>(n));
         hs.dep.resize(static_cast<std::size_t>(n));
         hs.flow.resize(static_cast<std::size_t>(n));
-        FAF_GPU_TRY(DownloadField(ex, D, hs.d.data()));
-        FAF_GPU_TRY(DownloadField(ex, S, hs.s.data()));
-        FAF_GPU_TRY(DownloadField(ex, wear, hs.wear.data()));
-        FAF_GPU_TRY(DownloadField(ex, dep, hs.dep.data()));
-        FAF_GPU_TRY(DownloadField(ex, flow, hs.flow.data()));
+        SCFA_GPU_TRY(DownloadField(ex, D, hs.d.data()));
+        SCFA_GPU_TRY(DownloadField(ex, S, hs.s.data()));
+        SCFA_GPU_TRY(DownloadField(ex, wear, hs.wear.data()));
+        SCFA_GPU_TRY(DownloadField(ex, dep, hs.dep.data()));
+        SCFA_GPU_TRY(DownloadField(ex, flow, hs.flow.data()));
       }
       Grid result;
       if (auto finished = ero::FinishHydroOp(a, *src, p, hs, result); !finished) {
@@ -434,11 +436,11 @@ namespace faf::editor::gpu
           return std::unexpected("kernel erosion_delta / erosion_blend / blur_pass is missing");
         }
         const float kern[2] = {0.5f, 0.25f}; // centre 1/2, sides 1/4: with the clamped edges the CPU BlurPass
-        FAF_GPU_TRY(MakeField(dev.ex, w, h, d));
-        FAF_GPU_TRY(MakeField(dev.ex, w, h, f[0]));
-        FAF_GPU_TRY(MakeField(dev.ex, w, h, f[1]));
-        FAF_GPU_TRY(MakeField(dev.ex, w, h, f[2]));
-        FAF_GPU_TRY(MakeBuffer(dev.ex, 2, weights));
+        SCFA_GPU_TRY(MakeField(dev.ex, w, h, d));
+        SCFA_GPU_TRY(MakeField(dev.ex, w, h, f[0]));
+        SCFA_GPU_TRY(MakeField(dev.ex, w, h, f[1]));
+        SCFA_GPU_TRY(MakeField(dev.ex, w, h, f[2]));
+        SCFA_GPU_TRY(MakeBuffer(dev.ex, 2, weights));
         return UploadBuffer(dev.ex, *weights, kern, sizeof(kern));
       }
 
@@ -470,13 +472,13 @@ namespace faf::editor::gpu
           bp.vertical = 0;
           Bindings bi;
           bi.Srv(0, from->R()).Srv(1, *weights).Uav(0, tmp->R());
-          FAF_GPU_TRY(DispatchGrid(ex, *kBlur, bp.w, bp.h, bp, bi));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kBlur, bp.w, bp.h, bp, bi));
         }
         {
           bp.vertical = 1;
           Bindings bi;
           bi.Srv(0, tmp->R()).Srv(1, *weights).Uav(0, out->R());
-          FAF_GPU_TRY(DispatchGrid(ex, *kBlur, bp.w, bp.h, bp, bi));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kBlur, bp.w, bp.h, bp, bi));
         }
         return out;
       }
@@ -498,7 +500,7 @@ namespace faf::editor::gpu
         {
           Bindings bi;
           bi.Srv(0, t.Src().R()).Srv(1, base.R()).Uav(0, d.R());
-          FAF_GPU_TRY(DispatchGrid(ex, *kDelta, tp.w, tp.h, tp, bi));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kDelta, tp.w, tp.h, tp, bi));
         }
         const int whole = static_cast<int>(passes);
         const float frac = passes - static_cast<float>(whole);
@@ -527,7 +529,7 @@ namespace faf::editor::gpu
           .Srv(3, sm2->R())
           .Srv(4, mask != nullptr ? *mask : dummy)
           .Uav(0, t.Dst().R());
-        FAF_GPU_TRY(DispatchGrid(ex, *kBlend, tp.w, tp.h, tp, bi));
+        SCFA_GPU_TRY(DispatchGrid(ex, *kBlend, tp.w, tp.h, tp, bi));
         t.Flip();
         return {};
       }
@@ -596,32 +598,32 @@ namespace faf::editor::gpu
       std::unique_ptr<Resource> dq, wq, pq, fq;
       DeltaFilter filter;
       ThermalKit tk;
-      FAF_GPU_TRY(dev.Dummies());
-      FAF_GPU_TRY(UploadGrid(ex, *src, T.f[0]));
-      FAF_GPU_TRY(UploadGrid(ex, *src, t0));
-      FAF_GPU_TRY(MakeField(ex, w, h, T.f[1]));
-      FAF_GPU_TRY(dev.Zero(dq, static_cast<u32>(n)));
+      SCFA_GPU_TRY(dev.Dummies());
+      SCFA_GPU_TRY(UploadGrid(ex, *src, T.f[0]));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, t0));
+      SCFA_GPU_TRY(MakeField(ex, w, h, T.f[1]));
+      SCFA_GPU_TRY(dev.Zero(dq, static_cast<u32>(n)));
       if (masks) {
-        FAF_GPU_TRY(dev.Zero(wq, static_cast<u32>(n)));
-        FAF_GPU_TRY(dev.Zero(pq, static_cast<u32>(n)));
-        FAF_GPU_TRY(dev.Zero(fq, static_cast<u32>(n)));
-        FAF_GPU_TRY(dev.Zero(wearF, w, h));
-        FAF_GPU_TRY(dev.Zero(depF, w, h));
-        FAF_GPU_TRY(dev.Zero(flowF, w, h));
+        SCFA_GPU_TRY(dev.Zero(wq, static_cast<u32>(n)));
+        SCFA_GPU_TRY(dev.Zero(pq, static_cast<u32>(n)));
+        SCFA_GPU_TRY(dev.Zero(fq, static_cast<u32>(n)));
+        SCFA_GPU_TRY(dev.Zero(wearF, w, h));
+        SCFA_GPU_TRY(dev.Zero(depF, w, h));
+        SCFA_GPU_TRY(dev.Zero(flowF, w, h));
       }
-      FAF_GPU_TRY(dev.Optional(fac.rock, w, h, rock));
-      FAF_GPU_TRY(dev.Optional(fac.soft, w, h, soft));
-      FAF_GPU_TRY(dev.Optional(fac.accept, w, h, accept));
-      FAF_GPU_TRY(dev.Optional(fac.thermal, w, h, thermalRate));
+      SCFA_GPU_TRY(dev.Optional(fac.rock, w, h, rock));
+      SCFA_GPU_TRY(dev.Optional(fac.soft, w, h, soft));
+      SCFA_GPU_TRY(dev.Optional(fac.accept, w, h, accept));
+      SCFA_GPU_TRY(dev.Optional(fac.thermal, w, h, thermalRate));
       if (pits) {
-        FAF_GPU_TRY(UploadGrid(ex, *src, hs));
-        FAF_GPU_TRY(MakeField(ex, w, h, tprev));
+        SCFA_GPU_TRY(UploadGrid(ex, *src, hs));
+        SCFA_GPU_TRY(MakeField(ex, w, h, tprev));
       }
       if (creepPasses > 0.0f || smoothOn) {
-        FAF_GPU_TRY(filter.Make(dev, w, h));
+        SCFA_GPU_TRY(filter.Make(dev, w, h));
       }
       if (thermalOn) {
-        FAF_GPU_TRY(tk.Make(dev, w, h));
+        SCFA_GPU_TRY(tk.Make(dev, w, h));
       }
 
       hk::ErodeDropParams dp{};
@@ -668,14 +670,14 @@ namespace faf::editor::gpu
             // does not parallelise)
             host.resize(static_cast<std::size_t>(n));
             std::vector<float> fill;
-            FAF_GPU_TRY(DownloadField(ex, T.Src(), host.data()));
+            SCFA_GPU_TRY(DownloadField(ex, T.Src(), host.data()));
             ero::FillSteeringSurface(host, w, h, 0.004f * src->cell, fill);
-            FAF_GPU_TRY(UploadField(ex, hs, fill.data()));
+            SCFA_GPU_TRY(UploadField(ex, hs, fill.data()));
           }
           if (pits) {
             Bindings bi;
             bi.Srv(0, T.Src().R()).Uav(0, tprev.R());
-            FAF_GPU_TRY(DispatchGrid(ex, *kCopy, gp.w, gp.h, gp, bi));
+            SCFA_GPU_TRY(DispatchGrid(ex, *kCopy, gp.w, gp.h, gp, bi));
           }
         }
         // this batch of droplets
@@ -695,7 +697,7 @@ namespace faf::editor::gpu
             .Srv(4, Or(soft, d0));
           bi.Uav(0, *dq).Uav(1, wqR).Uav(2, pqR).Uav(3, fqR);
           const std::uint32_t rowsNeeded = (count + dp.gw - 1) / dp.gw;
-          FAF_GPU_TRY(DispatchGrid(ex, *kDrop, dp.gw, rowsNeeded, dp, bi));
+          SCFA_GPU_TRY(DispatchGrid(ex, *kDrop, dp.gw, rowsNeeded, dp, bi));
         }
         if (batch + 1 == batches) {
           // the end of the round: the integers into the floats, the steering surface follows, creep
@@ -709,15 +711,15 @@ namespace faf::editor::gpu
               .Uav(5, pqR)
               .Uav(6, masks ? flowF.R() : *dev.dummy[6])
               .Uav(7, fqR);
-            FAF_GPU_TRY(DispatchGrid(ex, *kResolve, gp.w, gp.h, gp, bi));
+            SCFA_GPU_TRY(DispatchGrid(ex, *kResolve, gp.w, gp.h, gp, bi));
           }
           if (creepPasses > 0.0f) {
-            FAF_GPU_TRY(filter.Run(ex, T, t0, creepPasses, 1.0f, fac.rock.empty() ? nullptr : &rockR, false, d0));
+            SCFA_GPU_TRY(filter.Run(ex, T, t0, creepPasses, 1.0f, fac.rock.empty() ? nullptr : &rockR, false, d0));
           }
           if (pits) {
             Bindings bi;
             bi.Srv(0, tprev.R()).Srv(1, T.Src().R()).Uav(0, hs.R());
-            FAF_GPU_TRY(DispatchGrid(ex, *kSteer, gp.w, gp.h, gp, bi));
+            SCFA_GPU_TRY(DispatchGrid(ex, *kSteer, gp.w, gp.h, gp, bi));
           }
         }
         return {};
@@ -747,14 +749,14 @@ namespace faf::editor::gpu
       }
 
       std::vector<float> height(static_cast<std::size_t>(n)), wear, deposit, flow;
-      FAF_GPU_TRY(DownloadField(ex, T.Src(), height.data()));
+      SCFA_GPU_TRY(DownloadField(ex, T.Src(), height.data()));
       if (masks) {
         wear.resize(static_cast<std::size_t>(n));
         deposit.resize(static_cast<std::size_t>(n));
         flow.resize(static_cast<std::size_t>(n));
-        FAF_GPU_TRY(DownloadField(ex, wearF, wear.data()));
-        FAF_GPU_TRY(DownloadField(ex, depF, deposit.data()));
-        FAF_GPU_TRY(DownloadField(ex, flowF, flow.data()));
+        SCFA_GPU_TRY(DownloadField(ex, wearF, wear.data()));
+        SCFA_GPU_TRY(DownloadField(ex, depF, deposit.data()));
+        SCFA_GPU_TRY(DownloadField(ex, flowF, flow.data()));
       }
       Grid result;
       if (auto finished = ero::FinishDropletOp(a, *src, height, wear, deposit, flow, result); !finished) {
@@ -774,4 +776,4 @@ namespace faf::editor::gpu
     };
     const Registrar gRegistrar;
   } // namespace
-} // namespace faf::editor::gpu
+} // namespace scfa::editor::gpu

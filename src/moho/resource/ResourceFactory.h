@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/utils/NonCopyable.h"
@@ -75,7 +77,7 @@ namespace moho
     ~ResourceFactoryBase();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ResourceFactoryBase) == 0x0C, "ResourceFactoryBase size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(ResourceFactoryBase) == 0x0C, "ResourceFactoryBase size must be 0x0C");
 
   /**
    * A factory whose prefetch step produces the resource itself: `Preload`
@@ -280,5 +282,5 @@ namespace moho
     std::shared_ptr<RScmResource> LoadImpl(gpg::StrArg path) override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CScmResourceFactory) == 0x0C, "CScmResourceFactory size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CScmResourceFactory) == 0x0C, "CScmResourceFactory size must be 0x0C");
 } // namespace moho

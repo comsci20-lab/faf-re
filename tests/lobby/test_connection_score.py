@@ -6,7 +6,7 @@ import unittest
 from lupa.lua51 import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "data/fafengine/lua/ui/lobby"
+SOURCE = ROOT / "data/scfa/lua/ui/lobby"
 
 
 class Network:

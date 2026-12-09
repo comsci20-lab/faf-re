@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -16,7 +18,7 @@ namespace gpg
 
 namespace moho
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorN<unsigned int, 2>) == 0x18,
     "FastVectorN<unsigned int,2> size must be 0x18 for BVIntSet ABI"
   );
@@ -28,18 +30,18 @@ namespace moho
     BVIntSet* mOwnerSet; // +0x00
     unsigned int mValue; // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(BVIntSetIndex) == 0x8, "BVIntSetIndex size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(BVIntSetIndex) == 0x8, "BVIntSetIndex size must be 0x8");
 
   struct BVIntSetAddResult : BVIntSetIndex
   {
     bool mWasInserted;             // +0x08
     std::uint8_t mReserved09[3]{}; // +0x09 (ABI tail bytes; no standalone semantic use observed)
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(BVIntSetAddResult, mWasInserted) == 0x8,
     "BVIntSetAddResult::mWasInserted offset must be 0x8"
   );
-  FAF_LAYOUT_ASSERT(sizeof(BVIntSetAddResult) == 0xC, "BVIntSetAddResult size must be 0xC");
+  SCFA_LAYOUT_ASSERT(sizeof(BVIntSetAddResult) == 0xC, "BVIntSetAddResult size must be 0xC");
 
   /**
    * Address: 0x00401050 (FUN_00401050)
@@ -335,10 +337,10 @@ namespace moho
      */
     [[nodiscard]] static unsigned int MaskRange(unsigned loBit, unsigned hiBit) noexcept;
   };
-  FAF_LAYOUT_ASSERT(offsetof(BVIntSet, mFirstWordIndex) == 0x00, "BVIntSet::mFirstWordIndex offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(BVIntSet, mReservedMetaWord) == 0x04, "BVIntSet::mReservedMetaWord offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(BVIntSet, mWords) == 0x08, "BVIntSet::mWords offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(BVIntSet) == 0x20, "BVIntSet size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(BVIntSet, mFirstWordIndex) == 0x00, "BVIntSet::mFirstWordIndex offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(BVIntSet, mReservedMetaWord) == 0x04, "BVIntSet::mReservedMetaWord offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(BVIntSet, mWords) == 0x08, "BVIntSet::mWords offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(BVIntSet) == 0x20, "BVIntSet size must be 0x20");
   // Eight-aligned through `mWords` (an 8-aligned `gpg::fastvector_n`): +0x04 is
   // the hole before it, which the copy 0x00401E10 skips, and
   // `SoundHandleIdPool` (`{BVIntSet, std::uint32_t}`) rounds up to 0x28.

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -959,7 +961,7 @@ namespace LuaPlus
     LuaState* m_state;  // Owning root LuaState wrapper.
     TObject m_object;   // Cached tagged Lua value payload.
   };
-  FAF_LAYOUT_ASSERT(sizeof(LuaObject) == 0x14, "LuaObject must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(LuaObject) == 0x14, "LuaObject must be 0x14");
 
   class LuaStackObject
   {
@@ -1057,7 +1059,7 @@ namespace LuaPlus
     LuaState* m_state;    // Wrapper state that owns the stack view.
     int32_t m_stackIndex; // Lua stack index captured by this view.
   };
-  FAF_LAYOUT_ASSERT(sizeof(LuaStackObject) == 0x08, "LuaStackObject must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(LuaStackObject) == 0x08, "LuaStackObject must be 0x08");
 
   class LuaState
   {
@@ -1285,7 +1287,7 @@ namespace LuaPlus
     LuaObject::MiniLuaObject m_headObject; // Sentinel head for live LuaObject intrusive list.
     LuaObject::MiniLuaObject m_tailObject; // Sentinel tail for live LuaObject intrusive list.
   };
-  FAF_LAYOUT_ASSERT(sizeof(LuaState) == 0x34, "LuaState must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(LuaState) == 0x34, "LuaState must be 0x34");
 
   /**
    * Address: 0x00456AE0 (FUN_00456AE0, sub_456AE0)
@@ -1521,7 +1523,7 @@ namespace LuaPlus
     lua_State* m_state; // +0x00
     int m_stackTop;     // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(LuaAutoBlock) == 0x08, "LuaAutoBlock size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(LuaAutoBlock) == 0x08, "LuaAutoBlock size must be 0x08");
 
   template <class Ret = void>
   class LuaFunction : public LuaObject
@@ -2845,10 +2847,10 @@ namespace LuaPlus
      * Address: 0x007BC810 (FUN_007BC810, LuaPlus::LuaFunction::Call_GPGNetGame)
      *
      * What it does:
-     * Executes this Lua function with fixed selector `"GPGNetGame"` plus one
+     * Executes this Lua function with fixed selector `"launcher linkGame"` plus one
      * caller string argument and restores caller stack top.
      */
-    void Call_GPGNetGame(
+    void Call_LauncherLinkGame(
       const char* value
     ) const
     {

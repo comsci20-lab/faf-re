@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 /**
@@ -762,5 +764,5 @@ namespace fa
   class hash_set : public detail::hash_table<Key, Key, Traits, detail::hash_set_key>
   {};
 
-  FAF_LAYOUT_ASSERT(sizeof(hash_set<unsigned int>) == 0x28, "fa::hash_set size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(hash_set<unsigned int>) == 0x28, "fa::hash_set size must be 0x28");
 } // namespace fa

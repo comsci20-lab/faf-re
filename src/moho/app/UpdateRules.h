@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition: the updater's decisions (moho/app/LauncherUpdates.cpp) as functions of their inputs alone, so
@@ -29,5 +31,5 @@ namespace moho
 
   /** release.json's entry with `field` == `value`: its file name and SHA-256 (lowercase). */
   [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string>
-  ManifestFile(const faf::online::JsonNode& manifest, const std::string& field, const std::string& value);
+  ManifestFile(const scfa::online::JsonNode& manifest, const std::string& field, const std::string& value);
 } // namespace moho

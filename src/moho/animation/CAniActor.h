@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/core/PartSlab.h"
@@ -9,6 +11,7 @@
 #include "gpg/core/reflection/Reflection.h"
 #include "gpg/core/utils/SharedPtrUtils.h"
 #include "moho/containers/TDatList.h"
+#include "moho/render/camera/VTransform.h"
 
 namespace gpg
 {
@@ -65,7 +68,7 @@ namespace moho
   public:
     // Engine addition (sim_UnitParts, 64-bit): a unit's first actor sits in the block behind the unit
     // (moho/core/PartSlab.h).
-    FAF_PART_SLAB_ALLOCATED
+    SCFA_PART_SLAB_ALLOCATED
 
     CAniActor() = default;
 
@@ -233,12 +236,41 @@ namespace moho
     std::shared_ptr<CAniPose> mPose;                           // +0x00
     std::shared_ptr<CAniPose> mPriorPose;                      // +0x08
     TDatList<IAniManipulator, void> mManipulatorsByPrecedence; // +0x10
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     /// Engine addition: `mPose` has the binary lane's bone count. Kept so that asking does not read the pose, which a
     /// worker has just written; every assignment of `mPose` is followed by RememberPoseLane.
     bool mPoseInBinaryLane = false;
+    /// Engine addition (sim_PoseSteadySkip): `mPriorPose` holds the same pose as `mPose` (bones, flags, world
+    /// transform, scale), as the last full update left them.
+    bool mPriorPoseMatches = false;
+    /// Engine addition (sim_PoseSteadySkip): how many enabled manipulators the last full update ran.
+    std::uint8_t mPoseRunCount = 0u;
+    /// Engine addition (sim_PoseSteadySkip): full (not skipped) pose updates so far; each manipulator the last one
+    /// ran holds it in `IAniManipulator::mPoseRunStamp`.
+    std::uint32_t mFullPoseUpdates = 0u;
+    /// Engine addition (sim_PoseSteadySkip): `CAniPose::EditCount` of `mPose` and `mPriorPose` when the last full
+    /// update ended.
+    std::uint32_t mPoseEditStamp = 0u;
+    std::uint32_t mPriorPoseEditStamp = 0u;
+    /// Engine addition (sim_PoseEditWatch): 0 while neither pose was written since the last full update began to
+    /// watch them (`mPoseWatched`); any counted write of either sets it.
+    std::uint8_t mPoseEdited = 1u;
+    /// Engine addition (sim_PoseEditWatch): both poses' `mEditWatch` point at `mPoseEdited`.
+    bool mPoseWatched = false;
+    /// Engine addition (sim_PoseEditWatch): `mPose`'s world transform when the watch began.
+    VTransform mSteadyWorld{};
+    static constexpr std::uint8_t kPoseRunCountOverflow = 0xFFu;
 #endif
+    /// Engine addition (sim_PoseEditWatch): watch both poses (when no other actor watches either); drop the watch.
+    void WatchPoses() noexcept;
+    void UnwatchPoses() noexcept;
     void RememberPoseLane() noexcept;
+
+  private:
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_PoseSteadySkip): this update would give the pose of the last one (see the definition).
+    [[nodiscard]] bool IsSteadyPoseStep(const VTransform& worldTransform) const;
+#endif
   };
 
   /**
@@ -312,12 +344,12 @@ namespace moho
    */
   void register_CAniActorSerializer();
 
-  FAF_LAYOUT_ASSERT(offsetof(CAniActor, mPose) == 0x00, "CAniActor::mPose offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CAniActor, mPriorPose) == 0x08, "CAniActor::mPriorPose offset must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CAniActor, mPose) == 0x00, "CAniActor::mPose offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniActor, mPriorPose) == 0x08, "CAniActor::mPriorPose offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAniActor, mManipulatorsByPrecedence) == 0x10,
     "CAniActor::mManipulatorsByPrecedence offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CAniActor) == 0x18, "CAniActor size must be 0x18");
-  FAF_LAYOUT_ASSERT(sizeof(CAniActorTypeInfo) == 0x64, "CAniActorTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CAniActor) == 0x18, "CAniActor size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CAniActorTypeInfo) == 0x64, "CAniActorTypeInfo size must be 0x64");
 } // namespace moho

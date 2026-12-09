@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/PartSlab.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -31,6 +34,10 @@ namespace moho
     public InstanceCounter<CAiNavigatorImpl>
   {
   public:
+    // Engine addition (sim_UnitParts, 64-bit): a unit's own one sits in the block behind the unit
+    // (moho/core/PartSlab.h).
+    SCFA_PART_SLAB_ALLOCATED
+
     /**
      * Address: 0x005A3550 (FUN_005A3550, default ctor)
      */
@@ -163,13 +170,13 @@ namespace moho
     EAiNavigatorStatus mStatus;    // +0x64
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CAiNavigatorImpl) == 0x68, "CAiNavigatorImpl size must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(CAiNavigatorImpl, mUnit) == 0x5C, "CAiNavigatorImpl::mUnit offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CAiNavigatorImpl) == 0x68, "CAiNavigatorImpl size must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiNavigatorImpl, mUnit) == 0x5C, "CAiNavigatorImpl::mUnit offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiNavigatorImpl, mIgnoreFormation) == 0x60,
     "CAiNavigatorImpl::mIgnoreFormation offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CAiNavigatorImpl, mStatus) == 0x64, "CAiNavigatorImpl::mStatus offset must be 0x64");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiNavigatorImpl, mStatus) == 0x64, "CAiNavigatorImpl::mStatus offset must be 0x64");
 
   /**
    * VFTABLE: 0x00E1C0B8
@@ -198,7 +205,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CAiNavigatorImpl>) == 0x08,
     "CScrLuaMetatableFactory<CAiNavigatorImpl> size must be 0x08"
   );

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the swap-chain decisions that need no device (src/gpg/gal/backends/dxgi/DxgiSwapChainPolicy.h): how a
 // Present result is read, the Present flags, what a Reset does to a chain (a vsync-only change must do nothing).
 

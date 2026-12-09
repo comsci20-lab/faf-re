@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <chrono>
@@ -37,7 +39,7 @@ namespace LuaPlus
   class LuaState;
 }
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   class CRemoteSimDriver final : public moho::ISTIDriver
   {
@@ -163,4 +165,4 @@ namespace faf::remote::client
     const Wm3::AxisAlignedBox3f& mapBounds,
     bool multiplayer
   );
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

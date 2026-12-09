@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitWaitForFerryTask.h"
 
 #include <cstddef>
@@ -295,7 +297,7 @@ namespace moho
     // `IAiCommandDispatchImpl` has `CCommandTask` as its first base, the
     // storage at `&mDispatch` aliases the `CCommandTask*` slot the binary
     // writes into (same address, identity conversion).
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CUnitWaitForFerryTask, mDispatch) == 0x30, "CUnitWaitForFerryTask::mDispatch offset must be 0x30"
     );
     {

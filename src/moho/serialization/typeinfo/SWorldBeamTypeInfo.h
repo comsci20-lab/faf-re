@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -35,7 +37,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SWorldBeam_BlendModeTypeInfo) == 0x78, "SWorldBeam_BlendModeTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(SWorldBeam_BlendModeTypeInfo) == 0x78, "SWorldBeam_BlendModeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BC52E0 (FUN_00BC52E0, register_SWorldBeam_BlendModeTypeInfo)
@@ -75,7 +77,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SWorldBeamTypeInfo) == 0x64, "SWorldBeamTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SWorldBeamTypeInfo) == 0x64, "SWorldBeamTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC5340 (FUN_00BC5340, register_SWorldBeamTypeInfo)

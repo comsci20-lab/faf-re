@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/terrain/water/Waterfall.h"
 
 #include <algorithm>
@@ -85,7 +87,7 @@ namespace moho::water::falls
     constexpr const char* kSplashRamp = "/textures/particles/ramp_water_01.dds";
     constexpr const char* kMistTexture = "/textures/particles/cloud_white_alpha_01.dds";
     constexpr const char* kMistRamp = "/textures/particles/ramp_white_04.dds";
-    constexpr const char* kStreakTexture = "/fafengine/textures/particles/waterfall_streak_01.dds";
+    constexpr const char* kStreakTexture = "/scfa/textures/particles/waterfall_streak_01.dds";
 
     // The particle renderer sorts its buckets by this and draws the ones at or above the water surface sort order
     // (efx_ParticleWaterSurface, -101) after the water: ours stand over the water.

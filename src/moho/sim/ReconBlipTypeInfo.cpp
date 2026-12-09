@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/ReconBlipTypeInfo.h"
 
 #include <cstdlib>
@@ -35,7 +37,7 @@ namespace
       Finish();
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(SPerArmyReconInfoTypeInfo) == 0x64, "SPerArmyReconInfoTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SPerArmyReconInfoTypeInfo) == 0x64, "SPerArmyReconInfoTypeInfo size must be 0x64");
 
   [[nodiscard]] gpg::RType* ResolveSPerArmyReconInfoType()
   {
@@ -138,7 +140,7 @@ namespace
       storage->resize(static_cast<std::size_t>(count), zeroFill);
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(SPerArmyReconInfoVectorType) == 0x68, "SPerArmyReconInfoVectorType size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(SPerArmyReconInfoVectorType) == 0x68, "SPerArmyReconInfoVectorType size must be 0x68");
 
   using moho::ReconBlipTypeInfo;
 

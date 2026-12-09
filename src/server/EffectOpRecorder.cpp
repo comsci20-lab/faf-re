@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/EffectOpRecorder.h"
 
 #include <atomic>
@@ -7,7 +9,7 @@
 #include "moho/effects/rendering/SEfxCurve.h"
 #include "moho/entity/Entity.h"
 
-namespace faf::server
+namespace scfa::server
 {
   namespace
   {
@@ -114,4 +116,4 @@ namespace faf::server
     const std::lock_guard<std::mutex> lock(sLock);
     return mEncoder.IdOf(effect, id);
   }
-} // namespace faf::server
+} // namespace scfa::server

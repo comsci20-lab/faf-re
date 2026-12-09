@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (in-game launcher plan, WP5/WP6, the launcher's Replays and Mods pages): FAF's replay vault and mod
@@ -10,7 +12,7 @@
 
 #include "online/Json.h"
 
-namespace faf::online
+namespace scfa::online
 {
   /** What a replay search asks for; empty fields don't filter. */
   struct ReplayQuery
@@ -126,4 +128,4 @@ namespace faf::online
 
   /** Text as it may go into an RSQL value: the characters that would end or widen it ("\*;(),') taken out. */
   [[nodiscard]] std::string RsqlSafe(const std::string& text);
-} // namespace faf::online
+} // namespace scfa::online

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // `DUMP_PromptFilename` (0x007F5500) asks for a folder: the system's folder picker through the
 // window system (platform::window::PickFolder, issue #411).
 #include "platform/Window.h"

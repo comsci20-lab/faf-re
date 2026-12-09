@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The crash report's Lua section (src/lua/LuaCrashDump.cpp): every open VM is registered, named VMs and recorded
 // script errors show up in it, a VM caught inside a Lua call shows its frames with chunk and line, and an address
 // inside a VM's stack is placed in its slot. In the game this only runs from the crash handler, so a test is the only
 // way it runs before a crash needs it. Windows only for now (its Linux build hasn't been checked).
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 
 #include "LuaTestSupport.h"
 
@@ -53,7 +55,7 @@ namespace
   }
 } // namespace
 
-using faf_lua_tests::LuaFixture;
+using scfa_lua_tests::LuaFixture;
 
 TEST_F(
   LuaFixture,

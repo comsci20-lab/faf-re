@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdStrataThemes.h"
 
 #include "editor/doc/EdJsonTree.h"
@@ -7,7 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::expected<void, std::string> ParseStrataThemes(
     const std::string& text,
@@ -113,4 +115,4 @@ namespace faf::editor
     }
     return id;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

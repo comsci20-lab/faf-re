@@ -1,11 +1,13 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, server mode: tests for the server-mode wire format (src/remote/wire):
 // bit stream, quantisation, content ordinals, the version handshake, and view frames.
 // The frame tests are the property WPR.38 asks for: decode(encode(f, b), b) == f over
 // random frame sequences and baselines, plus a decoder fed truncated, corrupted and hostile
 // input, which must refuse it without crashing or allocating without bound.
 //
-// Build: cmake --build --preset clang-x64-release-server --target faf_remote_tests
-// Run:   build\clang-x64-release-server\tests\remote\faf_remote_tests.exe   (exit code = failures)
+// Build: cmake --build --preset clang-x64-release-server --target scfa_remote_tests
+// Run:   build\clang-x64-release-server\tests\remote\scfa_remote_tests.exe   (exit code = failures)
 
 #include <algorithm>
 #include <array>
@@ -29,6 +31,7 @@
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/command/SSTITarget.h"
 #include "lua/LuaObject.h"
+#include "remote/AnimationTracks.h"
 #include "remote/FrameWindow.h"
 #include "remote/InboundIds.h"
 #include "remote/SeatRoster.h"
@@ -54,7 +57,7 @@
 #include "remote/wire/SoundTable.h"
 #include "remote/wire/WireVersion.h"
 
-using namespace faf::remote::wire;
+using namespace scfa::remote::wire;
 
 namespace
 {
@@ -1736,6 +1739,61 @@ namespace
     EXPECT_TRUE(Decode(oneBytes, &frame, decoded) && decoded == oneChange);
   }
 
+  void TestFrameJumpBit()
+  {
+    // Issue #529: the jump bit travels with a changed position, and a change without the position reads it as false,
+    // whatever the record held: it describes this beat's move only.
+    CFrameGenerator generator(11u);
+    SViewFrame frame{};
+    for (int i = 0; i < 10; ++i) {
+      frame = generator.Next();
+    }
+    SViewFrame jumped = frame;
+    jumped.frameId += 1;
+    SEntityRecord& mover = jumped.entities[jumped.entities.size() / 2];
+    mover.farPosition = false;
+    mover.farValue = {};
+    mover.position[0] ^= 1024u;
+    mover.jumped = true;
+    SViewFrame decoded{};
+    ASSERT_TRUE(Decode(Encode(jumped, &frame), &frame, decoded));
+    EXPECT_EQ(decoded, jumped);
+    EXPECT_TRUE(decoded.entities[jumped.entities.size() / 2].jumped);
+    EXPECT_FALSE(decoded.entities[jumped.entities.size() / 2].jumpStarts);
+
+    // A jump whose beat starts elsewhere (a warp, then a step of motion) carries that start.
+    SViewFrame started = jumped;
+    started.frameId += 1;
+    SEntityRecord& drone = started.entities[jumped.entities.size() / 2];
+    drone.position[2] ^= 512u;
+    drone.jumpStarts = true;
+    drone.jumpStart = {drone.position[0], drone.position[1] ^ 3u, drone.position[2] ^ 5u};
+    SViewFrame decodedStarted{};
+    ASSERT_TRUE(Decode(Encode(started, &decoded), &decoded, decodedStarted));
+    const SEntityRecord& got = decodedStarted.entities[jumped.entities.size() / 2];
+    EXPECT_TRUE(got.jumped && got.jumpStarts);
+    EXPECT_EQ(got.jumpStart, drone.jumpStart);
+
+    // The same record changing its health only: no position, so no jump, though the sender's copy still says so.
+    SViewFrame healed = started;
+    healed.entities[jumped.entities.size() / 2].jumped = true;
+    healed.frameId += 1;
+    healed.entities[jumped.entities.size() / 2].health += 1.0f;
+    SViewFrame decodedHealed{};
+    ASSERT_TRUE(Decode(Encode(healed, &decodedStarted), &decodedStarted, decodedHealed));
+    EXPECT_FALSE(decodedHealed.entities[jumped.entities.size() / 2].jumped);
+    EXPECT_FALSE(decodedHealed.entities[jumped.entities.size() / 2].jumpStarts);
+
+    // A plain move carries false.
+    SViewFrame walked = healed;
+    walked.frameId += 1;
+    walked.entities[jumped.entities.size() / 2].position[0] ^= 1u;
+    walked.entities[jumped.entities.size() / 2].jumped = false;
+    SViewFrame decodedWalked{};
+    ASSERT_TRUE(Decode(Encode(walked, &decodedHealed), &decodedHealed, decodedWalked));
+    EXPECT_FALSE(decodedWalked.entities[jumped.entities.size() / 2].jumped);
+  }
+
   void TestFrameBaselineChecks()
   {
     CFrameGenerator generator(7u);
@@ -1891,10 +1949,11 @@ namespace
     dup.WriteVarUint(1u);
     dup.WriteVarUint(10u);
     dup.WriteVarUint(kEntityFields | kFieldKind); // a creation's mask: no unit block, default appearance
-    // every field of a non-unit, in the encoder's order: kind, position (far bit first), orientation,
+    // every field of a non-unit, in the encoder's order: kind, position (far bit and jump bit first), orientation,
     // health, fraction, flags, max health, blueprint, army
     dup.WriteBool(false);
     dup.WriteBool(false); // position in the quantiser's range
+    dup.WriteBool(false); // not a jump
     dup.WriteBits(0u, kCodec.position.x.bits);
     dup.WriteBits(0u, kCodec.position.y.bits);
     dup.WriteBits(0u, kCodec.position.z.bits);
@@ -2141,48 +2200,48 @@ namespace
     entry.sources = {1};
     entry.ping = 35.0f;
     roster.entries = {entry};
-    const std::vector<std::uint8_t> message = faf::remote::EncodeRosterMessage(roster);
-    EXPECT_TRUE(!message.empty() && message[0] == static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::Roster));
-    const std::optional<SRoster> back = faf::remote::DecodeRosterMessage(message);
+    const std::vector<std::uint8_t> message = scfa::remote::EncodeRosterMessage(roster);
+    EXPECT_TRUE(!message.empty() && message[0] == static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::Roster));
+    const std::optional<SRoster> back = scfa::remote::DecodeRosterMessage(message);
     EXPECT_TRUE(back && *back == roster);
-    EXPECT_FALSE(faf::remote::DecodeRosterMessage(std::span<const std::uint8_t>(message.data(), 1u)));
+    EXPECT_FALSE(scfa::remote::DecodeRosterMessage(std::span<const std::uint8_t>(message.data(), 1u)));
 
     SRoster pinged = roster;
     pinged.entries[0].ping = 80.0f;
     pinged.entries[0].quiet = 5.0f;
-    EXPECT_TRUE(faf::remote::SameBesidesTimes(roster, pinged) && !(roster == pinged));
+    EXPECT_TRUE(scfa::remote::SameBesidesTimes(roster, pinged) && !(roster == pinged));
     SRoster dropped = roster;
     dropped.entries[0].connected = false;
-    EXPECT_FALSE(faf::remote::SameBesidesTimes(roster, dropped));
+    EXPECT_FALSE(scfa::remote::SameBesidesTimes(roster, dropped));
 
     const std::string line = "hello";
     const std::span<const std::uint8_t> text(reinterpret_cast<const std::uint8_t*>(line.data()), line.size());
-    const std::vector<std::uint8_t> chat = faf::remote::EncodeChatMessage(63, text);
+    const std::vector<std::uint8_t> chat = scfa::remote::EncodeChatMessage(63, text);
     int index = -1;
     std::span<const std::uint8_t> payload;
-    EXPECT_TRUE(faf::remote::DecodeChatMessage(chat, index, payload) && index == 63 && payload.size() == line.size());
+    EXPECT_TRUE(scfa::remote::DecodeChatMessage(chat, index, payload) && index == 63 && payload.size() == line.size());
     EXPECT_TRUE(std::equal(payload.begin(), payload.end(), text.begin()));
-    EXPECT_FALSE(faf::remote::DecodeChatMessage(std::span<const std::uint8_t>(chat.data(), 1u), index, payload));
+    EXPECT_FALSE(scfa::remote::DecodeChatMessage(std::span<const std::uint8_t>(chat.data(), 1u), index, payload));
     EXPECT_FALSE(
-      faf::remote::DecodeChatMessage(faf::remote::EncodeChatMessage(64, text), index, payload)
+      scfa::remote::DecodeChatMessage(scfa::remote::EncodeChatMessage(64, text), index, payload)
     ); // past the roster's entries
-    const std::vector<std::uint8_t> big(faf::remote::kMaxChatBytes + 1u, std::uint8_t{'x'});
-    EXPECT_FALSE(faf::remote::DecodeChatMessage(faf::remote::EncodeChatMessage(1, big), index, payload));
+    const std::vector<std::uint8_t> big(scfa::remote::kMaxChatBytes + 1u, std::uint8_t{'x'});
+    EXPECT_FALSE(scfa::remote::DecodeChatMessage(scfa::remote::EncodeChatMessage(1, big), index, payload));
     const std::uint8_t endless[] = {
-      static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::Chat), 0x80u, 0x80u, 0x80u, 0x80u
+      static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::Chat), 0x80u, 0x80u, 0x80u, 0x80u
     };
-    EXPECT_FALSE(faf::remote::DecodeChatMessage(endless, index, payload));
+    EXPECT_FALSE(scfa::remote::DecodeChatMessage(endless, index, payload));
     EXPECT_TRUE(
-      faf::remote::DecodeChatMessage(faf::remote::EncodeChatMessage(0, {}), index, payload) && index == 0 &&
+      scfa::remote::DecodeChatMessage(scfa::remote::EncodeChatMessage(0, {}), index, payload) && index == 0 &&
       payload.empty()
     );
 
-    faf::remote::CChatBudget budget;
+    scfa::remote::CChatBudget budget;
     std::size_t taken = 0;
     for (int i = 0; i < 200; ++i) {
       taken += budget.Take(1'000'000u) ? 1u : 0u;
     }
-    EXPECT_TRUE(taken == static_cast<std::size_t>(faf::remote::CChatBudget::kBurst));
+    EXPECT_TRUE(taken == static_cast<std::size_t>(scfa::remote::CChatBudget::kBurst));
     EXPECT_FALSE(budget.Take(1'000'000u));
     EXPECT_TRUE(budget.Take(1'100'000u)); // a tenth of a second later: 4 more
   }
@@ -2496,7 +2555,7 @@ namespace
   // Plan WP5.9: per-view ids for blips, foreign projectiles and foreign commands.
   void TestViewIdMap()
   {
-    using faf::remote::CViewIdMap;
+    using scfa::remote::CViewIdMap;
     const auto ownSource = [](const std::uint32_t commandId) {
       return (commandId >> 24u) == 2u;
     };
@@ -2744,7 +2803,7 @@ namespace
   // Plan WP5.10: a client's commands in its view's ids come out in the sim's; unknown ids drop them.
   void TestInboundIds()
   {
-    using faf::remote::CViewIdMap;
+    using scfa::remote::CViewIdMap;
     const auto ownSource = [](const std::uint32_t commandId) {
       return (commandId >> 24u) == 2u;
     };
@@ -2763,7 +2822,7 @@ namespace
     map.Translate(frame, ownSource);
 
     CRecordingSink sim;
-    faf::remote::CInboundIdTranslator intake(sim, map);
+    scfa::remote::CInboundIdTranslator intake(sim, map);
     moho::BVSet<moho::EntId, moho::EntIdUniverse> units{};
     (void)units.Add(static_cast<moho::EntId>(0x00200009u));
     moho::SSTICommandIssueData data(moho::EUnitCommandType::UNITCOMMAND_Attack);
@@ -2803,7 +2862,7 @@ namespace
     const auto held = [](const std::uint32_t simId) {
       return simId == 0x00200009u || simId == 0x30500007u;
     };
-    EXPECT_EQ(faf::remote::TranslateSelectionMask(map, mask, simMask, held), 2u);
+    EXPECT_EQ(scfa::remote::TranslateSelectionMask(map, mask, simMask, held), 2u);
     EXPECT_TRUE(simMask.Contains(0x00200009u) && simMask.Contains(0x30500007u) && !simMask.Contains(0x30500001u));
 
     // Plan WP5.11: a marked callback field (`Rebuild`'s `entity`, a decimal string) is translated too.
@@ -2852,8 +2911,8 @@ namespace
   // Plan WP5.3: frames against the newest acknowledged one; losses cost freshness only.
   void TestFrameWindow()
   {
-    using faf::remote::CClientFrameWindow;
-    using faf::remote::CServerFrameWindow;
+    using scfa::remote::CClientFrameWindow;
+    using scfa::remote::CServerFrameWindow;
     SFrameCodec codec{};
     const auto frameAt = [](const std::uint32_t id) {
       SViewFrame frame{};
@@ -2893,7 +2952,7 @@ namespace
     EXPECT_EQ(server.FullFrames(), 0u);
 
     // Past the cap without an acknowledgement the baseline is gone: the next frame goes in full.
-    for (std::uint32_t id = 4; id < 4u + faf::remote::kMaxFrames; ++id) {
+    for (std::uint32_t id = 4; id < 4u + scfa::remote::kMaxFrames; ++id) {
       EXPECT_TRUE(send(frameAt(id), true));
     }
     EXPECT_EQ(server.Baseline(), nullptr);
@@ -2916,8 +2975,8 @@ namespace
   // A whole frame whose id restarts (plan WP13.6: a player moved to another view) still replaces what was held.
   void TestFrameWindowLateAcks()
   {
-    using faf::remote::CClientFrameWindow;
-    using faf::remote::CServerFrameWindow;
+    using scfa::remote::CClientFrameWindow;
+    using scfa::remote::CServerFrameWindow;
     SFrameCodec codec{};
     const auto frameAt = [](const std::uint32_t id) {
       SViewFrame frame{};
@@ -3073,6 +3132,33 @@ namespace
     lane[1].bones = {step, moved};
     lane[2].id = 0x00200001u;
     lane[2].whole = true; // no bones: the client drops its poses
+    // Plan WP8.5: a whole unit with its tracks and covered bones, and a change with new tracks and flipped bones.
+    SUnitPose& played = lane.emplace_back();
+    played.id = 0x00200004u;
+    played.whole = true;
+    played.bones = {SPoseBone{}, SPoseBone{}, moved}; // covered bones have no value on the wire: default here
+    played.hasTracks = true;
+    played.tracks = {
+      SPoseTrack{7u, true, false, 0.25f, 0.1f, 0.0f, 3u}, SPoseTrack{9u, false, true, 1.5f, -0.05f, 0.03125f, 0u}
+    };
+    for (SPoseTrack& track : played.tracks) {
+      QuantizeTrackTiming(track); // as the server keeps them: the wire's steps
+    }
+    played.covered = {0u, 1u};
+    SUnitPose& flipped = lane.emplace_back();
+    flipped.id = 0x00200009u;
+    flipped.indices = {4u};
+    flipped.bones = {step};
+    flipped.hasTracks = true; // an empty list: the client stops playing
+    flipped.covered = {1u, 4u};
+    SUnitPose& retimed = lane.emplace_back(); // the same tracks, new timing
+    retimed.id = 0x0020000Au;
+    retimed.hasTracks = true;
+    retimed.timingOnly = true;
+    retimed.tracks = {SPoseTrack{0u, false, false, 2.5f, 0.125f, -0.0625f, 1u}};
+    SUnitPose& flipsOnly = lane.emplace_back();
+    flipsOnly.id = 0x0020000Bu;
+    flipsOnly.covered = {2u};
     BitWriter writer;
     EXPECT_TRUE(EncodePoseLane(lane, writer));
     const std::vector<std::uint8_t> bytes = Bytes(writer);
@@ -3084,6 +3170,23 @@ namespace
       std::vector<SUnitPose> partial;
       EXPECT_FALSE(DecodePoseLane(cut, partial)); // the last byte holds a bit of the lane
     }
+    SUnitPose orphanTracks; // tracks without the bit that says they replace the client's: refused
+    orphanTracks.id = 1u;
+    orphanTracks.tracks = {SPoseTrack{}};
+    BitWriter orphan;
+    EXPECT_FALSE(EncodePoseLane(std::vector<SUnitPose>{orphanTracks}, orphan));
+    // The playback clock both sides keep: steps from the origin, wrapped when looping, held at the ends otherwise.
+    EXPECT_TRUE(std::fabs(scfa::remote::TrackTimeAt(0.25f, 0.1f, 0.0f, 3u, true, 1.0f) - 0.55f) < 1.0e-6f);
+    EXPECT_TRUE(std::fabs(scfa::remote::TrackTimeAt(0.95f, 0.1f, 0.0f, 1u, true, 1.0f) - 0.05f) < 1.0e-6f);
+    EXPECT_TRUE(std::fabs(scfa::remote::TrackTimeAt(0.05f, -0.1f, 0.0f, 1u, true, 1.0f) - 0.95f) < 1.0e-6f);
+    EXPECT_TRUE(scfa::remote::TrackTimeAt(0.95f, 0.1f, 0.0f, 5u, false, 1.0f) == 1.0f);
+    EXPECT_TRUE(scfa::remote::TrackTimeAt(0.05f, -0.1f, 0.0f, 5u, false, 1.0f) == 0.0f);
+    EXPECT_TRUE(scfa::remote::TrackTimeAt(0.5f, 0.1f, 0.0f, 4u, true, 0.0f) == 0.0f);
+    // A ramp: beats 1..3 step 0.1 + 0.01k, so 0.3 + 0.06; past kTrackRampBeats the step stays at its last.
+    EXPECT_TRUE(std::fabs(scfa::remote::TrackTimeAt(0.0f, 0.1f, 0.01f, 3u, false, 9.0f) - 0.36f) < 1.0e-5f);
+    EXPECT_TRUE(
+      std::fabs(scfa::remote::TrackTimeAt(0.0f, 0.1f, 0.01f, 12u, false, 9.0f) - (1.2f + 0.55f + 0.2f)) < 1.0e-5f
+    );
     std::vector<SUnitPose> unordered = {lane[1], lane[0]};
     BitWriter rejected;
     EXPECT_FALSE(EncodePoseLane(unordered, rejected));
@@ -3406,6 +3509,13 @@ TEST(
 }
 TEST(
   Existing_Wire,
+  FrameJumpBit
+)
+{
+  TestFrameJumpBit();
+}
+TEST(
+  Existing_Wire,
   BlipUpdateHash
 )
 {
@@ -3440,8 +3550,8 @@ TEST(
   RatesOverWholeSecondsAndTotals
 )
 {
-  using faf::remote::client::CServerLaneMeter;
-  using faf::remote::client::kServerLaneCount;
+  using scfa::remote::client::CServerLaneMeter;
+  using scfa::remote::client::kServerLaneCount;
   CServerLaneMeter& meter = CServerLaneMeter::Get();
   meter.Reset();
   EXPECT_FALSE(meter.Snapshot().active);
@@ -3483,12 +3593,12 @@ TEST(
   ReadsThePoseAndEffectsLanesAndSkipsLaterOnes
 )
 {
-  using faf::remote::client::ReadViewMessage;
-  using faf::remote::client::SViewMessage;
+  using scfa::remote::client::ReadViewMessage;
+  using scfa::remote::client::SViewMessage;
   const auto make = [](const std::size_t extraLanes, const bool cutLast) {
     std::vector<std::uint8_t> message;
-    faf::remote::net::ByteWriter writer(message);
-    writer.Byte(static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::View));
+    scfa::remote::net::ByteWriter writer(message);
+    writer.Byte(static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::View));
     writer.Varint(1234u); // beat
     writer.Varint(2u);    // own entities
     writer.Varint(0u);    // team entities

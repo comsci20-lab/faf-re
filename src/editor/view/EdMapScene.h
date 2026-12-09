@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -58,7 +60,7 @@ namespace moho
   struct RUnitBlueprint;
 } // namespace moho
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdDocument;
   class EdTools;
@@ -1917,4 +1919,4 @@ namespace faf::editor
     Drag mDrag = Drag::None;
     POINT mDragFrom{};
   };
-} // namespace faf::editor
+} // namespace scfa::editor

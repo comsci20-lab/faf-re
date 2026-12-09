@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's layer files (src/editor/doc/EdLayerPreset.cpp): FAForeverMapEditor's `.scmsl` (one layer) and
 // `.scmst` (the shader and all ten), read and written.
 
@@ -7,7 +9,7 @@
 
 namespace
 {
-  using faf::editor::LayerSettings;
+  using scfa::editor::LayerSettings;
 
   // As FAFME's ExportStratum writes it (JsonUtility, pretty, the textures as Unity object references).
   const char* const kScmsl = R"({
@@ -33,17 +35,17 @@ namespace
   )
   {
     LayerSettings layer;
-    auto read = faf::editor::LayerFromScmsl(kScmsl, layer);
+    auto read = scfa::editor::LayerFromScmsl(kScmsl, layer);
     ASSERT_TRUE(read) << read.error();
     EXPECT_EQ(layer.albedo, "/env/evergreen/layers/eg_gravel005_albedo.dds");
     EXPECT_EQ(layer.normals, "/env/evergreen/layers/eg_gravel005_normals.dds");
     EXPECT_FLOAT_EQ(layer.albedoSize, 4.0f);
     EXPECT_FLOAT_EQ(layer.normalsSize, 2.0f);
     LayerSettings again;
-    read = faf::editor::LayerFromScmsl(faf::editor::LayerToScmsl(layer), again);
+    read = scfa::editor::LayerFromScmsl(scfa::editor::LayerToScmsl(layer), again);
     ASSERT_TRUE(read) << read.error();
     EXPECT_TRUE(again == layer);
-    EXPECT_FALSE(faf::editor::LayerFromScmsl("{ \"LightingMultiplier\": 1 }", again));
+    EXPECT_FALSE(scfa::editor::LayerFromScmsl("{ \"LightingMultiplier\": 1 }", again));
   }
 
   TEST(
@@ -58,10 +60,10 @@ namespace
       layers[i].albedoSize = 1.5f + static_cast<float>(i);
       layers[i].normalsSize = 2.5f * static_cast<float>(i + 1);
     }
-    const std::string text = faf::editor::LayersToScmst("TTerrainXP", layers);
+    const std::string text = scfa::editor::LayersToScmst("TTerrainXP", layers);
     std::string shader;
     std::vector<LayerSettings> read;
-    auto parsed = faf::editor::LayersFromScmst(text, shader, read);
+    auto parsed = scfa::editor::LayersFromScmst(text, shader, read);
     ASSERT_TRUE(parsed) << parsed.error();
     EXPECT_EQ(shader, "TTerrainXP");
     ASSERT_EQ(read.size(), 10u);
@@ -69,6 +71,6 @@ namespace
       EXPECT_TRUE(read[i] == layers[i]) << "layer " << i;
     }
     // A layer file isn't a set.
-    EXPECT_FALSE(faf::editor::LayersFromScmst(kScmsl, shader, read));
+    EXPECT_FALSE(scfa::editor::LayersFromScmst(kScmsl, shader, read));
   }
 } // namespace

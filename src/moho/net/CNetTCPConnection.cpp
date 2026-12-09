@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CNetTCPConnection.h"
 
 #include <cstring>
@@ -5,7 +7,7 @@
 #include "CMessageStream.h"
 #include "CNetTCPConnector.h"
 #include "Common.h"
-#include "ELobbyMsg.h"
+#include "MatchLobbyMsg.h"
 #include "NetMessageRanges.h"
 #include "gpg/core/containers/String.h"
 #include "gpg/core/utils/Global.h"
@@ -18,7 +20,7 @@ namespace
 {
   void DispatchConnectionEvent(
     CNetTCPConnection& connection,
-    const ELobbyMsg messageType
+    const EMatchLobbyMsg messageType
   )
   {
     CMessage event{messageType};
@@ -282,12 +284,12 @@ void CNetTCPConnection::Pull()
       gpg::Logf("CNetTCPConnection<%s:%d>::Pull(): connection succeeded", NET_GetHostName(mAddr).c_str(), mPort);
       mState = kNetStateEstablishing;
 
-      CMessage connMade{ELobbyMsg::LOBMSG_ConnMade};
+      CMessage connMade{EMatchLobbyMsg::LOBMSG_ConnMade};
       mInputStream.Write(connMade.mBuff);
     } else if (polled == platform::net::ConnectPoll::kFailed) {
       gpg::Logf("CNetTCPConnection<%s:%d>::Pull(): connection failed", NET_GetHostName(mAddr).c_str(), mPort);
       mState = kNetStateErrored;
-      DispatchConnectionEvent(*this, ELobbyMsg::LOBMSG_ConnFailed);
+      DispatchConnectionEvent(*this, EMatchLobbyMsg::LOBMSG_ConnFailed);
       DestroyedByHandler(*this, connector);
       return;
     }
@@ -303,7 +305,7 @@ void CNetTCPConnection::Pull()
   case kNetStateTimedOut:
     if (mPushFailed) {
       mState = kNetStateErrored;
-      DispatchConnectionEvent(*this, ELobbyMsg::LOBMSG_ConnLostErrored);
+      DispatchConnectionEvent(*this, EMatchLobbyMsg::LOBMSG_ConnLostErrored);
     }
     return;
 
@@ -347,8 +349,8 @@ void CNetTCPConnection::Pull()
     // Types 200..209 are connection events this side makes up; no peer sends
     // them. Only the ConnMade injected ahead of the peer's bytes is genuine.
     const unsigned type = mDatagram.GetType().raw();
-    if (type >= MSGTYPE_LobbyBase && type < MSGTYPE_LobbyEnd) {
-      if (type != static_cast<unsigned>(ELobbyMsg::LOBMSG_ConnMade) || mDispatchedConnMade) {
+    if (type >= MSGTYPE_MatchLobbyBase && type < MSGTYPE_MatchLobbyEnd) {
+      if (type != static_cast<unsigned>(EMatchLobbyMsg::LOBMSG_ConnMade) || mDispatchedConnMade) {
         continue;
       }
       mDispatchedConnMade = 1;
@@ -388,14 +390,14 @@ void CNetTCPConnection::Pull()
 
   if (recvFailedWithError || mPushFailed) {
     mState = kNetStateErrored;
-    DispatchConnectionEvent(*this, ELobbyMsg::LOBMSG_ConnLostErrored);
+    DispatchConnectionEvent(*this, EMatchLobbyMsg::LOBMSG_ConnLostErrored);
     DestroyedByHandler(*this, connector);
     return;
   }
 
   if (mInputStream.Empty()) {
     mState = kNetStateTimedOut;
-    DispatchConnectionEvent(*this, ELobbyMsg::LOBMSG_ConnLostEof);
+    DispatchConnectionEvent(*this, EMatchLobbyMsg::LOBMSG_ConnLostEof);
     DestroyedByHandler(*this, connector);
   }
 }

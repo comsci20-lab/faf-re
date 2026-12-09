@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see WindowsCursor.h.
 
 #include "WindowsCursor.h"
@@ -8,7 +10,7 @@
 #include "gpg/gal/CursorContext.hpp"
 #include "gpg/gal/D3D9Utils.h"
 #include "gpg/gal/Texture.hpp"
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "platform/posix/Win32WindowPosix.h" // the window system's cursor (issue #256)
 #endif
 
@@ -28,7 +30,7 @@ namespace gpg::gal
       const bool rgbaSource
     )
     {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
       // The window system makes the cursor (platform/posix/Win32WindowPosix.h, issue #256) from the
       // pixels as the DIB below holds them.
       if (platform::posix::gCreateCursorHook == nullptr) {
@@ -76,7 +78,7 @@ namespace gpg::gal
       }
       static_cast<void>(texture.Unlock(lock));
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
       return static_cast<HICON>(platform::posix::gCreateCursorHook(cursorPixels, hotspotX, hotspotY));
 #else
       HBITMAP const maskBitmap = ::CreateBitmap(32, 32, 1U, 1U, nullptr);

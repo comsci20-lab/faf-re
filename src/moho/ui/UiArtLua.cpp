@@ -1,5 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher, WP5): the UI Lua's way to the pictures moho/ui/UiArt.h draws. Each call draws
-// once per distinct request, keeps the PNG in memory under /fafengine-mem/ and returns that path for
+// once per distinct request, keeps the PNG in memory under /scfa-mem/ and returns that path for
 // Bitmap:SetTexture.
 
 #include <algorithm>
@@ -82,7 +84,7 @@ namespace
     return 1;
   }
 
-  /** string|nil, why = FafUi_Icon(svgElements, sizePixels, color[, strokeWidth=2[, viewBox=24]]) */
+  /** string|nil, why = ScfaUi_Icon(svgElements, sizePixels, color[, strokeWidth=2[, viewBox=24]]) */
   int IconBody(
     lua_State* const L
   )
@@ -94,7 +96,7 @@ namespace
     const double viewBox = NumberArg(L, 5, 24.0);
     if (svg == nullptr || size <= 0) {
       lua_pushnil(L);
-      lua_pushstring(L, "FafUi_Icon(svgElements, sizePixels, color[, strokeWidth[, viewBox]])");
+      lua_pushstring(L, "ScfaUi_Icon(svgElements, sizePixels, color[, strokeWidth[, viewBox]])");
       return 2;
     }
     const Rgba color = ColorArg(L, 3, Rgba{});
@@ -105,7 +107,7 @@ namespace
     });
   }
 
-  /** string = FafUi_Corner(corner 0-3, radiusPixels, fill[, border[, borderWidth=0]]) */
+  /** string = ScfaUi_Corner(corner 0-3, radiusPixels, fill[, border[, borderWidth=0]]) */
   int CornerBody(
     lua_State* const L
   )
@@ -137,7 +139,7 @@ namespace
     });
   }
 
-  /** string = FafUi_Box(widthPixels, heightPixels, radiusPixels, fill[, border[, borderWidth=0]]) */
+  /** string = ScfaUi_Box(widthPixels, heightPixels, radiusPixels, fill[, border[, borderWidth=0]]) */
   int BoxBody(
     lua_State* const L
   )
@@ -187,29 +189,29 @@ namespace
     using moho::CScrLuaBinder;
     static CScrLuaBinder icon(
       moho::SCR_UserLuaInitSet(),
-      "FafUi_Icon",
+      "ScfaUi_Icon",
       &Binding<&IconBody>,
       nullptr,
       "<global>",
-      "string FafUi_Icon(svgElements, sizePixels, color, [strokeWidth], [viewBox]) - an icon drawn from SVG elements, "
+      "string ScfaUi_Icon(svgElements, sizePixels, color, [strokeWidth], [viewBox]) - an icon drawn from SVG elements, "
       "as a texture path."
     );
     static CScrLuaBinder corner(
       moho::SCR_UserLuaInitSet(),
-      "FafUi_Corner",
+      "ScfaUi_Corner",
       &Binding<&CornerBody>,
       nullptr,
       "<global>",
-      "string FafUi_Corner(corner, radiusPixels, fill, [border], [borderWidth]) - one rounded corner (0 top left, "
+      "string ScfaUi_Corner(corner, radiusPixels, fill, [border], [borderWidth]) - one rounded corner (0 top left, "
       "clockwise), as a texture path."
     );
     static CScrLuaBinder box(
       moho::SCR_UserLuaInitSet(),
-      "FafUi_Box",
+      "ScfaUi_Box",
       &Binding<&BoxBody>,
       nullptr,
       "<global>",
-      "string FafUi_Box(widthPixels, heightPixels, radiusPixels, fill, [border], [borderWidth]) - a rounded box, as a "
+      "string ScfaUi_Box(widthPixels, heightPixels, radiusPixels, fill, [border], [borderWidth]) - a rounded box, as a "
       "texture path."
     );
   }

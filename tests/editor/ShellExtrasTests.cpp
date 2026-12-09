@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The shell's smaller parts: settings files (format, .bad, reset), data discovery, frame pacing, the tooltip check's
 // tally, resource snapping.
 
@@ -15,7 +17,7 @@
 #include <fstream>
 #include <set>
 
-namespace faf::editor
+namespace scfa::editor
 {
   TEST(
     UserFiles,
@@ -51,7 +53,7 @@ namespace faf::editor
     BadCopyAndPutAside
   )
   {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_editor_userfiles_test";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_editor_userfiles_test";
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
     std::ofstream(folder / "settings.ini") << "Format=1\n";
@@ -87,8 +89,8 @@ namespace faf::editor
     EXPECT_TRUE(FindInitFile(candidates, [](const std::filesystem::path&) {
       return false;
     }).empty());
-    EXPECT_TRUE(HasInitArgument({"FafEditor.exe", "/INIT", "x.lua"}));
-    EXPECT_FALSE(HasInitArgument({"FafEditor.exe", "/log", "init.txt"}));
+    EXPECT_TRUE(HasInitArgument({"ScfaEditor.exe", "/INIT", "x.lua"}));
+    EXPECT_FALSE(HasInitArgument({"ScfaEditor.exe", "/log", "init.txt"}));
   }
 
   TEST(
@@ -175,4 +177,4 @@ namespace faf::editor
     EXPECT_EQ(body.substr(body.size() - 9), "--XyZ--\r\n");
     EXPECT_NE(MapUploadBody("b", "m.zip", "z", false).find("{\"isRanked\":false}"), std::string::npos);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

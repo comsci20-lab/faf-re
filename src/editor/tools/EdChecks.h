@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -8,7 +10,7 @@
 #include "editor/doc/EdSaveFile.h"
 #include "editor/tools/EdHeightBrush.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** One thing the Check found, at a place on the map. */
   struct CheckIssue
@@ -127,4 +129,4 @@ namespace faf::editor
   );
 
   const char* CheckLevelName(CheckIssue::Level level);
-} // namespace faf::editor
+} // namespace scfa::editor

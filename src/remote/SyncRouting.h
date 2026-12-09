@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -49,7 +51,7 @@
 // 9. Reclaim labels (`Sync.Reclaim`): a lockstep client is told of every wreck, seen or not. A view
 //    gets the map's first labels; any later one, or change to one, waits until it sees the spot.
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** How a top-level `Sync` key of the focus -1 table reaches the players. */
   enum class ESyncRoute : std::uint8_t
@@ -63,6 +65,7 @@ namespace faf::remote
     ScoreAccum,   // everyone, with the view's own `focusArmyIndex` (`lua/sim/score.lua:284`)
     NukeLaunch,   // a list: allies whole, enemies without the location (`DefaultProjectileWeapon.lua:1078`)
     Chat,         // a list of chat messages, each to whom `ChatUtils.IsLocalRecipient` lets it (game version 3840)
+    ArmyEntries,  // a list whose entries name their army (`army`, 1-based): each to that army's views and observers
     Observers,    // nothing for a player: debug data, or written at focus -1 for observers alone
   };
 
@@ -75,10 +78,12 @@ namespace faf::remote
   /**
    * The FAF game versions `SyncKeyRoutes` was validated on (plan WPR.5: their Lua's `Sync` keys audited, then the spy
    * over fresh replays of the version). 3835 was the first; 3840 writes its keys and one more, `ChatMessages`
-   * (`ESyncRoute::Chat`), checked on 20 of its replays. On any other version a key the table doesn't know goes to
-   * observers only, so the dedicated server refuses one (plan WPR.32) unless told otherwise.
+   * (`ESyncRoute::Chat`), checked on 20 of its replays. 3841 writes no key 3840 doesn't, with the same routes
+   * (`tools/sync-routing/policy/3841.review.txt`, 27 games), and relays Notify lines through `ChatMessages`
+   * (`ChatToOfText`). On any other version a key the table doesn't know goes to observers only, so the dedicated
+   * server refuses one (plan WPR.32) unless told otherwise.
    */
-  inline constexpr int kSyncPolicyGameVersions[] = {3835, 3840};
+  inline constexpr int kSyncPolicyGameVersions[] = {3835, 3840, 3841};
   [[nodiscard]] constexpr bool SyncPolicyValidatedFor(
     const int gameVersion
   ) noexcept
@@ -90,7 +95,7 @@ namespace faf::remote
     }
     return false;
   }
-  /** "3835, 3840": the validated versions, for messages; with a policy file in use, that file's version. */
+  /** "3835, 3840, 3841": the validated versions, for messages; with a policy file in use, that file's version. */
   [[nodiscard]] std::string SyncPolicyGameVersionsText();
   /** Whether the policy in use (the compiled one, or a policy file's) is for `gameVersion`. */
   [[nodiscard]] bool ActiveSyncPolicyCovers(int gameVersion) noexcept;
@@ -124,7 +129,7 @@ namespace faf::remote
   /** `--sync-policy <file>`, if given: read and put in use. The error if the file can't be used. */
   [[nodiscard]] std::expected<void, std::string> UseSyncPolicyFile(const std::string& path);
 
-  /** A chat message's `to`: `'all'`, `'allies'`, an army number, or anything else (`'notify'`, nil). */
+  /** A chat message's `to`: `'all'`, `'allies'` (or `'notify'`), an army number, or anything else (nil). */
   enum class EChatTo : std::uint8_t
   {
     All,
@@ -133,10 +138,25 @@ namespace faf::remote
     Other,
   };
   /**
-   * Whether game version 3840's `ChatUtils.IsLocalRecipient` (`lua/ChatUtils.lua:30`) lets a message through on a
-   * lockstep client focused on `focus`: an observer (-1) everything; `all` everyone; `allies` the sender and whoever
-   * counts the sender as an ally (`focusAlliedWithSender`); an army the sender and that army (`toArmy`); else nobody.
-   * Armies here are 0-based; the message's `From` and a numeric `to` are Lua's, from 1.
+   * A string `to` as `ChatUtils.IsLocalRecipient` reads it. Game version 3841 relays Notify lines (`to = 'notify'`,
+   * "Starting T2") through `Sync.ChatMessages` and lets them through as `'allies'`; 3840 never writes one there
+   * (`RelayChatMessage` returns on `'notify'`), so reading them as allies changes nothing for it.
+   */
+  [[nodiscard]] constexpr EChatTo ChatToOfText(
+    const std::string_view text
+  ) noexcept
+  {
+    if (text == "all") {
+      return EChatTo::All;
+    }
+    return text == "allies" || text == "notify" ? EChatTo::Allies : EChatTo::Other;
+  }
+  /**
+   * Whether `ChatUtils.IsLocalRecipient` (game version 3840's `lua/ChatUtils.lua:30`, 3841's the same with `'notify'`
+   * read as `'allies'`, see `ChatToOfText`) lets a message through on a lockstep client focused on `focus`: an
+   * observer (-1) everything; `all` everyone; `allies` the sender and whoever counts the sender as an ally
+   * (`focusAlliedWithSender`); an army the sender and that army (`toArmy`); else nobody. Armies here are 0-based; the
+   * message's `From` and a numeric `to` are Lua's, from 1.
    */
   [[nodiscard]] constexpr bool ChatReachesFocus(
     const std::int32_t focus,
@@ -291,6 +311,21 @@ namespace faf::remote
     void MoveView(std::size_t view, std::int32_t army);
     /** At the next beat's sync, `view` is sent what a client needs after reconnecting. */
     void RequestResync(std::size_t view);
+    /**
+     * Issue #190: at the next beat's sync, `view` is also sent `ScoreAccum`, the sim's score history
+     * (`lua/sim/score.lua` `scoreData`) with the view's own `focusArmyIndex`, as the game's end sends it to everyone.
+     * A lockstep player who leaves gets it from their own sim, which `CMDST_EndGame` ends; a player whose game the
+     * server ends (a defeat with `DefeatedPlayerView = "disconnect"`) gets it this way, for the score screen.
+     */
+    void SendScoreHistory(std::size_t view);
+    /**
+     * Issue #538: at the next beat's sync, the beat's `Sync` ends the game as the sim's own end does: `GameResult` gets
+     * each `{army, result}` given (armies from 1, as `ArmyBrain` writes them; results such as "victory 0"),
+     * `GameEnded` is true, and every view gets the score history. Each player's UI (FAF's `UserSync.lua`) then shows
+     * its result and tells its launcher `GameResult` and `GameEnded`, as when the game ends by itself. For a game the
+     * server ends while the sim plays on (the organiser's end); the sim itself is not changed.
+     */
+    void RequestGameEnd(std::vector<std::pair<std::int32_t, std::string>> results);
     /** The view whose focus is set now, or -1. */
     [[nodiscard]] std::int32_t CurrentView() const noexcept
     {
@@ -384,6 +419,7 @@ namespace faf::remote
     void RouteScore(moho::Sim& sim, LuaPlus::LuaObject& key, LuaPlus::LuaObject& value);
     void RouteNukes(moho::Sim& sim, LuaPlus::LuaObject& key, LuaPlus::LuaObject& value);
     void RouteChat(moho::Sim& sim, LuaPlus::LuaObject& key, LuaPlus::LuaObject& value);
+    void RouteArmyEntries(LuaPlus::LuaObject& key, std::string_view name, LuaPlus::LuaObject& value);
     void RouteScoreAccum(LuaPlus::LuaObject& key, LuaPlus::LuaObject& value);
     void CloseKey(LuaPlus::LuaObject& key, std::string_view name);
 
@@ -395,6 +431,10 @@ namespace faf::remote
     std::vector<const void*> mOwnedThreadFunctions;            // what such a thread starts with
     std::vector<std::pair<std::size_t, std::int32_t>> mMoves;  // view, army: at the next sync
     std::vector<std::size_t> mResyncs;
+    std::vector<std::size_t> mScoreHistories; // views owed the score history at the next sync (`SendScoreHistory`)
+    // Issue #538: the results the next beat's `Sync` ends the game with (`RequestGameEnd`); empty: none asked.
+    std::vector<std::pair<std::int32_t, std::string>> mGameEndResults;
+    bool mGameEndAsked = false;
     LuaPlus::LuaObject mRecallCooldown; // `ArmyRecallRequestCooldown`, unwrapped
     LuaPlus::LuaObject mRecallCannot;   // `SyncCannotRequestRecall`, unwrapped
     LuaPlus::LuaObject mRecallResync;   // `ResyncRecallVoting`, wrapped
@@ -431,4 +471,4 @@ namespace faf::remote
     std::vector<std::string> mLoggedKeys;
     std::string mDumpPrefix;
   };
-} // namespace faf::remote
+} // namespace scfa::remote

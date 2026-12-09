@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/LiveReplaySender.h"
 
 #include <netdb.h>
@@ -16,7 +18,7 @@
 
 // Engine addition, dedicated server: see LiveReplaySender.h.
 
-namespace faf::server
+namespace scfa::server
 {
   namespace
   {
@@ -26,7 +28,7 @@ namespace faf::server
 
     /** A connected TCP socket to `host:port`, or -1. */
     [[nodiscard]] int Connect(
-      const SGpgNetAddress& to
+      const SLauncherLinkAddress& to
     )
     {
       addrinfo hints{};
@@ -76,7 +78,7 @@ namespace faf::server
     }
   } // namespace
 
-  std::optional<SGpgNetAddress> ParseGpgNetAddress(
+  std::optional<SLauncherLinkAddress> ParseLauncherLinkAddress(
     const std::string& uri
   )
   {
@@ -87,7 +89,7 @@ namespace faf::server
     const std::string rest = uri.substr(kScheme.size());
     const std::size_t slash = rest.find('/');
     const std::string authority = rest.substr(0, slash);
-    SGpgNetAddress address;
+    SLauncherLinkAddress address;
     address.path = slash == std::string::npos ? std::string("/") : rest.substr(slash);
     const std::size_t colon = authority.rfind(':');
     address.host = authority.substr(0, colon);
@@ -114,7 +116,7 @@ namespace faf::server
     std::shared_ptr<const CReplayLog> log,
     Clock clock,
     const double delaySeconds,
-    SGpgNetAddress to
+    SLauncherLinkAddress to
   )
     : mLog(std::move(log))
     , mClock(std::move(clock))
@@ -208,4 +210,4 @@ namespace faf::server
     }
     mDone.store(true, std::memory_order_relaxed);
   }
-} // namespace faf::server
+} // namespace scfa::server

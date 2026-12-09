@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -13,21 +15,20 @@
 // records the key and its caller's `source:line`; a write made from C++ (no Lua caller) is
 // recorded as such, and writes of nil are not counted. Every table in the sim shares a default
 // metatable (empty in the game's Lua); a recorded table gets a copy of it with the `__newindex`.
-// They are installed inside the sim thread, before the sim's scripts run: an init form in the
-// engine's "Sim" set (run on the sim's new Lua state) sets a call hook (`lua_sethook`, the WPR.26
-// mechanism), and the hook installs them at the first call after `lua/SimSync.lua` has created
-// `Sync`, then removes itself. Every new key is seen (a top-level key's first write each beat,
-// each new entry of a stored table); an overwrite of an existing entry is not.
+// They are installed on the sim thread at the start of the first beat whose state has `Sync`
+// (`moho::gSimBeforeBeat`), so writes made during session setup, before the first beat, are not
+// seen. Every new key after that is seen (a top-level key's first write each beat, each new entry
+// of a stored table); an overwrite of an existing entry is not.
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CSyncWriters
   {
   public:
-    /** Registers the init form; call before the sim is created. */
+    /** Sets the sim's before-beat hook that installs the recorder; call before the sim runs. */
     void Enable();
 
     /** Writes "key<TAB>writes<TAB>call site" lines, sorted, and returns a one-line summary. */
     [[nodiscard]] std::string Write(const std::string& path) const;
   };
-} // namespace faf::headless
+} // namespace scfa::headless

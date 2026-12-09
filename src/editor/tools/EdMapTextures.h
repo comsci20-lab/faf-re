@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/tools/EdGroundKind.h"
@@ -8,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The map-wide textures FAF's terrain shaders read from a layer slot (FAF Studio's maptextures.lua): the map's
@@ -142,4 +144,4 @@ namespace faf::editor
     const MapPaintOptions& paintOptions,
     int size
   );
-} // namespace faf::editor
+} // namespace scfa::editor

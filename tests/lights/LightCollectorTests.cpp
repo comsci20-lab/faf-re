@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the dynamic light pool (src/moho/render/lights): importance classes, the quality gate, validation,
 // envelope, motion, ranking and the pool limits. No engine objects and no GPU: it compiles LightModel.h and
 // LightCollector.cpp on their own.
 //
-// Build: cmake --build --preset clang-x64-release --target faf_light_tests
-// Run:   build\clang-x64-release\tests\faf_light_tests.exe   (exit code = failures)
+// Build: cmake --build --preset clang-x64-release --target scfa_light_tests
+// Run:   build\clang-x64-release\tests\scfa_light_tests.exe   (exit code = failures)
 
 #include <cmath>
 #include <cstdint>

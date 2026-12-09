@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -16,7 +18,7 @@
 // beat: the vision and water grids of the focus army and of every army that lists it as an ally
 // (`UserArmy::CanSeeCell` 0x008B17F0), one bit per cell.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   class CGridSnapshots final : public moho::CSyncObserver
   {
@@ -44,4 +46,4 @@ namespace faf::remote::client
     std::deque<std::pair<std::uint32_t, std::vector<wire::SGridSlot>>> mBeats; // beat, grids
     bool mInstalled = false;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

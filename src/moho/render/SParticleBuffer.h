@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -21,7 +23,7 @@ namespace moho
     {
       std::uint8_t data[0x5C];
     };
-    FAF_LAYOUT_ASSERT(sizeof(Instanced) == 0x5C, "ParticleBuffer::Instanced size must be 0x5C");
+    SCFA_LAYOUT_ASSERT(sizeof(Instanced) == 0x5C, "ParticleBuffer::Instanced size must be 0x5C");
 
     /**
      * Address: 0x0048E250 (FUN_0048E250)
@@ -128,26 +130,29 @@ namespace moho
     [[nodiscard]] bool Initialize();
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mMaxParticles) == 0x04,
     "ParticleBuffer::mMaxParticles offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(ParticleBuffer, mInitialized) == 0x08, "ParticleBuffer::mInitialized offset must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(ParticleBuffer, mInitialized) == 0x08,
+    "ParticleBuffer::mInitialized offset must be 0x08"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mVertexFormat) == 0x0C,
     "ParticleBuffer::mVertexFormat offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mQuadVertexBuffer) == 0x14,
     "ParticleBuffer::mQuadVertexBuffer offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mInstanceVertexBuffer) == 0x1C,
     "ParticleBuffer::mInstanceVertexBuffer offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ParticleBuffer, mQuadIndexBuffer) == 0x24,
     "ParticleBuffer::mQuadIndexBuffer offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(sizeof(ParticleBuffer) == 0x2C, "ParticleBuffer size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(ParticleBuffer) == 0x2C, "ParticleBuffer size must be 0x2C");
 } // namespace moho

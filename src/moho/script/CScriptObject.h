@@ -1,4 +1,7 @@
-﻿#pragma once
+ï»¿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
+#include "platform/FieldOrder.h"
 #include "gpg/core/containers/FastVector.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "gpg/core/utils/NonCopyable.h"
@@ -101,7 +104,8 @@ namespace moho
       const LuaPlus::LuaObject&,
       const LuaPlus::LuaObject&,
       const LuaPlus::LuaObject&,
-      const LuaPlus::LuaObject&
+      const LuaPlus::LuaObject&,
+      bool entityFactory = false
     );
 
     /**
@@ -653,8 +657,10 @@ namespace moho
     void RunScriptObj(LuaPlus::LuaObject& out, const char* name);
 
   public:
-    LuaPlus::LuaObject cObject; // +0x0C (size 0x14)
-    LuaPlus::LuaObject mLuaObj; // +0x20 (size 0x14)
+    SCFA_PACKED_PLACE(LuaPlus::LuaObject cObject); // +0x0C (size 0x14)
+    SCFA_PACKED_PLACE(LuaPlus::LuaObject mLuaObj); // +0x20 (size 0x14)
+    SCFA_RETAIL_PLACE(LuaPlus::LuaObject cObject); // +0x0C (size 0x14)
+    SCFA_RETAIL_PLACE(LuaPlus::LuaObject mLuaObj); // +0x20 (size 0x14)
   };
 
   /**
@@ -828,9 +834,9 @@ namespace moho
    */
   CScrLuaInitForm* register_doscript_LuaFuncDef();
 
-  FAF_LAYOUT_ASSERT(sizeof(CScriptObject) == 0x34, "CScriptObject must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CScriptObject, cObject) == 0x0C, "CScriptObject::cObject must be +0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CScriptObject, mLuaObj) == 0x20, "CScriptObject::mLuaObj must be +0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(CScriptObject) == 0x34, "CScriptObject must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CScriptObject, cObject) == 0x0C, "CScriptObject::cObject must be +0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CScriptObject, mLuaObj) == 0x20, "CScriptObject::mLuaObj must be +0x20");
   /**
    * Engine addition: the `CScriptObject*` slot of a Lua object, or of its
    * `_c_object` field when it is a table; null when it holds none.

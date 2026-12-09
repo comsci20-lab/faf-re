@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Editor addition: the CPU side of a mesh terrain map (docs/projects/editor/MESH_VIEW.md): the manifest
@@ -157,4 +159,4 @@ namespace faf::editor
     /// The reader ReadVfs uses (the editor gives it the game's virtual file system; the tests a folder).
     void SetMeshFileReader(std::function<std::vector<std::uint8_t>(const std::string&)> reader);
   } // namespace edmesh
-} // namespace faf::editor
+} // namespace scfa::editor

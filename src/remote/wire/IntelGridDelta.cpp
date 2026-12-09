@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/IntelGridDelta.h"
 
 #include <bit>
@@ -6,7 +8,7 @@
 
 // Engine addition, server mode: see IntelGridDelta.h.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   namespace
   {
@@ -216,4 +218,4 @@ namespace faf::remote::wire
     out = std::move(grid);
     return true;
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

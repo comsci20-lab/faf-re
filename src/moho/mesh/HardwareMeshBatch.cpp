@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "MeshBatch.h"
 #include "legacy/math/X87Math.h"
 
@@ -31,14 +33,14 @@
 #include "gpg/gal/TextureContext.h"
 #include "gpg/gal/VertexBufferContext.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
 #include "gpg/gal/backends/d3d9/EffectTechniqueD3D9.hpp"
 #endif
 #include "gpg/gal/EffectTechnique.hpp"
 #include "gpg/gal/MeshFormatter.h"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/Float16HardwareVertexFormatterD3D9.hpp"
 #include "gpg/gal/backends/d3d9/IndexBufferD3D9.hpp"
 #include "gpg/gal/backends/d3d9/VertexBufferD3D9.hpp"
@@ -998,7 +1000,7 @@ namespace moho
     // The two open-pass draws are FAF's; they keep the binary's fatal handling
     // of a failed draw, as the per-pass draw below does.
     if (sOpenPassTechnique != nullptr && technique == sOpenPassTechnique) {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       // Only the Direct3D 9 device keeps a pass open (below), so the technique is a D3D9 one.
       static_cast<gpg::gal::EffectTechniqueD3D9*>(technique)->CommitChanges();
 #endif

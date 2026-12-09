@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -34,7 +36,7 @@ namespace moho
   struct CMessage;
 } // namespace moho
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayCommandCheck
   {
@@ -57,7 +59,7 @@ namespace faf::headless
     std::unique_ptr<LuaPlus::LuaState> mLuaState; // the decoder's own, apart from the sim's
     fa::auto_ptr<gpg::Stream> mNoRecording;
     std::vector<std::vector<char>> mCaptured; // what the marshaller sent for one message
-    faf::remote::client::CRemoteClientManager mCapture;
+    scfa::remote::client::CRemoteClientManager mCapture;
     std::unique_ptr<moho::CMarshaller> mMarshaller;
     std::unique_ptr<moho::CDecoder> mDecoder;
     bool mInside = false;
@@ -68,4 +70,4 @@ namespace faf::headless
     std::array<std::uint64_t, 256> mKeyOrderOnly{}; // a Lua table's pairs in another order only
     std::array<std::uint64_t, 256> mSeen{};
   };
-} // namespace faf::headless
+} // namespace scfa::headless

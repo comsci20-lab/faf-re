@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -14,7 +16,7 @@
 // game data from the server's view frames alone (`CSyncRebuilder` on a fresh `SSyncData` per view), as a remote client
 // will. What the frames can't give yet shows in the rebuild's counts.
 
-namespace faf::probe
+namespace scfa::probe
 {
   class CProbeRebuild
   {
@@ -75,4 +77,4 @@ namespace faf::probe
     std::unique_ptr<SState> mState;
     bool mHostEffects = false;
   };
-} // namespace faf::probe
+} // namespace scfa::probe

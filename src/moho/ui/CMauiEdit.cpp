@@ -1,4 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/UiPrivate.h"
+
+#include <array>
+
+#include "platform/Window.h"
 
 namespace
 {
@@ -2278,6 +2284,29 @@ void moho::CMauiEdit::Frame(
     (static_cast<double>(alphaDelta) * static_cast<double>(cycleBlendFactor)) + static_cast<double>(offAlpha)
   );
   mCaretCycleCurrentAlpha = static_cast<std::uint32_t>(blendedAlpha);
+
+  // Engine addition (issue #409): while this box takes the typed text, an input method's candidate and
+  // composition windows open beside it, not at the window's corner. Here, once a frame on the main thread
+  // after layout, rather than when the focus is taken (often before the box is laid out).
+  if (Maui_CurrentFocusControl.GetObjectPtr() == this && sMainWindow != nullptr) {
+    // The window's display scale is part of the key: SDL takes the area in window units, which change
+    // with it while the box's pixels don't.
+    static std::array<int, 5> sLastArea{};
+    platform::window::Handle const window = sMainWindow->GetPlatformWindow();
+    const float left = CScriptLazyVar_float::GetValue(&mLeftLV);
+    const float top = CScriptLazyVar_float::GetValue(&mTopLV);
+    const std::array<int, 5> area{
+      static_cast<int>(left),
+      static_cast<int>(top),
+      static_cast<int>(CScriptLazyVar_float::GetValue(&mRightLV) - left),
+      static_cast<int>(CScriptLazyVar_float::GetValue(&mBottomLV) - top),
+      static_cast<int>(platform::window::DisplayScale(window) * 1000.0f)
+    };
+    if (area != sLastArea) {
+      sLastArea = area;
+      platform::window::SetTextInputArea(window, area[0], area[1], area[2], area[3]);
+    }
+  }
 }
 
 /**

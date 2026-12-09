@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Lua Sync routing policy as a file (remote/SyncRouting.h, tools/sync-routing/policy_gen.py): the reader, the
 // committed policy of each validated FAF version against the compiled table, and the routes of voice cues and chat.
 
@@ -8,15 +10,15 @@
 
 #include "remote/SyncRouting.h"
 
-#ifndef FAF_SYNC_POLICY_DIR
-#error "FAF_SYNC_POLICY_DIR names tools/sync-routing/policy"
+#ifndef SCFA_SYNC_POLICY_DIR
+#error "SCFA_SYNC_POLICY_DIR names tools/sync-routing/policy"
 #endif
 
 namespace
 {
-  using faf::remote::ESyncRoute;
-  using faf::remote::ParseSyncPolicy;
-  using faf::remote::SSyncPolicy;
+  using scfa::remote::ESyncRoute;
+  using scfa::remote::ParseSyncPolicy;
+  using scfa::remote::SSyncPolicy;
 
   std::string ReadFile(
     const std::string& path
@@ -83,9 +85,10 @@ TEST(
         ESyncRoute::ScoreAccum,
         ESyncRoute::NukeLaunch,
         ESyncRoute::Chat,
+        ESyncRoute::ArmyEntries,
         ESyncRoute::Observers}) {
     ESyncRoute parsed = ESyncRoute::Everyone;
-    ASSERT_TRUE(faf::remote::ParseSyncRouteName(faf::remote::SyncRouteName(route), parsed));
+    ASSERT_TRUE(scfa::remote::ParseSyncRouteName(scfa::remote::SyncRouteName(route), parsed));
     EXPECT_EQ(parsed, route);
   }
 }
@@ -96,8 +99,8 @@ TEST(
   CommittedPolicyIsTheCompiledTable
 )
 {
-  for (const int version : faf::remote::kSyncPolicyGameVersions) {
-    const std::string path = std::string(FAF_SYNC_POLICY_DIR) + "/" + std::to_string(version) + ".tsv";
+  for (const int version : scfa::remote::kSyncPolicyGameVersions) {
+    const std::string path = std::string(SCFA_SYNC_POLICY_DIR) + "/" + std::to_string(version) + ".tsv";
     const std::string text = ReadFile(path);
     if (text.empty()) {
       continue; // a version validated before policy files: the compiled table alone
@@ -105,7 +108,7 @@ TEST(
     const auto policy = ParseSyncPolicy(text);
     ASSERT_TRUE(policy) << path << ": " << policy.error();
     EXPECT_EQ(policy->gameVersion, version);
-    const auto compiled = faf::remote::CompiledSyncKeyRoutes();
+    const auto compiled = scfa::remote::CompiledSyncKeyRoutes();
     ASSERT_EQ(policy->routes.size(), compiled.size()) << path;
     for (std::size_t index = 0; index < compiled.size(); ++index) {
       EXPECT_EQ(policy->routes[index].first, compiled[index].key) << path;
@@ -122,9 +125,9 @@ TEST(
 )
 {
   bool known = false;
-  EXPECT_EQ(faf::remote::RouteOfSyncKey("Voice", known), ESyncRoute::Everyone);
+  EXPECT_EQ(scfa::remote::RouteOfSyncKey("Voice", known), ESyncRoute::Everyone);
   EXPECT_TRUE(known);
-  EXPECT_EQ(faf::remote::RouteOfSyncKey("ChatMessages", known), ESyncRoute::Chat);
+  EXPECT_EQ(scfa::remote::RouteOfSyncKey("ChatMessages", known), ESyncRoute::Chat);
 }
 
 // `ChatReachesFocus` is 3840's `ChatUtils.IsLocalRecipient`, case by case (armies 0-based here).
@@ -133,8 +136,8 @@ TEST(
   ChatReachesWhomIsLocalRecipientLetsThrough
 )
 {
-  using faf::remote::ChatReachesFocus;
-  using faf::remote::EChatTo;
+  using scfa::remote::ChatReachesFocus;
+  using scfa::remote::EChatTo;
   // An observer gets every line, a private one or one with no recipient too.
   EXPECT_TRUE(ChatReachesFocus(-1, 2, EChatTo::Army, 3, false));
   EXPECT_TRUE(ChatReachesFocus(-1, 2, EChatTo::Other, -1, false));
@@ -148,8 +151,30 @@ TEST(
   EXPECT_TRUE(ChatReachesFocus(0, 0, EChatTo::Army, 2, false));
   EXPECT_TRUE(ChatReachesFocus(2, 0, EChatTo::Army, 2, true));
   EXPECT_FALSE(ChatReachesFocus(4, 0, EChatTo::Army, 2, true)); // an ally of both, but not named
-  // Anything else (`'notify'`, no `to`): no player.
+  // Anything else (no `to`, an unknown word): no player.
   EXPECT_FALSE(ChatReachesFocus(0, 0, EChatTo::Other, -1, true));
+}
+
+// A string `to` as `IsLocalRecipient` reads it: 3841's Notify lines (`'notify'`) reach the sender and its allies, as
+// `'allies'` does; anything else no player.
+TEST(
+  SyncPolicy,
+  ChatNotifyLinesReachTheSenderAndAllies
+)
+{
+  using scfa::remote::ChatReachesFocus;
+  using scfa::remote::ChatToOfText;
+  using scfa::remote::EChatTo;
+  EXPECT_EQ(ChatToOfText("all"), EChatTo::All);
+  EXPECT_EQ(ChatToOfText("allies"), EChatTo::Allies);
+  EXPECT_EQ(ChatToOfText("notify"), EChatTo::Allies);
+  EXPECT_EQ(ChatToOfText("Notify"), EChatTo::Other);
+  EXPECT_EQ(ChatToOfText(""), EChatTo::Other);
+  // "Starting T2" from army 2 (0-based) in a 2v2: the sender and its ally get it, the enemies don't.
+  EXPECT_TRUE(ChatReachesFocus(2, 2, ChatToOfText("notify"), -1, false));
+  EXPECT_TRUE(ChatReachesFocus(3, 2, ChatToOfText("notify"), -1, true));
+  EXPECT_FALSE(ChatReachesFocus(0, 2, ChatToOfText("notify"), -1, false));
+  EXPECT_TRUE(ChatReachesFocus(-1, 2, ChatToOfText("notify"), -1, false));
 }
 
 // A policy file in use answers every lookup; the compiled table stays as it is.
@@ -160,19 +185,19 @@ TEST(
 {
   const auto policy = ParseSyncPolicy("# game-version: 3999\nZeta\tEntityAllies\nAlpha\tEveryone\n");
   ASSERT_TRUE(policy);
-  const std::size_t compiledCount = faf::remote::CompiledSyncKeyRoutes().size();
-  faf::remote::UseSyncPolicy(*policy);
+  const std::size_t compiledCount = scfa::remote::CompiledSyncKeyRoutes().size();
+  scfa::remote::UseSyncPolicy(*policy);
   bool known = false;
-  EXPECT_EQ(faf::remote::RouteOfSyncKey("Zeta", known), ESyncRoute::EntityAllies);
+  EXPECT_EQ(scfa::remote::RouteOfSyncKey("Zeta", known), ESyncRoute::EntityAllies);
   EXPECT_TRUE(known);
-  EXPECT_EQ(faf::remote::RouteOfSyncKey("UnitData", known), ESyncRoute::Observers);
+  EXPECT_EQ(scfa::remote::RouteOfSyncKey("UnitData", known), ESyncRoute::Observers);
   EXPECT_FALSE(known);
-  EXPECT_EQ(faf::remote::SyncKeyRoutes().size(), 2u);
-  EXPECT_EQ(faf::remote::CompiledSyncKeyRoutes().size(), compiledCount);
-  EXPECT_TRUE(faf::remote::ActiveSyncPolicyCovers(3999));
-  EXPECT_FALSE(faf::remote::ActiveSyncPolicyCovers(3840));
-  EXPECT_EQ(faf::remote::SyncPolicyGameVersionsText(), "3999");
-  faf::remote::UseCompiledSyncPolicy();
-  EXPECT_EQ(faf::remote::RouteOfSyncKey("UnitData", known), ESyncRoute::EntityOwner);
+  EXPECT_EQ(scfa::remote::SyncKeyRoutes().size(), 2u);
+  EXPECT_EQ(scfa::remote::CompiledSyncKeyRoutes().size(), compiledCount);
+  EXPECT_TRUE(scfa::remote::ActiveSyncPolicyCovers(3999));
+  EXPECT_FALSE(scfa::remote::ActiveSyncPolicyCovers(3840));
+  EXPECT_EQ(scfa::remote::SyncPolicyGameVersionsText(), "3999");
+  scfa::remote::UseCompiledSyncPolicy();
+  EXPECT_EQ(scfa::remote::RouteOfSyncKey("UnitData", known), ESyncRoute::EntityOwner);
   EXPECT_TRUE(known);
 }

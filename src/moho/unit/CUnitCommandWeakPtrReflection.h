@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -42,7 +44,7 @@ namespace moho
     size_t GetCount(void* obj) const override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<CUnitCommand>) == 0x68, "RWeakPtrType<CUnitCommand> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RWeakPtrType<CUnitCommand>) == 0x68, "RWeakPtrType<CUnitCommand> size must be 0x68");
 
   /**
    * Address: 0x006EBE50 (FUN_006EBE50, sub_6EBE50)
@@ -111,7 +113,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RVectorType<moho::WeakPtr<moho::CUnitCommand>>) == 0x68,
     "RVectorType<WeakPtr<CUnitCommand>> size must be 0x68"
   );

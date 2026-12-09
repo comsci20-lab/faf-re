@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "PeerFeatures.h"
 
 #include <utility>
@@ -33,7 +35,7 @@ namespace
 
 std::uint64_t moho::PeerBuildMask() noexcept
 {
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   return PeerFeatureBit(EPeerFeature::ServerSession);
 #else
   return 0u;
@@ -91,7 +93,7 @@ std::uint64_t CPeerFeatures::LocalMask(
   if (net_RejoinAccept != 0) {
     mask |= PeerFeatureBit(EPeerFeature::Rejoin);
   }
-  if (FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing)) {
+  if (SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing)) {
     mask |= PeerFeatureBit(EPeerFeature::FlowFieldPathing);
   }
   return mask;

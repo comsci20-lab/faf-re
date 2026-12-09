@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/ServerClient.h"
 
 #include <mutex>
@@ -10,7 +12,7 @@
 #include "moho/net/CMessageStream.h"
 #include "moho/net/EClientMsg.h"
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -174,4 +176,4 @@ namespace faf::remote
     std::scoped_lock lock(mManager->mLock);
     mBeatHook = std::move(hook);
   }
-} // namespace faf::remote
+} // namespace scfa::remote

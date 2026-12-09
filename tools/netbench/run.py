@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Runs faf_netbench over network profiles and engine configurations; appends one JSON line per run.
+"""Runs scfa_netbench over network profiles and engine configurations; appends one JSON line per run.
 
-Example (from the repository root, after building faf_netbench):
-  python tools/netbench/run.py --bench build/clang-x64-release/tests/faf_netbench.exe --out tmp/netbench/before.jsonl \
+Example (from the repository root, after building scfa_netbench):
+  python tools/netbench/run.py --bench build/clang-x64-release/tests/scfa_netbench.exe --out tmp/netbench/before.jsonl \
       --configs retail,lane --seeds 3 --jobs 4
 
 A run already in the output file (same profile, configuration and seed) is skipped, so an interrupted batch resumes.
@@ -34,7 +34,7 @@ PROFILES: dict[str, dict] = {
 
 # Engine configurations: the carrier and the console variables each one sets.
 # The shipped game's values, set explicitly: the engine's defaults are the tuned ones now.
-SHIPPED = {"net_FastRetransmit": 0, "net_MaxSendRate": 2048, "net_MaxBacklog": 2048}
+SHIPPED = {"net_FastRetransmit": 0, "net_MaxSendRate": 2048, "net_MaxBacklog": 2048, "net_DuplicateGapMs": 0}
 FAST = {"net_FastRetransmit": 1}
 RATE = {"net_MaxSendRate": 65536, "net_MaxBacklog": 65536}
 CONFIGS: dict[str, dict] = {
@@ -57,6 +57,69 @@ CONFIGS: dict[str, dict] = {
     "channel-r5-60": {"carrier": "channel", "flush": 1, "net_GameChannelRepeats": 5, "net_GameChannelRepeatMs": 60},
     # Repeats only for 10 s after each loss (net_GameChannelRepeatHoldMs), against the default's always.
     "channel-hold": {"carrier": "channel", "flush": 1, "net_GameChannelRepeatHoldMs": 10000},
+    # Client-server: the dedicated server's link to one player at the defaults (views of 1 KB on the wire, early in a
+    # game; 10 KB late in a 4v4, as the lab's 40-minute game sent them).
+    "server": {"carrier": "server", "view": 1000},
+    "server-late": {"carrier": "server", "view": 10000},
+}
+
+# The four setups of docs/NETWORK_MEASUREMENTS.md, by configuration.
+SETUPS = {
+    "retail": "FAF retail",
+    "tuned": "Our engine, FAF's ICE adapter",
+    "channel": "Native ICE",
+    "server": "Client-server",
+    "server-late": "Client-server, late game",
+}
+
+# One console variable at a time from each setup's defaults: (base configuration, variable, values).
+SWEEPS = [
+    ("retail", "net_SendDelay", (0, 5, 10, 50)),
+    ("retail", "net_MinResendDelay", (50, 200)),
+    ("retail", "net_ResendDelayBias", (0, 50)),
+    ("retail", "net_AckDelay", (5, 50)),
+    ("tuned", "net_FastResendPings", (1.0, 1.5, 2.0)),
+    ("tuned", "net_FastAckDelay", (1, 15)),
+    ("tuned", "net_MinResendDelay", (50, 200)),
+    ("channel", "net_GameChannelRepeats", (0, 1, 2, 3, 8)),
+    ("channel", "net_GameChannelRepeatMs", (10, 20, 60, 100)),
+    ("server", "net_ClientInterpTicks", (2, 3, 5)),
+    ("server", "net_ClientInterpAdaptive", (0,)),
+    ("server", "net_ClientExtrapolateBeats", (0, 1, 4)),
+    ("server", "net_ClientInterp", (0,)),
+    ("server", "cc", (1,)),
+    ("server", "ackdelay", (2, 25)),
+    ("server", "minrto", (20, 100)),
+    ("server", "view", (300, 3000, 30000)),
+    # The congestion window on the player's own channel (the game client has none): early and late in a game.
+    ("server", "clientcc", (1,)),
+    ("server-late", "clientcc", (1,)),
+    # The server's timeout copies (--timeout-copy-ms, 20 by default) off.
+    ("server", "tcopy", (0,)),
+    ("server-late", "tcopy", (0,)),
+]
+for _base, _var, _values in SWEEPS:
+    for _v in _values:
+        CONFIGS["%s@%s=%s" % (_base, _var, _v)] = {**CONFIGS[_base], _var: _v}
+
+# The model's check grid: one-way latency x loss x mean loss run, jitter 10 ms (5 ms at 20 ms).
+for _lat in (20, 60, 120):
+    for _loss in (0, 1, 3, 6, 10):
+        for _burst in (1, 3):
+            if _loss == 0 and _burst != 1:
+                continue
+            PROFILES["g-l%d-p%d-b%d" % (_lat, _loss, _burst)] = {
+                "latency": _lat, "jitter": 5 if _lat == 20 else 10, "loss": _loss / 100.0, "burst": _burst}
+
+# Named sets of (profiles, configurations) for --set.
+BASE_PROFILES = "lan,good,typical,wifi,bad,worst,order-burst,slow-uplink,outage"
+SETS = {
+    "base": (BASE_PROFILES, "retail,flush,fast-resend,rate,tuned,channel,server,server-late"),
+    "sweeps": ("lan,typical,wifi,bad,worst", ",".join(c for c in CONFIGS if "@" in c)),
+    "grid": (",".join(p for p in PROFILES if p.startswith("g-")), "retail,tuned,channel,server,server-late"),
+    # 10-minute runs (--seconds 600) where rare losses decide the order delay: three copies lost in a row is about
+    # one beat in 1,500 on wifi, too rare for three 60 s runs to show.
+    "long": ("wifi,bad,worst", "retail,tuned,channel,server,server-late"),
 }
 
 
@@ -79,7 +142,10 @@ def main() -> int:
     ap.add_argument("--seconds", type=float, default=60)
     ap.add_argument("--players", type=int, default=2)
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--set", default="", help="a named set (%s) instead of --profiles/--configs" % ", ".join(SETS))
     a = ap.parse_args()
+    if a.set:
+        a.profiles, a.configs = SETS[a.set]
 
     done = set()
     if a.out.exists():

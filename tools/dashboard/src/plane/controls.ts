@@ -1,9 +1,10 @@
 // A lobby's control ops (docs/SERVER_DASHBOARD.md, "A lobby's page"): start now, the lobby's game settings (set_options)
 // as the settings form with the catalog's keys and values, pause and resume, end with results, the player ops (eject,
-// set player, substitute, timeouts) on the seat picked on its card, and the handshake allowlist. lobby.ts owns the
+// set player, substitute, timeouts) on the seat picked on its card, the answers to observers' requests to watch, and the
+// handshake allowlist. lobby.ts owns the
 // lobby and gives this module what it needs through `bindControls`.
 
-import { ApiError, type Answer, type Lobby, type Seat, type ServerApi, type SettingKey, type SettingOption, type Settings, type Status } from "../api.ts";
+import { ApiError, type Answer, type Lobby, type ObserverRequest, type Seat, type ServerApi, type SettingKey, type SettingOption, type Settings, type Status } from "../api.ts";
 import { byId, h } from "../dom.ts";
 import { confirmAction, toast } from "../ui.ts";
 import { countChanges, filterOptions, renderOptions, sameKey } from "./options.ts";
@@ -31,6 +32,8 @@ const controls = byId<HTMLFieldSetElement>("controls");
 const controlsMeta = byId<HTMLElement>("controls-meta");
 const seatPick = byId<HTMLSelectElement>("seat-pick");
 const playerUid = byId<HTMLInputElement>("player-uid");
+const observerRequests = byId<HTMLUListElement>("observer-requests");
+const observerToken = byId<HTMLInputElement>("observer-token");
 
 // ---------------------------------------------------------------- the seat picker
 
@@ -294,7 +297,10 @@ export function resetControls(): void {
   renderSeatPicker([], null);
   playerUid.value = "";
   // What was typed for one lobby (results, reasons, a substitute's token) isn't sent to the next.
-  for (const id of ["options", "results", "end-reason", "eject-reason", "player-options", "sub-name", "sub-token", "address"]) byId<HTMLInputElement>(id).value = "";
+  for (const id of ["options", "results", "end-reason", "eject-reason", "player-options", "sub-name", "sub-token", "address", "observer-token"]) byId<HTMLInputElement>(id).value = "";
+  observerRequests.replaceChildren();
+  waitingObservers.clear();
+  observerRequests.hidden = true;
   enableControls(false);
 }
 
@@ -312,6 +318,8 @@ const OP_LABEL: Record<string, string> = {
   substitute: "Substitute",
   extend_timeouts: "Extend timeouts",
   end: "End the game",
+  approve_observer: "Approve observer",
+  refuse_observer: "Refuse observer",
 };
 
 function value(id: string): string {
@@ -390,6 +398,17 @@ async function onOp(button: HTMLButtonElement): Promise<void> {
     case "disallow":
       await run(op, { address: value("address") }, button);
       return;
+    case "approve_observer":
+    case "refuse_observer": {
+      const token = value("observer-token");
+      if (token === "") {
+        toast("bad", `${label}: no token`, "Enter the observer's token, or answer a waiting request above.");
+        observerToken.focus();
+        return;
+      }
+      if (await run(op, { token }, button)) dropObserverRequest(token);
+      return;
+    }
     case "eject": {
       const uid = pickedUid(label);
       if (uid === null) return;
@@ -431,4 +450,51 @@ async function onOp(button: HTMLButtonElement): Promise<void> {
     default:
       await run(op, {}, button);
   }
+}
+
+// ---------------------------------------------------------------- observers' requests to watch
+
+/** The requests to watch that wait for an answer, by token; each has its Approve and Refuse buttons. */
+const waitingObservers = new Map<string, HTMLLIElement>();
+
+function dropObserverRequest(token: string): void {
+  waitingObservers.get(token)?.remove();
+  waitingObservers.delete(token);
+  observerRequests.hidden = waitingObservers.size === 0;
+}
+
+/**
+ * The status's `observers_waiting`: the list becomes those requests (the ones answered or gone drop out, ones asked
+ * before the page opened come in). Without the field (the lobby, or no observers) nobody waits.
+ */
+export function syncObserverRequests(waiting: ObserverRequest[] | undefined): void {
+  const list = Array.isArray(waiting) ? waiting.filter((asked) => typeof asked?.token === "string" && asked.token !== "") : [];
+  const tokens = new Set(list.map((asked) => asked.token));
+  for (const token of [...waitingObservers.keys()]) {
+    if (!tokens.has(token)) dropObserverRequest(token);
+  }
+  for (const asked of list) observerAsked(asked.token, typeof asked.from === "string" ? asked.from : "");
+}
+
+/** An `observer_request` event: someone asks to watch with a token the match doesn't list. */
+export function observerAsked(token: string, from: string): void {
+  if (token === "" || waitingObservers.has(token)) return;
+  const answer = (op: "approve_observer" | "refuse_observer", button: HTMLButtonElement): void => {
+    void run(op, { token }, button).then((done) => {
+      if (done) dropObserverRequest(token);
+    });
+  };
+  const approve = h("button", { class: "btn", type: "button" }, "Approve");
+  const refuse = h("button", { class: "btn", type: "button" }, "Refuse");
+  approve.addEventListener("click", () => answer("approve_observer", approve));
+  refuse.addEventListener("click", () => answer("refuse_observer", refuse));
+  const item = h(
+    "li",
+    { class: "observer-request" },
+    h("span", { class: "observer-request-who" }, h("code", { class: "inline-code" }, token), from === "" ? "" : ` from ${from}`),
+    h("span", { class: "btn-row" }, approve, refuse),
+  );
+  waitingObservers.set(token, item);
+  observerRequests.append(item);
+  observerRequests.hidden = false;
 }

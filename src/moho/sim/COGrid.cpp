@@ -1,5 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/console/CConCommand.h"
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "gpg/core/utils/Logging.h"
 #include "moho/sim/COGrid.h"
 
@@ -506,14 +508,14 @@ namespace moho
     std::memset(mPropBuckets, 0, bucketBytes);
     std::memset(mEntityBuckets, 0, bucketBytes);
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     for (std::vector<std::uint64_t>& bits : mOccupiedBits) {
       bits.assign((bucketCount + 63u) / 64u, 0u);
     }
 #endif
   }
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   int EntityOccupationManager::OccupiedFamily(
     const EntityCollisionCellNode* const* const bucketHeads
   ) const noexcept
@@ -670,7 +672,7 @@ namespace moho
     EntityCollisionCellNode** const bucketHeads = SelectBucketArray(*this, shape->mBucketFlags);
     node->next = bucketHeads[bucketIndex];
     bucketHeads[bucketIndex] = node;
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     const auto bit = static_cast<std::uint32_t>(bucketIndex);
     mOccupiedBits[OccupiedFamily(bucketHeads)][bit >> 6u] |= 1ull << (bit & 63u);
 #endif
@@ -789,7 +791,7 @@ namespace moho
         }
       }
     }
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     RebuildOccupiedBits(); // every bucket was cleared and relinked above
 #endif
     ++gUnitPlacesVersion;
@@ -820,7 +822,7 @@ namespace moho
     }
 
     *link = node->next;
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     if (bucketHeads[bucketIndex] == nullptr) {
       const auto bit = static_cast<std::uint32_t>(bucketIndex);
       mOccupiedBits[OccupiedFamily(bucketHeads)][bit >> 6u] &= ~(1ull << (bit & 63u));
@@ -1050,7 +1052,7 @@ namespace moho
       }
     };
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     // Engine addition (sim_GatherOccupiedCells): only the cells whose included buckets hold a node, found
     // 64 at a time in `mOccupiedBits`, in the same ascending order. A skipped cell has empty buckets for every
     // included family, so it adds nothing and the result is the same, element for element. Rows whose cells

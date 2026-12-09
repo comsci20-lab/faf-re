@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -9,7 +11,7 @@ namespace lua
   /**
    * x64 port test mode (not in the binary; plan 4.1a, verification V12).
    *
-   * With `FAF_LUAGC_LOG=1` every full collection of every Lua VM logs
+   * With `SCFA_LUAGC_LOG=1` every full collection of every Lua VM logs
    *
    *   [LUAGC] state=<n> allocs=<count> nblocks=<accounted> threshold=<value>
    *
@@ -38,7 +40,7 @@ namespace lua
   void GcEventLogCollection(const global_State* globalState, std::size_t nblocks, std::size_t threshold) noexcept;
 
   /**
-   * Engine addition, measurement only: with `FAF_LUAGC_TIMING=1` every collection the sim thread
+   * Engine addition, measurement only: with `SCFA_LUAGC_TIMING=1` every collection the sim thread
    * runs logs the wall time of its phases,
    *
    *   [LUAGC-T] n=<count> nblocks=<accounted> mark=<ms> sweep=<ms> final=<ms> total mark=<ms> sweep=<ms> final=<ms>

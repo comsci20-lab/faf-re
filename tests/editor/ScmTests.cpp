@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdScm.h"
 
 #include <gtest/gtest.h>
@@ -5,7 +7,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -85,4 +87,4 @@ namespace faf::editor
     EXPECT_NEAR(v[3] * v[6] + v[4] * v[7] + v[5] * v[8], 0.0f, 1e-5f);
     EXPECT_STREQ(reinterpret_cast<const char*>(scm.data() + U32(scm, 0x24)), "made by a test");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

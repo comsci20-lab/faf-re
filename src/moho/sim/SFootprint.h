@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -97,16 +99,16 @@ namespace moho
     std::int32_t layers; // +0x00 (ELayer bitmask)
     Wm3::Vec3f pos;      // +0x04
   };
-  FAF_LAYOUT_ASSERT(offsetof(SOccupationResult, layers) == 0x00, "SOccupationResult::layers offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SOccupationResult, pos) == 0x04, "SOccupationResult::pos offset must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(SOccupationResult) == 0x10, "SOccupationResult size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SOccupationResult, layers) == 0x00, "SOccupationResult::layers offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SOccupationResult, pos) == 0x04, "SOccupationResult::pos offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(SOccupationResult) == 0x10, "SOccupationResult size must be 0x10");
 
-  FAF_LAYOUT_ASSERT(offsetof(SFootprint, mSizeX) == 0x00, "SFootprint::mSizeX offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SFootprint, mSizeZ) == 0x01, "SFootprint::mSizeZ offset must be 0x01");
-  FAF_LAYOUT_ASSERT(offsetof(SFootprint, mOccupancyCaps) == 0x02, "SFootprint::mOccupancyCaps offset must be 0x02");
-  FAF_LAYOUT_ASSERT(offsetof(SFootprint, mFlags) == 0x03, "SFootprint::mFlags offset must be 0x03");
-  FAF_LAYOUT_ASSERT(offsetof(SFootprint, mMaxSlope) == 0x04, "SFootprint::mMaxSlope offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SFootprint, mMinWaterDepth) == 0x08, "SFootprint::mMinWaterDepth offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SFootprint, mMaxWaterDepth) == 0x0C, "SFootprint::mMaxWaterDepth offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(SFootprint) == 0x10, "SFootprint size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SFootprint, mSizeX) == 0x00, "SFootprint::mSizeX offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SFootprint, mSizeZ) == 0x01, "SFootprint::mSizeZ offset must be 0x01");
+  SCFA_LAYOUT_ASSERT(offsetof(SFootprint, mOccupancyCaps) == 0x02, "SFootprint::mOccupancyCaps offset must be 0x02");
+  SCFA_LAYOUT_ASSERT(offsetof(SFootprint, mFlags) == 0x03, "SFootprint::mFlags offset must be 0x03");
+  SCFA_LAYOUT_ASSERT(offsetof(SFootprint, mMaxSlope) == 0x04, "SFootprint::mMaxSlope offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(SFootprint, mMinWaterDepth) == 0x08, "SFootprint::mMinWaterDepth offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(SFootprint, mMaxWaterDepth) == 0x0C, "SFootprint::mMaxWaterDepth offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SFootprint) == 0x10, "SFootprint size must be 0x10");
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Stratum recipes (src/editor/tools/EdRecipes.cpp, FAF Studio's recipes.lua): the map's numbers, the plan of which
 // layer holds which kind, and a whole recipe on a made-up island.
 
@@ -13,8 +15,8 @@
 
 namespace
 {
-  using namespace faf::editor;
-  namespace field = faf::editor::field;
+  using namespace scfa::editor;
+  namespace field = scfa::editor::field;
 
   TEST(
     Recipes,

@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see LockShadow.h.
 
 #include "LockShadow.h"
+#include "platform/EnvNames.h"
 
 #include <Windows.h>
 
@@ -8,7 +11,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 #include <cstdio>
 
 #include <dlfcn.h>
@@ -41,7 +44,7 @@ namespace gpg::gal::backend
     [[nodiscard]] bool BreakRequested() noexcept
     {
       static const bool requested = [] {
-        const char* const value = std::getenv("FAF_GAL_LOCK_BREAK");
+        const char* const value = std::getenv(SCFA_ENV("GAL_LOCK_BREAK"));
         return value != nullptr && value[0] == '1';
       }();
       return requested;
@@ -58,7 +61,7 @@ namespace gpg::gal::backend
         HMODULE module = nullptr;
         char name[MAX_PATH]{};
         std::uintptr_t offset = reinterpret_cast<std::uintptr_t>(frames[index]);
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
         // The Linux client (issue #255): the module and its load address from the dynamic linker.
         (void)module;
         Dl_info info{};

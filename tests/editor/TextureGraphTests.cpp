@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The material editor's texture graph (src/editor/graph/EdTextureGraph.cpp): tiling, caching, sizes and the output.
 
 #include "editor/graph/EdTextureGraph.h"
@@ -8,7 +10,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   /** The largest step between neighbouring pixels across the image's left/right seam, and inside it. */
   void Steps(

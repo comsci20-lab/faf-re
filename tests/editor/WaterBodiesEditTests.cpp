@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's water bodies (src/editor/doc/EdWaterBodies.cpp): `ScenarioInfo.WaterBodies` read, edited in place,
 // written, and turned into what the game fills.
 
 #include "editor/doc/EdLuaText.h"
+#include "platform/EnvNames.h"
 #include "TestEnv.h"
 #include "editor/doc/EdWaterBodies.h"
 
@@ -14,7 +17,7 @@
 
 namespace
 {
-  using faf::editor::WaterBody;
+  using scfa::editor::WaterBody;
 
   // A scenario in the shape the game's maps have, with bodies the way tools/scenarios/water-levels writes them.
   const char* const kScenario = R"lua(version = 3 -- Lua Version. Dont touch this
@@ -45,17 +48,17 @@ string]],
     LuaTextReadsFieldsItemsAndWhereTheyAre
   )
   {
-    const auto assigned = faf::editor::ReadLuaAssignment(kScenario, "ScenarioInfo");
+    const auto assigned = scfa::editor::ReadLuaAssignment(kScenario, "ScenarioInfo");
     ASSERT_TRUE(assigned) << assigned.error();
-    const faf::editor::LuaText& info = *assigned;
+    const scfa::editor::LuaText& info = *assigned;
     ASSERT_TRUE(info.isTable);
-    const faf::editor::LuaText* const name = info.Field("name");
+    const scfa::editor::LuaText* const name = info.Field("name");
     ASSERT_NE(name, nullptr);
     EXPECT_EQ(name->atom, "\"Lakes\"");
     EXPECT_EQ(std::string(kScenario).substr(name->start, name->end - name->start), "\"Lakes\"");
-    const faf::editor::LuaText* const configurations = info.Field("Configurations");
+    const scfa::editor::LuaText* const configurations = info.Field("Configurations");
     ASSERT_NE(configurations, nullptr);
-    const faf::editor::LuaText* const standard = configurations->Field("standard");
+    const scfa::editor::LuaText* const standard = configurations->Field("standard");
     ASSERT_NE(standard, nullptr);
     // Calls (the typed values retail maps write) and long strings are kept as their text.
     ASSERT_NE(standard->Field("customprops"), nullptr);
@@ -64,14 +67,14 @@ string]],
     ASSERT_NE(info.Field("preview"), nullptr);
     EXPECT_EQ(info.Field("preview")->atom, "[[a long\nstring]]");
     // `version = 3` is the first top-level assignment, not inside ScenarioInfo.
-    const auto version = faf::editor::ReadLuaAssignment(kScenario, "version");
+    const auto version = scfa::editor::ReadLuaAssignment(kScenario, "version");
     ASSERT_TRUE(version);
     EXPECT_EQ(version->Number(), 3.0);
-    EXPECT_FALSE(faf::editor::ReadLuaAssignment(kScenario, "teams")) << "teams is not top-level";
-    EXPECT_EQ(faf::editor::LuaNumber(2.5), "2.5");
-    EXPECT_EQ(faf::editor::LuaNumber(30.0), "30");
-    EXPECT_EQ(faf::editor::LuaNumber(-0.0001), "0");
-    EXPECT_EQ(faf::editor::LuaNumber(12.34567), "12.346");
+    EXPECT_FALSE(scfa::editor::ReadLuaAssignment(kScenario, "teams")) << "teams is not top-level";
+    EXPECT_EQ(scfa::editor::LuaNumber(2.5), "2.5");
+    EXPECT_EQ(scfa::editor::LuaNumber(30.0), "30");
+    EXPECT_EQ(scfa::editor::LuaNumber(-0.0001), "0");
+    EXPECT_EQ(scfa::editor::LuaNumber(12.34567), "12.346");
   }
 
   TEST(
@@ -79,7 +82,7 @@ string]],
     ReadsEachField
   )
   {
-    const faf::editor::WaterBodiesRead read = faf::editor::ReadWaterBodies(kScenario);
+    const scfa::editor::WaterBodiesRead read = scfa::editor::ReadWaterBodies(kScenario);
     ASSERT_TRUE(read.error.empty()) << read.error;
     ASSERT_TRUE(read.present);
     ASSERT_EQ(read.bodies.size(), 3u);
@@ -113,12 +116,12 @@ string]],
     ScenarioWithoutBodies
   )
   {
-    const faf::editor::WaterBodiesRead read =
-      faf::editor::ReadWaterBodies("ScenarioInfo = { name = 'x', map = '/maps/x.scmap' }\n");
+    const scfa::editor::WaterBodiesRead read =
+      scfa::editor::ReadWaterBodies("ScenarioInfo = { name = 'x', map = '/maps/x.scmap' }\n");
     EXPECT_TRUE(read.error.empty());
     EXPECT_FALSE(read.present);
     EXPECT_TRUE(read.bodies.empty());
-    EXPECT_FALSE(faf::editor::ReadWaterBodies("-- nothing here\n").error.empty());
+    EXPECT_FALSE(scfa::editor::ReadWaterBodies("-- nothing here\n").error.empty());
   }
 
   TEST(
@@ -129,15 +132,15 @@ string]],
     const std::string scenario =
       "ScenarioInfo = {\n    WaterBodies = {\n        { Elevation = 20 + 5, Seed = { 1, 2 } },\n"
       "        { Elevation = 10, Seed = { 3, 4 }, Colour = 'blue' },\n    },\n}\n";
-    const faf::editor::WaterBodiesRead read = faf::editor::ReadWaterBodies(scenario);
+    const scfa::editor::WaterBodiesRead read = scfa::editor::ReadWaterBodies(scenario);
     ASSERT_EQ(read.bodies.size(), 2u);
     EXPECT_FALSE(read.bodies[1].raw.empty());
     EXPECT_NE(read.bodies[1].unreadable.find("Colour"), std::string::npos);
-    EXPECT_EQ(faf::editor::WaterBodyText(read.bodies[1]), "{ Elevation = 10, Seed = { 3, 4 }, Colour = 'blue' }");
+    EXPECT_EQ(scfa::editor::WaterBodyText(read.bodies[1]), "{ Elevation = 10, Seed = { 3, 4 }, Colour = 'blue' }");
     // Written back unchanged; previewed as not readable.
-    EXPECT_TRUE(faf::editor::WithWaterBodies(scenario, read.bodies).contains("Colour = 'blue'"));
+    EXPECT_TRUE(scfa::editor::WithWaterBodies(scenario, read.bodies).contains("Colour = 'blue'"));
     std::vector<std::string> log;
-    const auto descs = faf::editor::WaterBodyDescs({read.bodies[1]}, 2.5f, 15.0f, log);
+    const auto descs = scfa::editor::WaterBodyDescs({read.bodies[1]}, 2.5f, 15.0f, log);
     EXPECT_TRUE(descs.empty());
     ASSERT_EQ(log.size(), 1u);
     EXPECT_NE(log[0].find("can't read"), std::string::npos);
@@ -155,11 +158,11 @@ string]],
     const std::string scenario =
       "ScenarioInfo = {\n    WaterBodies = {\n        { Elevation = 20, Seed = { 1, 2 } },\n        " + river +
       ",\n    },\n}\n";
-    faf::editor::WaterBodiesRead read = faf::editor::ReadWaterBodies(scenario);
+    scfa::editor::WaterBodiesRead read = scfa::editor::ReadWaterBodies(scenario);
     ASSERT_EQ(read.bodies.size(), 2u);
     EXPECT_FALSE(read.bodies[1].raw.empty());
     read.bodies[0].elevation = 22.0f;
-    EXPECT_TRUE(faf::editor::WithWaterBodies(scenario, read.bodies).contains(river));
+    EXPECT_TRUE(scfa::editor::WithWaterBodies(scenario, read.bodies).contains(river));
   }
 
   TEST(
@@ -167,9 +170,9 @@ string]],
     WrittenBackReadsTheSame
   )
   {
-    const faf::editor::WaterBodiesRead read = faf::editor::ReadWaterBodies(kScenario);
-    const std::string written = faf::editor::WithWaterBodies(kScenario, read.bodies);
-    const faf::editor::WaterBodiesRead again = faf::editor::ReadWaterBodies(written);
+    const scfa::editor::WaterBodiesRead read = scfa::editor::ReadWaterBodies(kScenario);
+    const std::string written = scfa::editor::WithWaterBodies(kScenario, read.bodies);
+    const scfa::editor::WaterBodiesRead again = scfa::editor::ReadWaterBodies(written);
     ASSERT_TRUE(again.error.empty()) << again.error;
     EXPECT_EQ(again.bodies, read.bodies);
     // The rest of the file is as it was.
@@ -190,37 +193,37 @@ string]],
     EditedAddedAndRemoved
   )
   {
-    faf::editor::WaterBodiesRead read = faf::editor::ReadWaterBodies(kScenario);
+    scfa::editor::WaterBodiesRead read = scfa::editor::ReadWaterBodies(kScenario);
     read.bodies[1].elevation = 21.5f;
     read.bodies[1].hasBounds = true;
     read.bodies[1].x0 = 140;
     read.bodies[1].z0 = 140;
     read.bodies[1].x1 = 164;
     read.bodies[1].z1 = 164;
-    std::string written = faf::editor::WithWaterBodies(kScenario, read.bodies);
+    std::string written = scfa::editor::WithWaterBodies(kScenario, read.bodies);
     EXPECT_NE(
       written.find("{ Elevation = 21.5, Seed = { 152, 152 }, Bounds = { 140, 140, 164, 164 } },"), std::string::npos
     ) << written;
 
     // All taken out: the table and its line go, the rest stays.
-    written = faf::editor::WithWaterBodies(written, {});
+    written = scfa::editor::WithWaterBodies(written, {});
     EXPECT_EQ(written.find("WaterBodies"), std::string::npos) << written;
     EXPECT_NE(written.find("ScenarioInfo = {\n    name = \"Lakes\",\n    description"), std::string::npos) << written;
-    EXPECT_FALSE(faf::editor::ReadWaterBodies(written).present);
+    EXPECT_FALSE(scfa::editor::ReadWaterBodies(written).present);
 
     // Added to a scenario without any: at the top of ScenarioInfo.
     WaterBody lake;
     lake.elevation = 12.0f;
     lake.seedX = 256.0f;
     lake.seedZ = 300.25f;
-    written = faf::editor::WithWaterBodies(written, {lake});
+    written = scfa::editor::WithWaterBodies(written, {lake});
     EXPECT_NE(
       written.find(
         "ScenarioInfo = {\n    WaterBodies = {\n        { Elevation = 12, Seed = { 256, 300.25 } },\n    },\n    name"
       ),
       std::string::npos
     ) << written;
-    const faf::editor::WaterBodiesRead again = faf::editor::ReadWaterBodies(written);
+    const scfa::editor::WaterBodiesRead again = scfa::editor::ReadWaterBodies(written);
     ASSERT_EQ(again.bodies.size(), 1u);
     EXPECT_EQ(again.bodies[0], lake);
   }
@@ -255,7 +258,7 @@ string]],
     bodies[5].outline = {{1.0f, 1.0f}, {9.0f, 1.0f}, {5.0f, 9.0f}};
 
     std::vector<std::string> log;
-    const std::vector<moho::SWaterBodyDesc> descs = faf::editor::WaterBodyDescs(bodies, 3.0f, 12.0f, log);
+    const std::vector<moho::SWaterBodyDesc> descs = scfa::editor::WaterBodyDescs(bodies, 3.0f, 12.0f, log);
     ASSERT_EQ(descs.size(), 3u);
     EXPECT_EQ(descs[0].deep, 17.0f);
     EXPECT_EQ(descs[0].abyss, 8.0f);
@@ -293,7 +296,7 @@ string]],
     lake.seedX = 8.0f;
     lake.seedZ = 8.0f;
     std::vector<std::string> log;
-    const auto descs = faf::editor::WaterBodyDescs({lake}, 2.5f, 15.0f, log);
+    const auto descs = scfa::editor::WaterBodyDescs({lake}, 2.5f, 15.0f, log);
     const auto filled = moho::CWaterBodies::Build(heights.data(), kSize, kSize, 0.0078125f, descs, &log);
     ASSERT_NE(filled, nullptr);
     ASSERT_EQ(filled->BodyCount(), 1u);
@@ -307,10 +310,10 @@ string]],
     EveryRetailScenarioReadsAndTakesABody
   )
   {
-    const std::string folderText = faf::editor::test::EnvText("FAF_RETAIL_MAPS");
+    const std::string folderText = scfa::editor::test::EnvText(SCFA_ENV("RETAIL_MAPS"));
     const char* const folder = folderText.empty() ? nullptr : folderText.c_str();
     if (folder == nullptr) {
-      GTEST_SKIP() << "FAF_RETAIL_MAPS is not set";
+      GTEST_SKIP() << "SCFA_RETAIL_MAPS is not set";
     }
     int scenarios = 0;
     for (const auto& map : std::filesystem::directory_iterator(folder)) {
@@ -322,15 +325,15 @@ string]],
         std::ifstream in(file.path(), std::ios::binary);
         std::stringstream text;
         text << in.rdbuf();
-        const faf::editor::WaterBodiesRead read = faf::editor::ReadWaterBodies(text.str());
+        const scfa::editor::WaterBodiesRead read = scfa::editor::ReadWaterBodies(text.str());
         ASSERT_TRUE(read.error.empty()) << file.path() << ": " << read.error;
         WaterBody lake;
         lake.elevation = 20.0f;
-        const std::string written = faf::editor::WithWaterBodies(text.str(), {lake});
-        const faf::editor::WaterBodiesRead again = faf::editor::ReadWaterBodies(written);
+        const std::string written = scfa::editor::WithWaterBodies(text.str(), {lake});
+        const scfa::editor::WaterBodiesRead again = scfa::editor::ReadWaterBodies(written);
         ASSERT_TRUE(again.error.empty()) << file.path() << ": " << again.error;
         ASSERT_EQ(again.bodies.size(), 1u) << file.path();
-        EXPECT_EQ(faf::editor::WithWaterBodies(written, {}), text.str()) << file.path();
+        EXPECT_EQ(scfa::editor::WithWaterBodies(written, {}), text.str()) << file.path();
         ++scenarios;
       }
     }

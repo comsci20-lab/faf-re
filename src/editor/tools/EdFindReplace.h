@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/tools/EdHeightBrush.h"
@@ -5,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Find and replace objects (Edit > Find and replace objects..., Ctrl+F): every object of one type (a marker type, a
@@ -71,4 +73,4 @@ namespace faf::editor
   [[nodiscard]] const char* FindKindName(FindKind kind) noexcept;
   /** A type as the dialog shows it: a path's file name without its extension (`pine06`), else the type itself. */
   [[nodiscard]] std::string FindTypeLabel(FindKind kind, const std::string& type);
-} // namespace faf::editor
+} // namespace scfa::editor

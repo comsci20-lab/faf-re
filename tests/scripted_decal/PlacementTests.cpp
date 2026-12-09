@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: ScriptedDecalCornerForCentre (moho/script/ScriptedDecalPlacement.h) against
 // CWldTerrainDecal::ComputeCorner's mapping (0x0089D9C0), written out here.
 

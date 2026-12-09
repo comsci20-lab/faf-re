@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -29,7 +31,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(EUnitMotionStateTypeInfo) == 0x78, "EUnitMotionStateTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EUnitMotionStateTypeInfo) == 0x78, "EUnitMotionStateTypeInfo size must be 0x78");
 
   /**
    * Address: 0x006B7230 (FUN_006B7230, EUnitMotionCarrierEventTypeInfo::GetName)
@@ -55,7 +57,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(EUnitMotionCarrierEventTypeInfo) == 0x78,
     "EUnitMotionCarrierEventTypeInfo size must be 0x78"
   );
@@ -84,7 +86,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(EUnitMotionHorzEventTypeInfo) == 0x78, "EUnitMotionHorzEventTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EUnitMotionHorzEventTypeInfo) == 0x78, "EUnitMotionHorzEventTypeInfo size must be 0x78");
 
   /**
    * Address: 0x006B7490 (FUN_006B7490, EUnitMotionVertEventTypeInfo::GetName)
@@ -110,7 +112,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(EUnitMotionVertEventTypeInfo) == 0x78, "EUnitMotionVertEventTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EUnitMotionVertEventTypeInfo) == 0x78, "EUnitMotionVertEventTypeInfo size must be 0x78");
 
   /**
    * Address: 0x006B75C0 (FUN_006B75C0, EUnitMotionTurnEventTypeInfo::GetName)
@@ -136,7 +138,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(EUnitMotionTurnEventTypeInfo) == 0x78, "EUnitMotionTurnEventTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EUnitMotionTurnEventTypeInfo) == 0x78, "EUnitMotionTurnEventTypeInfo size must be 0x78");
 
   /**
    * Address: 0x006B7080 (FUN_006B7080, construct_EUnitMotionStateTypeInfo)

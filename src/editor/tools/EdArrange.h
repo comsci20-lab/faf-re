@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Arrange (the Select tool's and the Edit menu's): a selection's places lined up, spread, put on a circle, snapped or
@@ -46,4 +48,4 @@ namespace faf::editor
   [[nodiscard]] const char* ArrangeId(ArrangeOp op) noexcept;
   /** The op with this id; Count when there is none. */
   [[nodiscard]] ArrangeOp ArrangeFromId(const std::string& id) noexcept;
-} // namespace faf::editor
+} // namespace scfa::editor

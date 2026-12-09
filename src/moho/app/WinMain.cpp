@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -77,7 +79,7 @@ namespace
 // Nothing references the table entry by name, so whole-program optimization
 // discards it unless the linker is told to keep it (as `Global.cpp` does for
 // its TLS callback entry); without it the Release x86 frame clock froze at 0.
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
 #pragma comment(linker, "/INCLUDE:_gQueryStartupInfoBeforeInitializers")
 #else // x64 C names carry no leading underscore
 #pragma comment(linker, "/INCLUDE:gQueryStartupInfoBeforeInitializers")
@@ -226,7 +228,7 @@ namespace
   }
 
   /**
-   * `faf_crashtest <kind>` console command (deviation, documented): runs one
+   * `scfa_crashtest <kind>` console command (deviation, documented): runs one
    * crash path from inside the live game, where the sim and UI VMs exist -
    * the report's Lua section then shows real frames instead of the empty
    * registry a startup-only test produces.
@@ -251,7 +253,7 @@ namespace
     return 0;
   }
 
-  void SC_FafCrashTest(
+  void SC_ScfaCrashTest(
     const fa::vector<fa::string>& args
   )
   {
@@ -304,7 +306,7 @@ namespace
   // New engine functionality (documented deviation), registered the same
   // way as the memory-log pair above.
   moho::CConFunc
-    gCConFunc_FafCrashTest("faf_crashtest", "Crash the game on purpose to test the crash report", &SC_FafCrashTest);
+    gCConFunc_ScfaCrashTest("scfa_crashtest", "Crash the game on purpose to test the crash report", &SC_ScfaCrashTest);
 
   // The binary runs these registrars from the CRT static-initializer array;
   // this file-scope bootstrap object reproduces that, matching the
@@ -317,7 +319,7 @@ namespace
    * Fatal die-handler callback registered by WinMain.
    *
    * Deviation from the 2007 binary (documented): also writes the local crash
-   * report (`faf_crash.txt`) before the dialog, so an engine `Die()` leaves a
+   * report (`scfa_crash.txt`) before the dialog, so an engine `Die()` leaves a
    * persistent record instead of only a transient message box.
    */
   void FatalErrorDieHandler(
@@ -366,7 +368,7 @@ namespace
       // End-to-end hardware-watchpoint verification.
       gpg::diag::InstallProbeWatchHandler();
       gpg::diag::ProbeWatchSelfTest();
-      std::abort(); // the self-test log is in faf_diag.log and the report
+      std::abort(); // the self-test log is in scfa_diag.log and the report
     } else if (kind != nullptr && std::strcmp(kind, "terminate") == 0) {
       throw std::runtime_error("crashtest: uncaught exception");
     } else if (kind != nullptr && std::strcmp(kind, "lua_table_corrupt") == 0) {

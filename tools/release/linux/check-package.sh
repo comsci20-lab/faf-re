@@ -3,11 +3,11 @@
 # image (issue #394): the oldest it supports (glibc 2.34 to 2.36) and current releases and rolling
 # distributions. Needs Docker; the nightly runs it on the runner after the Linux build.
 #
-#   tools/release/linux/check-package.sh <faf-engine-*-linux-x64.tar.gz> [image...]
+#   tools/release/linux/check-package.sh <scfa-engine-*-linux-x64.tar.gz> [image...]
 #
 # In each image `ldd -r` must resolve every library and symbol of ForgedAlliance and of the DXC
 # libraries (a weak version glibc lacks is fine: libfaf-glibc-compat.so has those functions), and
-# faf-launch must run. Libraries the engine opens only while it runs (Vulkan, X11 or Wayland, audio)
+# scfa-launch must run. Libraries the engine opens only while it runs (Vulkan, X11 or Wayland, audio)
 # are not checked: those come from the desktop.
 set -euo pipefail
 
@@ -44,8 +44,8 @@ for image in "${images[@]}"; do
         fi
         echo "$(basename "$f"): every library and symbol resolves"
       done
-      "$dir/faf-launch" --help > /dev/null
-      echo "faf-launch: runs"'; then
+      "$dir/scfa-launch" --help > /dev/null
+      echo "scfa-launch: runs"'; then
     echo "check-package: FAILED on $image" >&2
     failed=1
   fi

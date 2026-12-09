@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/IAiNavigator.h"
 
 #include <algorithm>
@@ -121,16 +123,16 @@ namespace
     std::uint32_t tailWord1;
     std::uint32_t tailWord2;
   };
-  FAF_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord0) == 0xA8, "tailWord0 offset must be 0xA8");
-  FAF_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord1) == 0xAC, "tailWord1 offset must be 0xAC");
-  FAF_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord2) == 0xB0, "tailWord2 offset must be 0xB0");
+  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord0) == 0xA8, "tailWord0 offset must be 0xA8");
+  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord1) == 0xAC, "tailWord1 offset must be 0xAC");
+  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueTailWord, tailWord2) == 0xB0, "tailWord2 offset must be 0xB0");
 
   struct NavigatorGlueLateWord
   {
     std::uint8_t pad00[0x118];
     std::uint32_t lateWord;
   };
-  FAF_LAYOUT_ASSERT(offsetof(NavigatorGlueLateWord, lateWord) == 0x118, "lateWord offset must be 0x118");
+  SCFA_LAYOUT_ASSERT(offsetof(NavigatorGlueLateWord, lateWord) == 0x118, "lateWord offset must be 0x118");
 
   /**
    * Address: 0x005A8240 (FUN_005A8240)

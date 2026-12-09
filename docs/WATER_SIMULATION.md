@@ -94,10 +94,10 @@ wind-sea spectrum transformed by an FFT, not from the simulation's own swell.
   of depth and within 10 units of land, where the simulation's surf takes over. B8G8R8A8: red that amount, green the nearness of the shore, blue the
   depth.
 * **The water effect.** `PatchWaterOcean` continues from the simulation's patch of `water2.fx`: the projected grid's vertex keeps the undisplaced place
-  as its uv (the pixel shader reads the ocean there) and is then moved by the two longer cascades (`FafOceanOffset`): sideways by the displacement,
+  as its uv (the pixel shader reads the ocean there) and is then moved by the two longer cascades (`ScfaOceanOffset`): sideways by the displacement,
   which pulls the crests sharp, and up by the height. `HighFidelityPS` and `WaterHdPS` (`PatchWaterDetailOcean`) bend their normals with the slopes
   of all three cascades, each faded out where its samples are much smaller than a pixel (it would only shimmer), and take the whitecaps into the
-  simulation's foam. The simulation's own swell (`FafOceanSwell`) is not added to the lift while the ocean runs.
+  simulation's foam. The simulation's own swell (`ScfaOceanSwell`) is not added to the lift while the ocean runs.
 * **Hulls stay visible.** The 16 surface hulls nearest the middle of the view (any unit or building mesh whose sphere crosses the water level, moving or
   not, from the mesh feed) keep the water at the sea's level within 1.2 times their radius (`ren_WaterOceanHullCalm`); the normals keep the waves there.
   From high above (eye 80 to 300 units over the water) the lift is held back to 60 %. Mouse picking and the sim read the flat level: nothing changes for
@@ -117,7 +117,7 @@ Measured (SCMP_009, 1920 x 1080, paused, a sandbox with a line of ships; frames 
 open sea up close, 45 to 47 % at mid zoom, 12.6 to 13.6 % of a coast view and 10.5 to 10.7 % at play zoom over the ships, on Direct3D 12 and Vulkan; off
 against off again 0.05 to 0.30 % (the water's wall-clock animation). The hulls show whole in the close views.
 
-Cost (the same scene at 1920 x 1080, the ships at mid zoom, the ocean switched every 8 s, `FAF_GPU_PROFILE=60`, 54 and 31
+Cost (the same scene at 1920 x 1080, the ships at mid zoom, the ocean switched every 8 s, `SCFA_GPU_PROFILE=60`, 54 and 31
 profile blocks on Direct3D 12, 39 and 44 on Vulkan): the `WaterOcean` pass (the spectrum's two FFT passes and the atlas copy)
 0.68 ms on Direct3D 12 and 0.11 ms on Vulkan; the whole frame's median GPU time +0.235 ms and +0.230 ms. Not measured at
 3840 x 2160 (the test monitor is 1920 x 1080).
@@ -185,7 +185,7 @@ does there, **as built**:
   keeps the last centre). On a map without bodies it is the point where the ray meets the sea plane, as before.
 * **A map without water bodies is simulated as before, to the instruction.** `SimCS` has two variants. The text compiled for such a map has no part of the
   domains in it: `watersimlab --dxbc` shows that the code of the compute shader and of the copy pixel shader compile to the same bytes as the source before
-  water bodies. The variant with `FAF_DOMAINS` is made the first time a map with bodies is played. (Without this the same lines compiled to other instructions
+  water bodies. The variant with `SCFA_DOMAINS` is made the first time a map with bodies is played. (Without this the same lines compiled to other instructions
   and the GPU's last bits changed: a sea map's frames differed from the old build's in 2 to 9 percent of their pixels.)
 * **One projected grid per water.** The surface pass of such a map draws, for each water in view (at most six a frame; the cap keeps a map with a great many
   small lakes from drawing a great many grids), the 255 x 255 grid at the level of that water, in the part of the screen that holds the rectangle of its blocks
@@ -216,7 +216,7 @@ With bodies the terrain computes the depth per pixel instead:
 * `WaterBodySurfaces::LevelTexture` makes one B8G8R8A8 texel per block (`WaterLevelTexel.h`): the level of the block's water in the low 16 bits and its abyss in
   the high 16 bits, 1/128 unit, 0xFFFF no water; rebuilt with the bodies (`Generation`). The terrain classes bind it to `UtilityTextureC` instead of the water map
   (`water::BindTerrainWaterMap`) and set `fafWaterLevelParams` (x: on, y z: size in texels).
-* `TerrainWaterLevelPatch` rewrites the twelve reads of the water map's depth in `terrain.fx` into `FafWaterDepth(shipped fetch, uv, height)`: the texel is read at
+* `TerrainWaterLevelPatch` rewrites the twelve reads of the water map's depth in `terrain.fx` into `ScfaWaterDepth(shipped fetch, uv, height)`: the texel is read at
   its centre (so the linear filter returns it unmixed, through the same sampler: **no new sampler**, which matters on Direct3D 11's 16) and the depth is
   `(level - height) / (level - abyss)` at the pixel's own terrain height, 0 above the water. Every use of the depth (the tint, the PBR `underwater` term, the decals)
   follows. `fafWaterLevelParams.x` 0 returns the shipped G channel: a map without bodies is the shipped shader.
@@ -225,7 +225,7 @@ With bodies the terrain computes the depth per pixel instead:
   always-patched effect changed the Vulkan frames of sea maps slightly: the compiler turns the same lines into other instructions). The rebuild is
   one effect compile (tens of milliseconds on Direct3D 12, longer on Direct3D 11) and the 100 ms `Sleep` that retail's effect reload keeps, at the start of such a map.
 * The patch is the first of the terrain chain (the shadow filter and the light patch continue from its text), independent of Dynamic Lights, on the Direct3D 10
-  dialect backends; `FAF_NO_RENDER_ADDITIONS=1` leaves terrain.fx alone, and so does a source it does not recognise. `ren_TerrainWaterLevels 0` brings back the
+  dialect backends; `SCFA_NO_RENDER_ADDITIONS=1` leaves terrain.fx alone, and so does a source it does not recognise. `ren_TerrainWaterLevels 0` brings back the
   baked depth live. The water surface keeps reading the baked water map (its depth, foam and flatness).
 
 ## Rivers
@@ -251,7 +251,7 @@ A river (`River` key of a water body, `sim_FixRivers`; [projects/RIVERS.md](proj
 * **The pixel shader** (`PatchWaterRivers`, `RiverFlowPatch.cpp`, applied after the wave simulation patch, anchors on lines of the shipped shader exactly once, a no-op while `waterRiverParams.w` is 0, which a
   map without rivers keeps): for a pixel in a river the four normal layers are read again at `(xz - flow * phase) * repeat` in two phases of three seconds that run half a period apart, blended by
   `1 - |1 - 2 t|` (zero where a phase restarts, so nothing pops; the design text had the weight the other way round, which pops) with the contrast the blend takes put back, and faded in by the river's weight at the
-  edge. The clock is the game's (`Time`), so the flow stops with the pause. The white water is the shipped foam pattern (`FafFoamAmount`) at an amount of `turbulence^2 * ren_RiverFoam`, on coordinates that run with the
+  edge. The clock is the game's (`Time`), so the flow stops with the pause. The white water is the shipped foam pattern (`ScfaFoamAmount`) at an amount of `turbulence^2 * ren_RiverFoam`, on coordinates that run with the
   flow. 8 extra reads and one flow read per pixel of a river, one branch on a constant elsewhere.
 * The low and medium fidelity vertex shader has the same one-line patch, so those techniques should draw the sloped mesh too (they do not flow); this was not run.
 
@@ -262,7 +262,7 @@ water map's 2 x 2 blocks: a staircase along a river, saw teeth where a diagonal 
 by the sim); the sea and a map without water bodies are not affected. Files: `WaterBanks.h`, `WaterBankPatch.cpp`, `WaterBankGrowth.cpp` (pure, host tested), `WaterBanksBind.{h,cpp}` (the
 console variables and the shader variable), `WaterBodySurfaces.cpp` (the cache of the grown vertices); `ren_WaterBanks`, `ren_WaterBankReach`.
 
-What made the staircase, found on `faf_re_waterrivers` (a canyon whose river is 5 units deep, the bank rising 12 units in 14):
+What made the staircase, found on `scfa_re_waterrivers` (a canyon whose river is 5 units deep, the bank rising 12 units in 14):
 
 * **The mesh stopped in the air.** A river's wet vertices are the ones within its half width of the centreline whose terrain is below its level (`CWaterRiver`), a rule of the sim that keeps a river
   out of the basin behind a ridge. The terrain of a channel may lie below the river's level further out than that (here up to 7 units: the ground at a bank is 4.7 below the water beside it), and
@@ -280,15 +280,15 @@ What it does now:
   and harmless: they are inside the blocks the mesh covers.
 * **The detailed water takes the edge from the mask too** (`PatchWaterDetailBanks`). On Direct3D 12 and Vulkan (`ren_WaterDetail 1`, the default) the colour pass of the water is water_hd.fx's `WaterHdPS`, whose soft
   waterline fades the surface in over the first 0.015 units of the baked depth of the water map, a texture of 2 x 2 unit blocks: the banks of a river and of a lake were a staircase of blocks again however exact the mask
-  was (found 2026-11-29 on `faf_re_waterrivers`; `ren_WaterDetail 0` had a smooth edge). While `waterBankParams.y` is 1, the colour pass of a lake or a river (`BindBankWater(!level.sea)`, not the sea), the fade is
+  was (found 2026-11-29 on `scfa_re_waterrivers`; `ren_WaterDetail 0` had a smooth edge). While `waterBankParams.y` is 1, the colour pass of a lake or a river (`BindBankWater(!level.sea)`, not the sea), the fade is
   left out and the edge is the mask's. The sea keeps its soft waterline.
 * **The water of a body reaches the ground** (`GrowBanks`, `WaterBankGrowth.cpp`). From every wet vertex of a river or of a lake with water (a dry body has none to grow), ring by ring (four-neighbour steps, so
   what joins is connected to the water), a vertex that no body owns joins it when its terrain is below the level of the body **there** and not below the sea (the sea has it). A river's level is its field where it
   has one and otherwise the level of the nearest point of the centreline (the way the field is made, carried on past its support: a bank takes the level of its own cross-section, not the level of the water it was
   reached from, which at a fall would lift a fan of upstream level beside the pool below), and a vertex counts while it is within the half width there plus `ren_WaterBankReach` units (8); a lake's is its level,
   as many cells (8) from its water. The ground above the level stops the growth, so the pit is exactly what is below the plane; a pit the reach does not cover ends at a plane edge in the air as before. Where the
-  sim stops a lake at its outline or bounds with lower ground beyond it (the test map `faf_re_waterrivers_junction`: a round pool whose outline cuts a bank four cells wide) the water now runs on to the ground.
-  On `faf_re_waterrivers` the growth is 1299 vertices and does not change between a reach of 8 and 24: the pits there end at the ground; on the junction map 954 vertices; on `faf_re_waterlevels` 26.
+  sim stops a lake at its outline or bounds with lower ground beyond it (the test map `scfa_re_waterrivers_junction`: a round pool whose outline cuts a bank four cells wide) the water now runs on to the ground.
+  On `scfa_re_waterrivers` the growth is 1299 vertices and does not change between a reach of 8 and 24: the pits there end at the ground; on the junction map 954 vertices; on `scfa_re_waterlevels` 26.
 * **One source of truth.** `WaterOfBlock` is what every render consumer reads (the meshes, the owner and level textures of the terrain tint, the baked water map, the shoreline, the domain table of the
   simulation, the light field), and the grown vertices are folded into it: a block that no body owns takes the lowest river among the grown vertices of its nine, except a block of the sea, which stays the sea's (a block a body owns keeps it, so a river
   beside a lake takes nothing of the lake), and `RiverBlockVertices` takes a grown vertex's level for a river's corner. The mesh, the tint under the water and the shoreline therefore agree on the extra
@@ -303,7 +303,7 @@ What it does now:
 | 1 | The mask of a lake or a river is the depth test alone (live) |
 | 2 (default) | And the mesh of a river or a lake reaches the ground below its level beside the water (read when a map's bodies are first drawn) |
 
-`FAF_NO_RENDER_ADDITIONS=1` turns both parts off at run time (the patch is still compiled in, the variable stays 0 and nothing grows).
+`SCFA_NO_RENDER_ADDITIONS=1` turns both parts off at run time (the patch is still compiled in, the variable stays 0 and nothing grows).
 
 ### Checked in a game (2026-11-12)
 
@@ -312,9 +312,9 @@ Frames and composites are kept with the work of the change; two are in `docs/ima
 
 | Map | What | D3D11 | D3D12 | Vulkan |
 |---|---|---|---|---|
-| `faf_re_waterrivers` (river A, a canyon with a 12 unit fall) | five cameras: along the bank, across the fall, the pool, top down, far; shipped edge against the new one | yes | yes | yes |
-| `faf_re_waterrivers_junction` (a round pool with an outline between two reaches) | the pool from above and from far, `ren_WaterBanks 0` against 2 | yes | yes | yes |
-| `faf_re_waterlevels` (crater lake, pools, a river) | the shores, the same cameras, shipped against new, and the switch live | yes | yes | yes |
+| `scfa_re_waterrivers` (river A, a canyon with a 12 unit fall) | five cameras: along the bank, across the fall, the pool, top down, far; shipped edge against the new one | yes | yes | yes |
+| `scfa_re_waterrivers_junction` (a round pool with an outline between two reaches) | the pool from above and from far, `ren_WaterBanks 0` against 2 | yes | yes | yes |
+| `scfa_re_waterlevels` (crater lake, pools, a river) | the shores, the same cameras, shipped against new, and the switch live | yes | yes | yes |
 | `adaptive_acid_lakes` (the sea, no bodies) | the cut-out of the sea with the switch at 0 and 2 | yes | | |
 
 ![a river bank: shipped, banks on, on Direct3D 11, 12 and Vulkan](images/water_banks_river_before_after_3apis.jpg)
@@ -324,7 +324,7 @@ Frames and composites are kept with the work of the change; two are in `docs/ima
   missing at the bank (no gap between the water and the wall). The foam band of the rapids, the screen-space reflections, the caustics and the tint under the water of the terrain are as before.
 * **The round pool** of the junction map (954 grown vertices, the outline of the pool cuts a bank four cells wide with ground 3 to 5 units under the level) had a saw-tooth outline of blocks and now has the round
   edge of the terrain.
-* **The lakes of `faf_re_waterlevels`** were smooth on the shipped edge already except where a steep bank crosses the blocks; with the banks on the three pools and the crater lake look the same (26 grown
+* **The lakes of `scfa_re_waterlevels`** were smooth on the shipped edge already except where a steep bank crosses the blocks; with the banks on the three pools and the crater lake look the same (26 grown
   vertices), and the straight edge of the crater lake in the close views is a vertical cliff of the map, not the block outline.
 * **The sea.** With the switch live between 0 and 2 on a paused frame of the acid-lakes map the frames differ by 0.10 to 0.13 percent of the pixels, as consecutive paused frames of one run do (0.12 percent); the
   switch does not touch the sea's mask. Across runs the build with the patch (`ren_WaterSim 0`) against the build launched with `ren_WaterBanks 0` (no patch) differ by 0.36 to 0.43 percent of the pixels of the
@@ -391,7 +391,7 @@ watersimlab.exe --src src/moho/terrain/water/WaterSimulation.cpp --dxbc
 ```
 
 `domains` runs the real compute shader on WARP over synthetic maps (a 256 x 256 unit window, several waters) and the pure-CPU parts of the same design
-(`tools/watersimlab/domains.h`, `domains_cpu.h`; the CPU part is also the host test `faf_water_domain_tests`, 11 checks):
+(`tools/watersimlab/domains.h`, `domains_cpu.h`; the CPU part is also the host test `scfa_water_domain_tests`, 11 checks):
 
 | # | Check | Result it needs |
 |---|---|---|
@@ -405,10 +405,10 @@ watersimlab.exe --src src/moho/terrain/water/WaterSimulation.cpp --dxbc
 | 8 | `WaterWindowCentre`: the sea only, above a raised lake, a ray that goes up, meets no water, meets a ridge | the plane intersection to 2e-5 units; on the lake's surface (level 40) not at the sea plane; the others keep the last centre |
 | 9 | The source gate against the shader's land test on 10,000 random places | every mismatch is within a cell of a contour or a block border (20 of 10,000, none further) |
 
-`WATERSIMLAB_ONLY=fetch,brute,centre,parity,basins,dry,beach,gate` runs part of it. `--dxbc` shows that the old and the new source (without `FAF_DOMAINS`) compile
+`WATERSIMLAB_ONLY=fetch,brute,centre,parity,basins,dry,beach,gate` runs part of it. `--dxbc` shows that the old and the new source (without `SCFA_DOMAINS`) compile
 to the same instructions, `SimCS` 52,536 bytes and `SimCopyPS` 18,004 bytes of code; only the constants block that names the new `sG` differs.
 `WATERSIMLAB_OUT` (default: a folder in the temp directory), `WATERSIMLAB_EXE` and `WATERSIMLAB_SRC` move the output, the executable and the shader source.
-`tests/water/WaterEffectPatchTests.cpp` (target `faf_water_tests`, `FAF_STOCK_FX_DIR` = the folder with the stock `water2.fx`) checks the filter patch against the real
+`tests/water/WaterEffectPatchTests.cpp` (target `scfa_water_tests`, `SCFA_STOCK_FX_DIR` = the folder with the stock `water2.fx`) checks the filter patch against the real
 shader.
 
 ## Not part of this change
@@ -422,13 +422,13 @@ that depend on the water level are left to the light field.
 Run for the per-water simulation and grids (Direct3D 11, 12 and Vulkan, windowed 1600 x 900, `tools/scenarios/water-levels` with `sim_FixWaterBodies=1`: the crater lake at
 30, three pools at 23, 20 and 17, a river at 14, the sea at 3, a dry polder):
 
-* The lab (`watersimlab.py domains`, 33 checks; `selftest`, which runs the old checks too) and the host test (`faf_water_domain_tests`, 11 checks), above.
+* The lab (`watersimlab.py domains`, 33 checks; `selftest`, which runs the old checks too) and the host test (`scfa_water_domain_tests`, 11 checks), above.
 * **A map without water bodies is unchanged.** The compiled code of the compute shader and of the copy pixel shader is byte for byte the old one (`--dxbc`). In a
   game on Direct3D 11 (an acid-lakes map, three views, the game paused at the same time) frames of the new build differ from the old build's by 0.1 percent of the
   pixels, as two runs of the old build differ from each other (0.1 to 0.26 percent); before the two variants of `SimCS` they differed in 2 to 9 percent.
 * **Vulkan on a map without water bodies, against the base build (checked 2026-11-12, `fix/left`).** An earlier check on Vulkan found 0.07 to 0.29 percent sparse pixels
   different from the base build (`visuals`) with `ren_WaterSim 0`, where Direct3D 11 and 12 gave 0.000. It is not a water effect and not a Vulkan compile difference. The
-  effect text of the new build differs from the base's on this map in `mesh.fx`, `particle.fx`, `terrain.fx` and `water2.fx` (`FAF_EFFECT_DUMP_DIR`, the generated HLSL, 0.2 to 0.9 KB each), and what
+  effect text of the new build differs from the base's on this map in `mesh.fx`, `particle.fx`, `terrain.fx` and `water2.fx` (`SCFA_EFFECT_DUMP_DIR`, the generated HLSL, 0.2 to 0.9 KB each), and what
   differs in `terrain.fx` is the shadow filter patch (the terrain depth written as z / w, the ground's own margin and receiver plane, the lookups) and the lights patch
   (`DynFieldWaterLevel`, a branch that returns `WaterElevation` where the field carries no levels), none of it reached with the filter and the lights Off; the water
   levels patch of `terrain.fx` is not applied on a map without bodies (`TerrainWaterLevelsWanted`). The pixel difference sits inside the noise of one build: on the same

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Looks (src/editor/doc/EdLooks.cpp): a map's lighting, water and sky read from its .scmap, and looks blended by
 // section.
 
@@ -11,14 +13,14 @@
 
 namespace
 {
-  using faf::editor::BlendLook;
-  using faf::editor::kLookAll;
-  using faf::editor::kLookLighting;
-  using faf::editor::kLookSky;
-  using faf::editor::kLookWater;
-  using faf::editor::kLookWaves;
-  using faf::editor::Look;
-  using faf::editor::LookFromScmap;
+  using scfa::editor::BlendLook;
+  using scfa::editor::kLookAll;
+  using scfa::editor::kLookLighting;
+  using scfa::editor::kLookSky;
+  using scfa::editor::kLookWater;
+  using scfa::editor::kLookWaves;
+  using scfa::editor::Look;
+  using scfa::editor::LookFromScmap;
 
   /** A small .scmap, block by block in CWldTerrainRes::Load's order. */
   class MapWriter

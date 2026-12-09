@@ -44,6 +44,10 @@ on:
         description: Also check the server's visibility oracles every beat (unfocused, every army; slower), verdict oracle on a difference
         type: boolean
         default: false
+      spy_check:
+        description: Also play every replay through the view bench with Lua routing and the spy (about 60 % slower), verdict spy when routed Sync reaches a player it shouldn't
+        type: boolean
+        default: false
       batch:
         description: K/N plays the K-th of N equal id ranges of the set (GitHub cancels jobs that wait 24 h for a runner; set=all needs 3 or more)
         default: "1/1"
@@ -107,9 +111,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
       - if: steps.built.outputs.cache-hit != 'true'
-        run: cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/FafDependencies.cmake
+        run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
       - if: steps.built.outputs.cache-hit != 'true'
         run: cmake --preset linux-clang-x64-release
       - if: steps.built.outputs.cache-hit != 'true'
@@ -245,6 +249,7 @@ jobs:
           --pack game --replays cache/replays --maps cache/maps --m28 cache/m28 --work work
           --out results --minutes "$PLAY_MINUTES" --game-version "$GAME_VERSION"
           ${{ inputs.oracle_check && '--oracle-check' || '' }}
+          ${{ inputs.spy_check && '--spy-check' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:

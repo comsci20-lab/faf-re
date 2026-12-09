@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Self tests inside the live editor (FAF Studio's selftest_*.lua and selftest_perfbudget.lua): checks that run against
@@ -9,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdSelfTests
   {
@@ -59,4 +61,4 @@ namespace faf::editor
     std::string mBudgetResult;
     bool mFinished = false;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

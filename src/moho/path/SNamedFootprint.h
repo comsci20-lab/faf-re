@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -35,7 +37,7 @@ namespace moho
     std::int32_t mIndex = -1; // +0x2C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SNamedFootprint, mName) == 0x10, "SNamedFootprint::mName offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SNamedFootprint, mIndex) == 0x2C, "SNamedFootprint::mIndex offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(sizeof(SNamedFootprint) == 0x30, "SNamedFootprint size must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(SNamedFootprint, mName) == 0x10, "SNamedFootprint::mName offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SNamedFootprint, mIndex) == 0x2C, "SNamedFootprint::mIndex offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(SNamedFootprint) == 0x30, "SNamedFootprint size must be 0x30");
 } // namespace moho

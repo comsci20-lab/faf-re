@@ -2,18 +2,18 @@ name: 3p-rejoin-native-mixed
 description: >
   A native player comes back while another player is behind FAF's own adapter, as the setting
   is each player's own. Player 2, native, is killed and rebuilds its links, one of them to a
-  Java adapter. FAF_ADAPTER_DIR: see 3p-rejoin-adapter.yaml. FAF_TEST_BIND: see
+  Java adapter. SCFA_ADAPTER_DIR: see 3p-rejoin-adapter.yaml. SCFA_TEST_BIND: see
   2p-contract-bridge.yaml. Run with -advertise and -turn-ip set to that address. Uses
   mpemu-rejoin-orders. Do not click into the game windows.
 timeout: 20m
 
 mode: contract
 contract:
-  nativeDir: '%FAF_ADAPTER_DIR%'
+  nativeDir: '%SCFA_ADAPTER_DIR%'
   adapter: native
-  nativeBind: '%FAF_TEST_BIND%'
-  jarBind: '%FAF_TEST_BIND%'
-  exeArgs: [--bind-address, '%FAF_TEST_BIND%', --game-address, '%FAF_TEST_BIND%']
+  nativeBind: '%SCFA_TEST_BIND%'
+  jarBind: '%SCFA_TEST_BIND%'
+  exeArgs: [--bind-address, '%SCFA_TEST_BIND%', --game-address, '%SCFA_TEST_BIND%']
 lobby: auto
 map: faf_re_lockstep
 gameOptions:

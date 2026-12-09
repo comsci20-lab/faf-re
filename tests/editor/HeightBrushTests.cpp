@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's height brush (src/editor/tools/EdHeightBrush.cpp): exact symmetry, as the plan's stage 3
 // asks: every mode's copies stay bit-identical after random strokes, a stroke on a mirror line doesn't
 // apply twice, and a map that isn't square falls back to no symmetry for the square-only modes.
@@ -15,12 +17,12 @@
 
 namespace
 {
-  using faf::editor::ApplyHeightBrush;
-  using faf::editor::HeightBrush;
-  using faf::editor::HeightBrushMode;
-  using faf::editor::SampleRect;
-  using faf::editor::Symmetry;
-  using faf::editor::SymmetricSamples;
+  using scfa::editor::ApplyHeightBrush;
+  using scfa::editor::HeightBrush;
+  using scfa::editor::HeightBrushMode;
+  using scfa::editor::SampleRect;
+  using scfa::editor::Symmetry;
+  using scfa::editor::SymmetricSamples;
 
   struct Field
   {
@@ -55,8 +57,8 @@ namespace
   {
     for (int z = 0; z < field.height; ++z) {
       for (int x = 0; x < field.width; ++x) {
-        int cx[faf::editor::kMaxSymmetryCopies];
-        int cz[faf::editor::kMaxSymmetryCopies];
+        int cx[scfa::editor::kMaxSymmetryCopies];
+        int cz[scfa::editor::kMaxSymmetryCopies];
         const int n = SymmetricSamples(symmetry, 3, field.width, field.height, x, z, cx, cz);
         for (int i = 1; i < n; ++i) {
           if (field.At(cx[i], cz[i]) != field.At(x, z)) {
@@ -69,11 +71,11 @@ namespace
     return ::testing::AssertionSuccess();
   }
 
-  faf::editor::HeightStamp RandomStamp(
+  scfa::editor::HeightStamp RandomStamp(
     const unsigned seed
   )
   {
-    faf::editor::HeightStamp stamp;
+    scfa::editor::HeightStamp stamp;
     stamp.width = 17;
     stamp.height = 17;
     std::mt19937 random(seed * 7u + 1u);
@@ -95,7 +97,7 @@ namespace
     std::uniform_real_distribution<float> down(0.0f, static_cast<float>(field.height - 1));
     std::uniform_int_distribution<int> mode(0, 8);
     std::uniform_real_distribution<float> unit(0.05f, 1.0f);
-    const faf::editor::HeightStamp stamp = RandomStamp(seed);
+    const scfa::editor::HeightStamp stamp = RandomStamp(seed);
     for (int stroke = 0; stroke < 200; ++stroke) {
       HeightBrush brush;
       brush.mode = static_cast<HeightBrushMode>(mode(random));
@@ -475,7 +477,7 @@ namespace
       Field field = MirroredHills();
       HeightBrush brush = ErosionBrush(mode);
       brush.symmetry = Symmetry::LeftRight;
-      faf::editor::ErosionStrokePtr stroke = faf::editor::MakeErosionStroke();
+      scfa::editor::ErosionStrokePtr stroke = scfa::editor::MakeErosionStroke();
       for (int step = 0; step < 40; ++step) {
         brush.seed = static_cast<std::uint32_t>(step + 1);
         (void)ApplyHeightBrush(
@@ -497,12 +499,12 @@ namespace
       Field field = MirroredHills();
       HeightBrush brush = ErosionBrush(mode);
       brush.symmetry = Symmetry::LeftRight;
-      faf::editor::ErosionStrokePtr stroke = faf::editor::MakeErosionStroke();
+      scfa::editor::ErosionStrokePtr stroke = scfa::editor::MakeErosionStroke();
       for (int step = 0; step < 20; ++step) {
         const Field before = field;
         brush.seed = static_cast<std::uint32_t>(step + 1);
         const float x = 12.0f + static_cast<float>(step);
-        const std::vector<SampleRect> saved = faf::editor::HeightBrushRects(65, 65, x, 20.0f, brush);
+        const std::vector<SampleRect> saved = scfa::editor::HeightBrushRects(65, 65, x, 20.0f, brush);
         (void)ApplyHeightBrush(field.words.data(), 65, 65, x, 20.0f, brush, 1.0f / 30.0f, stroke.get());
         for (int z = 0; z < 65; ++z) {
           for (int sx = 0; sx < 65; ++sx) {
@@ -527,7 +529,7 @@ namespace
     Field deposit = MirroredHills();
     const Field start = deposit;
     HeightBrush brush = ErosionBrush(HeightBrushMode::Deposit);
-    faf::editor::ErosionStrokePtr stroke = faf::editor::MakeErosionStroke();
+    scfa::editor::ErosionStrokePtr stroke = scfa::editor::MakeErosionStroke();
     for (int step = 0; step < 30; ++step) {
       (void)ApplyHeightBrush(deposit.words.data(), 65, 65, 32.0f, 24.0f, brush, 1.0f / 60.0f, stroke.get());
     }
@@ -537,7 +539,7 @@ namespace
     // Rain on the high end of the slope: ground changes farther than the brush's radius from its centre.
     Field rain = MirroredHills();
     brush = ErosionBrush(HeightBrushMode::Rain);
-    stroke = faf::editor::MakeErosionStroke();
+    stroke = scfa::editor::MakeErosionStroke();
     for (int step = 0; step < 60; ++step) {
       brush.seed = static_cast<std::uint32_t>(step + 1);
       (void)ApplyHeightBrush(rain.words.data(), 65, 65, 20.0f, 52.0f, brush, 1.0f / 60.0f, stroke.get());
@@ -596,7 +598,7 @@ namespace
     double ph[3] = {1000.0, 1640.0, 1320.0};
     double pz[3] = {0.0, 0.0, 32.0};
     brush.mode = HeightBrushMode::Plane;
-    ASSERT_TRUE(faf::editor::PlaneThrough(px, ph, pz, brush.planeX, brush.planeZ, brush.planeC));
+    ASSERT_TRUE(scfa::editor::PlaneThrough(px, ph, pz, brush.planeX, brush.planeZ, brush.planeC));
     brush.planeSet = true;
     EXPECT_NEAR(brush.planeX, 20.0, 1e-9);
     EXPECT_NEAR(brush.planeZ, 10.0, 1e-9);
@@ -604,7 +606,7 @@ namespace
     EXPECT_EQ(plane.At(16, 16), 1000 + 20 * 16 + 10 * 16);
     EXPECT_EQ(plane.At(18, 14), 1000 + 20 * 18 + 10 * 14);
     double line[3] = {0.0, 1.0, 2.0};
-    EXPECT_FALSE(faf::editor::PlaneThrough(line, ph, line, brush.planeX, brush.planeZ, brush.planeC));
+    EXPECT_FALSE(scfa::editor::PlaneThrough(line, ph, line, brush.planeX, brush.planeZ, brush.planeC));
   }
 
   TEST(
@@ -612,7 +614,7 @@ namespace
     StampAddsItsImageTimesHeight
   )
   {
-    faf::editor::HeightStamp stamp;
+    scfa::editor::HeightStamp stamp;
     stamp.width = 2;
     stamp.height = 2;
     stamp.words = {65535, 65535, 65535, 65535};
@@ -752,7 +754,7 @@ namespace
     // The cursor on the right: each group's first member (lowest x) lies by the copy. A turned ridge, and a stamp that
     // isn't symmetric: around the cursor the result equals the same dab without symmetry, and the copy is its mirror
     // image (each group is read in the cursor's frame).
-    faf::editor::HeightStamp stamp;
+    scfa::editor::HeightStamp stamp;
     stamp.width = 8;
     stamp.height = 8;
     for (int i = 0; i < 64; ++i) {
@@ -762,7 +764,7 @@ namespace
       HeightBrush brush;
       brush.mode = stamped ? HeightBrushMode::Stamp : HeightBrushMode::Raise;
       brush.stamp = stamped ? &stamp : nullptr;
-      brush.shape = stamped ? faf::editor::BrushShape::Round : faf::editor::BrushShape::Ridge;
+      brush.shape = stamped ? scfa::editor::BrushShape::Round : scfa::editor::BrushShape::Ridge;
       brush.shapeAngle = 30.0f;
       brush.radius = 10.0f;
       brush.strength = 1.0f;
@@ -785,7 +787,7 @@ namespace
     // The cursor half a turn from the first sector, and a shape that isn't the same turned half a turn.
     HeightBrush brush;
     brush.mode = HeightBrushMode::Raise;
-    brush.shape = faf::editor::BrushShape::Mountain;
+    brush.shape = scfa::editor::BrushShape::Mountain;
     brush.shapeAngle = 20.0f;
     brush.radius = 8.0f;
     brush.strength = 1.0f;
@@ -803,20 +805,20 @@ namespace
     ShapesStayInTheirSquareAndBetweenZeroAndOne
   )
   {
-    using faf::editor::BrushShape;
-    for (int k = 0; k < faf::editor::kBrushShapeCount; ++k) {
+    using scfa::editor::BrushShape;
+    for (int k = 0; k < scfa::editor::kBrushShapeCount; ++k) {
       const auto shape = static_cast<BrushShape>(k);
       for (int j = -10; j <= 10; ++j) {
         for (int i = -10; i <= 10; ++i) {
-          const float w = faf::editor::BrushShapeAt(shape, i / 10.0f, j / 10.0f);
-          EXPECT_GE(w, 0.0f) << faf::editor::BrushShapeName(shape);
-          EXPECT_LE(w, 1.0f) << faf::editor::BrushShapeName(shape);
+          const float w = scfa::editor::BrushShapeAt(shape, i / 10.0f, j / 10.0f);
+          EXPECT_GE(w, 0.0f) << scfa::editor::BrushShapeName(shape);
+          EXPECT_LE(w, 1.0f) << scfa::editor::BrushShapeName(shape);
         }
       }
-      EXPECT_FLOAT_EQ(faf::editor::BrushShapeAt(shape, 1.0f, 1.0f), 0.0f) << faf::editor::BrushShapeName(shape);
+      EXPECT_FLOAT_EQ(scfa::editor::BrushShapeAt(shape, 1.0f, 1.0f), 0.0f) << scfa::editor::BrushShapeName(shape);
     }
-    EXPECT_FLOAT_EQ(faf::editor::BrushShapeAt(BrushShape::Ridge, 0.0f, 0.5f), 0.0f) << "a ridge is narrow across";
-    EXPECT_GT(faf::editor::BrushShapeAt(BrushShape::Ridge, 0.7f, 0.0f), 0.9f) << "and long along";
+    EXPECT_FLOAT_EQ(scfa::editor::BrushShapeAt(BrushShape::Ridge, 0.0f, 0.5f), 0.0f) << "a ridge is narrow across";
+    EXPECT_GT(scfa::editor::BrushShapeAt(BrushShape::Ridge, 0.7f, 0.0f), 0.9f) << "and long along";
   }
 
   TEST(

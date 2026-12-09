@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The debugger's rules (EdLuaDebugger.h) apart from the Lua hook, so tests reach them without the engine.
 
 #include "gpg/core/utils/Unreachable.h"
@@ -7,7 +9,7 @@
 
 #include "editor/EdLuaDebugger.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   bool SourceIsFile(
     std::string_view source,
@@ -48,6 +50,6 @@ namespace faf::editor
     case EdStepMode::Run:
       return atBreakpoint;
     }
-    FAF_UNREACHABLE();
+    SCFA_UNREACHABLE();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

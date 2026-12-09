@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Counts read from the game protocol's packets on one peer link (issue #241):
@@ -7,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   // Counts read from the game protocol's 15-byte header (SNetPacketHeader:
   // type +0, serial +5, sequence +9). Every packet a connection sends, resends
@@ -36,4 +38,4 @@ namespace faf::netlink
     std::uint16_t mTopSerial = 0;
     std::uint64_t mSeenMask = 0; // bit i: serial mTopSerial - i seen
   };
-} // namespace faf::netlink
+} // namespace scfa::netlink

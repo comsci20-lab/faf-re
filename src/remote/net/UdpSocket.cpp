@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "platform/PlatformDefines.h"
 #include "remote/net/UdpSocket.h"
 
 #include <charconv>
 #include <cstring>
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -25,13 +27,13 @@
 #include <unistd.h>
 #endif
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   namespace
   {
     constexpr int kBufferBytes = 1024 * 1024;
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     using SocketHandle = SOCKET;
     using AddressLength = int;
     [[nodiscard]] int LastError() noexcept
@@ -650,7 +652,7 @@ namespace faf::remote::net
     (void)setsockopt(handle, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&kBufferBytes), sizeof(kBufferBytes));
 
     mPacketInfo = false;
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     // Bound to any address: learn where each datagram went, so its answer leaves from there.
     if (any) {
       const int on = 1;
@@ -705,7 +707,7 @@ namespace faf::remote::net
     if (!ToAddress(to, mDualStack, address, addressLength)) {
       return false; // an IPv6 peer for an IPv4 socket
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     (void)source;
     const int sent = sendto(
       static_cast<SocketHandle>(mSocket),
@@ -782,7 +784,7 @@ namespace faf::remote::net
     }
     for (;;) {
       sockaddr_storage address{};
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       AddressLength addressSize = sizeof(address);
       const int received = recvfrom(
         static_cast<SocketHandle>(mSocket),
@@ -848,7 +850,7 @@ namespace faf::remote::net
     if (mSocket == -1) {
       return;
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     WSAPOLLFD entry{};
     entry.fd = static_cast<SocketHandle>(mSocket);
     entry.events = POLLRDNORM;
@@ -860,4 +862,4 @@ namespace faf::remote::net
     (void)poll(&entry, 1, milliseconds);
 #endif
   }
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

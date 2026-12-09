@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Unit.cpp, included there: unit queries, targeting and build checks.
 
 /**
@@ -254,7 +256,7 @@ Wm3::Vec3f Unit::GetTargetPoint(
   // root anchor, which adds the blueprint's CollisionOffsetX/Y/Z -- instead of
   // `Unit::GetBoneWorldTransform`'s SizeY/2 above the pending position. Only
   // this negative-index entry (0x006AB34D) changes.
-  if (targetPoint < 0 && FAF_IsSimFixActive(EFafSimFix::TargetPointCollisionCentre)) {
+  if (targetPoint < 0 && SCFA_IsSimFixActive(EScfaSimFix::TargetPointCollisionCentre)) {
     return Entity::GetBoneWorldTransform(-1).pos_;
   }
 
@@ -304,14 +306,21 @@ void Unit::SetMesh(
     skeleton = scmResource->GetSkeleton();
   }
 
-  CAniPose* newPose = nullptr;
-  if (void* const poseStorage = ::operator new(sizeof(CAniPose)); poseStorage != nullptr) {
-    const float scale = GetUniformScale();
-    newPose = ::new (poseStorage) CAniPose(skeleton, scale);
-  }
-
   SSTIUnitVariableData& varDat = VarDat();
-  varDat.mSharedPose.reset(newPose);
+#if SCFA_ARCH_64BIT
+  // Engine addition (sim_PoseDeltaRest): the pose and its use count in one block (see CAniActor::UpdateManipulators).
+  if (sim_PoseDeltaRest && (skeleton == nullptr || skeleton->mBones.size() != CAniPoseBoneArray::kBinaryLaneBones)) {
+    varDat.mSharedPose = std::make_shared<CAniPose>(skeleton, GetUniformScale());
+  } else
+#endif
+  {
+    CAniPose* newPose = nullptr;
+    if (void* const poseStorage = ::operator new(sizeof(CAniPose)); poseStorage != nullptr) {
+      const float scale = GetUniformScale();
+      newPose = ::new (poseStorage) CAniPose(skeleton, scale);
+    }
+    varDat.mSharedPose.reset(newPose);
+  }
   varDat.mSharedPose->SetWorldTransform(GetTransformWm3());
   varDat.mPriorSharedPose = varDat.mSharedPose;
 
@@ -319,6 +328,9 @@ void Unit::SetMesh(
 
   CAniActor* const oldActor = AniActor;
   AniActor = newActor;
+#if SCFA_ARCH_64BIT
+  NotePoseLane(); // engine addition (sim_PoseLaneMirror)
+#endif
   if (oldActor != nullptr) {
     delete oldActor; // its own operator delete: the actor may sit in the unit's part block (sim_UnitParts)
   }
@@ -341,6 +353,9 @@ void Unit::SetPoses(
   varDat.mPriorSharedPose = priorSharedPose;
 
   AniActor->AssignPoses(sharedPose, priorSharedPose);
+#if SCFA_ARCH_64BIT
+  NotePoseLane(); // engine addition (sim_PoseLaneMirror)
+#endif
 }
 
 /**
@@ -358,7 +373,7 @@ bool Unit::CanBuild(
   // `mCategoryFilterSet` at +0x110.
   const EntityCategorySet& armyBuildCategories = ArmyRef->mVarDat.mCategoryFilterSet;
   const EntityCategorySet& unitBlueprintBuildCategories = GetBlueprint()->Economy.CategoryCache;
-  const EntityCategorySet& unitBuildRestrictions = GetAttributes().restrictionCategory;
+  const EntityCategorySet& unitBuildRestrictions = std::as_const(*this).GetAttributes().restrictionCategory;
 
   const std::uint32_t categoryBitIndex = blueprint->mBlueprintOrdinal;
   return armyBuildCategories.ContainsBit(categoryBitIndex) &&

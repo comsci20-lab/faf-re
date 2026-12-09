@@ -7,7 +7,7 @@ Two modes, both on Windows:
 - **headless** (the default) plays each replay in `headless_x64.exe`, the console replay player that links the simulation alone (no window, rendering or audio; [docs/SWITCHES.md](../../docs/SWITCHES.md#headless)). The sim runs flat out, so it is the fast way to screen a build: replay 26942923 (5:40 of game time) plays in about 10 s.
 - **gui** plays each replay in the game (`main_x64.exe`, hidden) with `wld_RunWithTheWind 1` at `WLD_GameSpeed 50`. Slower, but it tests the client as players run it: use it for changes to the session, UI-side Lua or anything headless does not link.
 
-Needs Python 3.14 or newer (stdlib `compression.zstd`). `parity.cmd` uses the Azure CLI Python by default; set `FAF_PY` to use another one.
+Needs Python 3.14 or newer (stdlib `compression.zstd`). `parity.cmd` uses the Azure CLI Python by default; set `SCFA_PY` to use another one.
 
 ## Quick start
 

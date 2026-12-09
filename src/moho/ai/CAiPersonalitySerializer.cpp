@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/CAiPersonalitySerializer.h"
 
 #include <cstdint>
@@ -48,7 +50,7 @@ namespace
       Finish();
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(SValuePairTypeInfo) == 0x64, "SValuePairTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SValuePairTypeInfo) == 0x64, "SValuePairTypeInfo size must be 0x64");
 
   /**
    * Address: 0x005B6670 (FUN_005B6670, Moho::SValuePairTypeInfo::dtr)
@@ -128,15 +130,15 @@ namespace
     gpg::RType::load_func_t mDeserialize;
     gpg::RType::save_func_t mSerialize;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SValuePairSerializer, mDeserialize) == 0x0C,
     "SValuePairSerializer::mDeserialize offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SValuePairSerializer, mSerialize) == 0x10,
     "SValuePairSerializer::mSerialize offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SValuePairSerializer) == 0x14, "SValuePairSerializer size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(SValuePairSerializer) == 0x14, "SValuePairSerializer size must be 0x14");
 
   /**
    * Address: 0x00BF7620 (FUN_00BF7620, atexit destructor of the SValuePairTypeInfo object)

@@ -1,4 +1,4 @@
--- Feature on/off capture scene. Not part of the engine: copy as <exe folder>/fafengine/lua/test/dynlights_test.lua with a header that
+-- Feature on/off capture scene. Not part of the engine: copy as <exe folder>/scfa/lua/test/dynlights_test.lua with a header that
 -- defines AB_SCENE ('scan' | 'static' | 'nuke') and AB_TX, AB_TZ (the nuke target / water position for 'scan' output).
 --   scan   : logs the start position and the nearest water ("FEATAB: water at x z")
 --   static : the census structures of four factions plus idle units, nothing moves (so unpaused frames of different settings are comparable)
@@ -618,7 +618,7 @@ ForkThread(function()
         end
         Say(string.format('shadow scene: light at %.1f %.1f %.1f', lx, ly, lz))
         -- a Lua light: constant while it lives (the particle flash of the first version faded between the frames that were compared)
-        local Light = import('/fafengine/lua/dynlights/light.lua')
+        local Light = import('/scfa/lua/dynlights/light.lua')
         local lamp = Light.Create(nil, nil, 1.0, 0.7, 0.4, 24, 6)
         lamp:SetPosition(lx, ly, lz)
         WaitSeconds(300)

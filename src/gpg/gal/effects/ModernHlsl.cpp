@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see ModernHlsl.h.
 
 #include "ModernHlsl.h"
+#include "platform/EnvNames.h"
 
 #include <algorithm>
 #include <cctype>
@@ -29,7 +32,7 @@ namespace gpg::gal::effects
 
   std::string_view RayShadowDeclaration() noexcept
   {
-    return "float4 faf_RayShadows[9]; // engine addition (ren_RayTracedShadows), filled by the backend\n";
+    return "float4 scfa_RayShadows[9]; // engine addition (ren_RayTracedShadows), filled by the backend\n";
   }
 
   bool IsShadowLookupSampler(
@@ -41,7 +44,7 @@ namespace gpg::gal::effects
 
   std::string_view ShadowCascadeDeclaration() noexcept
   {
-    return "float4 faf_ShadowCascades[9]; // engine addition (ren_ShadowCascades), filled by the backend\n";
+    return "float4 scfa_ShadowCascades[9]; // engine addition (ren_ShadowCascades), filled by the backend\n";
   }
 
   namespace
@@ -54,67 +57,67 @@ namespace gpg::gal::effects
     constexpr const char* kShadowCascadeHelpers = R"hlsl(
 // ---- engine addition (ren_ShadowCascades): shadow lookups through the cascade atlas ----
 // HLSL converts between structs whose members match one for one, which would make every tex2D on this
-// type ambiguous with faf_sampler's. The sampler comes first here and the texture first there, so
+// type ambiguous with scfa_sampler's. The sampler comes first here and the texture first there, so
 // neither converts to the other.
-struct faf_shadow_sampler
+struct scfa_shadow_sampler
 {
     SamplerState s;
     Texture2D t2;
 };
-faf_shadow_sampler faf_make_shadow_sampler(Texture2D t2, TextureCube tc, Texture3D t3, SamplerState s)
+scfa_shadow_sampler scfa_make_shadow_sampler(Texture2D t2, TextureCube tc, Texture3D t3, SamplerState s)
 {
-    faf_shadow_sampler r;
+    scfa_shadow_sampler r;
     r.s = s;
     r.t2 = t2;
     return r;
 }
-float2 faf_shadow_uv(float2 uv)
+float2 scfa_shadow_uv(float2 uv)
 {
-    const int count = (int)faf_ShadowCascades[0].x;
+    const int count = (int)scfa_ShadowCascades[0].x;
     if (count <= 0) return uv;
     [unroll] for (int k = 0; k < 4; ++k) {
         if (k < count) {
-            const float4 box = faf_ShadowCascades[1 + 2 * k];
+            const float4 box = scfa_ShadowCascades[1 + 2 * k];
             if (all(uv >= box.xy) && all(uv <= box.zw)) {
-                const float4 map = faf_ShadowCascades[2 + 2 * k];
+                const float4 map = scfa_ShadowCascades[2 + 2 * k];
                 return uv * map.xy + map.zw;
             }
         }
     }
-    return faf_ShadowCascades[0].zw;
+    return scfa_ShadowCascades[0].zw;
 }
-float4 faf_shadow_read(faf_shadow_sampler s, float2 uv) { return s.t2.SampleLevel(s.s, faf_shadow_uv(uv), 0); }
+float4 scfa_shadow_read(scfa_shadow_sampler s, float2 uv) { return s.t2.SampleLevel(s.s, scfa_shadow_uv(uv), 0); }
 // ---- engine addition (shadow filtering): a filter that reads the atlas in the texels of the tile that holds its
 // centre. tex2Dtile gives that tile's move into the texture (texture uv = uv * xy + zw; x of 0 for a point past the
 // shadowed volume, which is lit), tex2Dtilesize the texture's size in texels (the atlas's, not a tile's) and
 // tex2Dtileload a read at texture coordinates, which skips the per-lookup remap above. The same names exist for
-// faf_sampler (the prelude), where the move is the identity, so a filter written against them also works without
+// scfa_sampler (the prelude), where the move is the identity, so a filter written against them also works without
 // cascades. ----
-float4 tex2Dtile(faf_shadow_sampler s, float2 uv)
+float4 tex2Dtile(scfa_shadow_sampler s, float2 uv)
 {
-    const int count = (int)faf_ShadowCascades[0].x;
+    const int count = (int)scfa_ShadowCascades[0].x;
     if (count <= 0) return float4(1, 1, 0, 0);
     [unroll] for (int k = 0; k < 4; ++k) {
         if (k < count) {
-            const float4 box = faf_ShadowCascades[1 + 2 * k];
-            if (all(uv >= box.xy) && all(uv <= box.zw)) return faf_ShadowCascades[2 + 2 * k];
+            const float4 box = scfa_ShadowCascades[1 + 2 * k];
+            if (all(uv >= box.xy) && all(uv <= box.zw)) return scfa_ShadowCascades[2 + 2 * k];
         }
     }
-    return float4(0, 0, faf_ShadowCascades[0].zw);
+    return float4(0, 0, scfa_ShadowCascades[0].zw);
 }
-float2 tex2Dtilesize(faf_shadow_sampler s)
+float2 tex2Dtilesize(scfa_shadow_sampler s)
 {
     uint w, h;
     s.t2.GetDimensions(w, h);
     return float2(w, h);
 }
-float4 tex2Dtileload(faf_shadow_sampler s, float2 p) { return s.t2.SampleLevel(s.s, p, 0); }
-float4 tex2D(faf_shadow_sampler s, float2 uv) { return faf_shadow_read(s, uv); }
-float4 tex2D(faf_shadow_sampler s, float2 uv, float2 dx, float2 dy) { return faf_shadow_read(s, uv); }
-float4 tex2Dbias(faf_shadow_sampler s, float4 uv) { return faf_shadow_read(s, uv.xy); }
-float4 tex2Dproj(faf_shadow_sampler s, float4 uv) { return faf_shadow_read(s, uv.xy / uv.w); }
-float4 tex2Dlod(faf_shadow_sampler s, float4 uv) { return faf_shadow_read(s, uv.xy); }
-float4 tex2Dgrad(faf_shadow_sampler s, float2 uv, float2 dx, float2 dy) { return faf_shadow_read(s, uv); }
+float4 tex2Dtileload(scfa_shadow_sampler s, float2 p) { return s.t2.SampleLevel(s.s, p, 0); }
+float4 tex2D(scfa_shadow_sampler s, float2 uv) { return scfa_shadow_read(s, uv); }
+float4 tex2D(scfa_shadow_sampler s, float2 uv, float2 dx, float2 dy) { return scfa_shadow_read(s, uv); }
+float4 tex2Dbias(scfa_shadow_sampler s, float4 uv) { return scfa_shadow_read(s, uv.xy); }
+float4 tex2Dproj(scfa_shadow_sampler s, float4 uv) { return scfa_shadow_read(s, uv.xy / uv.w); }
+float4 tex2Dlod(scfa_shadow_sampler s, float4 uv) { return scfa_shadow_read(s, uv.xy); }
+float4 tex2Dgrad(scfa_shadow_sampler s, float2 uv, float2 dx, float2 dy) { return scfa_shadow_read(s, uv); }
 // ---- end of the cascade lookups ----
 )hlsl";
 
@@ -126,20 +129,20 @@ float4 tex2Dgrad(faf_shadow_sampler s, float2 uv, float2 dx, float2 dy) { return
     // past the call): 1 red (mesh.fx's depth compare), 2 green (terrain.fx's "1 where sun is"), 3 unknown, so
     // the lookup traces only for the reading that is used.
     constexpr const char* kShadowCoordinateHelpers = R"hlsl(
-float4 faf_shadow_full(float4 v) { return float4(v.xyz, 3); }
-float4 faf_shadow_full(float3 v) { return float4(v.xy, -1e30, 3); }
-float4 faf_shadow_full(float2 v) { return float4(v, -1e30, 3); }
-float4 faf_shadow_full_r(float4 v) { return float4(v.xyz, 1); }
-float4 faf_shadow_full_r(float3 v) { return float4(v.xy, -1e30, 1); }
-float4 faf_shadow_full_r(float2 v) { return float4(v, -1e30, 1); }
-float4 faf_shadow_full_g(float4 v) { return float4(v.xyz, 2); }
-float4 faf_shadow_full_g(float3 v) { return float4(v.xy, -1e30, 2); }
-float4 faf_shadow_full_g(float2 v) { return float4(v, -1e30, 2); }
+float4 scfa_shadow_full(float4 v) { return float4(v.xyz, 3); }
+float4 scfa_shadow_full(float3 v) { return float4(v.xy, -1e30, 3); }
+float4 scfa_shadow_full(float2 v) { return float4(v, -1e30, 3); }
+float4 scfa_shadow_full_r(float4 v) { return float4(v.xyz, 1); }
+float4 scfa_shadow_full_r(float3 v) { return float4(v.xy, -1e30, 1); }
+float4 scfa_shadow_full_r(float2 v) { return float4(v, -1e30, 1); }
+float4 scfa_shadow_full_g(float4 v) { return float4(v.xyz, 2); }
+float4 scfa_shadow_full_g(float3 v) { return float4(v.xy, -1e30, 2); }
+float4 scfa_shadow_full_g(float2 v) { return float4(v, -1e30, 2); }
 )hlsl";
 
     // Without rays: the coordinate is ignored.
     constexpr const char* kRayShadowFallback = R"hlsl(
-float4 tex2D(faf_shadow_sampler s, float2 uv, float4 full) { return faf_shadow_read(s, uv); }
+float4 tex2D(scfa_shadow_sampler s, float2 uv, float4 full) { return scfa_shadow_read(s, uv); }
 )hlsl";
 
     // With rays. A coordinate names a point two ways: as mesh.fx reads it (at z) and as terrain.fx does (at
@@ -151,36 +154,36 @@ float4 tex2D(faf_shadow_sampler s, float2 uv, float4 full) { return faf_shadow_r
     // the answer is kept for the next call. Effects compile as HLSL 2018, where ?:, && and || evaluate both
     // sides: a trace whose answer may go unused sits behind an if, or every pixel pays for it.
     constexpr const char* kRayShadowHelpers = R"hlsl(
-[[vk::binding(0, 2)]] RaytracingAccelerationStructure faf_RayScene : register(t0, space1);
+[[vk::binding(0, 2)]] RaytracingAccelerationStructure scfa_RayScene : register(t0, space1);
 // Engine addition (ren_RayAlphaShadows): alpha-tested pieces (trees). Per scene instance a record (index offset,
 // texture-coordinate offset, texture slot, 1 when alpha-tested); the pieces' indices and texture coordinates;
 // their textures (RayTracingD3D12.cpp / RayTracingVulkan.cpp).
-[[vk::binding(1, 2)]] ByteAddressBuffer faf_RayAttributes : register(t1, space1);
-[[vk::binding(2, 2)]] StructuredBuffer<uint4> faf_RayRecords : register(t2, space1);
-[[vk::binding(3, 2)]] Texture2D faf_RayTextures[64] : register(t0, space2);
-[[vk::binding(4, 2)]] SamplerState faf_RaySampler : register(s0, space1);
+[[vk::binding(1, 2)]] ByteAddressBuffer scfa_RayAttributes : register(t1, space1);
+[[vk::binding(2, 2)]] StructuredBuffer<uint4> scfa_RayRecords : register(t2, space1);
+[[vk::binding(3, 2)]] Texture2D scfa_RayTextures[64] : register(t0, space2);
+[[vk::binding(4, 2)]] SamplerState scfa_RaySampler : register(s0, space1);
 // Whether a ray meets solid surface at this point of an alpha-tested triangle: mesh.fx's DepthClip test (the
 // albedo's alpha at least 0.5). `bary` weighs the triangle's second and third corners.
-bool faf_ray_solid(uint instance, uint primitive, float2 bary)
+bool scfa_ray_solid(uint instance, uint primitive, float2 bary)
 {
-    const uint4 record = faf_RayRecords[instance];
+    const uint4 record = scfa_RayRecords[instance];
     if (record.w == 0) return true;
-    const uint3 corner = faf_RayAttributes.Load3(record.x + primitive * 12);
-    const float2 uv0 = asfloat(faf_RayAttributes.Load2(record.y + corner.x * 8));
-    const float2 uv1 = asfloat(faf_RayAttributes.Load2(record.y + corner.y * 8));
-    const float2 uv2 = asfloat(faf_RayAttributes.Load2(record.y + corner.z * 8));
+    const uint3 corner = scfa_RayAttributes.Load3(record.x + primitive * 12);
+    const float2 uv0 = asfloat(scfa_RayAttributes.Load2(record.y + corner.x * 8));
+    const float2 uv1 = asfloat(scfa_RayAttributes.Load2(record.y + corner.y * 8));
+    const float2 uv2 = asfloat(scfa_RayAttributes.Load2(record.y + corner.z * 8));
     const float2 uv = uv0 + bary.x * (uv1 - uv0) + bary.y * (uv2 - uv0);
-    return faf_RayTextures[NonUniformResourceIndex(record.z)].SampleLevel(faf_RaySampler, uv, 1).a >= 0.5;
+    return scfa_RayTextures[NonUniformResourceIndex(record.z)].SampleLevel(scfa_RaySampler, uv, 1).a >= 0.5;
 }
-static float4 faf_ray_key = float4(-1e31, -1e31, -1e31, -1e31);
-static float2 faf_ray_lit = float2(1, 1);
-float3 faf_ray_point(float2 uv, float z)
+static float4 scfa_ray_key = float4(-1e31, -1e31, -1e31, -1e31);
+static float2 scfa_ray_lit = float2(1, 1);
+float3 scfa_ray_point(float2 uv, float z)
 {
     const float4 clip = float4(uv.x * 2 - 1, 1 - uv.y * 2, z, 1);
-    const float4 p = clip.x * faf_RayShadows[0] + clip.y * faf_RayShadows[1] + clip.z * faf_RayShadows[2] + faf_RayShadows[3];
+    const float4 p = clip.x * scfa_RayShadows[0] + clip.y * scfa_RayShadows[1] + clip.z * scfa_RayShadows[2] + scfa_RayShadows[3];
     return p.xyz / p.w;
 }
-bool faf_ray_blocked(float3 origin, float3 direction, float tMin, float tMax, uint mask)
+bool scfa_ray_blocked(float3 origin, float3 direction, float tMin, float tMax, uint mask)
 {
     if (tMax <= tMin) return false;
     RayDesc ray;
@@ -190,25 +193,25 @@ bool faf_ray_blocked(float3 origin, float3 direction, float tMin, float tMax, ui
     ray.TMax = tMax;
     // Opaque pieces commit by themselves; an alpha-tested one only where its texture is solid.
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
-    query.TraceRayInline(faf_RayScene, RAY_FLAG_NONE, mask, ray);
+    query.TraceRayInline(scfa_RayScene, RAY_FLAG_NONE, mask, ray);
     while (query.Proceed()) {
         if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE) {
-            if (faf_ray_solid(query.CandidateInstanceIndex(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics())) {
+            if (scfa_ray_solid(query.CandidateInstanceIndex(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics())) {
                 query.CommitNonOpaqueTriangleHit();
             }
         }
     }
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 }
-bool faf_ray_blocked(float3 origin, float3 direction, float tMin, float tMax)
+bool scfa_ray_blocked(float3 origin, float3 direction, float tMin, float tMax)
 {
-    return faf_ray_blocked(origin, direction, tMin, tMax, 0xFF);
+    return scfa_ray_blocked(origin, direction, tMin, tMax, 0xFF);
 }
 // How far under the traced ground `p` lies, 0 when it doesn't: the drawn ground is coarser than the traced
 // height field with camera distance (terrain level of detail), so a drawn point can lie under it by more than
 // any fixed bias, and a ray towards a low sun from there is shaded by the ground itself. A height field has one
 // surface over each point, so a ray straight up hits the ground only from under it.
-float faf_ray_under_ground(float3 p)
+float scfa_ray_under_ground(float3 p)
 {
     RayDesc ray;
     ray.Origin = p;
@@ -216,102 +219,102 @@ float faf_ray_under_ground(float3 p)
     ray.TMin = 0;
     ray.TMax = 200;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE> query;
-    query.TraceRayInline(faf_RayScene, RAY_FLAG_NONE, 1, ray);
+    query.TraceRayInline(scfa_RayScene, RAY_FLAG_NONE, 1, ray);
     query.Proceed();
     return (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) ? query.CommittedRayT() : 0;
 }
 // Engine addition (ren_RaySunAngle): a direction towards a point of the sun's disc. `disc` lies in the unit
-// disc; faf_RayShadows[7].z is the tangent of the disc's angular radius (0: the centre only, hard shadows).
-float3 faf_ray_sun_point(float3 toSun, float2 disc)
+// disc; scfa_RayShadows[7].z is the tangent of the disc's angular radius (0: the centre only, hard shadows).
+float3 scfa_ray_sun_point(float3 toSun, float2 disc)
 {
     const float3 helper = (abs(toSun.y) < 0.9) ? float3(0, 1, 0) : float3(1, 0, 0);
     const float3 across = normalize(cross(helper, toSun));
     const float3 along = cross(toSun, across);
-    return normalize(toSun + faf_RayShadows[7].z * (disc.x * across + disc.y * along));
+    return normalize(toSun + scfa_RayShadows[7].z * (disc.x * across + disc.y * along));
 }
 // A value in [0, 1) fixed to the world under `p`, so the spread of soft-shadow rays turns from point to point
 // without crawling when the camera moves. The cells are 1/8 unit near the camera and grow with distance, so a
 // pixel far away doesn't cover many of them (which would make it pick a new one as the view pans).
-float faf_ray_noise(float3 p)
+float scfa_ray_noise(float3 p)
 {
-    const float scale = 8.0 / max(1.0, distance(p, faf_RayShadows[5].xyz) * 0.025);
+    const float scale = 8.0 / max(1.0, distance(p, scfa_RayShadows[5].xyz) * 0.025);
     const float2 cell = floor(p.xz * scale);
     return frac(52.9829189 * frac(dot(cell, float2(0.06711056, 0.00583715))));
 }
 // A mesh's shadow on `p` along `direction` past `tMin`. A point the drawn ground puts under the traced ground
 // could see the sunk part of a building from below: only a hit needs the check, then the ray leaves again from
 // the traced ground over the point.
-bool faf_ray_mesh_blocked(float3 p, float3 direction, float tMin, float tMax)
+bool scfa_ray_mesh_blocked(float3 p, float3 direction, float tMin, float tMax)
 {
-    if (!faf_ray_blocked(p, direction, tMin, tMax, 2)) return false;
-    const float under = faf_ray_under_ground(p);
+    if (!scfa_ray_blocked(p, direction, tMin, tMax, 2)) return false;
+    const float under = scfa_ray_under_ground(p);
     if (!(under > 0)) return true;
-    return faf_ray_blocked(p + float3(0, under, 0), direction, tMin, tMax, 2);
+    return scfa_ray_blocked(p + float3(0, under, 0), direction, tMin, tMax, 2);
 }
 // The share of `count` rays from `origin` towards points spread over the sun's disc (a sunflower spiral,
 // turned by `spin`) that no mesh blocks past `tMin`.
-float faf_ray_mesh_share(float3 origin, float3 toSun, float tMin, float tMax, float spin, int count)
+float scfa_ray_mesh_share(float3 origin, float3 toSun, float tMin, float tMax, float spin, int count)
 {
     float lit = 0;
     [loop] for (int i = 0; i < count; ++i) {
         const float radius = sqrt((i + 0.5) / count);
         const float angle = (i + spin) * 2.39996323;
-        const float3 direction = faf_ray_sun_point(toSun, radius * float2(cos(angle), sin(angle)));
-        lit += faf_ray_mesh_blocked(origin, direction, tMin, tMax) ? 0 : 1;
+        const float3 direction = scfa_ray_sun_point(toSun, radius * float2(cos(angle), sin(angle)));
+        lit += scfa_ray_mesh_blocked(origin, direction, tMin, tMax) ? 0 : 1;
     }
     return lit / count;
 }
 // The ground's shadow on `p` past `tMin` along `direction`. A point under the traced ground (see
-// faf_ray_under_ground) sees that ground above it, so only a hit needs the check: then the ray leaves again from
+// scfa_ray_under_ground) sees that ground above it, so only a hit needs the check: then the ray leaves again from
 // the traced ground over the point. Lit points, most of the screen, pay one ray.
-bool faf_ray_ground_blocked(float3 p, float3 direction, float tMin, float tMax)
+bool scfa_ray_ground_blocked(float3 p, float3 direction, float tMin, float tMax)
 {
-    if (!faf_ray_blocked(p, direction, tMin, tMax, 1)) return false;
-    const float under = faf_ray_under_ground(p);
+    if (!scfa_ray_blocked(p, direction, tMin, tMax, 1)) return false;
+    const float under = scfa_ray_under_ground(p);
     if (!(under > 0)) return true;
-    return faf_ray_blocked(p + float3(0, under, 0), direction, tMin, tMax, 1);
+    return scfa_ray_blocked(p + float3(0, under, 0), direction, tMin, tMax, 1);
 }
 // One ray against the instances in `mask` answering both readings: x lit past meshT, y lit past terrainT.
-float2 faf_ray_pair(float3 start, float3 toSun, float meshT, float terrainT, float tMax, uint mask)
+float2 scfa_ray_pair(float3 start, float3 toSun, float meshT, float terrainT, float tMax, uint mask)
 {
     const float nearT = min(meshT, terrainT);
     const float farT = max(meshT, terrainT);
-    if (faf_ray_blocked(start, toSun, farT, tMax, mask)) {
+    if (scfa_ray_blocked(start, toSun, farT, tMax, mask)) {
         return float2(0, 0);
     }
-    if (faf_ray_blocked(start, toSun, nearT, farT, mask)) {
+    if (scfa_ray_blocked(start, toSun, nearT, farT, mask)) {
         return (meshT < terrainT) ? float2(0, 1) : float2(1, 0);
     }
     return float2(1, 1);
 }
-static float2 faf_ray_key_tap = float2(-1e31, -1e31);
+static float2 scfa_ray_key_tap = float2(-1e31, -1e31);
 // The ground's shadow on a mesh point doesn't depend on the filter tap: kept for the point's other taps.
-static float4 faf_ray_ground_key = float4(-1e31, -1e31, -1e31, -1e31);
-static bool faf_ray_ground_value = false;
+static float4 scfa_ray_ground_key = float4(-1e31, -1e31, -1e31, -1e31);
+static bool scfa_ray_ground_value = false;
 // x: sunlit for a mesh point at full.z; y: sunlit for a terrain point whose z is 0.01 short. `tap` is the
 // lookup's offset from the point (mesh.fx's filter taps): with a sun disc each tap traces towards its own
 // point of it, and mesh.fx's average of the taps makes the soft edge.
-float2 faf_ray_light(float4 full, float2 tap)
+float2 scfa_ray_light(float4 full, float2 tap)
 {
-    if (faf_RayShadows[4].x <= 0 || full.z < -1e29) return float2(1, 1);
-    const bool soft = faf_RayShadows[7].z > 0;
-    if (all(full == faf_ray_key) && (!soft || all(tap == faf_ray_key_tap))) return faf_ray_lit;
+    if (scfa_RayShadows[4].x <= 0 || full.z < -1e29) return float2(1, 1);
+    const bool soft = scfa_RayShadows[7].z > 0;
+    if (all(full == scfa_ray_key) && (!soft || all(tap == scfa_ray_key_tap))) return scfa_ray_lit;
     const float2 uv = full.xy;
-    const float3 drawnPoint = faf_ray_point(uv, full.z + 0.01);
+    const float3 drawnPoint = scfa_ray_point(uv, full.z + 0.01);
     // A point the drawn ground puts under the traced one moves up onto it only when the ground's ray hits
-    // (faf_ray_ground_blocked).
-    const float3 meshPoint = faf_ray_point(uv, full.z);
+    // (scfa_ray_ground_blocked).
+    const float3 meshPoint = scfa_ray_point(uv, full.z);
     const float3 terrainPoint = drawnPoint;
-    const float3 toSun = faf_RayShadows[6].xyz;
+    const float3 toSun = scfa_RayShadows[6].xyz;
     const float ahead = dot(meshPoint - terrainPoint, toSun); // the mesh reading's lead along the ray
     float3 start = (ahead >= 0) ? terrainPoint : meshPoint;
-    const float meshT = max(ahead, 0) + faf_RayShadows[4].y;
-    const float terrainT = max(-ahead, 0) + faf_RayShadows[4].z;
-    const float tMax = faf_RayShadows[5].w;
+    const float meshT = max(ahead, 0) + scfa_RayShadows[4].y;
+    const float terrainT = max(-ahead, 0) + scfa_RayShadows[4].z;
+    const float tMax = scfa_RayShadows[5].w;
     // Meshes (mask 2, RayTracing.h's kRayMaskMesh) with the small biases, so units keep their contact
     // shadows. The ground (mask 1) is drawn coarser with distance than the traced height field, so a ground
     // point can lie under the traced ground: against the ground, its ray leaves further out.
-    const float terrainOnTerrainT = terrainT + faf_RayShadows[7].x + faf_RayShadows[4].w * distance(terrainPoint, faf_RayShadows[5].xyz);
+    const float terrainOnTerrainT = terrainT + scfa_RayShadows[7].x + scfa_RayShadows[4].w * distance(terrainPoint, scfa_RayShadows[5].xyz);
     float2 lit;
     if (full.w < 1.5) {
         // Red only (mesh.fx): the mesh reading, from its own point.
@@ -322,63 +325,63 @@ float2 faf_ray_light(float4 full, float2 tap)
             // This tap's point of the disc: from its offset, turned per point of the world. A single lookup (mesh.fx
             // below its top shadow quality has no filter taps) takes a point from the noise alone, a dithered edge.
             const float seed = any(tap != 0) ? frac(sin(dot(tap, float2(12.9898, 78.233)) * 1e4) * 43758.5453) : 0.37;
-            const float angle = (seed + faf_ray_noise(meshPoint)) * 6.2831853;
+            const float angle = (seed + scfa_ray_noise(meshPoint)) * 6.2831853;
             const float radius = sqrt(frac(seed * 7.31 + 0.5));
-            meshRay = faf_ray_sun_point(toSun, radius * float2(cos(angle), sin(angle)));
+            meshRay = scfa_ray_sun_point(toSun, radius * float2(cos(angle), sin(angle)));
         }
-        bool shaded = faf_ray_mesh_blocked(meshPoint, meshRay, faf_RayShadows[4].y, tMax);
+        bool shaded = scfa_ray_mesh_blocked(meshPoint, meshRay, scfa_RayShadows[4].y, tMax);
         if (!shaded) {
-            if (!all(full == faf_ray_ground_key)) {
-                faf_ray_ground_value = faf_ray_ground_blocked(meshPoint, toSun, faf_RayShadows[4].y + faf_RayShadows[7].x, tMax);
-                faf_ray_ground_key = full;
+            if (!all(full == scfa_ray_ground_key)) {
+                scfa_ray_ground_value = scfa_ray_ground_blocked(meshPoint, toSun, scfa_RayShadows[4].y + scfa_RayShadows[7].x, tMax);
+                scfa_ray_ground_key = full;
             }
-            shaded = faf_ray_ground_value;
+            shaded = scfa_ray_ground_value;
         }
         lit = shaded ? float2(0, 1) : float2(1, 1);
     } else if (full.w < 2.5) {
         // Green only (terrain.fx): the terrain reading, from its own point. With a sun disc, the share of
-        // faf_RayShadows[7].w rays over it that meshes don't block; the ground's own shadow stays one ray.
-        const float groundT = faf_RayShadows[4].z;
-        const int count = clamp((int)faf_RayShadows[7].w, 1, 16);
+        // scfa_RayShadows[7].w rays over it that meshes don't block; the ground's own shadow stays one ray.
+        const float groundT = scfa_RayShadows[4].z;
+        const int count = clamp((int)scfa_RayShadows[7].w, 1, 16);
         float meshLit;
         if (soft) {
-            meshLit = faf_ray_mesh_share(terrainPoint, toSun, groundT, tMax, faf_ray_noise(terrainPoint), count);
+            meshLit = scfa_ray_mesh_share(terrainPoint, toSun, groundT, tMax, scfa_ray_noise(terrainPoint), count);
         } else {
-            meshLit = faf_ray_mesh_blocked(terrainPoint, toSun, groundT, tMax) ? 0 : 1;
+            meshLit = scfa_ray_mesh_blocked(terrainPoint, toSun, groundT, tMax) ? 0 : 1;
         }
         bool ground = false;
         if (meshLit > 0) {
-            ground = faf_ray_ground_blocked(terrainPoint, toSun, terrainOnTerrainT - max(-ahead, 0), tMax);
+            ground = scfa_ray_ground_blocked(terrainPoint, toSun, terrainOnTerrainT - max(-ahead, 0), tMax);
         }
         lit = float2(1, ground ? 0 : meshLit);
     } else {
         // Both readings (a call site that reads the whole texel): the old way, both points lifted first.
-        const float3 up = float3(0, faf_ray_under_ground(drawnPoint), 0);
+        const float3 up = float3(0, scfa_ray_under_ground(drawnPoint), 0);
         start += up;
-        lit = faf_ray_pair(start, toSun, meshT, terrainT, tMax, 2);
+        lit = scfa_ray_pair(start, toSun, meshT, terrainT, tMax, 2);
         if (any(lit > 0)) {
-            lit = min(lit, faf_ray_pair(start, toSun, meshT + faf_RayShadows[7].x, terrainOnTerrainT, tMax, 1));
+            lit = min(lit, scfa_ray_pair(start, toSun, meshT + scfa_RayShadows[7].x, terrainOnTerrainT, tMax, 1));
         }
     }
     // Diagnostics (ren_RayShadowDebug): stripes 20 world units apart across x (1) or z (2) from the
     // rebuilt point, and (3) shade where the rebuilt point lies below the ray scene (a ray straight up hits).
-    const float debugMode = faf_RayShadows[6].w;
+    const float debugMode = scfa_RayShadows[6].w;
     if (debugMode > 0.5 && debugMode < 1.5) {
         lit = (frac(terrainPoint.x * 0.05) > 0.5) ? float2(1, 1) : float2(0, 0);
     } else if (debugMode > 1.5 && debugMode < 2.5) {
         lit = (frac(terrainPoint.z * 0.05) > 0.5) ? float2(1, 1) : float2(0, 0);
     } else if (debugMode > 2.5) {
-        lit = faf_ray_blocked(drawnPoint + float3(0, 0.02, 0), float3(0, 1, 0), 0.0, 1000.0) ? float2(0, 0) : float2(1, 1);
+        lit = scfa_ray_blocked(drawnPoint + float3(0, 0.02, 0), float3(0, 1, 0), 0.0, 1000.0) ? float2(0, 0) : float2(1, 1);
     }
-    faf_ray_key = full;
-    faf_ray_key_tap = tap;
-    faf_ray_lit = lit;
+    scfa_ray_key = full;
+    scfa_ray_key_tap = tap;
+    scfa_ray_lit = lit;
     return lit;
 }
-float4 tex2D(faf_shadow_sampler s, float2 uv, float4 full)
+float4 tex2D(scfa_shadow_sampler s, float2 uv, float4 full)
 {
-    float4 texel = faf_shadow_read(s, uv);
-    const float2 lit = faf_ray_light(full, uv - full.xy);
+    float4 texel = scfa_shadow_read(s, uv);
+    const float2 lit = scfa_ray_light(full, uv - full.xy);
     texel.r = (lit.x > 0) ? texel.r : -1e4;
     texel.g *= lit.y;
     return texel;
@@ -386,7 +389,7 @@ float4 tex2D(faf_shadow_sampler s, float2 uv, float4 full)
 )hlsl";
 
     // Engine addition (ren_RayWaterReflections): water2.fx reflects the sky cubemap and a mirrored copy of the units.
-    // `faf_ray_water` traces the reflected ray into the ray-traced scene (ground and meshes); where it meets
+    // `scfa_ray_water` traces the reflected ray into the ray-traced scene (ground and meshes); where it meets
     // something that is on the screen, it returns where (in the refraction copy's coordinates, the frame drawn
     // before the water), how much to take of it (less towards the screen's edges) and how far along the view axis
     // the hit lies; otherwise zero, and the sky stays. The call site mixes the copy's colour there into the sky
@@ -395,21 +398,21 @@ float4 tex2D(faf_shadow_sampler s, float2 uv, float4 full)
     // The scene's declaration is apart: the shadow lookups' helpers declare it too (water2.fx with the shadow map of
     // the units on the water, WaterReflectionPatch.cpp, has both), and a name is declared once.
     constexpr const char* kRayWaterScene = R"hlsl(
-[[vk::binding(0, 2)]] RaytracingAccelerationStructure faf_RayScene : register(t0, space1);
+[[vk::binding(0, 2)]] RaytracingAccelerationStructure scfa_RayScene : register(t0, space1);
 )hlsl";
     constexpr const char* kRayWaterHelpers = R"hlsl(
-float4 faf_ray_water(float3 surface, float3 direction, float4x4 worldToClip, float4 viewportScaleOffset)
+float4 scfa_ray_water(float3 surface, float3 direction, float4x4 worldToClip, float4 viewportScaleOffset)
 {
-    if (faf_RayShadows[8].x <= 0 || direction.y <= 0.01) {
+    if (scfa_RayShadows[8].x <= 0 || direction.y <= 0.01) {
         return float4(0, 0, 0, 0);
     }
     RayDesc ray;
     ray.Origin = surface + float3(0, 0.05, 0);
     ray.Direction = normalize(direction);
     ray.TMin = 0.1;
-    ray.TMax = faf_RayShadows[8].y;
+    ray.TMax = scfa_RayShadows[8].y;
     RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
-    query.TraceRayInline(faf_RayScene, RAY_FLAG_NONE, 3, ray);
+    query.TraceRayInline(scfa_RayScene, RAY_FLAG_NONE, 3, ray);
     query.Proceed();
     if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
         return float4(0, 0, 0, 0);
@@ -507,17 +510,17 @@ float4 faf_ray_water(float3 surface, float3 direction, float4x4 worldToClip, flo
         }
         const std::string call_text = body.substr(call, semicolon - 1U - call);
         std::string out = body.substr(0U, begin);
-        out += " float4 faf_water_hit = faf_ray_water(ViewPosition - " + input + ".mViewVec, " + direction +
+        out += " float4 scfa_water_hit = scfa_ray_water(ViewPosition - " + input + ".mViewVec, " + direction +
           ", mul(WorldToView, Projection), ViewportScaleOffset);";
         if (sceneDepth) {
           // The copy shows the hit only where the scene depth there is the hit's own (a tolerance of 0.75 units and
           // two percent of the distance, faded out over as much again); elsewhere the sky stays. waterSsrParams2.w
           // is 1 while the scene depth copy is bound (WaterReflections.cpp).
-          out += " if (waterSsrParams2.w > 0.5) { const float faf_tolerance = 0.75 + 0.02 * faf_water_hit.w; "
-                 "faf_water_hit.z *= 1 - saturate((abs(FafWaterSceneZ(faf_water_hit.xy) - faf_water_hit.w) - "
-                 "faf_tolerance) / faf_tolerance); }";
+          out += " if (waterSsrParams2.w > 0.5) { const float scfa_tolerance = 0.75 + 0.02 * scfa_water_hit.w; "
+                 "scfa_water_hit.z *= 1 - saturate((abs(ScfaWaterSceneZ(scfa_water_hit.xy) - scfa_water_hit.w) - "
+                 "scfa_tolerance) / scfa_tolerance); }";
         }
-        out += head + "lerp(" + call_text + ", tex2D(RefractionSampler, faf_water_hit.xy), faf_water_hit.z);";
+        out += head + "lerp(" + call_text + ", tex2D(RefractionSampler, scfa_water_hit.xy), scfa_water_hit.z);";
         out += body.substr(semicolon);
         return out;
       }
@@ -525,7 +528,7 @@ float4 faf_ray_water(float3 surface, float3 direction, float4x4 worldToClip, flo
 
     /**
      * Engine addition (ren_RayTracedShadows): gives each `tex2D(<shadow sampler>, <coords>.xy ...)` call in
-     * `body` a third argument, `faf_shadow_full(<coords>)`, when the call has two arguments and the second
+     * `body` a third argument, `scfa_shadow_full(<coords>)`, when the call has two arguments and the second
      * starts with a plain name or member chain followed by `.xy`, or is a plain name or member chain alone
      * (not ending in a swizzle). Other calls keep two arguments and read the map alone.
      */
@@ -652,14 +655,14 @@ float4 faf_ray_water(float3 surface, float3 direction, float4x4 worldToClip, flo
                 if (named && names.size() > 1U && names.back() == "xy") {
                   // `<coords>.xy`, maybe offset (a filter's taps): the coordinate is the chain before the swizzle.
                   out.append(body, index, end - index);
-                  out += ", faf_shadow_full" + channel + "(" + join(names.size() - 1U) + ")";
+                  out += ", scfa_shadow_full" + channel + "(" + join(names.size() - 1U) + ")";
                   index = end;
                   rewritten = true;
                 } else if (plainChain && !swizzle) {
-                  // A whole coordinate (terrain.fx's ComputeShadow passes its float4): faf_shadow_full's overloads
+                  // A whole coordinate (terrain.fx's ComputeShadow passes its float4): scfa_shadow_full's overloads
                   // trace a float4 and leave a float2 or float3 to the map.
                   out.append(body, index, end - index);
-                  out += ", faf_shadow_full" + channel + "(" + join(names.size()) + ")";
+                  out += ", scfa_shadow_full" + channel + "(" + join(names.size()) + ")";
                   index = end;
                   rewritten = true;
                 }
@@ -679,7 +682,7 @@ float4 faf_ray_water(float3 surface, float3 direction, float4x4 worldToClip, flo
     /**
      * Engine addition (ren_ShadowCascades): true when every use of `sampler` in `source`, past its own
      * declaration and outside comments, is the first argument of a tex2D-family call. Those are the
-     * calls faf_shadow_sampler answers; anything else (passing it to a function) needs a faf_sampler.
+     * calls scfa_shadow_sampler answers; anything else (passing it to a function) needs a scfa_sampler.
      */
     [[nodiscard]] bool ShadowSamplerOnlyLookedUp(
       const std::string_view source,
@@ -737,81 +740,81 @@ float4 faf_ray_water(float3 surface, float3 direction, float4x4 worldToClip, flo
       }
       return true;
     }
-    // Register numbers of the placeholder views a faf_sampler carries for the
+    // Register numbers of the placeholder views a scfa_sampler carries for the
     // dimensions its texture is never sampled in. The compiler removes them
     // with the dead fields; ModernEffect consumers can check none survive.
     constexpr const char* kPrelude = R"hlsl(
 // ---- FAF effect layer prelude (generated) ----
-struct faf_sampler
+struct scfa_sampler
 {
     Texture2D t2;
     TextureCube tc;
     Texture3D t3;
     SamplerState s;
 };
-faf_sampler faf_make_sampler(Texture2D t2, TextureCube tc, Texture3D t3, SamplerState s)
+scfa_sampler scfa_make_sampler(Texture2D t2, TextureCube tc, Texture3D t3, SamplerState s)
 {
-    faf_sampler r;
+    scfa_sampler r;
     r.t2 = t2;
     r.tc = tc;
     r.t3 = t3;
     r.s = s;
     return r;
 }
-Texture2D faf_null2D : register(t125);
-TextureCube faf_nullCube : register(t126);
-Texture3D faf_null3D : register(t127);
+Texture2D scfa_null2D : register(t125);
+TextureCube scfa_nullCube : register(t126);
+Texture3D scfa_null3D : register(t127);
 // The patch constants of a tessellated pass (engine addition): the factors of the
 // edges opposite control points 0, 1 and 2, and of the inside.
-struct faf_tess_factors
+struct scfa_tess_factors
 {
     float edges[3] : SV_TessFactor;
     float inside : SV_InsideTessFactor;
 };
-#ifndef FAF_TESS_TOPOLOGY
-#define FAF_TESS_TOPOLOGY "triangle_cw"
+#ifndef SCFA_TESS_TOPOLOGY
+#define SCFA_TESS_TOPOLOGY "triangle_cw"
 #endif
-#if defined(FAF_VERTEX_STAGE) || defined(FAF_HULL_STAGE) || defined(FAF_DOMAIN_STAGE)
+#if defined(SCFA_VERTEX_STAGE) || defined(SCFA_HULL_STAGE) || defined(SCFA_DOMAIN_STAGE)
 // Vertex shaders have no derivatives: Direct3D 9 sampled mip 0 (hull and domain
 // shaders have none either).
-float4 tex2D(faf_sampler s, float2 uv) { return s.t2.SampleLevel(s.s, uv, 0); }
-float4 tex2Dbias(faf_sampler s, float4 uv) { return s.t2.SampleLevel(s.s, uv.xy, 0); }
-float4 tex2Dproj(faf_sampler s, float4 uv) { return s.t2.SampleLevel(s.s, uv.xy / uv.w, 0); }
-float4 texCUBE(faf_sampler s, float3 uv) { return s.tc.SampleLevel(s.s, uv, 0); }
-float4 texCUBEbias(faf_sampler s, float4 uv) { return s.tc.SampleLevel(s.s, uv.xyz, 0); }
-float4 texCUBEproj(faf_sampler s, float4 uv) { return s.tc.SampleLevel(s.s, uv.xyz / uv.w, 0); }
-float4 tex3D(faf_sampler s, float3 uv) { return s.t3.SampleLevel(s.s, uv, 0); }
-float4 tex3Dbias(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz, 0); }
-float4 tex3Dproj(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz / uv.w, 0); }
+float4 tex2D(scfa_sampler s, float2 uv) { return s.t2.SampleLevel(s.s, uv, 0); }
+float4 tex2Dbias(scfa_sampler s, float4 uv) { return s.t2.SampleLevel(s.s, uv.xy, 0); }
+float4 tex2Dproj(scfa_sampler s, float4 uv) { return s.t2.SampleLevel(s.s, uv.xy / uv.w, 0); }
+float4 texCUBE(scfa_sampler s, float3 uv) { return s.tc.SampleLevel(s.s, uv, 0); }
+float4 texCUBEbias(scfa_sampler s, float4 uv) { return s.tc.SampleLevel(s.s, uv.xyz, 0); }
+float4 texCUBEproj(scfa_sampler s, float4 uv) { return s.tc.SampleLevel(s.s, uv.xyz / uv.w, 0); }
+float4 tex3D(scfa_sampler s, float3 uv) { return s.t3.SampleLevel(s.s, uv, 0); }
+float4 tex3Dbias(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz, 0); }
+float4 tex3Dproj(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz / uv.w, 0); }
 #else
-float4 tex2D(faf_sampler s, float2 uv) { return s.t2.Sample(s.s, uv); }
-float4 tex2Dbias(faf_sampler s, float4 uv) { return s.t2.SampleBias(s.s, uv.xy, uv.w); }
-float4 tex2Dproj(faf_sampler s, float4 uv) { return s.t2.Sample(s.s, uv.xy / uv.w); }
-float4 texCUBE(faf_sampler s, float3 uv) { return s.tc.Sample(s.s, uv); }
-float4 texCUBEbias(faf_sampler s, float4 uv) { return s.tc.SampleBias(s.s, uv.xyz, uv.w); }
-float4 texCUBEproj(faf_sampler s, float4 uv) { return s.tc.Sample(s.s, uv.xyz / uv.w); }
-float4 tex3D(faf_sampler s, float3 uv) { return s.t3.Sample(s.s, uv); }
-float4 tex3Dbias(faf_sampler s, float4 uv) { return s.t3.SampleBias(s.s, uv.xyz, uv.w); }
-float4 tex3Dproj(faf_sampler s, float4 uv) { return s.t3.Sample(s.s, uv.xyz / uv.w); }
+float4 tex2D(scfa_sampler s, float2 uv) { return s.t2.Sample(s.s, uv); }
+float4 tex2Dbias(scfa_sampler s, float4 uv) { return s.t2.SampleBias(s.s, uv.xy, uv.w); }
+float4 tex2Dproj(scfa_sampler s, float4 uv) { return s.t2.Sample(s.s, uv.xy / uv.w); }
+float4 texCUBE(scfa_sampler s, float3 uv) { return s.tc.Sample(s.s, uv); }
+float4 texCUBEbias(scfa_sampler s, float4 uv) { return s.tc.SampleBias(s.s, uv.xyz, uv.w); }
+float4 texCUBEproj(scfa_sampler s, float4 uv) { return s.tc.Sample(s.s, uv.xyz / uv.w); }
+float4 tex3D(scfa_sampler s, float3 uv) { return s.t3.Sample(s.s, uv); }
+float4 tex3Dbias(scfa_sampler s, float4 uv) { return s.t3.SampleBias(s.s, uv.xyz, uv.w); }
+float4 tex3Dproj(scfa_sampler s, float4 uv) { return s.t3.Sample(s.s, uv.xyz / uv.w); }
 #endif
-float4 tex2D(faf_sampler s, float2 uv, float2 dx, float2 dy) { return s.t2.SampleGrad(s.s, uv, dx, dy); }
-float4 tex2Dgrad(faf_sampler s, float2 uv, float2 dx, float2 dy) { return s.t2.SampleGrad(s.s, uv, dx, dy); }
-float4 tex2Dlod(faf_sampler s, float4 uv) { return s.t2.SampleLevel(s.s, uv.xy, uv.w); }
-// Engine addition (shadow filtering): the plain-texture twins of faf_shadow_sampler's tile reads (see there).
-float4 tex2Dtile(faf_sampler s, float2 uv) { return float4(1, 1, 0, 0); }
-float2 tex2Dtilesize(faf_sampler s)
+float4 tex2D(scfa_sampler s, float2 uv, float2 dx, float2 dy) { return s.t2.SampleGrad(s.s, uv, dx, dy); }
+float4 tex2Dgrad(scfa_sampler s, float2 uv, float2 dx, float2 dy) { return s.t2.SampleGrad(s.s, uv, dx, dy); }
+float4 tex2Dlod(scfa_sampler s, float4 uv) { return s.t2.SampleLevel(s.s, uv.xy, uv.w); }
+// Engine addition (shadow filtering): the plain-texture twins of scfa_shadow_sampler's tile reads (see there).
+float4 tex2Dtile(scfa_sampler s, float2 uv) { return float4(1, 1, 0, 0); }
+float2 tex2Dtilesize(scfa_sampler s)
 {
     uint w, h;
     s.t2.GetDimensions(w, h);
     return float2(w, h);
 }
-float4 tex2Dtileload(faf_sampler s, float2 p) { return s.t2.SampleLevel(s.s, p, 0); }
-float4 texCUBE(faf_sampler s, float3 uv, float3 dx, float3 dy) { return s.tc.SampleGrad(s.s, uv, dx, dy); }
-float4 texCUBEgrad(faf_sampler s, float3 uv, float3 dx, float3 dy) { return s.tc.SampleGrad(s.s, uv, dx, dy); }
-float4 texCUBElod(faf_sampler s, float4 uv) { return s.tc.SampleLevel(s.s, uv.xyz, uv.w); }
-float4 tex3D(faf_sampler s, float3 uv, float3 dx, float3 dy) { return s.t3.SampleGrad(s.s, uv, dx, dy); }
-float4 tex3Dgrad(faf_sampler s, float3 uv, float3 dx, float3 dy) { return s.t3.SampleGrad(s.s, uv, dx, dy); }
-float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz, uv.w); }
+float4 tex2Dtileload(scfa_sampler s, float2 p) { return s.t2.SampleLevel(s.s, p, 0); }
+float4 texCUBE(scfa_sampler s, float3 uv, float3 dx, float3 dy) { return s.tc.SampleGrad(s.s, uv, dx, dy); }
+float4 texCUBEgrad(scfa_sampler s, float3 uv, float3 dx, float3 dy) { return s.tc.SampleGrad(s.s, uv, dx, dy); }
+float4 texCUBElod(scfa_sampler s, float4 uv) { return s.tc.SampleLevel(s.s, uv.xyz, uv.w); }
+float4 tex3D(scfa_sampler s, float3 uv, float3 dx, float3 dy) { return s.t3.SampleGrad(s.s, uv, dx, dy); }
+float4 tex3Dgrad(scfa_sampler s, float3 uv, float3 dx, float3 dy) { return s.t3.SampleGrad(s.s, uv, dx, dy); }
+float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz, uv.w); }
 // ---- end of prelude ----
 )hlsl";
 
@@ -829,21 +832,21 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
 #define pow(x, y) (pow(abs(x), (y)) * (((x) < 0 && frac((y) * 0.5) == 0.5) ? -1 : 1))
 )hlsl";
 
-    // Diagnostics: FAF_GAL_D3D10_MATH=1 keeps Shader Model 4 sqrt/rsqrt.
+    // Diagnostics: SCFA_GAL_D3D10_MATH=1 keeps Shader Model 4 sqrt/rsqrt.
     [[nodiscard]] bool UseDirect3D9Math() noexcept
     {
       static const bool keepModern = [] {
-        const char* const value = std::getenv("FAF_GAL_D3D10_MATH");
+        const char* const value = std::getenv(SCFA_ENV("GAL_D3D10_MATH"));
         return value != nullptr && value[0] == '1';
       }();
       return !keepModern;
     }
 
-    // Diagnostics: FAF_GAL_NAN_CHECK=1 draws NaN or infinite pixel colours in magenta.
+    // Diagnostics: SCFA_GAL_NAN_CHECK=1 draws NaN or infinite pixel colours in magenta.
     [[nodiscard]] bool NanCheckRequested() noexcept
     {
       static const bool requested = [] {
-        const char* const value = std::getenv("FAF_GAL_NAN_CHECK");
+        const char* const value = std::getenv(SCFA_ENV("GAL_NAN_CHECK"));
         return value != nullptr && value[0] == '1';
       }();
       return requested;
@@ -857,9 +860,9 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
     {
       switch (dimension) {
       case TextureDimension::TextureCube:
-        return "__faf_cube";
+        return "__scfa_cube";
       case TextureDimension::Texture3D:
-        return "__faf_3d";
+        return "__scfa_3d";
       default:
         return "";
       }
@@ -912,7 +915,7 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
     )
     {
       for (const char* const type : kSamplerTypes) {
-        text = ReplaceIdentifier(text, type, "faf_sampler");
+        text = ReplaceIdentifier(text, type, "scfa_sampler");
       }
       return text;
     }
@@ -1558,7 +1561,7 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
             shadowLookupSamplers.push_back(sampler.name);
           }
         }
-        // Engine addition (ren_RayTracedShadows): EffectProgram declares faf_RayShadows ahead of the cascades.
+        // Engine addition (ren_RayTracedShadows): EffectProgram declares scfa_RayShadows ahead of the cascades.
         rayShadows = gRayQueryShaders &&
           std::any_of(description.parameters.begin(), description.parameters.end(), [](const Parameter& parameter) {
           return parameter.name == kRayShadowParameter && parameter.elements == kRayShadowVectors;
@@ -1661,16 +1664,16 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
         std::snprintf(
           declaration,
           sizeof(declaration),
-          "SamplerState faf_smp_%s : register(s%u);\n",
+          "SamplerState scfa_smp_%s : register(s%u);\n",
           sampler->name.c_str(),
           static_cast<unsigned>(index)
         );
         body += declaration;
         const char* const maker =
-          (shadowCascades && IsShadowLookupSampler(*sampler)) ? "faf_make_shadow_sampler(" : "faf_make_sampler(";
-        body += "#define " + sampler->name + " " + maker + view(TextureDimension::Texture2D, "faf_null2D") + ", " +
-          view(TextureDimension::TextureCube, "faf_nullCube") + ", " + view(TextureDimension::Texture3D, "faf_null3D") +
-          ", faf_smp_" + sampler->name + ")\n";
+          (shadowCascades && IsShadowLookupSampler(*sampler)) ? "scfa_make_shadow_sampler(" : "scfa_make_sampler(";
+        body += "#define " + sampler->name + " " + maker + view(TextureDimension::Texture2D, "scfa_null2D") + ", " +
+          view(TextureDimension::TextureCube, "scfa_nullCube") + ", " +
+          view(TextureDimension::Texture3D, "scfa_null3D") + ", scfa_smp_" + sampler->name + ")\n";
         continue;
       }
 
@@ -1707,7 +1710,7 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
             body += kShadowCoordinateHelpers;
             body += rayShadows ? kRayShadowHelpers : kRayShadowFallback;
             if (rayWater) {
-              body += kRayWaterHelpers; // after the helpers that declare faf_RayScene
+              body += kRayWaterHelpers; // after the helpers that declare scfa_RayScene
             }
           }
         }
@@ -1755,9 +1758,9 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
           if (shadowed || DeclaresIdentifier(functionBody, name) || !AssignsIdentifier(functionBody, name)) {
             continue;
           }
-          functionBody = ReplaceIdentifier(functionBody, name, "faf_local_" + name);
+          functionBody = ReplaceIdentifier(functionBody, name, "scfa_local_" + name);
           std::string type = LocalCopyType(*global);
-          copies += " " + type + " faf_local_" + name +
+          copies += " " + type + " scfa_local_" + name +
             (global->elements != 0U ? "[" + std::to_string(global->elements) + "]" : "") + " = " + name + ";";
         }
         const std::size_t open = original.find('{', original.find(')'));
@@ -1765,7 +1768,7 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
           functionBody = PassShadowCoordinates(functionBody, shadowLookupSamplers);
         }
         if (rayWater) {
-          functionBody = PassWaterRays(functionBody, body.contains("FafWaterSceneZ("));
+          functionBody = PassWaterRays(functionBody, body.contains("ScfaWaterSceneZ("));
         }
         body += ReplaceSamplerTypes(original.substr(0U, open)) + "{" + copies + ReplaceSamplerTypes(functionBody) + "}";
         continue;
@@ -1817,7 +1820,7 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
             const Function& function = found->second;
             const unsigned index = static_cast<unsigned>(modern.entries.size());
             char name[64]{};
-            std::snprintf(name, sizeof(name), "faf_entry_%s_%u", stage == ShaderStage::Hull ? "hs" : "ds", index);
+            std::snprintf(name, sizeof(name), "scfa_entry_%s_%u", stage == ShaderStage::Hull ? "hs" : "ds", index);
 
             // The call: varying parameters take `varying` in order, uniform ones the
             // pass's arguments or their defaults. The control-point type is the type of
@@ -1829,8 +1832,8 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
               }
             }
             const std::vector<std::string> varying = (stage == ShaderStage::Hull)
-              ? std::vector<std::string>{"faf_patch[0]", "faf_patch[1]", "faf_patch[2]"}
-              : std::vector<std::string>{"faf_weights", "faf_patch[0]", "faf_patch[1]", "faf_patch[2]"};
+              ? std::vector<std::string>{"scfa_patch[0]", "scfa_patch[1]", "scfa_patch[2]"}
+              : std::vector<std::string>{"scfa_weights", "scfa_patch[0]", "scfa_patch[1]", "scfa_patch[2]"};
             std::string callArguments;
             std::string pointType;
             std::size_t nextVarying = 0U;
@@ -1865,25 +1868,25 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
               continue;
             }
             const std::string call = function.name + "(" + callArguments + ")";
-            const std::string patch = "InputPatch<" + pointType + ", 3> faf_patch";
+            const std::string patch = "InputPatch<" + pointType + ", 3> scfa_patch";
             if (stage == ShaderStage::Hull) {
               char constants[64]{};
-              std::snprintf(constants, sizeof(constants), "faf_hsconst_%u", index);
-              wrappers += std::string("faf_tess_factors ") + constants + "(" + patch +
-                ")\n{\n    float4 faf_f = " + call +
-                ";\n    faf_tess_factors faf_r;\n    faf_r.edges[0] = faf_f.x;\n    faf_r.edges[1] = faf_f.y;\n"
-                "    faf_r.edges[2] = faf_f.z;\n    faf_r.inside = faf_f.w;\n    return faf_r;\n}\n";
+              std::snprintf(constants, sizeof(constants), "scfa_hsconst_%u", index);
+              wrappers += std::string("scfa_tess_factors ") + constants + "(" + patch +
+                ")\n{\n    float4 scfa_f = " + call +
+                ";\n    scfa_tess_factors scfa_r;\n    scfa_r.edges[0] = scfa_f.x;\n    scfa_r.edges[1] = scfa_f.y;\n"
+                "    scfa_r.edges[2] = scfa_f.z;\n    scfa_r.inside = scfa_f.w;\n    return scfa_r;\n}\n";
               wrappers +=
                 std::string(
-                  "[domain(\"tri\")]\n[partitioning(\"fractional_odd\")]\n[outputtopology(FAF_TESS_TOPOLOGY)]\n"
+                  "[domain(\"tri\")]\n[partitioning(\"fractional_odd\")]\n[outputtopology(SCFA_TESS_TOPOLOGY)]\n"
                   "[outputcontrolpoints(3)]\n[patchconstantfunc(\""
                 ) +
                 constants + "\")]\n[maxtessfactor(64.0)]\n" + pointType + " " + name + "(" + patch +
-                ", uint faf_id : SV_OutputControlPointID)\n{\n    return faf_patch[faf_id];\n}\n";
+                ", uint scfa_id : SV_OutputControlPointID)\n{\n    return scfa_patch[scfa_id];\n}\n";
             } else {
               wrappers += "[domain(\"tri\")]\n" + function.returnType + " " + name +
-                "(faf_tess_factors faf_factors, float3 faf_weights : SV_DomainLocation, const OutputPatch<" +
-                pointType + ", 3> faf_patch)\n{\n    return " + call + ";\n}\n";
+                "(scfa_tess_factors scfa_factors, float3 scfa_weights : SV_DomainLocation, const OutputPatch<" +
+                pointType + ", 3> scfa_patch)\n{\n    return " + call + ";\n}\n";
             }
             modern.entries.push_back(ShaderEntry{stage, function.name, arguments, name});
             entryNames.emplace(key, name);
@@ -1914,7 +1917,7 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
           std::snprintf(
             name,
             sizeof(name),
-            "faf_entry_%s_%u",
+            "scfa_entry_%s_%u",
             stage == ShaderStage::Vertex ? "vs" : "ps",
             static_cast<unsigned>(modern.entries.size())
           );
@@ -1985,13 +1988,13 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
           // function returns, or the first member of its output struct.
           std::string colour;
           if (stage == ShaderStage::Pixel && function.returnType == "float4") {
-            colour = "faf_output";
+            colour = "scfa_output";
           } else if (stage == ShaderStage::Pixel) {
             for (const StructType& type : description.structs) {
               if (
                 type.name == function.returnType && !type.members.empty() && type.members.front().typeName == "float4"
               ) {
-                colour = "faf_output." + type.members.front().name;
+                colour = "scfa_output." + type.members.front().name;
               }
             }
           }
@@ -2001,16 +2004,16 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
             static constexpr const char* kComparisons[] = {
               "false",
               "false",
-              "faf_alpha < faf_ref",
-              "faf_alpha == faf_ref",
-              "faf_alpha <= faf_ref",
-              "faf_alpha > faf_ref",
-              "faf_alpha != faf_ref",
-              "faf_alpha >= faf_ref",
+              "scfa_alpha < scfa_ref",
+              "scfa_alpha == scfa_ref",
+              "scfa_alpha <= scfa_ref",
+              "scfa_alpha > scfa_ref",
+              "scfa_alpha != scfa_ref",
+              "scfa_alpha >= scfa_ref",
               "true",
             };
-            post += "    uint faf_alpha = (uint)round(saturate(" + colour +
-              ".a) * 255.0);\n    uint faf_ref = " + std::to_string(alphaTest->ref) + "u;\n    if (!(" +
+            post += "    uint scfa_alpha = (uint)round(saturate(" + colour +
+              ".a) * 255.0);\n    uint scfa_ref = " + std::to_string(alphaTest->ref) + "u;\n    if (!(" +
               kComparisons[alphaTest->func] + ")) discard;\n";
           } else if (alphaTest.has_value()) {
             modern.notes.push_back(
@@ -2028,8 +2031,8 @@ float4 tex3Dlod(faf_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz,
           if (post.empty()) {
             wrappers += signature + "\n{\n    " + (returnsVoid ? "" : "return ") + call + ";\n}\n";
           } else {
-            wrappers += signature + "\n{\n    " + function.returnType + " faf_output = " + call + ";\n" + post +
-              "    return faf_output;\n}\n";
+            wrappers += signature + "\n{\n    " + function.returnType + " scfa_output = " + call + ";\n" + post +
+              "    return scfa_output;\n}\n";
           }
 
           modern.entries.push_back(ShaderEntry{stage, function.name, arguments, name});

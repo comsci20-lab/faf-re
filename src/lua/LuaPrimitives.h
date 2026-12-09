@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #ifdef __cplusplus
@@ -437,9 +439,9 @@ namespace LuaPlus
   // `[ecx+eax*8]`, so a TObject is 8 bytes; `newkey` (0x00927970) reads the
   // tag as `*(_DWORD *)&mp->i_val.tt` at the start of the object, so `tt`
   // leads. Both are load-bearing for Node's 20-byte stride.
-  FAF_LAYOUT_ASSERT(offsetof(TObject, tt) == 0x00, "TObject::tt must be at +0x00");
-  FAF_LAYOUT_ASSERT(offsetof(TObject, value) == 0x04, "TObject::value must be at +0x04");
-  FAF_LAYOUT_ASSERT(sizeof(TObject) == 0x08, "TObject size must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(TObject, tt) == 0x00, "TObject::tt must be at +0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(TObject, value) == 0x04, "TObject::value must be at +0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(TObject) == 0x08, "TObject size must be 0x08");
 
   using StkId = TObject*;
 #pragma pack(pop)

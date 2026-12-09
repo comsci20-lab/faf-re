@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: gpg/gal/backends/common/BlockCompression.h, BC1 to BC3 decoded on the CPU for a Vulkan device
 // without BC textures. The blocks are written here by the Direct3D 11 functional specification's layout: BC1 is
 // two RGB565 endpoints (little-endian) and 16 two-bit indices, texel 0 in the lowest bits; BC2 puts 16 four-bit

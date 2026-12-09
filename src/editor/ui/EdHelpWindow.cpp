@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Help (design §8): the Help window with its topics, F1's topic under the mouse, and the tour. EdShell's members.
 
 #include <algorithm>
@@ -14,7 +16,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdShell::OpenHelp(
     const std::string& topic
@@ -209,4 +211,4 @@ namespace faf::editor
     }
     ImGui::End();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

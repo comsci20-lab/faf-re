@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/core/PartSlab.h"
@@ -34,7 +36,7 @@ namespace moho
   class CIntelPosHandle : public EntityPositionWatchEntry
   {
   public:
-    FAF_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
+    SCFA_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
       [[nodiscard]] static gpg::RType* StaticGetClass();
 
     static gpg::RType* sType;
@@ -153,8 +155,8 @@ namespace moho
     std::shared_ptr<CIntelGrid> mGrid; // +0x1C (px, pi)
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(CIntelPosHandle) == 0x24, "CIntelPosHandle size must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelPosHandle, mGrid) == 0x1C, "CIntelPosHandle::mGrid offset must be 0x1C");
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(CIntelPosHandle) == 0x24, "CIntelPosHandle size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelPosHandle, mGrid) == 0x1C, "CIntelPosHandle::mGrid offset must be 0x1C");
 #endif
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -43,7 +45,7 @@ namespace moho
   class IWldTerrainRes;
 } // namespace moho
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** What an opened map holds, read once when it opens (the Map info panel, the log). */
   struct MapFacts
@@ -474,16 +476,16 @@ namespace faf::editor
      * The mission (the Mission workspace's stages and dialogues): kept beside the map in `<map>_mission.editor`, read
      * when the map opens; Save compiles it into the script's generated region, a play copy gets the test run's.
      */
-    [[nodiscard]] const faf::editor::Mission& MissionNow() const noexcept
+    [[nodiscard]] const scfa::editor::Mission& MissionNow() const noexcept
     {
       return mMission;
     }
-    [[nodiscard]] faf::editor::Mission& EditMission() noexcept
+    [[nodiscard]] scfa::editor::Mission& EditMission() noexcept
     {
       return mMission;
     }
     /** A change to the mission as one undo step: `before` is how it was. */
-    void MissionEdited(faf::editor::Mission before);
+    void MissionEdited(scfa::editor::Mission before);
     /**
      * The kept paths (Studio's spline paths), kept beside the map in `<map>_paths.editor` (the paths only; what an
      * Apply did stays while the map is open), and the result each applied path has on the map now.
@@ -1053,10 +1055,10 @@ namespace faf::editor
       std::shared_ptr<MapLayout> before; // set: the whole drawing swapped
       std::shared_ptr<MapLayout> after;
     };
-    faf::editor::Mission mMission;
+    scfa::editor::Mission mMission;
     std::string mMissionRead; // the mission file's text as read or last saved
-    std::vector<std::pair<faf::editor::Mission, faf::editor::Mission>> mMissionUndo;
-    std::vector<std::pair<faf::editor::Mission, faf::editor::Mission>> mMissionRedo;
+    std::vector<std::pair<scfa::editor::Mission, scfa::editor::Mission>> mMissionUndo;
+    std::vector<std::pair<scfa::editor::Mission, scfa::editor::Mission>> mMissionRedo;
     struct MapInfoStep
     {
       std::string key;
@@ -1133,4 +1135,4 @@ namespace faf::editor
     [[nodiscard]] std::expected<void, std::string>
     WriteFolderCopy(const std::string& folder, std::filesystem::path& newMapFile, int& copied);
   };
-} // namespace faf::editor
+} // namespace scfa::editor

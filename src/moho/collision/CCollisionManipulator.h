@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -74,6 +76,16 @@ namespace moho
      * callbacks for local-height (anim) / terrain collision state transitions.
      */
     bool ManipulatorUpdate() override;
+
+    /// Engine addition (sim_PoseSteadySkip): `mPoseWriteKind` code of this type, which writes no bone.
+    static constexpr std::uint8_t kPoseWriteNone = 0u;
+
+    /**
+     * Engine addition (sim_PoseSteadySkip), not in the binary: what this tick's update would write into the pose
+     * (`kPoseWriteNone`), and in `outSteady` whether it would leave every watch bone's flags as they are and call
+     * no script. Sim thread only (reads the map and the owner's transform); writes nothing.
+     */
+    [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
     /**
      * Address: 0x00638020 (FUN_00638020, CreateCollisionDetector Lua path)
@@ -157,6 +169,16 @@ namespace moho
      */
     bool mTerrainCollisionCheckEnabled; // +0x85
     std::uint8_t mReserved86[2]{};      // +0x86
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_PoseSteadySkip), never saved: the world position of each watch bone the last update
+    /// tested (bit i of `mSteadyBoneMask` for watch slot i), with `mSteadyWatchCount` watch slots then.
+    /// `mSteadyValid` is false when that update returned early, called a script, or had more slots than kept here.
+    static constexpr std::uint32_t kSteadyBoneSlots = 8u;
+    Wm3::Vector3f mSteadyBonePos[kSteadyBoneSlots]{};
+    std::uint32_t mSteadyBoneMask = 0u;
+    std::uint32_t mSteadyWatchCount = 0u;
+    bool mSteadyValid = false;
+#endif
   };
 
   /**
@@ -282,29 +304,29 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CCollisionManipulator, mOwnerUnit) == 0x80,
     "CCollisionManipulator::mOwnerUnit offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CCollisionManipulator, mCollisionCallbacksEnabled) == 0x84,
     "CCollisionManipulator::mCollisionCallbacksEnabled offset must be 0x84"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CCollisionManipulator, mTerrainCollisionCheckEnabled) == 0x85,
     "CCollisionManipulator::mTerrainCollisionCheckEnabled offset must be 0x85"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CCollisionManipulator) == 0x88, "CCollisionManipulator size must be 0x88");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CCollisionManipulator) == 0x88, "CCollisionManipulator size must be 0x88");
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CCollisionManipulator>) == 0x8,
     "CScrLuaMetatableFactory<CCollisionManipulator> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CCollisionManipulatorSerializer) == 0x14,
     "CCollisionManipulatorSerializer size must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CCollisionManipulatorTypeInfo) == 0x64, "CCollisionManipulatorTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CCollisionManipulatorTypeInfo) == 0x64, "CCollisionManipulatorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00638950 (FUN_00638950, func_CreateCollisionManipulatorObject)

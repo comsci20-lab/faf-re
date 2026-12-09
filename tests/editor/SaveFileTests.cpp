@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's _save.lua model (src/editor/doc/EdSaveFile.cpp): markers and areas parsed out of the
 // game's layout, the text written back unchanged when nothing changed, and only the changed block rewritten
 // otherwise; the script's playable area found, set and removed.
@@ -10,7 +12,7 @@
 
 namespace
 {
-  using faf::editor::SaveFile;
+  using scfa::editor::SaveFile;
 
   const char* const kSave = R"(--[[                                                                           ]]--
 --[[  Automatically generated code (do not edit)                               ]]--
@@ -95,12 +97,12 @@ Scenario = {
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(save.Markers().size(), 2u);
     EXPECT_EQ(save.Markers()[1].name, "Mass 01");
-    EXPECT_EQ(faf::editor::ValueString(save.Markers()[1].Get("type")), "Mass");
-    const std::vector<double> position = faf::editor::ValueNumbers(save.Markers()[0].Get("position"));
+    EXPECT_EQ(scfa::editor::ValueString(save.Markers()[1].Get("type")), "Mass");
+    const std::vector<double> position = scfa::editor::ValueNumbers(save.Markers()[0].Get("position"));
     ASSERT_EQ(position.size(), 3u);
     EXPECT_DOUBLE_EQ(position[0], 672.5);
     ASSERT_EQ(save.Areas().size(), 1u);
-    EXPECT_EQ(faf::editor::ValueNumbers(save.Areas()[0].Get("rectangle")).size(), 4u);
+    EXPECT_EQ(scfa::editor::ValueNumbers(save.Areas()[0].Get("rectangle")).size(), 4u);
     EXPECT_FALSE(save.Changed());
     EXPECT_EQ(save.Text(), kSave);
   }
@@ -113,11 +115,11 @@ Scenario = {
     SaveFile save;
     auto read = save.Parse(kSave);
     ASSERT_TRUE(read) << read.error();
-    save.Markers()[1].Set("position", faf::editor::Vector3Value(300.5, 22.25, 400.5));
-    faf::editor::SaveEntry hydro;
+    save.Markers()[1].Set("position", scfa::editor::Vector3Value(300.5, 22.25, 400.5));
+    scfa::editor::SaveEntry hydro;
     hydro.name = "Hydrocarbon 00";
-    hydro.Set("type", faf::editor::StringValue("Hydrocarbon"));
-    hydro.Set("position", faf::editor::Vector3Value(10, 20, 30));
+    hydro.Set("type", scfa::editor::StringValue("Hydrocarbon"));
+    hydro.Set("position", scfa::editor::Vector3Value(10, 20, 30));
     save.Markers().push_back(hydro);
     EXPECT_TRUE(save.Changed());
     const std::string text = save.Text();
@@ -129,7 +131,7 @@ Scenario = {
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(again.Markers().size(), 3u);
     EXPECT_EQ(again.Markers()[0], save.Markers()[0]);
-    EXPECT_EQ(faf::editor::ValueNumbers(again.Markers()[1].Get("position"))[0], 300.5);
+    EXPECT_EQ(scfa::editor::ValueNumbers(again.Markers()[1].Get("position"))[0], 300.5);
     EXPECT_EQ(again.Markers()[2].name, "Hydrocarbon 00");
     EXPECT_EQ(again.Areas(), save.Areas());
   }
@@ -142,7 +144,7 @@ Scenario = {
     SaveFile save;
     auto read = save.Parse(kSave);
     ASSERT_TRUE(read) << read.error();
-    save.Areas()[0].Set("rectangle", faf::editor::RectangleValue(16, 32, 496, 480));
+    save.Areas()[0].Set("rectangle", scfa::editor::RectangleValue(16, 32, 496, 480));
     const std::string text = save.Text();
     EXPECT_NE(text.find("RECTANGLE( 16, 32, 496, 480 )"), std::string::npos);
     EXPECT_NE(text.find("['position'] = VECTOR3( 672.5, 18.6797, 346.5 ),"), std::string::npos);
@@ -164,7 +166,7 @@ Scenario = {
     EXPECT_EQ(save.Armies()[0].name, "ARMY_1");
     EXPECT_EQ(save.Armies()[0].Get("plans"), "''");
     EXPECT_EQ(save.Text(), kSave);
-    save.Armies().push_back(faf::editor::NewArmyEntry("ARMY_2"));
+    save.Armies().push_back(scfa::editor::NewArmyEntry("ARMY_2"));
     SaveFile again;
     read = again.Parse(save.Text());
     ASSERT_TRUE(read) << read.error();
@@ -181,18 +183,18 @@ Scenario = {
     const std::string scenario =
       "Configurations = {\n ['standard'] = {\n teams = {\n { name = 'FFA', armies = {'ARMY_1','ARMY_2',} },\n },\n"
       " customprops = {\n ['ExtraArmies'] = STRING( 'ARMY_9 NEUTRAL_CIVILIAN' ),\n },\n },\n}\n";
-    const std::vector<std::string> armies = faf::editor::ScenarioArmies(scenario);
+    const std::vector<std::string> armies = scfa::editor::ScenarioArmies(scenario);
     ASSERT_EQ(armies.size(), 2u);
     EXPECT_EQ(armies[1], "ARMY_2");
-    const std::string more = faf::editor::WithScenarioArmies(scenario, {"ARMY_1", "ARMY_2", "ARMY_3"});
-    EXPECT_EQ(faf::editor::ScenarioArmies(more).size(), 3u);
+    const std::string more = scfa::editor::WithScenarioArmies(scenario, {"ARMY_1", "ARMY_2", "ARMY_3"});
+    EXPECT_EQ(scfa::editor::ScenarioArmies(more).size(), 3u);
     EXPECT_NE(more.find("name = 'FFA'"), std::string::npos);
-    const std::vector<std::string> extra = faf::editor::ScenarioExtraArmies(scenario);
+    const std::vector<std::string> extra = scfa::editor::ScenarioExtraArmies(scenario);
     ASSERT_EQ(extra.size(), 2u);
     EXPECT_EQ(extra[1], "NEUTRAL_CIVILIAN");
-    const std::string fewer = faf::editor::WithScenarioExtraArmies(more, {"NEUTRAL_CIVILIAN"});
-    ASSERT_EQ(faf::editor::ScenarioExtraArmies(fewer).size(), 1u);
-    EXPECT_EQ(faf::editor::ScenarioArmies(fewer).size(), 3u);
+    const std::string fewer = scfa::editor::WithScenarioExtraArmies(more, {"NEUTRAL_CIVILIAN"});
+    ASSERT_EQ(scfa::editor::ScenarioExtraArmies(fewer).size(), 1u);
+    EXPECT_EQ(scfa::editor::ScenarioArmies(fewer).size(), 3u);
   }
 
   TEST(
@@ -222,7 +224,7 @@ Scenario = {
     );
     EXPECT_EQ(save.Text(), expected);
     // A new marker comes at the end in the file's line ends; A and the banners stay.
-    faf::editor::SaveEntry c{"C", {{"type", "STRING( 'Mass' )"}, {"position", "VECTOR3( 0, 0, 0 )"}}};
+    scfa::editor::SaveEntry c{"C", {{"type", "STRING( 'Mass' )"}, {"position", "VECTOR3( 0, 0, 0 )"}}};
     save.Markers().push_back(c);
     const std::string more = save.Text();
     EXPECT_NE(more.find("--[[ the second ]]--"), std::string::npos);
@@ -251,23 +253,23 @@ Scenario = {
       "                { name = 'FFA', armies = {'ARMY_1','ARMY_2','ARMY_3',} },\n            },\n"
       "            customprops = {\n                ['ExtraArmies'] = STRING( 'ARMY_9 NEUTRAL_CIVILIAN' ),\n"
       "            },\n        },\n    },\n}\n";
-    std::vector<faf::editor::ScenarioTeam> teams = faf::editor::ScenarioTeams(scenario);
+    std::vector<scfa::editor::ScenarioTeam> teams = scfa::editor::ScenarioTeams(scenario);
     ASSERT_EQ(teams.size(), 1u);
     EXPECT_EQ(teams[0].name, "FFA");
     ASSERT_EQ(teams[0].armies.size(), 3u);
     // Unchanged teams write the same text back.
-    EXPECT_EQ(faf::editor::WithScenarioTeams(scenario, teams), scenario);
+    EXPECT_EQ(scfa::editor::WithScenarioTeams(scenario, teams), scenario);
     // Two teams: ARMY_3 moves to a new one.
     teams[0].armies.pop_back();
     teams.push_back({"Bottom", {"ARMY_3"}});
-    const std::string two = faf::editor::WithScenarioTeams(scenario, teams);
-    const std::vector<faf::editor::ScenarioTeam> back = faf::editor::ScenarioTeams(two);
+    const std::string two = scfa::editor::WithScenarioTeams(scenario, teams);
+    const std::vector<scfa::editor::ScenarioTeam> back = scfa::editor::ScenarioTeams(two);
     ASSERT_EQ(back.size(), 2u);
     EXPECT_EQ(back[1].name, "Bottom");
     EXPECT_EQ(back[1].armies, std::vector<std::string>{"ARMY_3"});
     // Every team's armies, in order; the text after the block is kept.
-    EXPECT_EQ(faf::editor::ScenarioArmies(two), (std::vector<std::string>{"ARMY_1", "ARMY_2", "ARMY_3"}));
-    EXPECT_EQ(faf::editor::ScenarioExtraArmies(two).size(), 2u);
+    EXPECT_EQ(scfa::editor::ScenarioArmies(two), (std::vector<std::string>{"ARMY_1", "ARMY_2", "ARMY_3"}));
+    EXPECT_EQ(scfa::editor::ScenarioExtraArmies(two).size(), 2u);
   }
 
   TEST(
@@ -278,17 +280,17 @@ Scenario = {
     const std::string script =
       "local ScenarioUtils = import('/lua/sim/ScenarioUtilities.lua')\n\nfunction OnPopulate()\n"
       "\tScenarioUtils.InitializeArmies()\nend\n\nfunction OnStart(self)\nend\n";
-    EXPECT_FALSE(faf::editor::ScriptPlayableArea(script).has_value());
-    const std::string with = faf::editor::WithScriptPlayableArea(script, "AREA_1");
-    ASSERT_TRUE(faf::editor::ScriptPlayableArea(with).has_value());
-    EXPECT_EQ(*faf::editor::ScriptPlayableArea(with), "AREA_1");
+    EXPECT_FALSE(scfa::editor::ScriptPlayableArea(script).has_value());
+    const std::string with = scfa::editor::WithScriptPlayableArea(script, "AREA_1");
+    ASSERT_TRUE(scfa::editor::ScriptPlayableArea(with).has_value());
+    EXPECT_EQ(*scfa::editor::ScriptPlayableArea(with), "AREA_1");
     EXPECT_NE(with.find("local ScenarioFramework = import('/lua/ScenarioFramework.lua')"), std::string::npos);
     EXPECT_LT(with.find("InitializeArmies"), with.find("SetPlayableArea"));
-    const std::string renamed = faf::editor::WithScriptPlayableArea(with, "AREA_2");
-    EXPECT_EQ(*faf::editor::ScriptPlayableArea(renamed), "AREA_2");
+    const std::string renamed = scfa::editor::WithScriptPlayableArea(with, "AREA_2");
+    EXPECT_EQ(*scfa::editor::ScriptPlayableArea(renamed), "AREA_2");
     EXPECT_EQ(renamed.find("AREA_1"), std::string::npos);
-    const std::string without = faf::editor::WithScriptPlayableArea(renamed, "");
-    EXPECT_FALSE(faf::editor::ScriptPlayableArea(without).has_value());
+    const std::string without = scfa::editor::WithScriptPlayableArea(renamed, "");
+    EXPECT_FALSE(scfa::editor::ScriptPlayableArea(without).has_value());
   }
   TEST(
     SaveFile,
@@ -298,13 +300,13 @@ Scenario = {
     const std::string scenario =
       "version = 3\r\nScenarioInfo = {\r\n    reclaim = {1234.500000, 99.000000},\r\n    size = {512, 512},\r\n}\r\n";
     EXPECT_EQ(
-      faf::editor::WithScenarioReclaim(scenario, 8001.25, 42.0),
+      scfa::editor::WithScenarioReclaim(scenario, 8001.25, 42.0),
       "version = 3\r\nScenarioInfo = {\r\n    reclaim = {8001.250000, 42.000000},\r\n    size = {512, 512},\r\n}\r\n"
     );
     // FAFME's spacing kept; no entry, none added.
-    EXPECT_EQ(faf::editor::WithScenarioReclaim("reclaim = { 1, 2 },", 3.0, 4.0), "reclaim = { 3.000000, 4.000000 },");
+    EXPECT_EQ(scfa::editor::WithScenarioReclaim("reclaim = { 1, 2 },", 3.0, 4.0), "reclaim = { 3.000000, 4.000000 },");
     const std::string none = "ScenarioInfo = {\n    size = {512, 512},\n}\n";
-    EXPECT_EQ(faf::editor::WithScenarioReclaim(none, 1.0, 2.0), none);
+    EXPECT_EQ(scfa::editor::WithScenarioReclaim(none, 1.0, 2.0), none);
   }
   TEST(
     SaveFile,
@@ -326,7 +328,7 @@ Scenario = {
                                "        },\r\n"
                                "    },\r\n";
     const std::string text = "Scenario = {\r\n" + chains + "    next_queue_id = '1',\r\n}\r\n";
-    faf::editor::SaveFile save;
+    scfa::editor::SaveFile save;
     auto read = save.Parse(text);
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(save.Chains().size(), 2u);
@@ -334,13 +336,13 @@ Scenario = {
     EXPECT_EQ(save.Chains()[0].markers, (std::vector<std::string>{"Naval Link 00", "Naval Link 01"}));
     EXPECT_EQ(save.Text(), text);
     // Written anew, the same chains give the same text: the game's layout.
-    const std::string body = faf::editor::SaveFile::ChainsText(save.Chains(), 8, "\r\n");
+    const std::string body = scfa::editor::SaveFile::ChainsText(save.Chains(), 8, "\r\n");
     EXPECT_EQ("    Chains = {" + body + "},\r\n", chains);
     // A change: only the Chains block is new, and it reads back.
     save.Chains()[1].markers.push_back("Naval Link 06");
     save.Chains().push_back({"Patrol", {}});
     EXPECT_TRUE(save.Changed());
-    faf::editor::SaveFile again;
+    scfa::editor::SaveFile again;
     read = again.Parse(save.Text());
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(again.Chains().size(), 3u);
@@ -372,21 +374,21 @@ Scenario = {
                              "        },\r\n"
                              "    },\r\n"
                              "}\r\n";
-    faf::editor::SaveFile save;
+    scfa::editor::SaveFile save;
     auto read = save.Parse(text);
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(save.Armies().size(), 1u);
-    faf::editor::ArmySettings settings = faf::editor::ReadArmySettings(save.Armies()[0]);
+    scfa::editor::ArmySettings settings = scfa::editor::ReadArmySettings(save.Armies()[0]);
     EXPECT_EQ(settings.alliances, (std::vector<std::pair<std::string, std::string>>{{"ARMY_2", "Enemy"}}));
     // Unchanged: the text as it was.
-    faf::editor::WriteArmySettings(save.Armies()[0], settings);
+    scfa::editor::WriteArmySettings(save.Armies()[0], settings);
     EXPECT_EQ(save.Text(), text);
     // Starting resources and a faction: only those numbers change, in place.
     settings.mass = 650;
     settings.energy = 2500.5;
     settings.faction = 2;
     settings.plans = "/maps/x/plan.lua";
-    faf::editor::WriteArmySettings(save.Armies()[0], settings);
+    scfa::editor::WriteArmySettings(save.Armies()[0], settings);
     std::string expected = text;
     expected.replace(expected.find("plans = ''"), 10, "plans = '/maps/x/plan.lua'");
     expected.replace(expected.find("faction = 0"), 11, "faction = 2");
@@ -395,7 +397,7 @@ Scenario = {
     EXPECT_EQ(save.Text(), expected);
     // Alliances written anew in the saves' layout.
     settings.alliances.emplace_back("ARMY_3", "Ally");
-    faf::editor::WriteArmySettings(save.Armies()[0], settings);
+    scfa::editor::WriteArmySettings(save.Armies()[0], settings);
     EXPECT_NE(
       save.Text().find(
         "            Alliances = {\r\n                ['ARMY_2'] = 'Enemy',\r\n                ['ARMY_3'] = "
@@ -403,10 +405,10 @@ Scenario = {
       ),
       std::string::npos
     ) << save.Text();
-    faf::editor::SaveFile again;
+    scfa::editor::SaveFile again;
     read = again.Parse(save.Text());
     ASSERT_TRUE(read) << read.error();
-    EXPECT_TRUE(faf::editor::ReadArmySettings(again.Armies()[0]) == settings);
+    EXPECT_TRUE(scfa::editor::ReadArmySettings(again.Armies()[0]) == settings);
   }
   TEST(
     SaveFile,
@@ -416,19 +418,19 @@ Scenario = {
     const std::string script =
       "local ScenarioUtils = import('/lua/sim/ScenarioUtilities.lua')\n\nfunction OnPopulate()\n"
       "    ScenarioUtils.InitializeArmies()\nend\n\nfunction OnStart(self)\nend\n";
-    const std::string on = faf::editor::WithScriptEffects(script, true);
+    const std::string on = scfa::editor::WithScriptEffects(script, true);
     // The call right after InitializeArmies, the function at the end.
     EXPECT_NE(on.find("    ScenarioUtils.InitializeArmies()\n    MapEditorEffects()"), std::string::npos);
     EXPECT_NE(on.find("function MapEditorEffects()"), std::string::npos);
     EXPECT_NE(on.find("for path in string.gfind(marker.effect, '[^;]+') do"), std::string::npos);
     EXPECT_NE(on.find("CreateEmitterAtEntity(entity, -1, path)"), std::string::npos);
     // On again: the same text (one block, one call).
-    EXPECT_EQ(faf::editor::WithScriptEffects(on, true), on);
+    EXPECT_EQ(scfa::editor::WithScriptEffects(on, true), on);
     // Off: the script as it was.
-    EXPECT_EQ(faf::editor::WithScriptEffects(on, false), script);
-    EXPECT_EQ(faf::editor::WithScriptEffects(script, false), script);
+    EXPECT_EQ(scfa::editor::WithScriptEffects(on, false), script);
+    EXPECT_EQ(scfa::editor::WithScriptEffects(script, false), script);
     // No OnPopulate: one is added.
-    const std::string bare = faf::editor::WithScriptEffects("function OnStart(self)\nend\n", true);
+    const std::string bare = scfa::editor::WithScriptEffects("function OnStart(self)\nend\n", true);
     EXPECT_NE(bare.find("function OnPopulate()\n    MapEditorEffects()"), std::string::npos);
   }
 } // namespace

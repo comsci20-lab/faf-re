@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** One lobby option of a map's `_options.lua`: its key, label and values (each a key the script reads and a text). */
   struct LobbyOptionInfo
@@ -115,4 +117,4 @@ namespace faf::editor
     const std::string& army,
     const std::vector<std::vector<std::string>>& groupPaths
   );
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,11 +1,131 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#include <algorithm>
+#include <atomic>
+
 #include "moho/core/PartSlab.h"
+#include "moho/sim/Sim.h"
 #include "moho/unit/core/TargetGathers.h"
 #include "moho/unit/core/UnitPrivate2.h"
 #include "moho/collision/AxisAlignedProbe.h"
 #include "moho/sim/SimWaterEvents.h"
+#include "moho/console/CConCommand.h"
+#include "gpg/core/utils/Logging.h"
 
 namespace moho
 {
+#if SCFA_ARCH_64BIT
+  bool sim_UnitLineAlign = true;
+  TConVar<bool> gTConVar_sim_UnitLineAlign(
+    "sim_UnitLineAlign",
+    "64-bit: every unit starts on a cache line and its part block on the line after it, so the members each tick "
+    "reads take as few lines as their layout allows (same results). Read at the first unit allocation.",
+    &sim_UnitLineAlign
+  );
+
+  bool Unit::LineAligned() noexcept
+  {
+    static const bool active = [] {
+      gpg::Logf("sim_UnitLineAlign: %s (read at the first unit allocation)", sim_UnitLineAlign ? "on" : "off");
+      return sim_UnitLineAlign;
+    }();
+    return active;
+  }
+
+  bool sim_PoseLaneMirror = true;
+  TConVar<bool> gTConVar_sim_PoseLaneMirror(
+    "sim_PoseLaneMirror",
+    "64-bit: a unit keeps its own copy of its animation actor's pose-lane flag beside the actor pointer, so the sync "
+    "and the recon refresh decide whether to hold client pose handles without reading the actor (same results).",
+    &sim_PoseLaneMirror
+  );
+
+  void Unit::NotePoseLane() noexcept
+  {
+    mPoseInBinaryLane = AniActor != nullptr && AniActor->mPoseInBinaryLane;
+  }
+
+  bool sim_QueueHint = true;
+  TConVar<bool> gTConVar_sim_QueueHint(
+    "sim_QueueHint",
+    "64-bit: a unit keeps a hint byte that its command and factory queues update when they change, so the movement "
+    "update, the formation lookup, the order dispatcher and the sync skip reading an empty or unchanged queue (same "
+    "results).",
+    &sim_QueueHint
+  );
+
+  void Unit::NoteQueueChanged(
+    const bool hasCommands
+  ) noexcept
+  {
+    std::atomic_ref<std::uint8_t> hint(mQueueHint);
+    if (hasCommands) {
+      hint.fetch_or(5u, std::memory_order_relaxed);
+    } else {
+      hint.fetch_or(1u, std::memory_order_relaxed);
+      hint.fetch_and(static_cast<std::uint8_t>(~4u), std::memory_order_relaxed);
+    }
+  }
+
+  void Unit::NoteFactoryQueueDirty() noexcept
+  {
+    std::atomic_ref<std::uint8_t>(mQueueHint).fetch_or(2u, std::memory_order_relaxed);
+  }
+
+  bool Unit::QueueMayHaveCommands() const noexcept
+  {
+    if (!sim_QueueHint || (mQueueHint & 4u) != 0u) {
+      return true;
+    }
+    if (sim_SyncUnitDeltaCheck && CommandQueue != nullptr && !CommandQueue->mCommandVec.empty()) {
+      static std::uint32_t sMismatches = 0u;
+      if (++sMismatches <= 50u) {
+        gpg::Warnf(
+          "QUEUEHINT mismatch: unit 0x%08x has %u commands, hint says empty",
+          static_cast<unsigned>(id_),
+          static_cast<unsigned>(CommandQueue->mCommandVec.size())
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
+  bool Unit::QueueNeedsSyncRefresh() const noexcept
+  {
+    const std::uint8_t hint = sim_QueueHint ? mQueueHint : 3u;
+    return ((hint & 1u) != 0u && CommandQueue != nullptr && CommandQueue->mNeedsRefresh) ||
+      ((hint & 2u) != 0u && AiBuilder != nullptr && AiBuilder->BuilderIsFactoryQueueDirty());
+  }
+
+  void Unit::ClearQueueSyncHint() noexcept
+  {
+    std::atomic_ref<std::uint8_t>(mQueueHint).fetch_and(static_cast<std::uint8_t>(~3u), std::memory_order_relaxed);
+  }
+
+  bool Unit::HoldsClientPoseHandles() const noexcept
+  {
+    if (POSE_KeepClientHandles()) {
+      return true; // the game's own client: the actor's flag is not needed at all
+    }
+    if (!sim_PoseLaneMirror) {
+      return POSE_HoldClientHandles(*AniActor);
+    }
+    if (sim_SyncUnitDeltaCheck && mPoseInBinaryLane != AniActor->mPoseInBinaryLane) {
+      static std::uint32_t sMismatches = 0u;
+      if (++sMismatches <= 50u) {
+        gpg::Warnf(
+          "POSELANE mismatch: unit 0x%08x copy %d actor %d",
+          static_cast<unsigned>(id_),
+          mPoseInBinaryLane ? 1 : 0,
+          AniActor->mPoseInBinaryLane ? 1 : 0
+        );
+      }
+    }
+    return mPoseInBinaryLane;
+  }
+#endif
+
   /**
    * Address: 0x00720F70 (FUN_00720F70, Moho::COORDS_CanMoveAt)
    *
@@ -317,7 +437,7 @@ namespace
     if (!statItem) {
       return;
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     statItem->AddPrimaryBits(delta);
 #else
     statItem->mPrimaryValueBits += static_cast<std::int32_t>(delta);
@@ -734,6 +854,25 @@ void moho::AssignCreatorWeakRefAndMarkSyncDirty(
 bool Unit::NeedsKillCleanup() const noexcept
 {
   return mNeedsKillCleanup;
+}
+
+void Unit::NoteBeatAccumulated() noexcept
+{
+#if SCFA_ARCH_64BIT
+  if (!mInBeatAccumulated && SimulationRef != nullptr) {
+    mInBeatAccumulated = true;
+    SimulationRef->mBeatAccumulated.push_back(this);
+  }
+#endif
+}
+
+void Unit::NoteKillCleanup() noexcept
+{
+#if SCFA_ARCH_64BIT
+  if (SimulationRef != nullptr) {
+    SimulationRef->mKillCleanupIds.push_back(static_cast<std::uint32_t>(id_));
+  }
+#endif
 }
 
 void Unit::ClearBeatResourceAccumulators() noexcept

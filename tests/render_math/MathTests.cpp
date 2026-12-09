@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // moho/math: the vector, quaternion, box and Wild Magic query helpers, checked against the maths they
 // implement (a rotation keeps lengths, a quaternion and its matrix rotate alike, a point found on a box
 // is on the box). Where a function keeps a retail quirk, the expectation cites the binary.
@@ -6,9 +8,9 @@
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector2f.h"
 #include "moho/math/Vector3f.h"
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "moho/math/Wm3Queries.h"
-#include "moho/math/Wm3Segment3FafExtras.h"
+#include "moho/math/Wm3Segment3ScfaExtras.h"
 
 #include <gtest/gtest.h>
 

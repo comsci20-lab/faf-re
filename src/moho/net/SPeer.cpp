@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "SPeer.h"
 
 #include <charconv>
 
 #include "CMessageStream.h"
-#include "ELobbyMsg.h"
+#include "MatchLobbyMsg.h"
 #include "gpg/core/utils/Logging.h"
 #include "INetConnection.h"
 #include "lua/LuaObject.h"
@@ -118,7 +120,7 @@ namespace moho
     const auto peerStr = ToString();
     gpg::Logf("LOBBY: sending info on peer %s to %s", peerStr.c_str(), connectionStr.c_str());
 
-    CMessage msg(ELobbyMsg::LOBMSG_NewPeer);
+    CMessage msg(EMatchLobbyMsg::LOBMSG_NewPeer);
     CMessageStream stream(msg, CMessageStream::Access::kReadWrite);
     stream.Write(playerName);
     // 4 bytes (0x007C81CD), the Windows game's u_long. LP64 POSIX's has 8, and a receiver that reads the binary's 4

@@ -3,12 +3,12 @@
 # string.dump and both collectors. Expected values come from the Lua 5.0 reference manual and,
 # where the fork differs, from the retail binary (the tests cite the addresses).
 #
-#   cmake --build --preset clang-x64-release --target faf_lua_tests
+#   cmake --build --preset clang-x64-release --target scfa_lua_tests
 #   ctest --test-dir build/clang-x64-release -L Lua --output-on-failure
 #
 # CoroutineTests.cpp and DamageCallbackStackTests.cpp in this folder are separate executables,
 # registered in tests/CMakeLists.txt.
-add_executable(faf_lua_tests EXCLUDE_FROM_ALL
+add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaTestSupport.cpp
   LuaLanguageTests.cpp
   LuaMetatableTests.cpp
@@ -24,12 +24,16 @@ add_executable(faf_lua_tests EXCLUDE_FROM_ALL
   ScrDebugHooksTests.cpp
   LuaCrashDumpTests.cpp
   LuaLauncherUpdatesTests.cpp
+  LuaLauncherDownloadsTests.cpp
+  LuaPrefsMoveTests.cpp
   ScrImportTests.cpp
   ScrFromLuaTests.cpp
 )
-target_link_libraries(faf_lua_tests PRIVATE faf_engine gtest_main)
-target_compile_definitions(faf_lua_tests PRIVATE
-  "FAF_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/fafengine/modules/lua/ui/launcher/updates.lua\"")
-set_target_properties(faf_lua_tests PROPERTIES FOLDER "Tests/Lua")
-add_test(NAME lua COMMAND faf_lua_tests)
+target_link_libraries(scfa_lua_tests PRIVATE scfa_engine gtest_main)
+target_compile_definitions(scfa_lua_tests PRIVATE
+  "SCFA_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/updates.lua\""
+  "SCFA_LAUNCHER_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher\""
+  "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\"")
+set_target_properties(scfa_lua_tests PROPERTIES FOLDER "Tests/Lua")
+add_test(NAME lua COMMAND scfa_lua_tests)
 set_tests_properties(lua PROPERTIES LABELS "Lua")

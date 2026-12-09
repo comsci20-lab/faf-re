@@ -2,9 +2,9 @@
 # container templates, mostly checked against a std:: container driven by the same seeded
 # operations. Tests named DISABLED_ show a suspected bug; their comments name it.
 #
-#   cmake --build --preset clang-x64-release --target faf_container_tests
+#   cmake --build --preset clang-x64-release --target scfa_container_tests
 #   ctest --test-dir build/clang-x64-release -L Containers
-add_executable(faf_container_tests EXCLUDE_FROM_ALL
+add_executable(scfa_container_tests EXCLUDE_FROM_ALL
   AStarOpenHeapTests.cpp
   FlowFieldGridTests.cpp
   GpgContainerTests.cpp
@@ -20,7 +20,7 @@ add_executable(faf_container_tests EXCLUDE_FROM_ALL
   LegacyVectorTests.cpp
   ThreadSlotTests.cpp
 )
-target_link_libraries(faf_container_tests PRIVATE faf_engine gtest_main)
-set_target_properties(faf_container_tests PROPERTIES FOLDER "Tests/Containers")
-add_test(NAME containers COMMAND faf_container_tests)
+target_link_libraries(scfa_container_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_container_tests PROPERTIES FOLDER "Tests/Containers")
+add_test(NAME containers COMMAND scfa_container_tests)
 set_tests_properties(containers PROPERTIES LABELS "Containers")

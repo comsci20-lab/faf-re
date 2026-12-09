@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CAnimationManipulator.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -336,8 +339,10 @@ namespace moho
     Unit* const unit = SCR_FromLua_Unit(unitObject);
     const bool bindGoalUnit = argumentCount > 1 ? LuaPlus::LuaStackObject(state, 2).GetBoolean() : false;
 
-    CAnimationManipulator* const manipulator =
-      new CAnimationManipulator(unit->SimulationRef, unit->AniActor, bindGoalUnit ? unit : nullptr);
+    CAnimationManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+      const SUnitPartScope partScope(unit);
+      return new CAnimationManipulator(unit->SimulationRef, unit->AniActor, bindGoalUnit ? unit : nullptr);
+    }();
     manipulator->mLuaObj.PushStack(state);
     return 1;
   }
@@ -1176,6 +1181,170 @@ namespace moho
     return gpg::MakeTypedRef(this, gpg::CachedLookup<moho::CAnimationManipulator>(moho::CAnimationManipulator::sType));
   }
 
+  namespace
+  {
+    /**
+     * 0x0063FE34..0x006400A4 of `ManipulatorUpdate` without the store to +0xA8: the animation time this tick's
+     * update leaves. Its own function (engine refactor) so that `IsPoseSteady` predicts it with the same
+     * instructions.
+     */
+    [[nodiscard]] float AdvancedAnimationTime(
+      const CAnimationManipulator& manipulator,
+      const AnimationClipHeader& clip
+    )
+    {
+      float animationTime = manipulator.mAnimationTime;
+
+      // 0x0063FE34..0x0063FEF7: a directional animation runs backwards while the
+      // goal unit moves against its own facing.
+      float rate = manipulator.mRate;
+      if (manipulator.mDirectionalAnim) {
+        Unit* const unit = manipulator.mGoal.GetObjectPtr();
+        // Engine addition (sim_ParallelPose): inside a queued pose job, the inputs copied at queue time.
+        const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
+        const Wm3::Quatf& q = jobInputs != nullptr ? jobInputs->mTransformOrient : unit->GetTransform().orient_;
+        const Wm3::Vec3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
+        const float forwardX = 2.0f * (q.x * q.z + q.w * q.y);
+        const float forwardY = 2.0f * (q.y * q.z - q.w * q.x);
+        const float forwardZ = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
+        // 0x0063FEC4..0x0063FEE8 sums the dot product as (y + z) + x.
+        if (0.0f > (((velocity.y * forwardY) + (velocity.z * forwardZ)) + (velocity.x * forwardX))) {
+          rate = -manipulator.mRate;
+        }
+      }
+
+      // 0x0063FEF7..0x0063FFC5: advance by rate * 0.1 per tick; with a goal unit
+      // attached the step is scaled by its speed over the blueprint's MaxSpeed
+      // (times ten), floored at 0.25 while the unit is turning.
+      if (!manipulator.mIgnoreMotionScaling) {
+        Unit* const unit = manipulator.mGoal.GetObjectPtr();
+        if (unit == nullptr) {
+          animationTime += rate * 0.1f;
+        } else {
+          // Engine addition (sim_ParallelPose): inside a queued pose job, the inputs copied at queue time.
+          const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
+          const Wm3::Vec3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
+          const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
+          const float speedFraction = speed / unit->GetBlueprint()->Physics.MaxSpeed;
+          const Wm3::Quatf& orientation =
+            jobInputs != nullptr ? jobInputs->mCurOrient : unit->mVarDat.mCurTransform.orient_;
+          const Wm3::Quatf& prevOrientation =
+            jobInputs != nullptr ? jobInputs->mLastOrient : unit->mVarDat.mLastTransform.orient_;
+          // 0x0063FFDE: `0x004F0B40` is a 16-byte memcmp, so this is bitwise
+          // inequality (a -0/+0 lane flip counts as turning), which is exactly
+          // Wm3 `Quaternion::operator==`.
+          const bool turning = !(orientation == prevOrientation);
+          float motionScale = speedFraction * 10.0f;
+          // 0x0063FFF5 `comiss scale, 0.25; jbe`: `scale > 0.25 ? scale : 0.25`.
+          if (turning && !(motionScale > 0.25f)) {
+            motionScale = 0.25f;
+          }
+          animationTime += (motionScale * rate) * 0.1f;
+        }
+      }
+
+      const float duration = clip.mDurationSeconds;
+      if (manipulator.mLooping) {
+        animationTime = duration != 0.0f ? WrapPositiveModulo(animationTime, duration) : 0.0f;
+      } else {
+        float clamped = std::min(duration, animationTime);
+        if (clamped < 0.0f) {
+          clamped = 0.0f;
+        }
+        animationTime = clamped;
+      }
+      return animationTime;
+    }
+
+    /// `UpdateTriggeredState` (0x0063FB10) without the signal: whether the clip is done at `animationTime`.
+    [[nodiscard]] bool ShouldSignalAt(
+      const CAnimationManipulator& manipulator,
+      const float animationTime
+    )
+    {
+      const float duration = manipulator.GetAnimationDuration();
+      const bool missingAnimation = !manipulator.mAnimationRef;
+      const bool zeroRate = (manipulator.mRate == 0.0f);
+      const bool reachedStart = (manipulator.mRate < 0.0f) && (animationTime == 0.0f);
+      const bool reachedEnd = (manipulator.mRate > 0.0f) && (animationTime == duration);
+      return missingAnimation || zeroRate || (!manipulator.mLooping && (reachedStart || reachedEnd));
+    }
+
+    /// 0x006400C4..0x006400F4: the clip position, in frames, of `animationTime`.
+    [[nodiscard]] float FramePositionAt(
+      const AnimationClipHeader& clip,
+      const float animationTime
+    )
+    {
+      return (static_cast<float>(clip.mFrameCount - 1u) / clip.mDurationSeconds) * animationTime;
+    }
+
+#if SCFA_ARCH_64BIT
+    [[nodiscard]] bool SameFloatBits(
+      const float lhs,
+      const float rhs
+    ) noexcept
+    {
+      return std::bit_cast<std::uint32_t>(lhs) == std::bit_cast<std::uint32_t>(rhs);
+    }
+#endif
+  } // namespace
+
+  std::uint8_t CAnimationManipulator::PoseWriteKindOfLastUpdate() const
+  {
+    // The update returns before the bone loop without a clip (0x0063FDEA, 0x0063FDF7) and when it has just
+    // signalled with DisableOnSignal set (0x006400B7); mTriggered holds what it signalled.
+    const RScaResource* const resource = mAnimationRef.get();
+    if (resource == nullptr || ScaClipHeader(*resource)->mFrameCount == 0u || (mTriggered && mDisableOnSignal)) {
+      return kPoseWriteNone;
+    }
+    return kPoseWriteKeys;
+  }
+
+#if SCFA_ARCH_64BIT
+  /**
+   * Engine addition (sim_PoseSteadySkip), not in the binary. The update (0x0063FDD0) writes the time (+0xA8),
+   * the signal (0x0063FB10: mTriggered, and the waiters it wakes when set), the frame-changed flag (+0xB1) and
+   * the last frame position (+0xAC), and blends the clip's keys at that time into the watched bones (relative
+   * to what they hold, or over them with OverwriteMode). It holds when all of those would be written as they
+   * are, and the bones would get the keys of the last update: no setter ran since (they mark the write kind
+   * unknown) and the update would take the same path.
+   */
+  bool CAnimationManipulator::IsPoseSteady() const
+  {
+    const std::uint8_t lastKind = mPoseWriteKind;
+    if (lastKind == kPoseWriteUnknown) {
+      return false;
+    }
+    const RScaResource* const resource = mAnimationRef.get();
+    if (resource == nullptr) {
+      return lastKind == kPoseWriteNone;
+    }
+    const AnimationClipHeader* const clip = ScaClipHeader(*resource);
+    if (clip->mFrameCount == 0u) {
+      return lastKind == kPoseWriteNone;
+    }
+
+    const float animationTime = AdvancedAnimationTime(*this, *clip);
+    if (!SameFloatBits(animationTime, mAnimationTime)) {
+      return false;
+    }
+    const bool signal = ShouldSignalAt(*this, animationTime);
+    if (signal != mTriggered || (signal && mWaitLinks.mNext != &mWaitLinks)) {
+      return false;
+    }
+    if (signal && mDisableOnSignal) {
+      return lastKind == kPoseWriteNone;
+    }
+    if (lastKind != kPoseWriteKeys) {
+      return false;
+    }
+    const float framePosition = FramePositionAt(*clip, animationTime);
+    const bool frameChanged = framePosition != mLastFramePosition;
+    return frameChanged == mFrameChanged && SameFloatBits(framePosition, mLastFramePosition);
+  }
+#endif
+
   /**
    * Address: 0x0063FDD0 (FUN_0063FDD0, CAnimationManipulator::ManipulatorUpdate)
    */
@@ -1190,64 +1359,8 @@ namespace moho
       return false;
     }
 
-    // 0x0063FE34..0x0063FEF7: a directional animation runs backwards while the
-    // goal unit moves against its own facing.
-    float rate = mRate;
-    if (mDirectionalAnim) {
-      Unit* const unit = mGoal.GetObjectPtr();
-      // Engine addition (sim_ParallelPose): inside a queued pose job, the inputs copied at queue time.
-      const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
-      const Wm3::Quatf& q = jobInputs != nullptr ? jobInputs->mTransformOrient : unit->GetTransform().orient_;
-      const Wm3::Vec3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
-      const float forwardX = 2.0f * (q.x * q.z + q.w * q.y);
-      const float forwardY = 2.0f * (q.y * q.z - q.w * q.x);
-      const float forwardZ = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
-      // 0x0063FEC4..0x0063FEE8 sums the dot product as (y + z) + x.
-      if (0.0f > (((velocity.y * forwardY) + (velocity.z * forwardZ)) + (velocity.x * forwardX))) {
-        rate = -mRate;
-      }
-    }
-
-    // 0x0063FEF7..0x0063FFC5: advance by rate * 0.1 per tick; with a goal unit
-    // attached the step is scaled by its speed over the blueprint's MaxSpeed
-    // (times ten), floored at 0.25 while the unit is turning.
-    if (!mIgnoreMotionScaling) {
-      Unit* const unit = mGoal.GetObjectPtr();
-      if (unit == nullptr) {
-        mAnimationTime += rate * 0.1f;
-      } else {
-        // Engine addition (sim_ParallelPose): inside a queued pose job, the inputs copied at queue time.
-        const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
-        const Wm3::Vec3f velocity = jobInputs != nullptr ? jobInputs->mVelocity : unit->GetVelocity();
-        const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
-        const float speedFraction = speed / unit->GetBlueprint()->Physics.MaxSpeed;
-        const Wm3::Quatf& orientation =
-          jobInputs != nullptr ? jobInputs->mCurOrient : unit->mVarDat.mCurTransform.orient_;
-        const Wm3::Quatf& prevOrientation =
-          jobInputs != nullptr ? jobInputs->mLastOrient : unit->mVarDat.mLastTransform.orient_;
-        // 0x0063FFDE: `0x004F0B40` is a 16-byte memcmp, so this is bitwise
-        // inequality (a -0/+0 lane flip counts as turning), which is exactly
-        // Wm3 `Quaternion::operator==`.
-        const bool turning = !(orientation == prevOrientation);
-        float motionScale = speedFraction * 10.0f;
-        // 0x0063FFF5 `comiss scale, 0.25; jbe`: `scale > 0.25 ? scale : 0.25`.
-        if (turning && !(motionScale > 0.25f)) {
-          motionScale = 0.25f;
-        }
-        mAnimationTime += (motionScale * rate) * 0.1f;
-      }
-    }
-
+    mAnimationTime = AdvancedAnimationTime(*this, *clip); // 0x0063FE34..0x006400A4
     const float duration = clip->mDurationSeconds;
-    if (mLooping) {
-      mAnimationTime = duration != 0.0f ? WrapPositiveModulo(mAnimationTime, duration) : 0.0f;
-    } else {
-      float clamped = std::min(duration, mAnimationTime);
-      if (clamped < 0.0f) {
-        clamped = 0.0f;
-      }
-      mAnimationTime = clamped;
-    }
 
     bool result = UpdateTriggeredState();
     if (result && mDisableOnSignal) {
@@ -1257,7 +1370,7 @@ namespace moho
     // 0x00640006..0x0064035B: pick the two frames around the current time and
     // blend every watched, unmasked bone into the owner's pose.
     const std::uint32_t frameCount = clip->mFrameCount;
-    const float framePosition = (static_cast<float>(frameCount - 1u) / duration) * mAnimationTime;
+    const float framePosition = FramePositionAt(*clip, mAnimationTime);
     std::int32_t frameIndex = 0;
     if (duration != 0.0f) {
       const float rounded = std::nearbyint(framePosition);
@@ -1362,6 +1475,7 @@ namespace moho
     }
 
     mAnimationTime = clip->mDurationSeconds * normalized;
+    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
     // Seeking changes playback position only. The original publishes the
     // completion event on a subsequent update, not from this setter.
   }
@@ -1388,6 +1502,7 @@ namespace moho
       const float capped = (duration > timeSeconds) ? timeSeconds : duration;
       mAnimationTime = (0.0f > capped) ? 0.0f : capped;
     }
+    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
 
     // Preserve the pending event until the next animation update.
   }
@@ -1397,12 +1512,7 @@ namespace moho
    */
   bool CAnimationManipulator::UpdateTriggeredState()
   {
-    const float duration = GetAnimationDuration();
-    const bool missingAnimation = !mAnimationRef;
-    const bool zeroRate = (mRate == 0.0f);
-    const bool reachedStart = (mRate < 0.0f) && (mAnimationTime == 0.0f);
-    const bool reachedEnd = (mRate > 0.0f) && (mAnimationTime == duration);
-    const bool shouldSignal = missingAnimation || zeroRate || (!mLooping && (reachedStart || reachedEnd));
+    const bool shouldSignal = ShouldSignalAt(*this, mAnimationTime);
 
     // Publish through the task-event, not by writing `mTriggered`: 0x0063FB10
     // reaches `CTaskEvent::EventSetSignaled` on both of its exits (0x0063FB45
@@ -1444,6 +1554,7 @@ namespace moho
     mAnimationTime = 0.0f;
     mLastFramePosition = -1.0f;
     mLooping = looping;
+    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
     UpdateTriggeredState();
   }
 
@@ -1468,6 +1579,7 @@ namespace moho
     }
 
     mBoneMask.SetBit(static_cast<std::uint32_t>(boneIndex), enabled);
+    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
 
     if (!includeDescendants) {
       return;
@@ -1536,6 +1648,7 @@ namespace moho
   ) noexcept
   {
     mOverwriteMode = enabled;
+    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
   }
 
   /**
@@ -1549,6 +1662,7 @@ namespace moho
   ) noexcept
   {
     mDisableOnSignal = enabled;
+    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
   }
 
   /**
@@ -1569,6 +1683,7 @@ namespace moho
   )
   {
     mBoneMask.Resize(boneCount, true);
+    ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
   }
 
   /**

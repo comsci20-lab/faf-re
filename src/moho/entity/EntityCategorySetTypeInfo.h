@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -46,7 +48,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(BVSetRType<const RBlueprint*, EntityCategoryHelper>) == 0x64,
     "BVSetRType<const RBlueprint*,EntityCategoryHelper> size must be 0x64"
   );

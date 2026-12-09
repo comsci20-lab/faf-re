@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/misc/ID3DDeviceResources.h"
 
 #include <cstdint>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The particle editor's own 3D view: the effect alone, in empty space or over a plain ground with a grid, seen from
@@ -103,4 +105,4 @@ namespace faf::editor
     moho::ID3DDeviceResources::RenderTargetHandle mRetired;
     moho::ID3DDeviceResources::DepthStencilHandle mRetiredDepth;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,4 +1,6 @@
-// Shared helpers for faf_core_tests: a temporary folder each test removes, and byte patterns tests build
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Shared helpers for scfa_core_tests: a temporary folder each test removes, and byte patterns tests build
 // their inputs from. Nothing here reads files the test didn't write itself.
 #pragma once
 
@@ -8,7 +10,7 @@
 #include <string>
 #include <system_error>
 
-namespace faf_core_tests
+namespace scfa_core_tests
 {
   /** A folder under the system temp folder, created here and removed with everything in it on destruction. */
   class TempDir
@@ -45,4 +47,4 @@ namespace faf_core_tests
 
   /** Lowercase hex of `size` bytes. */
   [[nodiscard]] std::string ToHex(const void* data, std::size_t size);
-} // namespace faf_core_tests
+} // namespace scfa_core_tests

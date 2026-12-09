@@ -27,7 +27,7 @@ DiplomacyAnnouncement	Everyone	hand	0
 EndDemo	Everyone	hand	0
 EndGameMovie	Everyone	hand	0
 EnforceRating	Everyone	generated	8
-EnhanceMessage	Observers	unclassified	10	no generic route explains it (focus-dependent on 738 beats)
+EnhanceMessage	ArmyEntries	special	0
 EnhanceRestrict	Everyone	hand	0
 Events	Everyone	generated	8
 FloatingEntityText	Everyone	hand	0

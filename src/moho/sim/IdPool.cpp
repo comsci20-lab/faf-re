@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/IdPool.h"
 #include "moho/sim/SimArchiveMode.h"
 
@@ -48,8 +50,8 @@ namespace
     std::uint32_t mReserved04;
     moho::IdPool mPayload; // +0x08
   };
-  FAF_LAYOUT_ASSERT(offsetof(IdPoolMapLaneCopy, mKey) == 0x00, "IdPoolMapLaneCopy::mKey offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(IdPoolMapLaneCopy, mPayload) == 0x08, "IdPoolMapLaneCopy::mPayload offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(IdPoolMapLaneCopy, mKey) == 0x00, "IdPoolMapLaneCopy::mKey offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(IdPoolMapLaneCopy, mPayload) == 0x08, "IdPoolMapLaneCopy::mPayload offset must be 0x08");
 
 } // namespace
 

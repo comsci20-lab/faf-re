@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SimLuaPrivate.h"
 
 namespace
@@ -2099,7 +2101,7 @@ int moho::cfunc_GetFocusArmySimL(
 
   Sim* const sim = ResolveGlobalSim(state->m_state);
   int focusArmy = sim->mSyncFilter.focusArmy;
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   if (sSyncRouting != nullptr) {
     focusArmy = sSyncRouting->FocusForLua();
   }

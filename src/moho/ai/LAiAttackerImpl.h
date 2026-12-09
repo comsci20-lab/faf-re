@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -21,6 +25,10 @@ namespace moho
   class MOHO_CLANG_EMPTY_BASE_LAYOUT LAiAttackerImpl : public CTask, public InstanceCounter<LAiAttackerImpl>
   {
   public:
+    SCFA_TYPE_POOLED(
+      LAiAttackerImpl
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * What it does:
      * Saves this object's members. Inlined into `gpg::SerSaveLoadHelper<LAiAttackerImpl>::Serialize` 0x005D61D0.
@@ -64,10 +72,11 @@ namespace moho
     int Execute() override;
 
   public:
+    SCFA_PACKED_PLACE(CAiAttackerImpl* cImpl); // +0x1C
     std::uint32_t mReserved18; // +0x18
-    CAiAttackerImpl* cImpl;    // +0x1C
+    SCFA_RETAIL_PLACE(CAiAttackerImpl* cImpl); // +0x1C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(LAiAttackerImpl, cImpl) == 0x1C, "LAiAttackerImpl::cImpl offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(sizeof(LAiAttackerImpl) == 0x20, "LAiAttackerImpl size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(LAiAttackerImpl, cImpl) == 0x1C, "LAiAttackerImpl::cImpl offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(LAiAttackerImpl) == 0x20, "LAiAttackerImpl size must be 0x20");
 } // namespace moho

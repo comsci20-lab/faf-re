@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issues #255, #407, #415): the code behind the application shell's headers
 // (Shell.h): the event table search and the handler chain, the mouse button tests and the key code
 // conversions of the window library the retail binary linked, and the delivery of the window

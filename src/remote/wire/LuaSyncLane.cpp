@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/LuaSyncLane.h"
 
 // Engine addition, server mode: see LuaSyncLane.h.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   bool EncodeLuaSyncLane(
     const std::span<const std::uint8_t> table,
@@ -60,4 +62,4 @@ namespace faf::remote::wire
     }
     return reader.Ok();
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

@@ -1,5 +1,5 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a skeleton for reverse-engineering; adjust as needed.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -107,24 +107,24 @@ namespace gpg
       void* mappedData_ = nullptr;            // +0x24
     };
 
-    FAF_LAYOUT_ASSERT(offsetof(IndexBufferD3D10, context_) == 0x04, "IndexBufferD3D10::context_ offset must be 0x04");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(offsetof(IndexBufferD3D10, context_) == 0x04, "IndexBufferD3D10::context_ offset must be 0x04");
+    SCFA_LAYOUT_ASSERT(
       offsetof(IndexBufferD3D10, nativeBuffer_) == 0x14,
       "IndexBufferD3D10::nativeBuffer_ offset must be 0x14"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(IndexBufferD3D10, stagingBuffer_) == 0x18,
       "IndexBufferD3D10::stagingBuffer_ offset must be 0x18"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(IndexBufferD3D10, nativeDevice_) == 0x1C,
       "IndexBufferD3D10::nativeDevice_ offset must be 0x1C"
     );
-    FAF_LAYOUT_ASSERT(offsetof(IndexBufferD3D10, locked_) == 0x20, "IndexBufferD3D10::locked_ offset must be 0x20");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(offsetof(IndexBufferD3D10, locked_) == 0x20, "IndexBufferD3D10::locked_ offset must be 0x20");
+    SCFA_LAYOUT_ASSERT(
       offsetof(IndexBufferD3D10, mappedData_) == 0x24,
       "IndexBufferD3D10::mappedData_ offset must be 0x24"
     );
-    FAF_LAYOUT_ASSERT(sizeof(IndexBufferD3D10) == 0x28, "IndexBufferD3D10 size must be 0x28");
+    SCFA_LAYOUT_ASSERT(sizeof(IndexBufferD3D10) == 0x28, "IndexBufferD3D10 size must be 0x28");
   } // namespace gal
 } // namespace gpg

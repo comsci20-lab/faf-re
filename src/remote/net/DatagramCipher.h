@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -14,7 +16,7 @@
 // key, a channel never reuses a sequence, and the handshake makes new keys per session.
 // Replays are refused after authentication by the receive window (Datagram.h).
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   inline constexpr std::size_t kKeySize = 32;
   inline constexpr std::size_t kTagSize = 16;
@@ -51,4 +53,4 @@ namespace faf::remote::net
 
   /** Overwrites key material so it does not linger in freed memory. */
   void WipeKey(ChannelKey& key) noexcept;
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // the erosion suite, see EdErosion.h.
 //
 // Determinism: the grid solver is double buffered and gather style (every output sample is computed from the state at
@@ -20,7 +22,7 @@
 #include <queue>
 #include <string>
 
-namespace faf::editor::field::erosion
+namespace scfa::editor::field::erosion
 {
   namespace
   {
@@ -2818,4 +2820,4 @@ namespace faf::editor::field::erosion
     (void)words;
     return false;
   }
-} // namespace faf::editor::field::erosion
+} // namespace scfa::editor::field::erosion

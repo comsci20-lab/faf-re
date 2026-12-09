@@ -1,7 +1,7 @@
 import sys, re, os, statistics as st
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/perf_audit
 import perf_parse as pp
-L = os.environ.get('FAF_LOGS', 'C:/ProgramData/FAForever/logs').replace(chr(92), '/') + '/'
+L = os.environ.get('SCFA_LOGS', 'C:/ProgramData/FAForever/logs').replace(chr(92), '/') + '/'
 tag = sys.argv[1]; reps = int(sys.argv[2]); labels = sys.argv[3].split(',')
 for label in labels:
     print('#### ', label)

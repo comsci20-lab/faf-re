@@ -18,7 +18,7 @@ TAG = "2026.11.017"
 
 def program(version, describe=None, resource=None, numbers=None):
     """Bytes of a game program as far as the check reads them: label, git description, version resource."""
-    return (b"MZ\0\0" + b"FAF-RE, Draiget & contributors, build " + version.encode() + b" x64\0" +
+    return (b"MZ\0\0" + b"scfa-re, Draiget & contributors, build " + version.encode() + b" x64\0" +
             (describe or version).encode() + b"\0" + b"-dirty\0" +  # the engine's own text, not part of a version
             struct.pack("<II8H", 0xFEEF04BD, 0x00010000, *(order(numbers or (2026, 11, 17, 0)) * 2)) +
             "ProductVersion".encode("utf-16-le") + b"\0\0\0\0" + (resource or version).encode("utf-16-le") + b"\0\0\0")

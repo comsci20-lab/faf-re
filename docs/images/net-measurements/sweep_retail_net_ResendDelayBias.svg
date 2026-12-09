@@ -1,0 +1,66 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='340' viewBox='0 0 760 340' role='img' aria-label='FAF retail: net_ResendDelayBias'>
+<rect width='760' height='340' rx='8' fill='#fcfcfb'/>
+<text x='16' y='26' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='15' font-weight='600' fill='#0b0b0b'>FAF retail: net_ResendDelayBias</text>
+<text x='16' y='45' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='12' fill='#52514e'>solid: bench; dashed: the model; one line per network</text>
+<line x1='64' x2='736' y1='288.0' y2='288.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='292.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0</text>
+<line x1='64' x2='736' y1='237.5' y2='237.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='241.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>500</text>
+<line x1='64' x2='736' y1='187.0' y2='187.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='191.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,000</text>
+<line x1='64' x2='736' y1='136.5' y2='136.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='140.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,500</text>
+<line x1='64' x2='736' y1='86.0' y2='86.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='90.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>2,000</text>
+<text x='14' y='187.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle' transform='rotate(-90 14 187.0)'>delay after a click needed (order delay + 50) (ms)</text>
+<text x='400.0' y='330' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>net_ResendDelayBias</text>
+<line x1='64' x2='736' y1='288' y2='288' stroke='#b9b8b2' stroke-width='1'/>
+<text x='64.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>0</text>
+<text x='198.4' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>10</text>
+<text x='332.8' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>20</text>
+<text x='467.2' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>30</text>
+<text x='601.6' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>40</text>
+<text x='736.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>50</text>
+<path d='M64.0,265.3 L400.0,262.8 L736.0,260.2' fill='none' stroke='#2a78d6' stroke-width='2' stroke-linejoin='round'/>
+<circle cx='64.0' cy='265.3' r='5' fill='#2a78d6' stroke='#2a78d6' stroke-width='2'><title>typical: 0, 225</title></circle>
+<circle cx='400.0' cy='262.8' r='5' fill='#2a78d6' stroke='#2a78d6' stroke-width='2'><title>typical: 25, 250</title></circle>
+<circle cx='736.0' cy='260.2' r='5' fill='#2a78d6' stroke='#2a78d6' stroke-width='2'><title>typical: 50, 275</title></circle>
+<path d='M64.0,265.3 L400.0,262.8 L736.0,260.2' fill='none' stroke='#2a78d6' stroke-width='2' stroke-linejoin='round' stroke-dasharray='5 3'/>
+<circle cx='64.0' cy='265.3' r='5' fill='#fcfcfb' stroke='#2a78d6' stroke-width='2'><title>typical (model): 0, 225</title></circle>
+<circle cx='400.0' cy='262.8' r='5' fill='#fcfcfb' stroke='#2a78d6' stroke-width='2'><title>typical (model): 25, 250</title></circle>
+<circle cx='736.0' cy='260.2' r='5' fill='#fcfcfb' stroke='#2a78d6' stroke-width='2'><title>typical (model): 50, 275</title></circle>
+<path d='M64.0,250.1 L400.0,242.6 L736.0,237.5' fill='none' stroke='#eb6834' stroke-width='2' stroke-linejoin='round'/>
+<circle cx='64.0' cy='250.1' r='5' fill='#eb6834' stroke='#eb6834' stroke-width='2'><title>wifi: 0, 375</title></circle>
+<circle cx='400.0' cy='242.6' r='5' fill='#eb6834' stroke='#eb6834' stroke-width='2'><title>wifi: 25, 450</title></circle>
+<circle cx='736.0' cy='237.5' r='5' fill='#eb6834' stroke='#eb6834' stroke-width='2'><title>wifi: 50, 500</title></circle>
+<path d='M64.0,222.3 L400.0,214.8 L736.0,194.6' fill='none' stroke='#eb6834' stroke-width='2' stroke-linejoin='round' stroke-dasharray='5 3'/>
+<circle cx='64.0' cy='222.3' r='5' fill='#fcfcfb' stroke='#eb6834' stroke-width='2'><title>wifi (model): 0, 650</title></circle>
+<circle cx='400.0' cy='214.8' r='5' fill='#fcfcfb' stroke='#eb6834' stroke-width='2'><title>wifi (model): 25, 725</title></circle>
+<circle cx='736.0' cy='194.6' r='5' fill='#fcfcfb' stroke='#eb6834' stroke-width='2'><title>wifi (model): 50, 925</title></circle>
+<path d='M64.0,156.7 L400.0,144.1 L736.0,202.2' fill='none' stroke='#1baf7a' stroke-width='2' stroke-linejoin='round'/>
+<circle cx='64.0' cy='156.7' r='5' fill='#1baf7a' stroke='#1baf7a' stroke-width='2'><title>bad: 0, 1,300</title></circle>
+<circle cx='400.0' cy='144.1' r='5' fill='#1baf7a' stroke='#1baf7a' stroke-width='2'><title>bad: 25, 1,425</title></circle>
+<circle cx='736.0' cy='202.2' r='5' fill='#1baf7a' stroke='#1baf7a' stroke-width='2'><title>bad: 50, 850</title></circle>
+<path d='M64.0,212.2 L400.0,207.2 L736.0,194.6' fill='none' stroke='#1baf7a' stroke-width='2' stroke-linejoin='round' stroke-dasharray='5 3'/>
+<circle cx='64.0' cy='212.2' r='5' fill='#fcfcfb' stroke='#1baf7a' stroke-width='2'><title>bad (model): 0, 750</title></circle>
+<circle cx='400.0' cy='207.2' r='5' fill='#fcfcfb' stroke='#1baf7a' stroke-width='2'><title>bad (model): 25, 800</title></circle>
+<circle cx='736.0' cy='194.6' r='5' fill='#fcfcfb' stroke='#1baf7a' stroke-width='2'><title>bad (model): 50, 925</title></circle>
+<path d='M64.0,164.3 L400.0,161.8 L736.0,154.2' fill='none' stroke='#eda100' stroke-width='2' stroke-linejoin='round'/>
+<circle cx='64.0' cy='164.3' r='5' fill='#eda100' stroke='#eda100' stroke-width='2'><title>worst: 0, 1,225</title></circle>
+<circle cx='400.0' cy='161.8' r='5' fill='#eda100' stroke='#eda100' stroke-width='2'><title>worst: 25, 1,250</title></circle>
+<circle cx='736.0' cy='154.2' r='5' fill='#eda100' stroke='#eda100' stroke-width='2'><title>worst: 50, 1,325</title></circle>
+<line x1='64' x2='80' y1='66' y2='66' stroke='#2a78d6' stroke-width='3'/>
+<text x='85' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>typical</text>
+<line x1='149.2' x2='165.2' y1='66' y2='66' stroke='#2a78d6' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='170.2' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>typical (model)</text>
+<line x1='287.2' x2='303.2' y1='66' y2='66' stroke='#eb6834' stroke-width='3'/>
+<text x='308.2' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>wifi</text>
+<line x1='352.6' x2='368.6' y1='66' y2='66' stroke='#eb6834' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='373.6' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>wifi (model)</text>
+<line x1='470.8' x2='486.8' y1='66' y2='66' stroke='#1baf7a' stroke-width='3'/>
+<text x='491.8' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>bad</text>
+<line x1='529.6' x2='545.6' y1='66' y2='66' stroke='#1baf7a' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='550.6' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>bad (model)</text>
+<line x1='641.2' x2='657.2' y1='66' y2='66' stroke='#eda100' stroke-width='3'/>
+<text x='662.2' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>worst</text>
+</svg>

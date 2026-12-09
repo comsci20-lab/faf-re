@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +9,7 @@
 
 #include "editor/doc/EdSaveFile.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A marker type the Markers tool places: its `type`, name and the properties the game's own saves give it. */
   struct MarkerType
@@ -178,4 +180,4 @@ namespace faf::editor
 
   /** The nearest marker of `type` within `reach` of (x, z), or -1. */
   int MarkerNear(const std::vector<SaveEntry>& markers, const std::string& type, float x, float z, float reach);
-} // namespace faf::editor
+} // namespace scfa::editor

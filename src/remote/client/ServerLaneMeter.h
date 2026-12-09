@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -12,7 +14,7 @@
 // as it takes it (its thread); the panel reads a snapshot (the render thread). Header only: the panel's library
 // needs no link to the client's.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   enum class EServerLane : std::uint8_t
   {
@@ -221,4 +223,4 @@ namespace faf::remote::client
     std::uint64_t mEffectsSkipped = 0;
     SServerInterpSnapshot mInterp;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

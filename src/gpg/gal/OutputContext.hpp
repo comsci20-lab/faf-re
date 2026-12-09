@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -93,9 +95,9 @@ namespace gpg::gal
   /** Destroys and frees what `NewOutputContexts(count)` returned, with the same `count`. Null does nothing. */
   void DeleteOutputContexts(OutputContext* contexts, std::uint32_t count) noexcept;
 
-  FAF_LAYOUT_ASSERT(offsetof(OutputContext, cubeTarget) == 0x04, "OutputContext::cubeTarget offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(OutputContext, face) == 0x0C, "OutputContext::face offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(OutputContext, surface) == 0x10, "OutputContext::surface offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(OutputContext, depthStencil) == 0x18, "OutputContext::depthStencil offset must be 0x18");
-  FAF_LAYOUT_ASSERT(sizeof(OutputContext) == 0x20, "OutputContext size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(OutputContext, cubeTarget) == 0x04, "OutputContext::cubeTarget offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(OutputContext, face) == 0x0C, "OutputContext::face offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(OutputContext, surface) == 0x10, "OutputContext::surface offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(OutputContext, depthStencil) == 0x18, "OutputContext::depthStencil offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(OutputContext) == 0x20, "OutputContext size must be 0x20");
 } // namespace gpg::gal

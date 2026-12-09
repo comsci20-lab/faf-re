@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -26,9 +28,9 @@ namespace moho
     std::int32_t mRefCount; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ThreadSafeCountedObject, mRefCount) == 0x04,
     "ThreadSafeCountedObject::mRefCount offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(sizeof(ThreadSafeCountedObject) == 0x08, "ThreadSafeCountedObject size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(ThreadSafeCountedObject) == 0x08, "ThreadSafeCountedObject size must be 0x08");
 } // namespace moho

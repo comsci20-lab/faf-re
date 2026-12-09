@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Script Editor's debugger's rules (src/editor/EdDebugRules.cpp): which chunk is which file, and where a step
 // stops.
 
@@ -5,9 +7,9 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::EdStepMode;
-using faf::editor::ShouldPause;
-using faf::editor::SourceIsFile;
+using scfa::editor::EdStepMode;
+using scfa::editor::ShouldPause;
+using scfa::editor::SourceIsFile;
 
 namespace
 {

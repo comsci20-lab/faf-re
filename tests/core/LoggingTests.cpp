@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg/core/utils/Logging: log targets and their dispatch, scoped thread contexts, the stream target's text layout,
 // the in-memory history, the log-scope depth padding and the microsecond time stamp text. Every message a test
 // sends carries a marker, and the capturing target keeps only those, so engine logging in the same process can't

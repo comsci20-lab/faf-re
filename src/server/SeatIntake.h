@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -28,13 +30,13 @@ namespace moho
   class RRuleGameRules;
 }
 
-namespace faf::remote
+namespace scfa::remote
 {
   class CServerClient;
   class CViewIdMap;
-} // namespace faf::remote
+} // namespace scfa::remote
 
-namespace faf::server
+namespace scfa::server
 {
   class CSeatIntake
   {
@@ -111,4 +113,4 @@ namespace faf::server
     std::uint64_t mRefused = 0;
     std::uint64_t mDropped = 0;
   };
-} // namespace faf::server
+} // namespace scfa::server

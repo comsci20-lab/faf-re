@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -24,8 +26,8 @@ namespace moho
    */
   using CountedPtr_CParticleTexture = CountedPtr<CParticleTexture>;
 
-  FAF_LAYOUT_ASSERT(sizeof(CountedPtr_CParticleTexture) == 0x04, "CountedPtr_CParticleTexture size must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CountedPtr_CParticleTexture) == 0x04, "CountedPtr_CParticleTexture size must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CountedPtr_CParticleTexture, tex) == 0x00,
     "CountedPtr_CParticleTexture::tex offset must be 0x00"
   );
@@ -82,7 +84,7 @@ namespace moho
     static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RCountedPtrType<moho::CParticleTexture>) == 0x68,
     "RCountedPtrType<CParticleTexture> size must be 0x68"
   );

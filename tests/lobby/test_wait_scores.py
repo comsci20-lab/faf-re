@@ -4,7 +4,7 @@ import unittest
 
 from lupa.lua51 import LuaRuntime
 
-SOURCE = Path(__file__).resolve().parents[2] / "data/fafengine/lua/ui/lobby/waitscores.lua"
+SOURCE = Path(__file__).resolve().parents[2] / "data/scfa/lua/ui/lobby/waitscores.lua"
 HEADER = ("game_id,started,last_updated,status,minutes_played,worst_player,worst_wait_percent,"
           "all_players_wait_percent,all_players_total_wait_seconds,all_players_wait_episodes,"
           "all_players_average_wait_ms")

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/UiPrivate.h"
 #include "moho/ui/UserQueueReorder.h"
 #include "moho/unit/core/UserUnit.h"
@@ -12,7 +14,7 @@
 #include "moho/resource/ResourceManager.h"
 #include "moho/serialization/PrefetchHandleBase.h"
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "platform/Window.h"
 #endif
 
@@ -1268,7 +1270,7 @@ static void func_ProcessMouseScrubbing()
     return;
   }
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   int deltaX = 0;
   int deltaY = 0;
   if (!platform::window::GetRelativeMouseDelta(deltaX, deltaY)) {
@@ -3092,6 +3094,10 @@ void moho::CUIWorldView::UpdateSelection(
   resultCursor.mIsDragger = highlightCommandId;
   resultCursor.mMouseScreenPos = mouseScreenPos;
   mWldSession->CursorInfo() = resultCursor;
+
+  // 0x008702A4..0x008702B0: the cursor's engine stats (`Camera_Cursor_Elevation` and the rest), from the
+  // cursor just resolved, hit or not.
+  UIWorldViewUpdateCursorEngineStats(this, resultCursor.mMouseWorldPos);
 }
 namespace
 {
@@ -3363,7 +3369,7 @@ bool moho::CUIWorldView::HandleEvent(
 
   // --- pointer motion (0x00870963) ---------------------------------------
   if (eventData.mEventType == MET_MouseMotion) {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
     // Consume this SDL event's relative motion before the camera handles it, not next frame.
     func_ProcessMouseScrubbing();
 #endif
@@ -3638,7 +3644,7 @@ void moho::CUIWorldView::Frame(
     }
 
     if (!MAUI_KeyIsDown(MKEY_SPACE)) {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
       if (mCameraRotationActive) {
         func_StartMouseScrubbing(false, nullptr);
       }
@@ -3663,13 +3669,13 @@ void moho::CUIWorldView::Frame(
         float panY = 0.0f;
 
         // Captured camera motion must not also pan at a screen edge.
-        if (ui_ScreenEdgeScrollView && (!FAFRE_PLATFORM_POSIX || sMouseIsScrubbing == 0)) {
+        if (ui_ScreenEdgeScrollView && (!SCFA_PLATFORM_POSIX || sMouseIsScrubbing == 0)) {
           gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
           const gpg::gal::Head& head = device->GetDeviceContext()->GetHead(0u);
           // SDL's focus-checked cursor query works in both native window modes.
-          if (FAFRE_PLATFORM_POSIX || head.mWindowed) {
+          if (SCFA_PLATFORM_POSIX || head.mWindowed) {
             POINT cursorPoint{-1, -1};
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
             // The head dimensions are client pixels, and Wayland has no desktop cursor position.
             int cursorX = 0;
             int cursorY = 0;
@@ -4121,7 +4127,7 @@ void CameraDragger::DragMove(
   const moho::SMauiEventData* const eventData
 )
 {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   func_ProcessMouseScrubbing();
 #endif
   if (moho::ui_DisableCursorFixing) {

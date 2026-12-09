@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdThemeStyle.h"
 
 #include <cstring>
@@ -5,7 +7,7 @@
 #include "editor/ui/EdTheme.h"
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<std::string> ApplyTheme(
     const EdTheme& theme,
@@ -159,4 +161,4 @@ namespace faf::editor
     }
     return unknown;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

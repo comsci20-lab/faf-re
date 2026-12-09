@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "CClientBase.h"
@@ -113,5 +115,5 @@ namespace moho
      */
     void Debug() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(CLocalClient) == 0xD8, "CLocalClient size must be 0xD8");
+  SCFA_LAYOUT_ASSERT(sizeof(CLocalClient) == 0xD8, "CLocalClient size must be 0xD8");
 } // namespace moho

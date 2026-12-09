@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/PauseListener.h"
 
 #include <cstddef>
@@ -12,7 +14,7 @@
 
 namespace moho
 {
-  FAF_LAYOUT_ASSERT(sizeof(PauseListener) == 0x10, "PauseListener complete-object size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(PauseListener) == 0x10, "PauseListener complete-object size must be 0x10");
 
   /**
    * Address: 0x00869700 (FUN_00869700)

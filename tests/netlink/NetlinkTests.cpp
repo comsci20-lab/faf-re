@@ -1,7 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // netlink tests (issue #229).
 //
-//   faf_netlink_tests [--bind <local address>] [--datagrams N]
-//   faf_netlink_tests [--bind <local address>] --marker sealed|plain
+//   scfa_netlink_tests [--bind <local address>] [--datagrams N]
+//   scfa_netlink_tests [--bind <local address>] --marker sealed|plain
 //
 // The second form only sends a readable marker over a sealed or a plain lane,
 // for a packet capture (issue #289).
@@ -34,7 +36,7 @@
 
 #include <gtest/gtest.h>
 
-using namespace faf::netlink;
+using namespace scfa::netlink;
 
 namespace
 {
@@ -683,6 +685,95 @@ namespace
     Check(d.connected && d.atB.size() == 1000 && Distinct(d.atB) == 500, "a copy 20 ms later arrives too");
   }
 
+  // Issue #529: the offerer's echo watchdog. The answerer turns no echo around but sends a game datagram every 100 ms
+  // for 13 s: with aliveFromData the link stays up on those datagrams; without it the offerer ends the link after 10 s
+  // without an echo answer, as FAF's Java ICE adapter does.
+  bool EchoWatchdogLost(
+    const std::string& bind,
+    const bool aliveFromData
+  )
+  {
+    Side a;
+    Side b;
+    std::atomic<int> lost{0};
+    auto makeCallbacks = [&lost](Side& self, Side& other, const bool offerer) {
+      LinkCallbacks cb;
+      cb.onSignal = [&other](const CandidatesMessage& m) {
+        other.link->OnSignal(*CandidatesMessageFromJson(ToJson(m)));
+      };
+      cb.onSignalText = [&other](const std::string& json) {
+        other.link->OnSignalText(json);
+      };
+      cb.onData = [&self](const std::uint8_t*, const std::size_t) {
+        std::lock_guard lock(self.mutex);
+        self.received.push_back(0u);
+      };
+      cb.onLog = [&lost, offerer](const std::string& t) {
+        if (offerer && t.contains("connection lost")) {
+          std::println("  watchdog offerer: {}", t);
+          ++lost;
+        }
+      };
+      return cb;
+    };
+    LinkOptions oa;
+    oa.bindAddress = bind;
+    oa.localId = 1;
+    oa.remoteId = 2;
+    oa.offerer = true;
+    oa.aliveFromData = aliveFromData;
+    LinkOptions ob = oa;
+    ob.localId = 2;
+    ob.remoteId = 1;
+    ob.offerer = false;
+    ob.testNoEchoAnswers = true;
+    a.link = std::make_unique<Link>(oa, makeCallbacks(a, b, true));
+    b.link = std::make_unique<Link>(ob, makeCallbacks(b, a, false));
+    std::atomic<bool> stop{false};
+    std::thread ticker([&] {
+      while (!stop) {
+        a.link->Tick();
+        b.link->Tick();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      }
+    });
+    a.link->Start();
+    b.link->Start();
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!(a.link->IsConnected() && b.link->IsConnected()) && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    Check(a.link->IsConnected() && b.link->IsConnected(), "watchdog: the two links connect");
+    std::uint8_t buf[64] = {};
+    deadline = std::chrono::steady_clock::now() + std::chrono::seconds(13);
+    while (std::chrono::steady_clock::now() < deadline && lost.load() == 0) {
+      b.link->Send(buf, sizeof(buf));
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    stop = true;
+    ticker.join();
+    std::size_t got = 0;
+    {
+      std::lock_guard la(a.mutex);
+      got = a.received.size();
+    }
+    std::println(
+      "  watchdog (aliveFromData {}): offerer got {} datagrams, lost the link {} times", aliveFromData, got, lost.load()
+    );
+    Check(got > 0, "watchdog: the answerer's datagrams reach the offerer");
+    a.link->Close();
+    b.link->Close();
+    return lost.load() > 0;
+  }
+
+  void EchoWatchdogTest(
+    const std::string& bind
+  )
+  {
+    Check(!EchoWatchdogLost(bind, true), "watchdog: with aliveFromData the game datagrams keep the link up");
+    Check(EchoWatchdogLost(bind, false), "watchdog: without it the link ends after 10 s without an echo answer");
+  }
+
   // Issue #239: two of our links that both offer WebRTC move game datagrams
   // onto a data channel.
   void WebRtcTest(
@@ -1170,6 +1261,13 @@ TEST(
 )
 {
   DuplicateTest(gBind);
+}
+TEST(
+  Existing_Netlink,
+  EchoWatchdog
+)
+{
+  EchoWatchdogTest(gBind);
 }
 TEST(
   Existing_Netlink,

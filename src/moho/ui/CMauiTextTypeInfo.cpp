@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiTextTypeInfo.h"
 
 #include <cstdlib>
@@ -83,7 +85,7 @@ const char* CMauiTextTypeInfo::GetName() const
  */
 void CMauiTextTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiText) == 0x194, "moho::CMauiText is 0x194 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiText) == 0x194, "moho::CMauiText is 0x194 bytes on x86");
   size_ = sizeof(moho::CMauiText);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

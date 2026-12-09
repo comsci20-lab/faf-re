@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <thread>
@@ -10,7 +12,7 @@ namespace fa
    *
    * It keeps boost's rule for a thread object destroyed while its thread still runs: the thread goes on, detached.
    * `std::thread` would end the program there instead, and the engine deletes running threads on purpose
-   * (`CGpgNetInterface`, `CReplayClient`, `WldSessionInfo` replace their worker, `CNetUDPConnector` starts one it
+   * (`CLauncherLink`, `CReplayClient`, `WldSessionInfo` replace their worker, `CNetUDPConnector` starts one it
    * never joins). Like boost's, an exception that leaves the thread function ends the program.
    */
   class thread

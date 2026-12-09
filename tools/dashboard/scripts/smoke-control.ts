@@ -62,7 +62,7 @@ async function signIn(uid: string): Promise<string> {
   const callback = back.headers.get("location");
   if (callback === null) throw new Error(`the provider answered ${back.status} without a redirect`);
   const done = await fetch(callback, { redirect: "manual" });
-  const cookie = done.headers.getSetCookie().find((line) => line.startsWith("faf_control_session="));
+  const cookie = done.headers.getSetCookie().find((line) => line.startsWith("scfa_control_session="));
   if (cookie === undefined) throw new Error(`the callback answered ${done.status} without a session`);
   return cookie.split(";")[0] ?? "";
 }
@@ -130,7 +130,7 @@ if (organiserUid !== undefined && playerUid !== undefined) {
     check("the player's own line", mine.you?.seat === 1 && ownLine !== "", `seat ${mine.you?.seat}, line ${ownLine.slice(0, 30)}…`);
     check("no other line for the player", lines(mine) === 0 && !mine.can_operate && !mine.can_stop && (mine.host_record ?? null) === null, `${lines(mine)} join lines, can_operate ${mine.can_operate}, host record ${mine.host_record ? "yes" : "no"}`);
     const statusKeys = Object.keys((mine.status?.seats ?? [])[0] ?? {}).sort();
-    check("the player's status is the public part", statusKeys.every((key) => ["uid", "name", "joined", "loaded", "lost", "gone", "away", "ping_ms", "ready", "slot"].includes(key)), statusKeys.join(","));
+    check("the player's status is the public part", statusKeys.every((key) => ["uid", "name", "joined", "loaded", "lost", "gone", "away", "ping_ms", "ready", "slot", "country"].includes(key)), statusKeys.join(","));
     check("the player can't run it", (await status(player.op(made.key, "force_start"))) === 403, "403 expected");
     check("the player can't read its armies", (await status(player.armies(made.key))) === 403, "403 expected");
     const otherLine = seen.seats.find((seat) => seat.uid !== Number(playerUid))?.join ?? "";

@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 
 #include "editor/doc/EdUnitFate.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdDocument;
 
@@ -37,4 +39,4 @@ namespace faf::editor
     int unknown = 0;
   };
   UnitWreckTotals MapUnitWrecks(const EdDocument& document);
-} // namespace faf::editor
+} // namespace scfa::editor

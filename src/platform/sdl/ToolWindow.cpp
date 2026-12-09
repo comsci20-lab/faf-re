@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issue #412): see ToolWindow.h.
 
 #include "platform/sdl/ToolWindow.h"
@@ -30,7 +32,7 @@ namespace platform::tools
     )
     {
       static const char* const kCandidates[] = {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
         "C:\\Windows\\Fonts\\consola.ttf",
         "C:\\Windows\\Fonts\\cour.ttf",
 #else

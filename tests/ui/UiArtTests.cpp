@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The UI's own pictures (moho/ui/UiArt.h): icons from SVG elements, rounded boxes, PNG bytes, the memory table.
 
 #include <cstdint>
@@ -207,12 +209,12 @@ TEST(
   KeepsPicturesUnderTheMemoryPrefix
 )
 {
-  EXPECT_TRUE(IsMemoryPath("/fafengine-mem/icon/1.png"));
-  EXPECT_TRUE(IsMemoryPath("/FAFENGINE-MEM/icon/1.png"));
+  EXPECT_TRUE(IsMemoryPath("/scfa-mem/icon/1.png"));
+  EXPECT_TRUE(IsMemoryPath("/SCFA-MEM/icon/1.png"));
   EXPECT_FALSE(IsMemoryPath("/textures/ui/common/x.dds"));
-  EXPECT_EQ(FindImage("/fafengine-mem/test/none.png"), nullptr);
-  RegisterImage("/fafengine-mem/test/a.png", {1, 2, 3});
-  const auto kept = FindImage("/FafEngine-Mem/Test/A.png");
+  EXPECT_EQ(FindImage("/scfa-mem/test/none.png"), nullptr);
+  RegisterImage("/scfa-mem/test/a.png", {1, 2, 3});
+  const auto kept = FindImage("/Scfa-Mem/Test/A.png");
   ASSERT_NE(kept, nullptr);
   EXPECT_EQ(*kept, (std::vector<std::uint8_t>{1, 2, 3}));
 }

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/SeatIntake.h"
 
 #include <cstring>
@@ -16,7 +18,7 @@
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
-namespace faf::server
+namespace scfa::server
 {
   namespace
   {
@@ -215,4 +217,4 @@ namespace faf::server
     }
     return line;
   }
-} // namespace faf::server
+} // namespace scfa::server

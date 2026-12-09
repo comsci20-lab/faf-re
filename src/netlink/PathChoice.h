@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Issue #322: the path a player picked for one link in the network panel. Auto is
@@ -8,7 +10,7 @@
 #include <cstdint>
 #include <string>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   struct PathChoice
   {
@@ -44,4 +46,4 @@ namespace faf::netlink
       return "auto";
     }
   }
-} // namespace faf::netlink
+} // namespace scfa::netlink

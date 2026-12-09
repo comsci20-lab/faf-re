@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/GridSnapshots.h"
 
 #include "moho/sim/CArmyImpl.h"
@@ -6,7 +8,7 @@
 
 // Engine addition, server mode: see GridSnapshots.h.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   namespace
   {
@@ -116,4 +118,4 @@ namespace faf::remote::client
     mBeats.pop_front();
     return true;
   }
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

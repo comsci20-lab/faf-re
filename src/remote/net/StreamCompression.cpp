@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/net/StreamCompression.h"
 
 #include <utility>
 #include <algorithm>
 
-// For `ZSTD_getCParams`: the library is linked in, at the version cmake/FafDependencies.cmake pins.
+// For `ZSTD_getCParams`: the library is linked in, at the version cmake/ScfaDependencies.cmake pins.
 #define ZSTD_STATIC_LINKING_ONLY
 #include <zstd.h>
 
@@ -12,7 +14,7 @@
 
 // Engine addition, net channel: see StreamCompression.h.
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   namespace
   {
@@ -197,4 +199,4 @@ namespace faf::remote::net
   {
     return mContext == nullptr ? 0u : ZSTD_sizeof_DCtx(mContext);
   }
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

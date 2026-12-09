@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <chrono>
@@ -59,7 +61,7 @@ namespace moho
     bool mSupported = false;
     bool mGtaoPossible = false; // the GPU programs GTAO draws with exist (Direct3D 11, 12, Vulkan)
     std::shared_ptr<gpg::gal::GpuProgram> mCompute;
-    std::string mRaySource; // the compute source, with FAF_RAY_QUERY defined where the device traces rays (ren_RayAo)
+    std::string mRaySource; // the compute source, with SCFA_RAY_QUERY defined where the device traces rays (ren_RayAo)
     std::shared_ptr<gpg::gal::GpuProgram> mBake;
     std::shared_ptr<gpg::gal::GpuBuffer> mHeights;
     std::shared_ptr<gpg::gal::GpuBuffer> mTerrainShadow;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -28,7 +30,7 @@
 // except an event stream. Limits: `kMaxRestConnections` at once, 8 KB of headers, 64 KB of body, 5 s to send a whole
 // request. Plain HTTP carries the token in the clear: bind to 127.0.0.1, or put a TLS proxy in front.
 
-namespace faf::server
+namespace scfa::server
 {
   inline constexpr std::size_t kMaxRestConnections = 16;
 
@@ -86,4 +88,4 @@ namespace faf::server
 
   /** Plan WP17.11: whether `given` equals `expected`, in time that doesn't depend on where they differ. */
   [[nodiscard]] bool TokensEqual(std::string_view given, std::string_view expected) noexcept;
-} // namespace faf::server
+} // namespace scfa::server

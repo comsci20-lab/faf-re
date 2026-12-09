@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): CWldTerrainRes, the terrain
 // resource the client loads, draws and edits (sky, lighting, strata, water, normal maps,
 // decals), and the map preview's save, moved unchanged out of moho/sim/CWldMap.cpp. The
 // simulation keeps CWldMap, its props and preview, and IWldTerrainRes; without a client
 // it loads maps into moho/sim/WldTerrainResHeadless.cpp's resource.
 #include "moho/terrain/CWldTerrainRes.h"
+#include "platform/EnvNames.h"
 #include "legacy/math/X87Math.h"
 #include <cstdio>
 
@@ -235,7 +238,7 @@ namespace
     }
   }
 
-  // Debug only (FAF_STRATUM_MASK_TEST): writes a fine pattern into a stratum mask sheet, standing in for a mapper's
+  // Debug only (SCFA_STRATUM_MASK_TEST): writes a fine pattern into a stratum mask sheet, standing in for a mapper's
   // high-resolution mask. The map is cut into 64-texel tiles; each tile is one of four patterns, so there are hard
   // edges between them and detail down to a single texel: vertical one-texel stripes (blue channel), horizontal
   // one-texel stripes (green), a four-texel checker (red), a one-texel diagonal hatch (blue). `variant` 1 (the second
@@ -4249,10 +4252,10 @@ namespace moho
     SavedMaskExtent(AsDynamicSheet(mStrata.mStratumMask0), saved0Width, saved0Height);
     SavedMaskExtent(AsDynamicSheet(mStrata.mStratumMask1), saved1Width, saved1Height);
 
-    // FAF_STRATUM_MASK_TEST=1 fills the loaded masks with a fine test pattern before they are copied: the resolution
+    // SCFA_STRATUM_MASK_TEST=1 fills the loaded masks with a fine test pattern before they are copied: the resolution
     // the copy keeps is then visible on any map.
     if (
-      const char* const testSwitch = std::getenv("FAF_STRATUM_MASK_TEST");
+      const char* const testSwitch = std::getenv(SCFA_ENV("STRATUM_MASK_TEST"));
       testSwitch != nullptr && testSwitch[0] != '\0' && testSwitch[0] != '0'
     ) {
       // The loaded sheets are not lockable: the pattern goes into a lockable sheet of the same size that takes the

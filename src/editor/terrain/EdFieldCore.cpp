@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // the field engine core, see EdFieldCore.h.
 // The golden checksums (tests/editor/FieldTests.cpp) assume no fused multiply-add.
 #if defined(__clang__)
@@ -19,7 +21,7 @@
 #include <mutex>
 #include <thread>
 
-namespace faf::editor::field
+namespace scfa::editor::field
 {
   // ---- params
   // ----------------------------------------------------------------------------------------------------------------------------------
@@ -3045,4 +3047,4 @@ namespace faf::editor::field
       }
     }
   }
-} // namespace faf::editor::field
+} // namespace scfa::editor::field

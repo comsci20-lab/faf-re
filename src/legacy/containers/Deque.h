@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -25,8 +27,8 @@ namespace fa
   template <class T, class Alloc = std::allocator<T>>
   class deque
   {
-    FAF_LAYOUT_ASSERT(sizeof(void*) == 4, "This layout targets 32-bit x86.");
-    FAF_LAYOUT_ASSERT(sizeof(std::size_t) == 4, "This layout targets 32-bit x86.");
+    SCFA_LAYOUT_ASSERT(sizeof(void*) == 4, "This layout targets 32-bit x86.");
+    SCFA_LAYOUT_ASSERT(sizeof(std::size_t) == 4, "This layout targets 32-bit x86.");
 
   public:
     using value_type = T;
@@ -423,8 +425,8 @@ namespace fa
      *          `SNetCommand::SNetCommand(const SNetCommand&)`
      *          (FUN_007BCE70) rather than a placement-new of a trivial
      *          type. Reached from `PushBackQueuedCommand`
-     *          (CGpgNetInterface.cpp), itself called from
-     *          `CGpgNetInterface::EnqueueCommand`.)
+     *          (CLauncherLink.cpp), itself called from
+     *          `CLauncherLink::EnqueueCommand`.)
      * Address: 0x008B4E80 (FUN_008B4E80 -- `push_back` for
      *          `fa::deque<Moho::UserCommandIssueLocalEvent>` (0x50-byte
      *          element, block size 1, so the `% _DEQUESIZ` test folds away
@@ -574,7 +576,7 @@ namespace fa
      * exactly like `clear()` above, THEN additionally frees every
      * allocated node in `_Map` and the map array itself -- strictly
      * more than `clear()` alone does, matching `clear()` followed by
-     * `release_all()`. Reached from six recovered `CGpgNetInterface`
+     * `release_all()`. Reached from six recovered `CLauncherLink`
      * call sites (`FUN_007B6900`, `FUN_007B7680`, `FUN_007B7710`,
      * `FUN_007BB3C0`, `FUN_007BB4D0`, all in CGpgNetInterface.cpp) that
      * tear the queued-command deque all the way down rather than just
@@ -589,7 +591,7 @@ namespace fa
 
   private:
     // ---- Exact layout (keep order!) ----
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
     void* _Myproxy = nullptr; // +0x00
 #endif
     T** _Map;           // +0x04
@@ -762,6 +764,6 @@ namespace fa
     }
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(deque<int>) == 0x14, "fa::deque must be 20 bytes on x86.");
-  FAF_LAYOUT_ASSERT(sizeof(deque<void*>) == 0x14, "fa::deque must be 20 bytes on x86.");
+  SCFA_LAYOUT_ASSERT(sizeof(deque<int>) == 0x14, "fa::deque must be 20 bytes on x86.");
+  SCFA_LAYOUT_ASSERT(sizeof(deque<void*>) == 0x14, "fa::deque must be 20 bytes on x86.");
 } // namespace fa

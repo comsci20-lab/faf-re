@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // G and R in the view (src/editor/tools/EdModalTransform.cpp): moves with an axis lock and typed numbers, turns about
 // the middle.
 
@@ -9,13 +11,13 @@
 
 namespace
 {
-  using faf::editor::ApplyModalDelta;
-  using faf::editor::ArrangePlaces;
-  using faf::editor::ModalDelta;
-  using faf::editor::ModalDeltaFor;
-  using faf::editor::ModalHudText;
-  using faf::editor::ModalInput;
-  using faf::editor::TypeIntoNumber;
+  using scfa::editor::ApplyModalDelta;
+  using scfa::editor::ArrangePlaces;
+  using scfa::editor::ModalDelta;
+  using scfa::editor::ModalDeltaFor;
+  using scfa::editor::ModalHudText;
+  using scfa::editor::ModalInput;
+  using scfa::editor::TypeIntoNumber;
 
   constexpr float kPi = 3.14159265358979f;
 

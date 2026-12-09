@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -353,10 +355,10 @@ namespace moho
   gpg::RType* BVSet<T, U>::sType = nullptr;
 
   using BVSetWord32 = BVSet<std::uint32_t, std::uint32_t>;
-  FAF_LAYOUT_ASSERT(offsetof(BVSetWord32, mUniverse) == 0x00, "BVSet::mUniverse offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(BVSetWord32, mReserved04) == 0x04, "BVSet::mReserved04 offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(BVSetWord32, mBits) == 0x08, "BVSet::mBits offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(BVSetWord32) == 0x28, "BVSet size must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(BVSetWord32, mUniverse) == 0x00, "BVSet::mUniverse offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(BVSetWord32, mReserved04) == 0x04, "BVSet::mReserved04 offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(BVSetWord32, mBits) == 0x08, "BVSet::mBits offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(BVSetWord32) == 0x28, "BVSet size must be 0x28");
   static_assert(alignof(BVSetWord32) == 8, "BVSet must be 8-aligned");
-  FAF_LAYOUT_ASSERT(sizeof(BVSetWord32::const_iterator) == 0x0C, "BVSet::const_iterator size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(BVSetWord32::const_iterator) == 0x0C, "BVSet::const_iterator size must be 0x0C");
 } // namespace moho

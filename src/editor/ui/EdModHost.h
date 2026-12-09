@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/doc/EdEditorMods.h"
@@ -15,7 +17,7 @@ namespace LuaPlus
   class LuaState;
 }
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdCommands;
   class EdDocument;
@@ -212,4 +214,4 @@ namespace faf::editor
     std::vector<std::unique_ptr<LuaPlus::LuaState>> mRetired;
     Mod* mLoading = nullptr;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

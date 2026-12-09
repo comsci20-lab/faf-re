@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -50,7 +52,7 @@ namespace moho
   struct SSTIUnitVariableData;
 } // namespace moho
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** Flag bit of an erased entity's record while the frame keeps it (see above). */
   inline constexpr std::uint16_t kEntityFlagOrphaned = 1u << 12;
@@ -123,6 +125,7 @@ namespace faf::remote
 
     std::atomic<std::uint8_t> modes{0};
     wire::SEntityRecord* records[kModes]{}; // valid for the modes used
+    bool jumped = false;                    // `wire::SEntityRecord::jumped`, from the entity's last update
   };
 
   /**
@@ -205,6 +208,9 @@ namespace faf::remote
       std::uint32_t blueprint = 0;
       std::uint32_t tickCreated = 0;
       std::uint32_t records[SSharedUpdate::kModes]{kNoRecord, kNoRecord, kNoRecord};
+      // Issue #529: where the entity stood at its last update; a beat that starts elsewhere is a jump.
+      std::array<float, 3> placedAt{};
+      bool placed = false;
     };
 
     const wire::SContentTables& mTables;
@@ -834,4 +840,4 @@ namespace faf::remote
     std::uint64_t mGroundAnchors = 0;
     SReanchorCauses mCauses;
   };
-} // namespace faf::remote
+} // namespace scfa::remote

@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The theme's accent (ui/EdTheme: ticks, the tool in use, a picked tile, the current army), for what panels draw
@@ -63,4 +65,4 @@ namespace faf::editor
   {
     return ImGui::GetColorU32(ImGuiCol_TextDisabled);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

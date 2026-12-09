@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (issues #255, #407): the shell's events and static event tables. The event type
@@ -555,7 +557,7 @@ private:
   ShellEvtHandler* m_nextHandler = nullptr;
   ShellEvtHandler* m_previousHandler = nullptr;
   bool m_enabled = true;
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
   // The retail-layout build keeps the size of the class this stands in for, the 2.4.2 window library's
   // wxEvtHandler (constructor 0x00979750; 0x28 on x86), so the recovered types built on it keep their retail offsets:
   // CUIKeyHandler is 0x28 and CMauiEventMapper's own fields start at 0x28 (moho/ui/UiRuntimeTypes.h). Nothing reads

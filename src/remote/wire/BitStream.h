@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -10,7 +12,7 @@
 // of byte 0. The reader never reads past its buffer and never allocates; once it runs out it
 // returns zeros and stays failed, so a decoder checks `Ok()` once at the end.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   class BitWriter
   {
@@ -90,4 +92,4 @@ namespace faf::remote::wire
     std::size_t mBitPos = 0;
     bool mFailed = false;
   };
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

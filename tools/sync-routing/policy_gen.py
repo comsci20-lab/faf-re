@@ -43,7 +43,7 @@ from compare import decode, normal, records, without_addresses  # noqa: E402  (a
 # Narrowest first: the generator picks the first one without a counterexample.
 GENERIC_ROUTES = ("Observers", "EntityOwner", "EntityAllies", "Everyone")
 # Routes with code of their own (a transform, not a split by audience); the generator never produces them.
-SPECIAL_ROUTES = ("Reclaim", "ReleasedIds", "Score", "ScoreAccum", "NukeLaunch", "Chat")
+SPECIAL_ROUTES = ("Reclaim", "ReleasedIds", "Score", "ScoreAccum", "NukeLaunch", "Chat", "ArmyEntries")
 ALL_ROUTES = GENERIC_ROUTES + SPECIAL_ROUTES
 # A lockstep client gets every unit's death (`false` in UnitData, `true` in ReleaseIds: lua/sim/Unit.lua:2167-2173),
 # seen or not; a player that never got that unit's data has nothing to clear, so the server keeps those with the
@@ -584,6 +584,9 @@ def wrapped_functions(cpp_path):
     for name in sorted(set(re.findall(r'GetGlobal\("(\w+)"\)|\)\["(OnPostLoad)"\]', text)) - {("", "")}):
         name = name[0] or name[1]
         out.setdefault(name, "run per view by the router (%s)" % name)
+    # Functions of lua/sim/Recall.lua the router looks up and runs under each view itself (`RunRecallStatus`).
+    for name in re.findall(r'mRecall\w+ = recall\["(\w+)"\];', text):
+        out.setdefault(name, "run per view by the router (RunRecallStatus)")
     return out
 
 

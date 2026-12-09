@@ -2,7 +2,7 @@
 
     python analyze.py <on-dir> <off-dir> <frame name> [min-delta] [out.png]
 
-Both folders hold the back-buffer dumps of the same scripted scene (FAF_GAL_DUMP_DIR); the scene is static, so the only difference between
+Both folders hold the back-buffer dumps of the same scripted scene (SCFA_GAL_DUMP_DIR); the scene is static, so the only difference between
 two frames is the light. For every pixel the lit terrain is dest * (1 + L) with L the light the shader added, so
 
     L = on / off - 1                     per channel

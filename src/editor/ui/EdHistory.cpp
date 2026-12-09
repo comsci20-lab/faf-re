@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdHistory.h"
 
 #include <map>
 #include <ranges>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<EdHistoryRow> HistoryRows(
     const std::vector<std::string>& undo,
@@ -35,4 +37,4 @@ namespace faf::editor
   {
     return target - current;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

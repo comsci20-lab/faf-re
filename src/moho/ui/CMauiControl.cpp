@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/UiPrivate.h"
 
 #include "gpg/gal/RenderProfiler.h"
@@ -2322,7 +2324,7 @@ void moho::CMauiControl::Render()
     return;
   }
 
-  FAF_PROFILE_COUNT("ui.depth.rebuilds", 1); // FAF instrumentation
+  SCFA_PROFILE_COUNT("ui.depth.rebuilds", 1); // FAF instrumentation
   RebuildRenderedChildrenLane(this);
   SortRenderedChildrenByDepth(mRenderedChildren);
   mInvalidated = false;
@@ -2641,7 +2643,7 @@ moho::CMauiControl* moho::CMauiControl::GetTopmostControl(
     }
   }
 
-  FAF_PROFILE_COUNT("ui.hittest.visits", visited);
+  SCFA_PROFILE_COUNT("ui.hittest.visits", visited);
   return topmostControl;
 }
 

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -10,7 +12,7 @@ namespace moho
    * Scope:
    * - This enum intentionally covers only the simulation command domain (0..23).
    * - Client/replay control opcodes (50..57) live in EClientMsg.
-   * - Lobby and connection lifecycle opcodes (100+ / 200+) live in ELobbyMsg.
+   * - Lobby and connection lifecycle opcodes (100+ / 200+) live in EMatchLobbyMsg.
    *
    * Binary evidence:
    * - FA 0x006E5A90..0x006E7600 (marshaller writers)

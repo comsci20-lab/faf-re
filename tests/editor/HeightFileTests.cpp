@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's height images (src/editor/tools/EdHeightFile.cpp): .raw, .r16 and 16-bit PNG read back
 // exactly as written, a map-sized raw that isn't square is read at the map's size, and resampling keeps the
 // corners and scales the heights.
@@ -13,11 +15,11 @@
 
 namespace
 {
-  using faf::editor::HeightImage;
-  using faf::editor::ReadHeightImage;
-  using faf::editor::ResampleHeights;
-  using faf::editor::ScaleHeights;
-  using faf::editor::WriteHeightImage;
+  using scfa::editor::HeightImage;
+  using scfa::editor::ReadHeightImage;
+  using scfa::editor::ResampleHeights;
+  using scfa::editor::ScaleHeights;
+  using scfa::editor::WriteHeightImage;
 
   HeightImage Random(
     const int width,
@@ -41,7 +43,7 @@ namespace
     const char* const name
   )
   {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_editor_height_tests";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_editor_height_tests";
     std::filesystem::create_directories(folder);
     return folder / name;
   }

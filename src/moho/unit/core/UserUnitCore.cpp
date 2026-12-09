@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/core/UserUnitPrivate.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/resource/CSimResources.h"
@@ -1403,6 +1405,23 @@ void UserUnit::UpdateUnitData(
   ApplyUnitPoses();
   FinishUnitDataLinks();
 }
+
+#if SCFA_ARCH_64BIT
+void UserUnit::UpdateUnitHotData(
+  const SSTIUnitHotData& payload,
+  const std::uint32_t intelStateFlags
+)
+{
+  const bool wasBusy = mUnitVarDat.mIsBusy;
+  payload.ApplyTo(mUnitVarDat);
+  mIntelStateFlags = intelStateFlags;
+  if (!wasBusy && mUnitVarDat.mIsBusy) {
+    DeselectFromSessionSelection(this);
+  }
+  ApplyUnitPoses();
+  FinishUnitDataLinks();
+}
+#endif
 
 bool UserUnit::ApplyUnitPayload(
   const SSTIUnitVariableData& payload,

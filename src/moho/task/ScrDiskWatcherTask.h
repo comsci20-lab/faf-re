@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -120,18 +122,18 @@ namespace moho
     static void AddBase_CTask(gpg::RType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ScrDiskWatcherTask) == 0x50, "ScrDiskWatcherTask size must be 0x50");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ScrDiskWatcherTask) == 0x50, "ScrDiskWatcherTask size must be 0x50");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ScrDiskWatcherTask, mReserved18) == 0x18,
     "ScrDiskWatcherTask::mReserved18 offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ScrDiskWatcherTask, mLuaState) == 0x1C,
     "ScrDiskWatcherTask::mLuaState offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ScrDiskWatcherTask, mListener) == 0x20,
     "ScrDiskWatcherTask::mListener offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(sizeof(ScrDiskWatcherTaskTypeInfo) == 0x64, "ScrDiskWatcherTaskTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(ScrDiskWatcherTaskTypeInfo) == 0x64, "ScrDiskWatcherTaskTypeInfo size must be 0x64");
 } // namespace moho

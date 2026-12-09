@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -57,12 +59,15 @@ namespace gpg::gal
     std::uint32_t stride_ = 0;      // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(VertexBufferContext, type_) == 0x04, "VertexBufferContext::type_ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(VertexBufferContext, usage_) == 0x08, "VertexBufferContext::usage_ offset must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(VertexBufferContext, type_) == 0x04, "VertexBufferContext::type_ offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(VertexBufferContext, usage_) == 0x08, "VertexBufferContext::usage_ offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(VertexBufferContext, vertexCount_) == 0x0C,
     "VertexBufferContext::vertexCount_ offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(VertexBufferContext, stride_) == 0x10, "VertexBufferContext::stride_ offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(VertexBufferContext) == 0x14, "VertexBufferContext size must be 0x14");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(VertexBufferContext, stride_) == 0x10,
+    "VertexBufferContext::stride_ offset must be 0x10"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(VertexBufferContext) == 0x14, "VertexBufferContext size must be 0x14");
 } // namespace gpg::gal

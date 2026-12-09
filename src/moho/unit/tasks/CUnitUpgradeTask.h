@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 
 #include "moho/misc/WeakPtr.h"
@@ -19,6 +23,10 @@ namespace moho
   class CUnitUpgradeTask : public CCommandTask
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitUpgradeTask
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Address: 0x005FEBC0 (FUN_005FEBC0)
      *
@@ -84,21 +92,22 @@ namespace moho
     [[nodiscard]] static CUnitUpgradeTask* Create(CCommandTask* dispatchTask, const RUnitBlueprint* toBlueprint);
 
   public:
+    SCFA_PACKED_PLACE(CBuildTaskHelper mBuildHelper); // 0x34
     const RUnitBlueprint* mToBlueprint; // 0x30
-    CBuildTaskHelper mBuildHelper;      // 0x34
+    SCFA_RETAIL_PLACE(CBuildTaskHelper mBuildHelper); // 0x34
     WeakPtr<Unit> mUpgradedUnit;        // 0x78
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitUpgradeTask) == 0x80, "CUnitUpgradeTask size must be 0x80");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitUpgradeTask) == 0x80, "CUnitUpgradeTask size must be 0x80");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUpgradeTask, mToBlueprint) == 0x30,
     "CUnitUpgradeTask::mToBlueprint offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUpgradeTask, mBuildHelper) == 0x34,
     "CUnitUpgradeTask::mBuildHelper offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUpgradeTask, mUpgradedUnit) == 0x78,
     "CUnitUpgradeTask::mUpgradedUnit offset must be 0x78"
   );

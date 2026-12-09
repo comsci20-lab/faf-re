@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The editor draws its own title bar, as Discord and VS Code do (design §3, Title bar): the row at the top of the
@@ -67,4 +69,4 @@ namespace faf::editor
    * has none. Only the title row is caption: below it, and over its controls, the point is the panels'.
    */
   [[nodiscard]] EdHit TitleHit(const EdWindowChrome& chrome, float x, float y, float clientWidth, float border);
-} // namespace faf::editor
+} // namespace scfa::editor

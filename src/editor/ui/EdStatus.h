@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The status bar's last message (design §3: "Saved", the autosave's time, a workspace's keys written): anything
@@ -32,4 +34,4 @@ namespace faf::editor
    */
   [[nodiscard]] std::vector<std::size_t>
   FitStatusItems(const std::vector<float>& widths, const std::vector<int>& priorities, float width, float gap);
-} // namespace faf::editor
+} // namespace scfa::editor

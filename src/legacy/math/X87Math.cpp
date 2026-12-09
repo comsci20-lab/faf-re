@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "legacy/math/X87Math.h"
 #include "legacy/math/Libm.h"
 #include "legacy/math/X87Routines.h"
@@ -36,7 +38,7 @@ namespace fa
   {
     [[nodiscard]] unsigned int CurrentControlWord() noexcept
     {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       unsigned short hardwareControlWord;
       __asm { fnstcw hardwareControlWord }
       return hardwareControlWord;
@@ -58,7 +60,7 @@ namespace fa
      */
     [[nodiscard]] bool SimdExceptionsMasked() noexcept
     {
-#if FAFRE_ARCH_X86 || FAFRE_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64
       return (platform::ReadMxcsr() & 0x1F80u) == 0x1F80u;
 #else
       return (platform::ReadFpcr() & 0x9F00u) == 0;
@@ -136,7 +138,7 @@ namespace fa
     const float value
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     std::int32_t result;
     __asm {
       fld value
@@ -185,7 +187,7 @@ namespace fa
     float* const px = &x;
     float* const py = &y;
     float* const pz = &z;
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     __asm {
       mov eax, px
       mov edx, py
@@ -219,7 +221,7 @@ namespace fa
     const float targetLength
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     // 0x005B1CCF..0x005B1CF7: fld lenSq; fsqrt (FUN_0040EAF0); fdivr length;
     // x*scale, scale*y, scale*z, one float store each.
     __asm {
@@ -248,7 +250,7 @@ namespace fa
     const float scale
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     __asm {
       mov eax, destLanes
       mov ecx, sourceLanes
@@ -272,7 +274,7 @@ namespace fa
     const float* const axisLanes
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float radius;
     __asm {
       mov eax, boxLanes
@@ -338,7 +340,7 @@ namespace fa
     // positive one); glibc gives the negative NaN for both. NaN operands stay with the CRT,
     // which passes them through alike on both platforms. x86 keeps its CRT's answer (the
     // negative indefinite for both, tests/sim_math/known_windows-x86.txt).
-#if !FAFRE_ARCH_X86
+#if !SCFA_ARCH_X86
     if (!std::isnan(x) && !std::isnan(y)) {
       if (std::isinf(x)) {
         return std::bit_cast<double>(std::signbit(x) ? 0xFFF8000000000000ull : 0x7FF8000000000000ull);
@@ -421,7 +423,7 @@ namespace fa
     const float sourceLengthSq
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     // 0x0069A3A5..0x0069A3D3: ((tx*tx + ty*ty) + tz*tz) / srcLenSq, fsqrt,
     // then sx*scale, scale*sy, scale*sz with one float store each.
     __asm {
@@ -461,7 +463,7 @@ namespace fa
     const float fracZ
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     // Keep both rows on the x87 stack; arithmetic follows the active precision
     // control, which the original simulation thread sets to 24 bits.
@@ -501,7 +503,7 @@ namespace fa
     const float fracZ
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld h01
@@ -546,7 +548,7 @@ namespace fa
     const std::uint32_t twisterWord
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     // 0x0051B5C6..0x0051B5EA: `fild` the word as signed and add 2^32 back
     // when it loaded negative, then range, product, 2^-32 and the sum on the
     // stack (constants 0x00E4F710 and 0x00E4F7B0).
@@ -584,7 +586,7 @@ namespace fa
     const float x
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld x
@@ -604,7 +606,7 @@ namespace fa
     const float x
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld x
@@ -621,7 +623,7 @@ namespace fa
     const float x
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld x
@@ -643,7 +645,7 @@ namespace fa
     const float x
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld y
@@ -671,7 +673,7 @@ namespace fa
     const float secondX
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     const float firstAngle = atan2f(firstY, firstX);
     float result;
     // The original float atan2 returns an unspilled x87 result. Round only
@@ -695,7 +697,7 @@ namespace fa
     const float addend
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld y
@@ -715,7 +717,7 @@ namespace fa
     const float cosArg
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     // Simulation thread runs with 24-bit precision control; fsin/fcos ignore
     // it, so only the fmul rounds (0x00695397..0x006953B1).
@@ -739,7 +741,7 @@ namespace fa
     const float factor
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld a
@@ -763,7 +765,7 @@ namespace fa
     const float t
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     // Instruction for instruction 0x004EBD95..0x004EBDF2 (edi = q1, the
     // stack copy at [esp+20h] = rhs, ebx = out).
     __asm {
@@ -817,7 +819,7 @@ namespace fa
     const float x
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld x
@@ -844,7 +846,7 @@ namespace fa
     const float x
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld x
@@ -863,7 +865,7 @@ namespace fa
     const float x
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld x
@@ -883,7 +885,7 @@ namespace fa
     const double base
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld x
@@ -909,7 +911,7 @@ namespace fa
     const float scale
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld numerator
@@ -931,7 +933,7 @@ namespace fa
     const float secondArg
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     float result;
     __asm {
       fld secondArg
@@ -983,7 +985,7 @@ namespace fa
       return std::acos(x);
     }
 
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     double result;
     // Original CRT valid-domain lane: (1+x)*(1-x), sqrt, then atan2.
     // Each arithmetic instruction uses the caller's x87 precision control.
@@ -1022,7 +1024,7 @@ namespace fa
       return std::asin(x);
     }
 
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     double result;
     // 0x00AA7BD5: the body runs with (caller CW & precision) | 0x7F.
     const unsigned short bodyControlWord = static_cast<unsigned short>((controlWord & 0x300u) | 0x7Fu);
@@ -1087,7 +1089,7 @@ namespace fa
     const double y
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     double result;
     // 0x00AA7BD5: the body runs with (caller CW & precision) | 0x7F.
     const unsigned short bodyControlWord = static_cast<unsigned short>((controlWord & 0x300u) | 0x7Fu);
@@ -1144,7 +1146,7 @@ namespace fa
     const float* const lanes
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     // `length` is a MASM operator, so the result slot is `vectorLength`.
     float vectorLength;
     // 0x006A2846..0x006A2861: z*z, y*y, sum, x*x, sum, fsqrt, one store.

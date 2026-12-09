@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/debug/RDebugOverlayClass.h"
@@ -67,5 +69,5 @@ namespace moho
     static void AddBase_RDebugOverlay(gpg::RType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RDebugRadarTypeInfo) == 0xA8, "RDebugRadarTypeInfo size must be 0xA8");
+  SCFA_LAYOUT_ASSERT(sizeof(RDebugRadarTypeInfo) == 0xA8, "RDebugRadarTypeInfo size must be 0xA8");
 } // namespace moho

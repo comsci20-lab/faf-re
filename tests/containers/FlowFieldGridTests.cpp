@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The flow-field pathing grid field (src/moho/path/FlowField.h, CFlowField): every settled cell's distance against a
 // plain reference Dijkstra with the same steps, costs and corner rule, on seeded random obstacle maps; the path walked
 // downhill from every settled cell; a field built a little at a time against one built at once; the window at the

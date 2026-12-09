@@ -59,4 +59,4 @@ All of it is render only. Files in `src/moho/terrain/water/`.
 
 ## Tests
 
-`WaterRiversTests.cpp` (`faf_water_rivers_tests`), `WaterBodiesMapTests.cpp` (`faf_water_bodies_map_tests`), `RiverFlowTests.cpp`, `WaterBankTests.cpp` and `WaterfallTests.cpp`. In the game: `tools/scenarios/1p-waterrivers-main.yaml` (on), `1p-waterrivers-off.yaml` (off), `2p-waterrivers-sync.yaml` and `2p-waterrivers-x86-vs-x64.yaml` (two clients), on the map `tools/scenarios/water-rivers/make_map.py` writes.
+`WaterRiversTests.cpp` (`scfa_water_rivers_tests`), `WaterBodiesMapTests.cpp` (`scfa_water_bodies_map_tests`), `RiverFlowTests.cpp`, `WaterBankTests.cpp` and `WaterfallTests.cpp`. In the game: `tools/scenarios/1p-waterrivers-main.yaml` (on), `1p-waterrivers-off.yaml` (off), `2p-waterrivers-sync.yaml` and `2p-waterrivers-x86-vs-x64.yaml` (two clients), on the map `tools/scenarios/water-rivers/make_map.py` writes.

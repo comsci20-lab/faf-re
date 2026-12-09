@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -136,6 +137,48 @@ func TestValidateAndMatchFile(t *testing.T) {
 		b := bad
 		if _, err := m.validate(&b); err == nil {
 			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+// TestContentPolicy: a lobby's content policy (plan WP17.8) goes into its match file as the server reads it, and a
+// lobby without one leaves the server's default.
+func TestContentPolicy(t *testing.T) {
+	m := testManager(t)
+	allowed := []string{"ui-a", "ui-b"}
+	req := CreateRequest{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, Control: "organiser", ContentCheck: "refuse", UIMods: &allowed}
+	mp, err := m.validate(&req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := matchFile(&Lobby{ID: "l1", Control: req.Control, ContentCheck: req.ContentCheck, UIMods: req.UIMods, Seats: req.Seats}, mp.File)
+	for _, want := range []string{"MatchContentCheck = 'refuse'", "MatchUiMods = { 'ui-a', 'ui-b' }"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("match file lacks %q:\n%s", want, text)
+		}
+	}
+	none := []string{}
+	if text := matchFile(&Lobby{ID: "l2", Control: "organiser", UIMods: &none, Seats: req.Seats}, mp.File); !strings.Contains(text, "MatchUiMods = {  }") || strings.Contains(text, "MatchContentCheck") {
+		t.Errorf("no UI mods allowed, the default check:\n%s", text)
+	}
+	if text := matchFile(&Lobby{ID: "l3", Control: "organiser", Seats: req.Seats}, mp.File); strings.Contains(text, "MatchUiMods") || strings.Contains(text, "MatchContentCheck") {
+		t.Errorf("a lobby without a policy writes one:\n%s", text)
+	}
+	tooMany := make([]string, maxUIMods+1)
+	for i := range tooMany {
+		tooMany[i] = "m" + strconv.Itoa(i)
+	}
+	twice := []string{"ui-a", "ui-a"}
+	empty := []string{""}
+	for _, bad := range []CreateRequest{
+		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, ContentCheck: "maybe"},
+		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, UIMods: &tooMany},
+		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, UIMods: &twice},
+		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, UIMods: &empty},
+	} {
+		b := bad
+		if _, err := m.validate(&b); err == nil {
+			t.Errorf("accepted content_check %q, ui_mods %v", bad.ContentCheck, bad.UIMods)
 		}
 	}
 }

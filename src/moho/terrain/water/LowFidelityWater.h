@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -77,21 +79,21 @@ namespace moho
     CD3DIndexSheet* mIndexSheet = nullptr;   // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityWater, mTerrainRes) == 0x04,
     "LowFidelityWater::mTerrainRes offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityWater, mWaterElevation) == 0x08,
     "LowFidelityWater::mWaterElevation offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityWater, mVertexSheet) == 0x0C,
     "LowFidelityWater::mVertexSheet offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityWater, mIndexSheet) == 0x10,
     "LowFidelityWater::mIndexSheet offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(LowFidelityWater) == 0x14, "LowFidelityWater size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(LowFidelityWater) == 0x14, "LowFidelityWater size must be 0x14");
 } // namespace moho

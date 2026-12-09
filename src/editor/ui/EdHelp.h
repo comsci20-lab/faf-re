@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** Whether the panels' help shows in full (View > Full help text), or as one line with the rest on hover. */
   bool& FullHelpText();
@@ -10,4 +12,4 @@ namespace faf::editor
    * whole text in a tooltip when hovered; the whole text wrapped when FullHelpText is on.
    */
   void HelpNote(const char* text);
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "netlink/Signal.h"
 
 #include <charconv>
 #include <sstream>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   const char* CandidateTypeName(
     const CandidateType type
@@ -314,4 +316,4 @@ namespace faf::netlink
     }
     return out;
   }
-} // namespace faf::netlink
+} // namespace scfa::netlink

@@ -36,7 +36,7 @@ python scripts/perf/joint.py tmp/perf/x64/win_01*.json
 ## Typical run
 
 ```bash
-python scripts/perf/build_symbols.py                       # once; tables go to %TEMP%/faf_perf
+python scripts/perf/build_symbols.py                       # once; tables go to %TEMP%/scfa_perf
 curl -o 26935800.fafreplay https://replay.faforever.com/26935800
 python scripts/perf/convert_replay.py 26935800.fafreplay r.scfareplay
 MSYS_NO_PATHCONV=1 python scripts/perf/run_game.py tmp/perf/r 1500 -- /replay C:/full/path/r.scfareplay /replayid 26935800 /nomovie

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg/core/utils/Global: the engine allocator's public edges. The memory hook sees every allocation and free that
 // goes through the engine's operator new / delete, GetHeapInfo reports the live heap, and Die hands its formatted
 // message to the die handler. The hook records only on the test's own thread while a test arms it, into a fixed

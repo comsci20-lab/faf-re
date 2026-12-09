@@ -1,6 +1,6 @@
 """mk_prefs_umb.py: prefs copies of the user's profile with one group of its options put back to the default (for jobs.py umb): Game_perf_u_<name>.prefs"""
 import os, re
-P = os.environ.get('FAF_PREFS_DIR', os.path.expandvars('%LOCALAPPDATA%/Gas Powered Games/Supreme Commander Forged Alliance')).replace(chr(92), '/') + '/'
+P = os.environ.get('SCFA_PREFS_DIR', os.path.expandvars('%LOCALAPPDATA%/Gas Powered Games/Supreme Commander Forged Alliance')).replace(chr(92), '/') + '/'
 src = open(P + 'Game_perf_user.prefs', errors='replace').read()
 
 

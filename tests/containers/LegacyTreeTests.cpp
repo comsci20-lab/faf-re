@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // fa::set, fa::multiset, fa::map, fa::multimap (src/legacy/containers/Set.h, Map.h, RbTree.h)
 // against their std:: counterparts, with the red-black invariants checked after every step,
 // and the sentinel-tree helpers of Tree.h.
@@ -26,7 +28,7 @@
 
 namespace
 {
-  using faf_container_tests::Values;
+  using scfa_container_tests::Values;
 
   template <class V>
   using RbNode = fa::detail::rb_node<V>;
@@ -1180,7 +1182,7 @@ TEST(
   DefaultAllocatorMatchesArchitecture
 )
 {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   EXPECT_TRUE((std::is_same_v<fa::set<int>::allocator_type, fa::local_slab_allocator<int, 32>>));
   EXPECT_TRUE((std::is_same_v<fa::multiset<int>::allocator_type, fa::local_slab_allocator<int, 32>>));
   EXPECT_TRUE((
@@ -1206,15 +1208,15 @@ TEST(
   // needs empty_bases on rb_tree). Retail layout keeps the 2007 proxy word: 12 bytes on 32-bit.
   using StdSet = fa::set<int, std::less<int>, std::allocator<int>>;
   using StdMap = fa::map<int, int, std::less<int>, std::allocator<std::pair<const int, int>>>;
-  constexpr std::size_t kFields = (FAF_RETAIL_LAYOUT ? 3u : 2u) * sizeof(void*);
+  constexpr std::size_t kFields = (SCFA_RETAIL_LAYOUT ? 3u : 2u) * sizeof(void*);
   EXPECT_LE(sizeof(StdSet), kFields + sizeof(void*));
   EXPECT_EQ(sizeof(StdSet), sizeof(StdMap));
-#if FAFRE_ARCH_X86
-  EXPECT_EQ(sizeof(StdSet), FAF_RETAIL_LAYOUT ? 12u : 8u);
+#if SCFA_ARCH_X86
+  EXPECT_EQ(sizeof(StdSet), SCFA_RETAIL_LAYOUT ? 12u : 8u);
 #endif
 }
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
 namespace
 {
   using SlabAlloc = fa::local_slab_allocator<std::uint64_t, 32>;
@@ -1227,7 +1229,7 @@ TEST(
 {
   SlabAlloc alloc;
   if (!alloc.slabs_on()) {
-    GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or FAF_TREESLABS=0)";
+    GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or SCFA_TREESLABS=0)";
   }
   std::uint64_t* const head = alloc.allocate(1);
   EXPECT_EQ(alloc.total_slabs(), 0u) << "an empty tree's head must not take a slab";
@@ -1246,7 +1248,7 @@ TEST(
 {
   SlabAlloc alloc;
   if (!alloc.slabs_on()) {
-    GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or FAF_TREESLABS=0)";
+    GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or SCFA_TREESLABS=0)";
   }
   std::vector<std::uint64_t*> nodes;
   nodes.push_back(alloc.allocate(1)); // head, from the heap
@@ -1302,7 +1304,7 @@ TEST(
 {
   SlabAlloc alloc;
   if (!alloc.slabs_on()) {
-    GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or FAF_TREESLABS=0)";
+    GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or SCFA_TREESLABS=0)";
   }
   std::uint64_t* const head = alloc.allocate(1);
   std::uint64_t* const node = alloc.allocate(1);

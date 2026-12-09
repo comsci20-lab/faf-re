@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CD3DVertexStream.h"
 
 #include "gpg/core/utils/Global.h"
@@ -6,7 +8,7 @@
 #include "gpg/gal/Error.hpp"
 #include <utility>
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
 

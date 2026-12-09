@@ -1,3 +1,6 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#include <atomic>
 #include "moho/unit/core/UnitPrivate2.h"
 #include <utility>
 
@@ -67,6 +70,24 @@ namespace
  * The task dispatcher reaches Entity::TaskTick (0x00679C40), whose final
  * virtual call dispatches here through the Entity subobject's slot 20.
  */
+#if SCFA_ARCH_64BIT
+bool sim_BusyAttachHint = true;
+moho::TConVar<bool> gTConVar_sim_BusyAttachHint(
+  "sim_BusyAttachHint",
+  "64-bit, with sim_TaskTickHint: a unit's motion tick reads its attachment only when the entity's hint says it may be "
+  "attached, and writes its busy flag only when it changes (same results).",
+  &sim_BusyAttachHint
+);
+#endif
+
+bool sim_PoseLoadEarlyQueued = false;
+moho::TConVar<bool> gTConVar_sim_PoseLoadEarlyQueued(
+  "sim_PoseLoadEarlyQueued",
+  "With sim_PoseLoadEarly: a unit also asks for its animation data early when its pose update goes to a sim worker as "
+  "a job (0: it does not, as the load would warm the sim thread's cache, not the worker's). Same results.",
+  &sim_PoseLoadEarlyQueued
+);
+
 bool sim_PoseLoadEarly = true;
 moho::TConVar<bool> gTConVar_sim_PoseLoadEarly(
   "sim_PoseLoadEarly",
@@ -80,13 +101,16 @@ int Unit::MotionTick()
 
   // Engine addition (sim_PoseLoadEarly): the manipulator update below reads the actor, its pose and its manipulators;
   // asked for now, a part at a time, they arrive while the unit moves.
-  const bool loadPoseEarly = sim_PoseLoadEarly && AniActor != nullptr;
+  // sim_PoseLoadEarlyQueued: when the update goes to a worker as a job, a load asked for on this core would warm the
+  // wrong cache, so it is skipped unless the switch asks for it.
+  const bool loadPoseEarly =
+    sim_PoseLoadEarly && AniActor != nullptr && (sim_PoseLoadEarlyQueued || !POSE_JobsLikely());
   if (loadPoseEarly) {
     AniActor->LoadForUpdate(0);
   }
 
   {
-    FAF_PROFILE_ZONE_NAMED("Unit::PreMotion");
+    SCFA_PROFILE_ZONE_NAMED("Unit::PreMotion");
     if (AiSiloBuild != nullptr) {
       AiSiloBuild->SiloTick();
     }
@@ -105,7 +129,7 @@ int Unit::MotionTick()
 
   int motionResult = static_cast<int>(TASKSTATUS_Wait);
   {
-    FAF_PROFILE_ZONE_NAMED("Unit::Motion");
+    SCFA_PROFILE_ZONE_NAMED("Unit::Motion");
     if (UnitMotion != nullptr) {
       motionResult = static_cast<int>(UnitMotion->MotionTick());
     }
@@ -116,22 +140,36 @@ int Unit::MotionTick()
   }
 
   {
-    FAF_PROFILE_ZONE_NAMED("Unit::EconomyEvents");
+    SCFA_PROFILE_ZONE_NAMED("Unit::EconomyEvents");
     for (CEconomyEvent* const economyEvent : mEconomyEventListHead) {
       economyEvent->ProcessTick();
     }
   }
 
   {
-    FAF_PROFILE_ZONE_NAMED("Unit::Manipulators");
+    SCFA_PROFILE_ZONE_NAMED("Unit::Manipulators");
     POSE_UpdateManipulators(*this); // AniActor->UpdateManipulators(mPendingTransform), or queued (sim_ParallelPose)
   }
 
+#if SCFA_ARCH_64BIT
+  // Engine addition (sim_BusyAttachHint): the attachment is read only when the entity's hint says it may have a target
+  // (sim_TaskTickHint keeps the bit: set after every attach, cleared only where the target was seen empty), and the
+  // flag is written only when it changes, so an unattached unit leaves both lines alone.
+  {
+    const bool mayBeAttached = !sim_BusyAttachHint || !sim_TaskTickHint ||
+      (std::atomic_ref<std::uint8_t>(mShootersHint).load(std::memory_order_relaxed) & kHintAttached) != 0u;
+    const bool busy = mayBeAttached && mAttachInfo.HasAttachTarget();
+    if (!sim_BusyAttachHint || mUnitVarDat.mIsBusy != busy) {
+      mUnitVarDat.mIsBusy = busy;
+    }
+  }
+#else
   mUnitVarDat.mIsBusy = mAttachInfo.HasAttachTarget();
+#endif
 
   if (!mVarDat.mIsBeingBuilt) {
-    if (mVarDat.mMaxHealth > mVarDat.mHealth && GetAttributes().regenRate > 0.0f) {
-      AdjustHealth(this, GetAttributes().regenRate * 0.1f);
+    if (mVarDat.mMaxHealth > mVarDat.mHealth && std::as_const(*this).GetAttributes().regenRate > 0.0f) {
+      AdjustHealth(this, std::as_const(*this).GetAttributes().regenRate * 0.1f);
     }
   } else if (static_cast<std::int32_t>(SimulationRef->mCurTick - mCreationTick) > 1) {
     const RUnitBlueprintEconomy& economy = GetBlueprint()->Economy;
@@ -147,11 +185,16 @@ int Unit::MotionTick()
   }
 
   {
-    FAF_PROFILE_ZONE_NAMED("Unit::ResourceManagement");
+    SCFA_PROFILE_ZONE_NAMED("Unit::ResourceManagement");
     HandleResourceManagement();
   }
 
-  if (mIsNotPod && (CommandQueue == nullptr || CommandQueue->mCommandVec.empty())) {
+#if SCFA_ARCH_64BIT
+  const bool queueEmpty = CommandQueue == nullptr || !QueueMayHaveCommands() || CommandQueue->mCommandVec.empty();
+#else
+  const bool queueEmpty = CommandQueue == nullptr || CommandQueue->mCommandVec.empty();
+#endif
+  if (mIsNotPod && queueEmpty) {
     EntitySetTemplate<Unit> selectedUnits{};
     (void)selectedUnits.Add(this);
     SSTICommandIssueData commandData(EUnitCommandType::UNITCOMMAND_AssistCommander);

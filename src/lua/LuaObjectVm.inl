@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: closures, the VM and state setup (lfunc, lvm, lstate).
 
 /**
@@ -1336,87 +1338,91 @@ retentry: // resuming: the frame is already set up
       break;
 
     case kOpLoadNil:
-    op_LoadNil: {
-      StkId slot = rb();
-      do {
-        slot->tt = LUA_TNIL;
-        --slot;
-      } while (slot >= ra);
-      break;
-    }
-
-    case kOpGetUpval:
-    op_GetUpval: {
-      const int upIndex = LuaGetArgB(i);
-      if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
-        static int sGetUpvalBudget = 0;
-        if (sGetUpvalBudget < 20) {
-          ++sGetUpvalBudget;
-          const Proto* const proto = cl->p;
-          const char* const source =
-            (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
-          const int line = (proto != nullptr && proto->lineinfo != nullptr && proto->code != nullptr)
-            ? proto->lineinfo[(pc - 1) - proto->code]
-            : -1;
-          char probe[288];
-          sprintf_s(
-            probe,
-            sizeof(probe),
-            "[LUAUPVAL] GETUPVAL bad: cl=%p nups=%d B=%d src=%.150s line=%d\n",
-            static_cast<const void*>(cl),
-            static_cast<int>(cl->nupvalues),
-            upIndex,
-            source,
-            line
-          );
-          ::OutputDebugStringA(probe);
-        }
-        ra->tt = LUA_TNIL;
+    op_LoadNil:
+      {
+        StkId slot = rb();
+        do {
+          slot->tt = LUA_TNIL;
+          --slot;
+        } while (slot >= ra);
         break;
       }
-      *ra = *cl->upvals[upIndex]->v;
-      break;
-    }
+
+    case kOpGetUpval:
+    op_GetUpval:
+      {
+        const int upIndex = LuaGetArgB(i);
+        if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
+          static int sGetUpvalBudget = 0;
+          if (sGetUpvalBudget < 20) {
+            ++sGetUpvalBudget;
+            const Proto* const proto = cl->p;
+            const char* const source =
+              (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
+            const int line = (proto != nullptr && proto->lineinfo != nullptr && proto->code != nullptr)
+              ? proto->lineinfo[(pc - 1) - proto->code]
+              : -1;
+            char probe[288];
+            sprintf_s(
+              probe,
+              sizeof(probe),
+              "[LUAUPVAL] GETUPVAL bad: cl=%p nups=%d B=%d src=%.150s line=%d\n",
+              static_cast<const void*>(cl),
+              static_cast<int>(cl->nupvalues),
+              upIndex,
+              source,
+              line
+            );
+            ::OutputDebugStringA(probe);
+          }
+          ra->tt = LUA_TNIL;
+          break;
+        }
+        *ra = *cl->upvals[upIndex]->v;
+        break;
+      }
 
     case kOpGetGlobal:
-    op_GetGlobal: {
-      const TObject* const key = &k[LuaGetArgBx(i)];
-      const TObject* value = luaH_getstr(static_cast<Table*>(cl->g.value.p), static_cast<TString*>(key->value.p));
-      if (value->tt == LUA_TNIL) {
-        value = luaV_index(L, &cl->g, key, 0);
+    op_GetGlobal:
+      {
+        const TObject* const key = &k[LuaGetArgBx(i)];
+        const TObject* value = luaH_getstr(static_cast<Table*>(cl->g.value.p), static_cast<TString*>(key->value.p));
+        if (value->tt == LUA_TNIL) {
+          value = luaV_index(L, &cl->g, key, 0);
+        }
+        *(L->base + LuaGetArgA(i)) = *value;
+        break;
       }
-      *(L->base + LuaGetArgA(i)) = *value;
-      break;
-    }
 
     case kOpGetTable:
-    op_GetTable: {
-      StkId const table = rb();
-      const TObject* const key = rkc();
-      const TObject* value = nullptr;
-      if constexpr (kThreaded) {
-        // The slot luaH_get would find for a string or an array key, when it holds a value.
-        if (table->tt == LUA_TTABLE) {
-          Table* const h = static_cast<Table*>(table->value.p);
-          const TObject* const found =
-            (key->tt == LUA_TSTRING) ? luaH_getstr(h, static_cast<TString*>(key->value.p)) : LuaArraySlot(h, key);
-          if (found != nullptr && found->tt != LUA_TNIL) {
-            *ra = *found;
-            break;
+    op_GetTable:
+      {
+        StkId const table = rb();
+        const TObject* const key = rkc();
+        const TObject* value = nullptr;
+        if constexpr (kThreaded) {
+          // The slot luaH_get would find for a string or an array key, when it holds a value.
+          if (table->tt == LUA_TTABLE) {
+            Table* const h = static_cast<Table*>(table->value.p);
+            const TObject* const found =
+              (key->tt == LUA_TSTRING) ? luaH_getstr(h, static_cast<TString*>(key->value.p)) : LuaArraySlot(h, key);
+            if (found != nullptr && found->tt != LUA_TNIL) {
+              *ra = *found;
+              break;
+            }
           }
         }
-      }
-      if (table->tt == LUA_TTABLE) {
-        value = luaH_get(static_cast<Table*>(table->value.p), key);
-        if (value->tt == LUA_TNIL) {
-          value = luaV_index(L, table, key, 0);
+        if (table->tt == LUA_TTABLE) {
+          value = luaH_get(static_cast<Table*>(table->value.p), key);
+          if (value->tt == LUA_TNIL) {
+            value = luaV_index(L, table, key, 0);
+          }
+        } else {
+          value = luaV_getnotable(L, table, key, 0);
         }
-      } else {
-        value = luaV_getnotable(L, table, key, 0);
+        *(L->base + LuaGetArgA(i)) = *value;
+        break;
       }
-      *(L->base + LuaGetArgA(i)) = *value;
-      break;
-    }
 
     case kOpSetGlobal:
     op_SetGlobal:
@@ -1424,39 +1430,40 @@ retentry: // resuming: the frame is already set up
       break;
 
     case kOpSetUpval:
-    op_SetUpval: {
-      const int upIndex = LuaGetArgB(i);
-      if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
-        static int sSetUpvalBudget = 0;
-        if (sSetUpvalBudget < 20) {
-          ++sSetUpvalBudget;
-          const Proto* const proto = cl->p;
-          const char* const source =
-            (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
-          const int line = (proto != nullptr && proto->lineinfo != nullptr && proto->code != nullptr)
-            ? proto->lineinfo[(pc - 1) - proto->code]
-            : -1;
-          char probe[288];
-          sprintf_s(
-            probe,
-            sizeof(probe),
-            "[LUAUPVAL] SETUPVAL bad: cl=%p nups=%d B=%d slot=%p src=%.150s line=%d\n",
-            static_cast<const void*>(cl),
-            static_cast<int>(cl->nupvalues),
-            upIndex,
-            static_cast<const void*>(upIndex < static_cast<int>(cl->nupvalues) ? cl->upvals[upIndex] : nullptr),
-            source,
-            line
-          );
-          ::OutputDebugStringA(probe);
+    op_SetUpval:
+      {
+        const int upIndex = LuaGetArgB(i);
+        if (upIndex >= static_cast<int>(cl->nupvalues) || cl->upvals[upIndex] == nullptr) {
+          static int sSetUpvalBudget = 0;
+          if (sSetUpvalBudget < 20) {
+            ++sSetUpvalBudget;
+            const Proto* const proto = cl->p;
+            const char* const source =
+              (proto != nullptr && proto->source != nullptr) ? proto->source->str : "<no source>";
+            const int line = (proto != nullptr && proto->lineinfo != nullptr && proto->code != nullptr)
+              ? proto->lineinfo[(pc - 1) - proto->code]
+              : -1;
+            char probe[288];
+            sprintf_s(
+              probe,
+              sizeof(probe),
+              "[LUAUPVAL] SETUPVAL bad: cl=%p nups=%d B=%d slot=%p src=%.150s line=%d\n",
+              static_cast<const void*>(cl),
+              static_cast<int>(cl->nupvalues),
+              upIndex,
+              static_cast<const void*>(upIndex < static_cast<int>(cl->nupvalues) ? cl->upvals[upIndex] : nullptr),
+              source,
+              line
+            );
+            ::OutputDebugStringA(probe);
+          }
+          break;
         }
+        *cl->upvals[upIndex]->v = *ra;
+        scfa_lua51_gc_barrier_value(L, valtogco(cl->upvals[upIndex]),
+                                    ra); // Lua 5.1.5 lvm.c: OP_SETUPVAL
         break;
       }
-      *cl->upvals[upIndex]->v = *ra;
-      faf_lua51_gc_barrier_value(L, valtogco(cl->upvals[upIndex]),
-                                 ra); // Lua 5.1.5 lvm.c: OP_SETUPVAL
-      break;
-    }
 
     case kOpSetTable:
     op_SetTable:
@@ -1476,7 +1483,7 @@ retentry: // resuming: the frame is already set up
             // function's write barrier: without it the incremental collector cannot
             // see the new reference and can free the value while the table still
             // holds it.
-            faf_lua51_gc_barrier_back(L, h);
+            scfa_lua51_gc_barrier_back(L, h);
             break;
           }
         }
@@ -1485,98 +1492,104 @@ retentry: // resuming: the frame is already set up
       break;
 
     case kOpNewTable:
-    op_NewTable: {
-      // B is a floating byte: three mantissa bits and an exponent, as
-      // packed by luaO_int2fb.
-      const int sizeHint = LuaGetArgB(i);
-      Table* const table = luaH_new(L, (sizeHint & 7) << (sizeHint >> 3), LuaGetArgC(i));
-      ra->tt = static_cast<int>(table->tt);
-      ra->value.p = table;
-      luaC_checkGC(L);
-      break;
-    }
+    op_NewTable:
+      {
+        // B is a floating byte: three mantissa bits and an exponent, as
+        // packed by luaO_int2fb.
+        const int sizeHint = LuaGetArgB(i);
+        Table* const table = luaH_new(L, (sizeHint & 7) << (sizeHint >> 3), LuaGetArgC(i));
+        ra->tt = static_cast<int>(table->tt);
+        ra->value.p = table;
+        luaC_checkGC(L);
+        break;
+      }
 
     case kOpSelf:
-    op_Self: {
-      StkId const object = rb();
-      const TObject* const key = rkc();
-      if (key->tt != LUA_TSTRING) {
-        // The code generator only ever emits OP_SELF with a string
-        // key; a chunk that says otherwise is not one this
-        // interpreter can run.
-        G->lstate = previousActiveThread;
-        return nullptr;
-      }
-
-      ra[1] = *object;
-      const TObject* value = nullptr;
-      if (object->tt == LUA_TTABLE) {
-        value = luaH_getstr(static_cast<Table*>(object->value.p), static_cast<TString*>(key->value.p));
-        if (value->tt != LUA_TNIL) {
-          *ra = *value;
-          break;
+    op_Self:
+      {
+        StkId const object = rb();
+        const TObject* const key = rkc();
+        if (key->tt != LUA_TSTRING) {
+          // The code generator only ever emits OP_SELF with a string
+          // key; a chunk that says otherwise is not one this
+          // interpreter can run.
+          G->lstate = previousActiveThread;
+          return nullptr;
         }
-        value = luaV_index(L, object, key, 0);
-      } else {
-        value = luaV_getnotable(L, object, key, 0);
+
+        ra[1] = *object;
+        const TObject* value = nullptr;
+        if (object->tt == LUA_TTABLE) {
+          value = luaH_getstr(static_cast<Table*>(object->value.p), static_cast<TString*>(key->value.p));
+          if (value->tt != LUA_TNIL) {
+            *ra = *value;
+            break;
+          }
+          value = luaV_index(L, object, key, 0);
+        } else {
+          value = luaV_getnotable(L, object, key, 0);
+        }
+        *(L->base + LuaGetArgA(i)) = *value;
+        break;
       }
-      *(L->base + LuaGetArgA(i)) = *value;
-      break;
-    }
 
     case kOpAdd:
-    op_Add: {
-      const TObject* const b = rkb();
-      const TObject* const c = rkc();
-      if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-        ra->value.n = c->value.n + b->value.n;
-        ra->tt = LUA_TNUMBER;
-      } else {
-        // Note there is no string coercion here: unlike stock Lua,
-        // this fork goes straight to the tag method.
-        (void)CallBinTmOrRaiseArithmeticTypeError(kTmAdd, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+    op_Add:
+      {
+        const TObject* const b = rkb();
+        const TObject* const c = rkc();
+        if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
+          ra->value.n = c->value.n + b->value.n;
+          ra->tt = LUA_TNUMBER;
+        } else {
+          // Note there is no string coercion here: unlike stock Lua,
+          // this fork goes straight to the tag method.
+          (void)CallBinTmOrRaiseArithmeticTypeError(kTmAdd, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+        }
+        break;
       }
-      break;
-    }
 
     case kOpSub:
-    op_Sub: {
-      const TObject* const b = rkb();
-      const TObject* const c = rkc();
-      if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-        ra->value.n = b->value.n - c->value.n;
-        ra->tt = LUA_TNUMBER;
-      } else {
-        (void)CallBinTmOrRaiseArithmeticTypeError(kTmSub, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+    op_Sub:
+      {
+        const TObject* const b = rkb();
+        const TObject* const c = rkc();
+        if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
+          ra->value.n = b->value.n - c->value.n;
+          ra->tt = LUA_TNUMBER;
+        } else {
+          (void)CallBinTmOrRaiseArithmeticTypeError(kTmSub, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+        }
+        break;
       }
-      break;
-    }
 
     case kOpMul:
-    op_Mul: {
-      const TObject* const b = rkb();
-      const TObject* const c = rkc();
-      if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-        ra->value.n = c->value.n * b->value.n;
-        ra->tt = LUA_TNUMBER;
-      } else {
-        (void)CallBinTmOrRaiseArithmeticTypeError(kTmMul, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+    op_Mul:
+      {
+        const TObject* const b = rkb();
+        const TObject* const c = rkc();
+        if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
+          ra->value.n = c->value.n * b->value.n;
+          ra->tt = LUA_TNUMBER;
+        } else {
+          (void)CallBinTmOrRaiseArithmeticTypeError(kTmMul, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+        }
+        break;
       }
-      break;
-    }
 
     case kOpDiv:
-    op_Div: {
-      const TObject* const b = rkb();
-      const TObject* const c = rkc();
-      if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-        ra->value.n = b->value.n / c->value.n;
-        ra->tt = LUA_TNUMBER;
-      } else {
-        (void)CallBinTmOrRaiseArithmeticTypeError(kTmDiv, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+    op_Div:
+      {
+        const TObject* const b = rkb();
+        const TObject* const c = rkc();
+        if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
+          ra->value.n = b->value.n / c->value.n;
+          ra->tt = LUA_TNUMBER;
+        } else {
+          (void)CallBinTmOrRaiseArithmeticTypeError(kTmDiv, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+        }
+        break;
       }
-      break;
-    }
 
     case kOpBAnd:
     op_BAnd:
@@ -1587,64 +1600,66 @@ retentry: // resuming: the frame is already set up
     case kOpBShr:
     op_BShr:
     case kOpBXor:
-    op_BXor: {
-      const TObject* const b = rkb();
-      const TObject* const c = rkc();
-      if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
-        const std::int32_t left = LuaToBitwiseOperand(b->value.n);
-        const std::int32_t right = LuaToBitwiseOperand(c->value.n);
-        std::int32_t result = 0;
-        switch (LuaGetOpcode(i)) {
-        case kOpBAnd:
-          result = left & right;
-          break;
-        case kOpBOr:
-          result = left | right;
-          break;
-        case kOpBShl:
-          result = left << right;
-          break;
-        case kOpBShr:
-          result = static_cast<std::int32_t>(static_cast<std::uint32_t>(left) >> right);
-          break;
-        default:
-          result = left ^ right;
-          break; // kOpBXor
+    op_BXor:
+      {
+        const TObject* const b = rkb();
+        const TObject* const c = rkc();
+        if (b->tt == LUA_TNUMBER && c->tt == LUA_TNUMBER) {
+          const std::int32_t left = LuaToBitwiseOperand(b->value.n);
+          const std::int32_t right = LuaToBitwiseOperand(c->value.n);
+          std::int32_t result = 0;
+          switch (LuaGetOpcode(i)) {
+          case kOpBAnd:
+            result = left & right;
+            break;
+          case kOpBOr:
+            result = left | right;
+            break;
+          case kOpBShl:
+            result = left << right;
+            break;
+          case kOpBShr:
+            result = static_cast<std::int32_t>(static_cast<std::uint32_t>(left) >> right);
+            break;
+          default:
+            result = left ^ right;
+            break; // kOpBXor
+          }
+          ra->value.n = LuaBitwiseResult(result);
+          ra->tt = LUA_TNUMBER;
+        } else {
+          const int event = kTmBAnd + (LuaGetOpcode(i) - kOpBAnd);
+          (void)CallBinTmOrRaiseArithmeticTypeError(event, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
         }
-        ra->value.n = LuaBitwiseResult(result);
-        ra->tt = LUA_TNUMBER;
-      } else {
-        const int event = kTmBAnd + (LuaGetOpcode(i) - kOpBAnd);
-        (void)CallBinTmOrRaiseArithmeticTypeError(event, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
+        break;
       }
-      break;
-    }
 
     case kOpUnm:
-    op_Unm: {
-      const TObject* operand = rb();
-      TObject coerced{};
-      if (operand->tt != LUA_TNUMBER) {
-        float parsed = 0.0f;
-        if (
-          operand->tt == LUA_TSTRING && luaO_str2d(static_cast<const TString*>(operand->value.p)->str, &parsed) != 0
-        ) {
-          // Unary minus is the one arithmetic operator here that
-          // still coerces a numeric string.
-          coerced.value.n = parsed;
-          coerced.tt = LUA_TNUMBER;
-          operand = &coerced;
-        } else {
-          TObject secondOperand{};
-          secondOperand.tt = LUA_TNIL;
-          (void)CallBinTmOrRaiseArithmeticTypeError(kTmUnm, const_cast<TObject*>(operand), L, &secondOperand, ra);
-          break;
+    op_Unm:
+      {
+        const TObject* operand = rb();
+        TObject coerced{};
+        if (operand->tt != LUA_TNUMBER) {
+          float parsed = 0.0f;
+          if (
+            operand->tt == LUA_TSTRING && luaO_str2d(static_cast<const TString*>(operand->value.p)->str, &parsed) != 0
+          ) {
+            // Unary minus is the one arithmetic operator here that
+            // still coerces a numeric string.
+            coerced.value.n = parsed;
+            coerced.tt = LUA_TNUMBER;
+            operand = &coerced;
+          } else {
+            TObject secondOperand{};
+            secondOperand.tt = LUA_TNIL;
+            (void)CallBinTmOrRaiseArithmeticTypeError(kTmUnm, const_cast<TObject*>(operand), L, &secondOperand, ra);
+            break;
+          }
         }
+        ra->value.n = -0.0f - operand->value.n;
+        ra->tt = LUA_TNUMBER;
+        break;
       }
-      ra->value.n = -0.0f - operand->value.n;
-      ra->tt = LUA_TNUMBER;
-      break;
-    }
 
     case kOpNot:
     op_Not:
@@ -1653,14 +1668,15 @@ retentry: // resuming: the frame is already set up
       break;
 
     case kOpConcat:
-    op_Concat: {
-      const int b = LuaGetArgB(i);
-      const int c = LuaGetArgC(i);
-      luaV_concat(L, c - b + 1, c); // may change the stack
-      *(L->base + LuaGetArgA(i)) = *(L->base + b);
-      luaC_checkGC(L);
-      break;
-    }
+    op_Concat:
+      {
+        const int b = LuaGetArgB(i);
+        const int c = LuaGetArgC(i);
+        luaV_concat(L, c - b + 1, c); // may change the stack
+        *(L->base + LuaGetArgA(i)) = *(L->base + b);
+        luaC_checkGC(L);
+        break;
+      }
 
     case kOpJmp:
     op_Jmp:
@@ -1668,23 +1684,24 @@ retentry: // resuming: the frame is already set up
       break;
 
     case kOpEq:
-    op_Eq: {
-      const TObject* const b = rkb();
-      const TObject* const c = rkc();
-      int equal = 0;
-      // As 0x0092B0EA..0x0092B12A: the tags compared, then luaV_equalval for every pair of one tag, also
-      // with lua_ThreadedDispatch (#376: answering numbers, nil, booleans and strings here skipped calls the
-      // original makes).
-      if (b->tt == c->tt) {
-        equal = luaV_equalval(L, b, c) ? 1 : 0;
+    op_Eq:
+      {
+        const TObject* const b = rkb();
+        const TObject* const c = rkc();
+        int equal = 0;
+        // As 0x0092B0EA..0x0092B12A: the tags compared, then luaV_equalval for every pair of one tag, also
+        // with lua_ThreadedDispatch (#376: answering numbers, nil, booleans and strings here skipped calls the
+        // original makes).
+        if (b->tt == c->tt) {
+          equal = luaV_equalval(L, b, c) ? 1 : 0;
+        }
+        if (equal == LuaGetArgA(i)) {
+          pc += LuaGetArgSBx(*pc) + 1;
+        } else {
+          ++pc; // skip the jump that follows
+        }
+        break;
       }
-      if (equal == LuaGetArgA(i)) {
-        pc += LuaGetArgSBx(*pc) + 1;
-      } else {
-        ++pc; // skip the jump that follows
-      }
-      break;
-    }
 
     case kOpLt:
     op_Lt:
@@ -1707,207 +1724,214 @@ retentry: // resuming: the frame is already set up
       break;
 
     case kOpTest:
-    op_Test: {
-      StkId const value = rb();
-      if ((LuaIsFalse(value) ? 1 : 0) == LuaGetArgC(i)) {
-        ++pc;
-      } else {
-        *ra = *value;
-        pc += LuaGetArgSBx(*pc) + 1;
+    op_Test:
+      {
+        StkId const value = rb();
+        if ((LuaIsFalse(value) ? 1 : 0) == LuaGetArgC(i)) {
+          ++pc;
+        } else {
+          *ra = *value;
+          pc += LuaGetArgSBx(*pc) + 1;
+        }
+        break;
       }
-      break;
-    }
 
     case kOpCall:
     op_Call:
     case kOpTailCall:
-    op_TailCall: {
-      if (LuaGetArgB(i) != 0) {
-        L->top = ra + LuaGetArgB(i);
-      }
-      const int nresults = LuaGetArgC(i) - 1;
-
-      StkId const firstResult = luaD_precall(L, ra);
-      if (firstResult == nullptr) { // a Lua function: run it here
-        if (LuaGetOpcode(i) == kOpCall) {
-          L->ci[-1].state = kFrameCalling;
-          L->ci[-1].savedpc = pc - 1; // points at this OP_CALL
-        } else {
-          // Tail call: slide the new frame down over the caller's,
-          // so the two share one stack level.
-          StkId const callerBase = L->ci[-1].base;
-          StkId const source = callerBase + LuaGetArgA(i);
-          if (L->openupval != nullptr) {
-            luaF_close(L, callerBase);
-          }
-
-          int moved = 0;
-          while (source + moved < L->top) {
-            callerBase[moved - 1] = source[moved];
-            ++moved;
-          }
-
-          L->top = callerBase + moved;
-          L->ci[-1].top = L->top;
-          L->ci[-1].savedpc = L->ci->savedpc;
-          ++L->ci[-1].tailcalls; // one more call lost to the trace
-          --L->ci;
-          L->base = L->ci->base;
+    op_TailCall:
+      {
+        if (LuaGetArgB(i) != 0) {
+          L->top = ra + LuaGetArgB(i);
         }
-        goto callentry;
-      }
+        const int nresults = LuaGetArgC(i) - 1;
 
-      if (firstResult > L->top) { // the C function yielded
-        L->ci[-1].state = kFrameSuspended;
-        L->ci[-1].savedpc = pc;
-        G->lstate = previousActiveThread;
-        return nullptr;
-      }
+        StkId const firstResult = luaD_precall(L, ra);
+        if (firstResult == nullptr) { // a Lua function: run it here
+          if (LuaGetOpcode(i) == kOpCall) {
+            L->ci[-1].state = kFrameCalling;
+            L->ci[-1].savedpc = pc - 1; // points at this OP_CALL
+          } else {
+            // Tail call: slide the new frame down over the caller's,
+            // so the two share one stack level.
+            StkId const callerBase = L->ci[-1].base;
+            StkId const source = callerBase + LuaGetArgA(i);
+            if (L->openupval != nullptr) {
+              luaF_close(L, callerBase);
+            }
 
-      luaD_poscall(L, nresults, firstResult);
-      if (nresults >= 0) {
-        L->top = L->ci->top;
+            int moved = 0;
+            while (source + moved < L->top) {
+              callerBase[moved - 1] = source[moved];
+              ++moved;
+            }
+
+            L->top = callerBase + moved;
+            L->ci[-1].top = L->top;
+            L->ci[-1].savedpc = L->ci->savedpc;
+            ++L->ci[-1].tailcalls; // one more call lost to the trace
+            --L->ci;
+            L->base = L->ci->base;
+          }
+          goto callentry;
+        }
+
+        if (firstResult > L->top) { // the C function yielded
+          L->ci[-1].state = kFrameSuspended;
+          L->ci[-1].savedpc = pc;
+          G->lstate = previousActiveThread;
+          return nullptr;
+        }
+
+        luaD_poscall(L, nresults, firstResult);
+        if (nresults >= 0) {
+          L->top = L->ci->top;
+        }
+        break;
       }
-      break;
-    }
 
     case kOpReturn:
-    op_Return: {
-      CallInfo* const caller = &L->ci[-1];
-      const int b = LuaGetArgB(i);
-      if (b != 0) {
-        L->top = ra + b - 1;
-      }
-      if (L->openupval != nullptr) {
-        luaF_close(L, base);
-      }
-      L->ci->savedpc = pc;
+    op_Return:
+      {
+        CallInfo* const caller = &L->ci[-1];
+        const int b = LuaGetArgB(i);
+        if (b != 0) {
+          L->top = ra + b - 1;
+        }
+        if (L->openupval != nullptr) {
+          luaF_close(L, base);
+        }
+        L->ci->savedpc = pc;
 
-      if (caller->state != kFrameCalling) {
-        // Whoever called in was C code, so hand the results back.
-        G->lstate = previousActiveThread;
-        return ra;
-      }
+        if (caller->state != kFrameCalling) {
+          // Whoever called in was C code, so hand the results back.
+          G->lstate = previousActiveThread;
+          return ra;
+        }
 
-      // The caller is Lua and is waiting at its OP_CALL: finish the
-      // call and resume it without leaving this function.
-      const int nresults = LuaGetArgC(*caller->savedpc) - 1;
-      luaD_poscall(L, nresults, ra);
-      if (nresults >= 0) {
-        L->top = L->ci->top;
+        // The caller is Lua and is waiting at its OP_CALL: finish the
+        // call and resume it without leaving this function.
+        const int nresults = LuaGetArgC(*caller->savedpc) - 1;
+        luaD_poscall(L, nresults, ra);
+        if (nresults >= 0) {
+          L->top = L->ci->top;
+        }
+        L->ci->state = kFrameRunning;
+        ++L->ci->savedpc; // step past the OP_CALL
+        goto retentry;
       }
-      L->ci->state = kFrameRunning;
-      ++L->ci->savedpc; // step past the OP_CALL
-      goto retentry;
-    }
 
     case kOpForLoop:
-    op_ForLoop: {
-      if (ra->tt != LUA_TNUMBER) {
-        luaG_runerror(L, "`for' initial value must be a number");
-      }
-      if (ra[1].tt != LUA_TNUMBER) {
-        float parsed = 0.0f;
-        if (ra[1].tt != LUA_TSTRING || luaO_str2d(static_cast<const TString*>(ra[1].value.p)->str, &parsed) == 0) {
-          luaG_runerror(L, "`for' limit must be a number");
+    op_ForLoop:
+      {
+        if (ra->tt != LUA_TNUMBER) {
+          luaG_runerror(L, "`for' initial value must be a number");
         }
-        ra[1].value.n = parsed;
-        ra[1].tt = LUA_TNUMBER;
-      }
-      if (ra[2].tt != LUA_TNUMBER) {
-        float parsed = 0.0f;
-        if (ra[2].tt != LUA_TSTRING || luaO_str2d(static_cast<const TString*>(ra[2].value.p)->str, &parsed) == 0) {
-          luaG_runerror(L, "`for' step must be a number");
+        if (ra[1].tt != LUA_TNUMBER) {
+          float parsed = 0.0f;
+          if (ra[1].tt != LUA_TSTRING || luaO_str2d(static_cast<const TString*>(ra[1].value.p)->str, &parsed) == 0) {
+            luaG_runerror(L, "`for' limit must be a number");
+          }
+          ra[1].value.n = parsed;
+          ra[1].tt = LUA_TNUMBER;
         }
-        ra[2].value.n = parsed;
-        ra[2].tt = LUA_TNUMBER;
-      }
+        if (ra[2].tt != LUA_TNUMBER) {
+          float parsed = 0.0f;
+          if (ra[2].tt != LUA_TSTRING || luaO_str2d(static_cast<const TString*>(ra[2].value.p)->str, &parsed) == 0) {
+            luaG_runerror(L, "`for' step must be a number");
+          }
+          ra[2].value.n = parsed;
+          ra[2].tt = LUA_TNUMBER;
+        }
 
-      const float step = ra[2].value.n;
-      const float limit = ra[1].value.n;
-      const float index = ra->value.n + step;
-      if ((step > 0.0f) ? (index <= limit) : (index >= limit)) {
-        pc += LuaGetArgSBx(i); // jump back to the body
-        ra->value.n = index;
+        const float step = ra[2].value.n;
+        const float limit = ra[1].value.n;
+        const float index = ra->value.n + step;
+        if ((step > 0.0f) ? (index <= limit) : (index >= limit)) {
+          pc += LuaGetArgSBx(i); // jump back to the body
+          ra->value.n = index;
+        }
+        break;
       }
-      break;
-    }
 
     case kOpTForLoop:
-    op_TForLoop: {
-      const int nvar = LuaGetArgC(i) + 1;
-      StkId callBase = ra + nvar + 2;
-      callBase[0] = ra[0];
-      callBase[1] = ra[1];
-      callBase[2] = ra[2];
-      L->top = callBase + 3; // iterator + state + control
-      bool calledInPlace = false;
-      if constexpr (kThreaded) {
-        calledInPlace = LuaInlineNextCall(L, callBase, nvar);
-      }
-      if (!calledInPlace) {
-        (void)luaD_call(L, callBase, nvar);
-      }
+    op_TForLoop:
+      {
+        const int nvar = LuaGetArgC(i) + 1;
+        StkId callBase = ra + nvar + 2;
+        callBase[0] = ra[0];
+        callBase[1] = ra[1];
+        callBase[2] = ra[2];
+        L->top = callBase + 3; // iterator + state + control
+        bool calledInPlace = false;
+        if constexpr (kThreaded) {
+          calledInPlace = LuaInlineNextCall(L, callBase, nvar);
+        }
+        if (!calledInPlace) {
+          (void)luaD_call(L, callBase, nvar);
+        }
 
-      L->top = L->ci->top;
-      // the call may have moved the stack, so find the slots again
-      callBase = L->base + LuaGetArgA(i) + 2;
-      for (int slot = nvar - 1; slot >= 0; --slot) {
-        callBase[slot] = callBase[slot + nvar];
-      }
+        L->top = L->ci->top;
+        // the call may have moved the stack, so find the slots again
+        callBase = L->base + LuaGetArgA(i) + 2;
+        for (int slot = nvar - 1; slot >= 0; --slot) {
+          callBase[slot] = callBase[slot + nvar];
+        }
 
-      if (callBase->tt != LUA_TNIL) {
-        pc += LuaGetArgSBx(*pc) + 1; // go round again
-      } else {
-        ++pc; // control variable is nil: leave the loop
+        if (callBase->tt != LUA_TNIL) {
+          pc += LuaGetArgSBx(*pc) + 1; // go round again
+        } else {
+          ++pc; // control variable is nil: leave the loop
+        }
+        break;
       }
-      break;
-    }
 
     case kOpTForPrep:
-    op_TForPrep: {
-      if (ra->tt == LUA_TTABLE) {
-        // `for x in t' is shorthand for `for x in next, t'.
-        ra[1].tt = LUA_TTABLE;
-        ra[1].value.p = ra->value.p;
-        TString* const nextName = luaS_newlstr(L, "next", 4u);
-        *ra = *luaH_getstr(static_cast<Table*>(L->_gt.value.p), nextName);
-      } else if (!IsCallableTag(ra->tt)) {
-        L->ci->savedpc = pc - 1;
-        luaG_typeerror(L, ra, "loop over");
+    op_TForPrep:
+      {
+        if (ra->tt == LUA_TTABLE) {
+          // `for x in t' is shorthand for `for x in next, t'.
+          ra[1].tt = LUA_TTABLE;
+          ra[1].value.p = ra->value.p;
+          TString* const nextName = luaS_newlstr(L, "next", 4u);
+          *ra = *luaH_getstr(static_cast<Table*>(L->_gt.value.p), nextName);
+        } else if (!IsCallableTag(ra->tt)) {
+          L->ci->savedpc = pc - 1;
+          luaG_typeerror(L, ra, "loop over");
+        }
+        pc += LuaGetArgSBx(i);
+        break;
       }
-      pc += LuaGetArgSBx(i);
-      break;
-    }
 
     case kOpSetList:
     op_SetList:
     case kOpSetListO:
-    op_SetListO: {
-      if (ra->tt != LUA_TTABLE) {
-        // Only a table constructor emits these, so a chunk that
-        // reaches here with anything else is not runnable.
-        G->lstate = previousActiveThread;
-        return nullptr;
-      }
+    op_SetListO:
+      {
+        if (ra->tt != LUA_TTABLE) {
+          // Only a table constructor emits these, so a chunk that
+          // reaches here with anything else is not runnable.
+          G->lstate = previousActiveThread;
+          return nullptr;
+        }
 
-      Table* const table = static_cast<Table*>(ra->value.p);
-      const int bc = LuaGetArgBx(i);
-      int n = 0;
-      if (LuaGetOpcode(i) == kOpSetList) {
-        n = (bc & static_cast<int>(kLuaFieldsPerFlushM1)) + 1;
-      } else {
-        n = static_cast<int>(L->top - ra) - 1; // the open call's results
-        L->top = L->ci->top;
-      }
+        Table* const table = static_cast<Table*>(ra->value.p);
+        const int bc = LuaGetArgBx(i);
+        int n = 0;
+        if (LuaGetOpcode(i) == kOpSetList) {
+          n = (bc & static_cast<int>(kLuaFieldsPerFlushM1)) + 1;
+        } else {
+          n = static_cast<int>(L->top - ra) - 1; // the open call's results
+          L->top = L->ci->top;
+        }
 
-      const int batchBase = bc & ~static_cast<int>(kLuaFieldsPerFlushM1);
-      for (; n > 0; --n) {
-        *luaH_setnum(L, table, batchBase + n) = ra[n];
-        faf_lua51_gc_barrier_back(L, table); // Lua 5.1.5 lvm.c: OP_SETLIST
+        const int batchBase = bc & ~static_cast<int>(kLuaFieldsPerFlushM1);
+        for (; n > 0; --n) {
+          *luaH_setnum(L, table, batchBase + n) = ra[n];
+          scfa_lua51_gc_barrier_back(L, table); // Lua 5.1.5 lvm.c: OP_SETLIST
+        }
+        break;
       }
-      break;
-    }
 
     case kOpClose:
     op_Close:
@@ -1915,28 +1939,29 @@ retentry: // resuming: the frame is already set up
       break;
 
     case kOpClosure:
-    op_Closure: {
-      Proto* const proto = cl->p->p[LuaGetArgBx(i)];
-      const int nups = proto->nups;
-      Closure* const closure = luaF_newLclosure(L, nups, &cl->g);
-      closure->l.p = proto;
+    op_Closure:
+      {
+        Proto* const proto = cl->p->p[LuaGetArgBx(i)];
+        const int nups = proto->nups;
+        Closure* const closure = luaF_newLclosure(L, nups, &cl->g);
+        closure->l.p = proto;
 
-      // Each upvalue is described by one pseudo-instruction following
-      // the OP_CLOSURE: either GETUPVAL to share the enclosing
-      // closure's, or MOVE to capture a local.
-      for (int up = 0; up < nups; ++up, ++pc) {
-        const int index = LuaGetArgB(*pc);
-        closure->l.upvals[up] =
-          (LuaGetOpcode(*pc) == kOpGetUpval) ? cl->upvals[index] : luaF_findupval(L, base + index);
-        faf_lua51_gc_barrier_f(L, valtogco(closure),
-                               valtogco(closure->l.upvals[up])); // Lua 5.1.5 lvm.c: OP_CLOSURE
+        // Each upvalue is described by one pseudo-instruction following
+        // the OP_CLOSURE: either GETUPVAL to share the enclosing
+        // closure's, or MOVE to capture a local.
+        for (int up = 0; up < nups; ++up, ++pc) {
+          const int index = LuaGetArgB(*pc);
+          closure->l.upvals[up] =
+            (LuaGetOpcode(*pc) == kOpGetUpval) ? cl->upvals[index] : luaF_findupval(L, base + index);
+          scfa_lua51_gc_barrier_f(L, valtogco(closure),
+                                  valtogco(closure->l.upvals[up])); // Lua 5.1.5 lvm.c: OP_CLOSURE
+        }
+
+        ra->tt = static_cast<int>(closure->l.tt);
+        ra->value.p = closure;
+        luaC_checkGC(L);
+        break;
       }
-
-      ra->tt = static_cast<int>(closure->l.tt);
-      ra->value.p = closure;
-      luaC_checkGC(L);
-      break;
-    }
 
     default:
     op_Default:
@@ -2504,7 +2529,7 @@ StkId luaD_precall(
 
 #if defined(TRACY_ENABLE)
   // Profile builds: one zone per engine function Lua calls, named by its binder.
-  FAF_PROFILE_ZONE_TRANSIENT(gpg::profiling::LuaCFunctionName(reinterpret_cast<const void*>(closure->c.f)));
+  SCFA_PROFILE_ZONE_TRANSIENT(gpg::profiling::LuaCFunctionName(reinterpret_cast<const void*>(closure->c.f)));
 #endif
   RunLuaCallGate(closure->c.f); // engine addition, LuaCallGate.h
   if (const LuaCFunctionCallHook hook = gLuaCFunctionCallHook; hook != nullptr) {
@@ -2759,7 +2784,7 @@ static size_t mark(
   // the sim VM marks, so the two cannot share one set (see parallel_mark::WeakSets).
   parallel_mark::WeakSets weakSets;
 
-  GcDetailLaps lap; // FAF_LUAGC_TIMING only
+  GcDetailLaps lap; // SCFA_LUAGC_TIMING only
 
   // Engine addition (lua_GcVerify, debug only): the serial reference of the first propagation.
   const bool verify = parallel && gc_verify::Enabled();
@@ -2908,16 +2933,16 @@ void luaC_collectgarbage(
     if (incremental != nullptr && incremental->frameDriven) {
       return;
     }
-    faf_lua51_gc_step(state); // Lua 5.1.5 lgc.c: luaC_step()
+    scfa_lua51_gc_step(state); // Lua 5.1.5 lgc.c: luaC_step()
     return;
   }
   RunLuaCallGate(nullptr); // engine addition, LuaCallGate.h: finalizers may reach the engine
-  FAF_PROFILE_ZONE_TRANSIENT(moho::IsSimThread() ? "Sim::LuaGC" : "UI::LuaGC");
+  SCFA_PROFILE_ZONE_TRANSIENT(moho::IsSimThread() ? "Sim::LuaGC" : "UI::LuaGC");
 
-  // x64 port test mode (plan 4.1a), not in the binary: FAF_LUAGC_LOG.
+  // x64 port test mode (plan 4.1a), not in the binary: SCFA_LUAGC_LOG.
   lua::GcEventLogCollection(state->l_G, state->l_G->nblocks, state->l_G->GCthreshold);
 
-  lua::GcTimer timer(state->l_G, state->l_G->nblocks); // engine addition: FAF_LUAGC_TIMING
+  lua::GcTimer timer(state->l_G, state->l_G->nblocks); // engine addition: SCFA_LUAGC_TIMING
   const size_t deadmem = mark(state);
   timer.Lap(lua::GcTimer::kMark);
 
@@ -3142,7 +3167,7 @@ void lua_rawset(
   const TObject* const table = luaA_index(state, idx);
   TObject* const key = state->top - 2;
   *luaH_set(state, static_cast<Table*>(table->value.p), key) = *(state->top - 1);
-  faf_lua51_gc_barrier_back(state, static_cast<Table*>(table->value.p)); // Lua 5.1.5 lapi.c: lua_rawset()
+  scfa_lua51_gc_barrier_back(state, static_cast<Table*>(table->value.p)); // Lua 5.1.5 lapi.c: lua_rawset()
   state->top -= 2;
 }
 
@@ -3164,7 +3189,7 @@ void lua_rawseti(
 {
   const TObject* const table = luaA_index(state, idx);
   *luaH_setnum(state, static_cast<Table*>(table->value.p), n) = *(state->top - 1);
-  faf_lua51_gc_barrier_back(state, static_cast<Table*>(table->value.p)); // Lua 5.1.5 lapi.c: lua_rawseti()
+  scfa_lua51_gc_barrier_back(state, static_cast<Table*>(table->value.p)); // Lua 5.1.5 lapi.c: lua_rawseti()
   --state->top;
 }
 
@@ -3198,12 +3223,12 @@ int lua_setmetatable(
   case LUA_TTABLE: {
     Table* const target = static_cast<Table*>(object->value.p);
     target->metatable = static_cast<Table*>(metatable->value.p);
-    faf_lua51_gc_barrier_back(state, target); // Lua 5.1.5 lapi.c: lua_setmetatable()
+    scfa_lua51_gc_barrier_back(state, target); // Lua 5.1.5 lapi.c: lua_setmetatable()
     break;
   }
   case LUA_TUSERDATA:
     static_cast<Udata*>(object->value.p)->metatable = static_cast<Table*>(metatable->value.p);
-    faf_lua51_gc_barrier_value(
+    scfa_lua51_gc_barrier_value(
       state,
       static_cast<GCObject*>(object->value.p),
       metatable
@@ -3235,7 +3260,7 @@ void luaC_link(
 )
 {
   if (moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(state->l_G)) {
-    faf_lua51_gc_link(state, object, typeTag); // Lua 5.1.5 lgc.c: luaC_link()
+    scfa_lua51_gc_link(state, object, typeTag); // Lua 5.1.5 lgc.c: luaC_link()
     return;
   }
   global_State* const globalState = state->l_G;
@@ -3508,7 +3533,7 @@ void luaF_close(
       upval->value = *upval->v;
       upval->v = &upval->value;
       state->openupval = upvalObject->gch.next;
-      faf_lua51_gc_link_upval(state, upval);
+      scfa_lua51_gc_link_upval(state, upval);
       continue;
     }
 
@@ -3559,7 +3584,7 @@ void f_luaopen(
   }
 
   state->l_G = globalState;
-  // x64 port test mode (plan 4.1a), not in the binary: FAF_LUAGC_LOG.
+  // x64 port test mode (plan 4.1a), not in the binary: SCFA_LUAGC_LOG.
   lua::GcEventLogRegisterState(globalState);
 
   globalState->strt.hash = nullptr;
@@ -3737,7 +3762,7 @@ void lua_close(
   lua_State* const state
 )
 {
-  faf_lua51_gc_release(state->l_G); // drop any incremental state before 5.0 teardown
+  scfa_lua51_gc_release(state->l_G); // drop any incremental state before 5.0 teardown
   lua_State* const mainThread = state->l_G->mainthread;
 
   luaF_close(mainThread, mainThread->stack);
@@ -4247,7 +4272,7 @@ LuaState::LuaState(
   lua_setstateuserdata(m_state, this);
 
   if (collectorRole != std::to_underlying(moho::lua_incremental::ELuaVmRole::Baseline)) {
-    faf_lua51_gc_register_vm(m_state, collectorRole);
+    scfa_lua51_gc_register_vm(m_state, collectorRole);
   }
 
   m_headObject.m_next = reinterpret_cast<LuaObject*>(&m_tailObject);

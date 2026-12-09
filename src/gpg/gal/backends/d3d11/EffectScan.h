@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition, not in the shipped binary. Plain scans over an effect's whole text, in place of
@@ -167,13 +169,13 @@ namespace gpg::gal::d3d11::scan
     });
   }
 
-  /** `(\btechnique1[01]\s+)faf_NAME\b` replaced by `$1NAME`, everywhere. */
+  /** `(\btechnique1[01]\s+)scfa_NAME\b` replaced by `$1NAME`, everywhere. */
   [[nodiscard]] inline std::string RestoreRenamedTechnique(
     const std::string_view text,
     const std::string_view name
   )
   {
-    const std::string renamed = "faf_" + std::string(name);
+    const std::string renamed = "scfa_" + std::string(name);
     std::string result;
     result.reserve(text.size());
     std::size_t copied = 0U;

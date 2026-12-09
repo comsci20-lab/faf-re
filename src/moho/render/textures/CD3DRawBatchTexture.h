@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -63,6 +65,6 @@ namespace moho
     DataHandle mData; // +0x20
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CD3DRawBatchTexture, mData) == 0x20, "CD3DRawBatchTexture::mData offset must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(CD3DRawBatchTexture) == 0x28, "CD3DRawBatchTexture size must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DRawBatchTexture, mData) == 0x20, "CD3DRawBatchTexture::mData offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DRawBatchTexture) == 0x28, "CD3DRawBatchTexture size must be 0x28");
 } // namespace moho

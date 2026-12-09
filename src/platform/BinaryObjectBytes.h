@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -21,7 +23,7 @@ namespace platform
     const std::size_t x86Bytes
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     return x86Bytes;
 #else
     if constexpr (std::is_void_v<T>) {

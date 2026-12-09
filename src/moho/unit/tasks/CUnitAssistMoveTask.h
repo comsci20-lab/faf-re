@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -130,23 +132,23 @@ namespace moho
     std::uint8_t mPad65_67[3];                   // 0x65
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitAssistMoveTask, mDispatchTask) == 0x30,
     "CUnitAssistMoveTask::mDispatchTask offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitAssistMoveTask, mMoveGoal) == 0x34,
     "CUnitAssistMoveTask::mMoveGoal offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitAssistMoveTask, mMoveGoalWorldPosition) == 0x58,
     "CUnitAssistMoveTask::mMoveGoalWorldPosition offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitAssistMoveTask, mHasPathFindingPickupCandidate) == 0x64,
     "CUnitAssistMoveTask::mHasPathFindingPickupCandidate offset must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CUnitAssistMoveTask) == 0x68, "CUnitAssistMoveTask size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitAssistMoveTask) == 0x68, "CUnitAssistMoveTask size must be 0x68");
 } // namespace moho
 
 namespace gpg

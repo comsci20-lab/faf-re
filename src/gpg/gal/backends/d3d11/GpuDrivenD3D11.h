@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary: the Direct3D 11 side of the
@@ -97,7 +99,7 @@ namespace gpg::gal
     {
       Microsoft::WRL::ComPtr<ID3D11Query> disjoint;
       std::vector<Microsoft::WRL::ComPtr<ID3D11Query>> timestamps; // pairs; pair 0 is the frame itself
-      std::vector<Microsoft::WRL::ComPtr<ID3D11Query>> statistics; // FAF_GPU_PROFILE_PIXELS: one per pair
+      std::vector<Microsoft::WRL::ComPtr<ID3D11Query>> statistics; // SCFA_GPU_PROFILE_PIXELS: one per pair
       std::vector<TimedRegion> regions;
       std::uint32_t usedPairs = 0U;
       bool open = false;

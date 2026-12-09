@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -17,7 +19,7 @@
 // client reads them in order. Record: varuint count of sound entries and the entries, then the
 // same for names, deposits and terrain edits.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   /**
    * A resource deposit (WP11.2): the sim's `ResourceDeposit`, its type and footprint in map
@@ -151,4 +153,4 @@ namespace faf::remote::wire
     std::vector<SDeposit> mDeposits;
     std::vector<STerrainEdit> mTerrainEdits;
   };
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -79,9 +81,9 @@ namespace moho
   // returns it. This header used to carry a second, field-for-field copy of
   // it named `CSimArmyEconomyInfo`; the binary has only the one type.
 
-  FAF_LAYOUT_ASSERT(sizeof(IntrusiveNode) == 0x8, "IntrusiveNode size must be 0x8");
-  FAF_LAYOUT_ASSERT(sizeof(SEconPair) == 0x8, "SEconPair size must be 0x8");
-  FAF_LAYOUT_ASSERT(sizeof(SEconStoragePair) == 0x10, "SEconStoragePair size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SEconTotals, mMaxStorage) == 0x28, "SEconTotals::mMaxStorage offset must be 0x28");
-  FAF_LAYOUT_ASSERT(sizeof(SEconTotals) == 0x38, "SEconTotals size must be 0x38");
+  SCFA_LAYOUT_ASSERT(sizeof(IntrusiveNode) == 0x8, "IntrusiveNode size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(SEconPair) == 0x8, "SEconPair size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(SEconStoragePair) == 0x10, "SEconStoragePair size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SEconTotals, mMaxStorage) == 0x28, "SEconTotals::mMaxStorage offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(SEconTotals) == 0x38, "SEconTotals size must be 0x38");
 } // namespace moho

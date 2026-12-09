@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdKeymap.h"
 
 #include <utility>
@@ -6,7 +8,7 @@
 
 #include "editor/ui/EdCommands.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -407,4 +409,4 @@ namespace faf::editor
   {
     return commandId == "play.toggle" || commandId == "play.editorview";
   }
-} // namespace faf::editor
+} // namespace scfa::editor

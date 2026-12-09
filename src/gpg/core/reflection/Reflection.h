@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <new>
 #include <cstddef>
@@ -325,7 +327,7 @@ namespace gpg
     // Address: 0x00F8ECB8 - process-global pending helper intrusive-list root.
     static DList<SerHelperBase>* sNewHelpers;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SerHelperBase) == 0xC, "SerHelperBase size must be 0xC");
+  SCFA_LAYOUT_ASSERT(sizeof(SerHelperBase) == 0xC, "SerHelperBase size must be 0xC");
 
   /**
    * C-string comparator for map keys.
@@ -419,7 +421,7 @@ namespace gpg
      */
     virtual ~RObject() noexcept;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RObject) == 0x04, "RObject must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(RObject) == 0x04, "RObject must be 0x04");
 
   // template<class T>
   class RRef
@@ -1013,7 +1015,7 @@ namespace gpg
      */
     static RRef* CurrentUIState(RRef* out);
   };
-  FAF_LAYOUT_ASSERT(sizeof(RRef) == 0x08, "RRef must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(RRef) == 0x08, "RRef must be 0x08");
 
   /**
    * Global registries (original: func_GetRTypeMap / func_GetRTypeVec).
@@ -1105,29 +1107,30 @@ namespace gpg
    * `CachedCMauiEditType` in moho/ui/UiRuntimeTypeUpcastBridges.cpp, removed 2026-11-04.) Address: 0x007A23C0
    * (FUN_007A23C0 -- `RTypeOf<moho::CMauiScrollbar>`; formerly `CachedCMauiScrollbarType` in
    * moho/ui/UiRuntimeTypeUpcastBridges.cpp, removed 2026-11-04.) Address: 0x007C8D70 (FUN_007C8D70 --
-   * `RTypeOf<moho::CLobby>`; formerly `CachedCLobbyTypeBridge` in moho/net/CLobby.cpp, removed 2026-11-04.) Address:
-   * 0x0086A380 (FUN_0086A380 -- `RTypeOf<moho::CLuaWldUIProvider>`; formerly `CachedCLuaWldUIProviderUpcastType` in
-   * moho/ui/UiRuntimeTypeUpcastBridges.cpp, removed 2026-11-04.) Address: 0x0087F010 (FUN_0087F010 --
-   * `RTypeOf<ScriptedDecal>`; formerly `CachedScriptedDecalType` in moho/script/ScriptedDecal.cpp, removed 2026-11-04.)
-   * Address: 0x004023E0 (FUN_004023E0 -- `RTypeOf<RType>`; formerly `CachedRTypeDescriptor` in
-   * gpg/core/reflection/Reflection.cpp, removed 2026-11-04.) Address: 0x00402890 (FUN_00402890 -- `RTypeOf<unsigned
-   * int>`; formerly `CachedUIntType` in gpg/core/containers/FastVectorUIntReflection.cpp, removed 2026-11-04.) Address:
-   * 0x0040E140 (FUN_0040E140 -- `RTypeOf<float>`; formerly `CachedFloatType` in gpg/core/reflection/Reflection.cpp,
-   * removed 2026-11-04.) Address: 0x004A4E10 (FUN_004A4E10 -- `RTypeOf<char>`; formerly `GetCharRType` in
-   * moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x004A4E30 (FUN_004A4E30 -- `RTypeOf<short>`; formerly
-   * `GetShortRType` in moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x004A4E50 (FUN_004A4E50 -- `RTypeOf<int>`;
-   * formerly `GetIntRType` in moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x004A4E70 (FUN_004A4E70 --
-   * `RTypeOf<long>`; formerly `GetLongRType` in moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x004A4E90
-   * (FUN_004A4E90 -- `RTypeOf<signed char>`; formerly `GetSignedCharRType` in moho/sim/Sim.cpp, removed 2026-11-04.)
-   * Address: 0x004A4EB0 (FUN_004A4EB0 -- `RTypeOf<unsigned char>`; formerly `GetUnsignedCharRType` in moho/sim/Sim.cpp,
-   * removed 2026-11-04.) Address: 0x004A4ED0 (FUN_004A4ED0 -- `RTypeOf<bool>`; formerly `GetBoolRType` in
-   * moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x004A4EF0 (FUN_004A4EF0 -- `RTypeOf<fa::string>`; formerly
-   * `GetStringRType` in moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x0050CAB0 (FUN_0050CAB0 --
-   * `RTypeOf<moho::SCoordsVec2>`; formerly `ResolveSCoordsVec2Type` in moho/containers/SCoordsVec2TypeInfo.cpp, removed
-   * 2026-11-04.) Address: 0x0050CAD0 (FUN_0050CAD0 -- `RTypeOf<moho::SOCellPos>`; formerly `ResolveSOCellPosType` in
-   * moho/sim/SOCellPosTypeInfo.cpp, removed 2026-11-04.) Address: 0x0050CB10 (FUN_0050CB10 -- `RTypeOf<SPointVector>`;
-   * formerly `CachedSPointVectorType` in moho/ai/SPointVectorTypeInfo.cpp, removed 2026-11-04.) Address: 0x00510450
-   * (FUN_00510450 -- `RTypeOf<moho::REmitterBlueprintCurve>`; formerly `CachedEmitterBlueprintCurveType` in
+   * `RTypeOf<moho::CLobby>`; formerly `CachedCLobbyTypeBridge` in moho/net/MatchLobby.cpp, removed 2026-11-04.)
+   * Address: 0x0086A380 (FUN_0086A380 -- `RTypeOf<moho::CLuaWldUIProvider>`; formerly
+   * `CachedCLuaWldUIProviderUpcastType` in moho/ui/UiRuntimeTypeUpcastBridges.cpp, removed 2026-11-04.) Address:
+   * 0x0087F010 (FUN_0087F010 -- `RTypeOf<ScriptedDecal>`; formerly `CachedScriptedDecalType` in
+   * moho/script/ScriptedDecal.cpp, removed 2026-11-04.) Address: 0x004023E0 (FUN_004023E0 -- `RTypeOf<RType>`; formerly
+   * `CachedRTypeDescriptor` in gpg/core/reflection/Reflection.cpp, removed 2026-11-04.) Address: 0x00402890
+   * (FUN_00402890 -- `RTypeOf<unsigned int>`; formerly `CachedUIntType` in
+   * gpg/core/containers/FastVectorUIntReflection.cpp, removed 2026-11-04.) Address: 0x0040E140 (FUN_0040E140 --
+   * `RTypeOf<float>`; formerly `CachedFloatType` in gpg/core/reflection/Reflection.cpp, removed 2026-11-04.) Address:
+   * 0x004A4E10 (FUN_004A4E10 -- `RTypeOf<char>`; formerly `GetCharRType` in moho/sim/Sim.cpp, removed 2026-11-04.)
+   * Address: 0x004A4E30 (FUN_004A4E30 -- `RTypeOf<short>`; formerly `GetShortRType` in moho/sim/Sim.cpp, removed
+   * 2026-11-04.) Address: 0x004A4E50 (FUN_004A4E50 -- `RTypeOf<int>`; formerly `GetIntRType` in moho/sim/Sim.cpp,
+   * removed 2026-11-04.) Address: 0x004A4E70 (FUN_004A4E70 -- `RTypeOf<long>`; formerly `GetLongRType` in
+   * moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x004A4E90 (FUN_004A4E90 -- `RTypeOf<signed char>`; formerly
+   * `GetSignedCharRType` in moho/sim/Sim.cpp, removed 2026-11-04.) Address: 0x004A4EB0 (FUN_004A4EB0 --
+   * `RTypeOf<unsigned char>`; formerly `GetUnsignedCharRType` in moho/sim/Sim.cpp, removed 2026-11-04.) Address:
+   * 0x004A4ED0 (FUN_004A4ED0 -- `RTypeOf<bool>`; formerly `GetBoolRType` in moho/sim/Sim.cpp, removed 2026-11-04.)
+   * Address: 0x004A4EF0 (FUN_004A4EF0 -- `RTypeOf<fa::string>`; formerly `GetStringRType` in moho/sim/Sim.cpp, removed
+   * 2026-11-04.) Address: 0x0050CAB0 (FUN_0050CAB0 -- `RTypeOf<moho::SCoordsVec2>`; formerly `ResolveSCoordsVec2Type`
+   * in moho/containers/SCoordsVec2TypeInfo.cpp, removed 2026-11-04.) Address: 0x0050CAD0 (FUN_0050CAD0 --
+   * `RTypeOf<moho::SOCellPos>`; formerly `ResolveSOCellPosType` in moho/sim/SOCellPosTypeInfo.cpp, removed 2026-11-04.)
+   * Address: 0x0050CB10 (FUN_0050CB10 -- `RTypeOf<SPointVector>`; formerly `CachedSPointVectorType` in
+   * moho/ai/SPointVectorTypeInfo.cpp, removed 2026-11-04.) Address: 0x00510450 (FUN_00510450 --
+   * `RTypeOf<moho::REmitterBlueprintCurve>`; formerly `CachedEmitterBlueprintCurveType` in
    * moho/resource/blueprints/REmitterCurveTypeInfo.cpp, removed 2026-11-04.) Address: 0x00510490 (FUN_00510490 --
    * `RTypeOf<moho::REmitterBlueprint>`; formerly `CachedEmitterBlueprintType` in
    * moho/resource/blueprints/REmitterBlueprintTypeInfo.cpp, removed 2026-11-04.) Address: 0x005104B0 (FUN_005104B0 --
@@ -2288,7 +2291,7 @@ namespace gpg
     RField(const char* name, RType* type, int offset);
     RField(const char* name, RType* type, int offset, int v, const char* desc);
   };
-  FAF_LAYOUT_ASSERT(sizeof(RField) == 0x14, "RField must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(RField) == 0x14, "RField must be 0x14");
 
   class RType : public RObject
   {
@@ -2745,7 +2748,7 @@ namespace gpg
       this->AddBase(RField{type->GetName(), type, gpg::BaseSubobjectOffset<T, B>()});
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(RType) == 0x64, "RType must be 0x64 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(RType) == 0x64, "RType must be 0x64 bytes on x86");
 
   /**
    * VFTABLE: 0x00D44B4C
@@ -2788,7 +2791,7 @@ namespace gpg
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(Rect2iTypeInfo) == 0x64, "Rect2iTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(Rect2iTypeInfo) == 0x64, "Rect2iTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00D44B84
@@ -2831,7 +2834,7 @@ namespace gpg
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(Rect2fTypeInfo) == 0x64, "Rect2fTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(Rect2fTypeInfo) == 0x64, "Rect2fTypeInfo size must be 0x64");
 
   namespace detail
   {
@@ -3588,7 +3591,7 @@ namespace gpg
     const char* mPrefix;
     fa::vector<ROptionValue> mEnumNames;
   };
-  FAF_LAYOUT_ASSERT(sizeof(REnumType) == 0x78, "REnumType must be 0x78 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(REnumType) == 0x78, "REnumType must be 0x78 bytes on x86");
 
   class RIndexed
   {
@@ -3642,7 +3645,7 @@ namespace gpg
     [[nodiscard]]
     virtual RType* GetPointeeType() const = 0;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerTypeBase) == 0x68, "RPointerTypeBase size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerTypeBase) == 0x68, "RPointerTypeBase size must be 0x68");
 
   /**
    * VFTABLE: 0x00E0043C
@@ -3704,7 +3707,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::CTaskThread>) == 0x68, "RPointerType<CTaskThread> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::CTaskThread>) == 0x68, "RPointerType<CTaskThread> size must be 0x68");
 
   /**
    * VFTABLE: 0x00E1E7CC
@@ -3770,7 +3773,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RPointerType<moho::CAcquireTargetTask>) == 0x68,
     "RPointerType<CAcquireTargetTask> size must be 0x68"
   );
@@ -3852,7 +3855,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::SimArmy>) == 0x68, "RPointerType<SimArmy> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::SimArmy>) == 0x68, "RPointerType<SimArmy> size must be 0x68");
 
   /**
    * VFTABLE: 0x00E348A8 (primary) / 0x00E348D8 (RIndexed subobject @ +0x64)
@@ -3931,7 +3934,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::Shield>) == 0x68, "RPointerType<Shield> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::Shield>) == 0x68, "RPointerType<Shield> size must be 0x68");
 
   /**
    * Source hints:
@@ -4009,7 +4012,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::CDecalHandle>) == 0x68, "RPointerType<CDecalHandle> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::CDecalHandle>) == 0x68, "RPointerType<CDecalHandle> size must be 0x68");
 
   /**
    * Source hints:
@@ -4095,7 +4098,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::RBlueprint>) == 0x68, "RPointerType<RBlueprint> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::RBlueprint>) == 0x68, "RPointerType<RBlueprint> size must be 0x68");
 
   /**
    * Source hints:
@@ -4181,7 +4184,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::UnitWeapon>) == 0x68, "RPointerType<UnitWeapon> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::UnitWeapon>) == 0x68, "RPointerType<UnitWeapon> size must be 0x68");
 
   /**
    * Source hints:
@@ -4245,7 +4248,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RPointerType<moho::IAniManipulator>) == 0x68,
     "RPointerType<IAniManipulator> size must be 0x68"
   );
@@ -4323,7 +4326,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::IEffect>) == 0x68, "RPointerType<IEffect> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::IEffect>) == 0x68, "RPointerType<IEffect> size must be 0x68");
 
   /**
    * Source hints:
@@ -4387,7 +4390,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::CUnitCommand>) == 0x68, "RPointerType<CUnitCommand> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::CUnitCommand>) == 0x68, "RPointerType<CUnitCommand> size must be 0x68");
 
   /**
    * Source hints:
@@ -4451,7 +4454,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::Entity>) == 0x68, "RPointerType<Entity> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::Entity>) == 0x68, "RPointerType<Entity> size must be 0x68");
 
   /**
    * Source hints:
@@ -4515,7 +4518,10 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::CEconomyEvent>) == 0x68, "RPointerType<CEconomyEvent> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(RPointerType<moho::CEconomyEvent>) == 0x68,
+    "RPointerType<CEconomyEvent> size must be 0x68"
+  );
 
   /**
    * VFTABLE: 0x00E017C0
@@ -4580,7 +4586,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RPointerType<moho::CLuaConOutputHandler>) == 0x68,
     "RPointerType<CLuaConOutputHandler> size must be 0x68"
   );
@@ -4663,7 +4669,10 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::CScriptObject>) == 0x68, "RPointerType<CScriptObject> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(RPointerType<moho::CScriptObject>) == 0x68,
+    "RPointerType<CScriptObject> size must be 0x68"
+  );
 
   /**
    * VFTABLE: 0x00E0BAF8
@@ -4739,7 +4748,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::CSndParams>) == 0x68, "RPointerType<CSndParams> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::CSndParams>) == 0x68, "RPointerType<CSndParams> size must be 0x68");
 
   /**
    * Source hints:
@@ -4803,7 +4812,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RPointerType<moho::IFormationInstance>) == 0x68,
     "RPointerType<IFormationInstance> size must be 0x68"
   );
@@ -4892,7 +4901,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RPointerType<moho::RUnitBlueprint>) == 0x68,
     "RPointerType<RUnitBlueprint> size must be 0x68"
   );
@@ -4959,7 +4968,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::ReconBlip>) == 0x68, "RPointerType<ReconBlip> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RPointerType<moho::ReconBlip>) == 0x68, "RPointerType<ReconBlip> size must be 0x68");
 
   /**
    * Source hints:
@@ -5023,7 +5032,10 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RPointerType<moho::CArmyStatItem>) == 0x68, "RPointerType<CArmyStatItem> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(RPointerType<moho::CArmyStatItem>) == 0x68,
+    "RPointerType<CArmyStatItem> size must be 0x68"
+  );
 
   template <class T>
   class RVectorType;
@@ -5060,7 +5072,7 @@ namespace gpg
     [[nodiscard]]
     virtual RType* GetPointeeType() const = 0;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RVectorTypeBase) == 0x68, "RVectorTypeBase size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RVectorTypeBase) == 0x68, "RVectorTypeBase size must be 0x68");
 
   /**
    * VFTABLE: 0x00E34778 (primary, 11 slots) / 0x00E347A8 (RIndexed subobject @ +0x64, 4 slots)
@@ -5178,7 +5190,7 @@ namespace gpg
     [[nodiscard]]
     RType* GetPointeeType() const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RVectorType<moho::SimArmy*>) == 0x68, "RVectorType<SimArmy*> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RVectorType<moho::SimArmy*>) == 0x68, "RVectorType<SimArmy*> size must be 0x68");
 
   /**
    * Address: 0x005F1A20 (FUN_005F1A20)

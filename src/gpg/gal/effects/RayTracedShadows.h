@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary.
@@ -24,7 +26,7 @@
 namespace gpg::gal::effects
 {
   /**
-   * float4s in `faf_RayShadows`:
+   * float4s in `scfa_RayShadows`:
    * [0..3] rows of the inverse of the shadow camera's view-projection (clip (x, y, z, 1) times it is world);
    * [4] (1 when rays are on, else 0; mesh bias; ground bias; the ground's bias against the traced ground per
    *     unit of camera distance);
@@ -37,7 +39,7 @@ namespace gpg::gal::effects
    */
   // [8]: ren_RayWaterReflections - 1 when the water traces its reflections, their reach in world units.
   inline constexpr std::uint32_t kRayShadowVectors = 9U;
-  inline constexpr std::string_view kRayShadowParameter = "faf_RayShadows";
+  inline constexpr std::string_view kRayShadowParameter = "scfa_RayShadows";
 
   struct RayShadowConstants
   {

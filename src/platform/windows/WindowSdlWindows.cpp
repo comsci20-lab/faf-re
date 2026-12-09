@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issue #407): what the SDL3 window layer (src/platform/sdl/WindowSdl.cpp) needs
 // on Windows. The engine's own Win32 calls (GetKeyState, GetWindowRect, ClipCursor, the clipboard)
 // work on the SDL window's HWND as they did on wx's, so nothing is published here. Two messages
@@ -20,7 +22,7 @@
 namespace
 {
   constexpr UINT_PTR kSubclassId = 0x46414653u; // 'FAFS'
-  constexpr wchar_t kChildWindowClass[] = L"FafChildWindow";
+  constexpr wchar_t kChildWindowClass[] = L"ScfaChildWindow";
 
   [[nodiscard]] bool IsChildHwnd(
     HWND const hwnd

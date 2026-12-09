@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/sim: helpers the pieces of the former Sim.cpp share.
@@ -167,7 +169,7 @@
 
 #include "gpg/core/reflection/StaticInitPhase.h"
 #include "lua/LuaCrashDump.h"
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include "remote/client/LockstepDriver.h"
 #endif
 
@@ -274,7 +276,7 @@ namespace
     return func_FindArmyWithName(begin, end, armyName);
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(CommandManager) == 0xCC0, "CommandManager size must be 0xCC0");
+  SCFA_LAYOUT_ASSERT(sizeof(CommandManager) == 0xCC0, "CommandManager size must be 0xCC0");
 
   /**
    * Address: 0x006856C0 (FUN_006856C0, std::map_EntId_Entity::find)
@@ -301,8 +303,8 @@ namespace
     return it->second;
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(EntitySetTemplate<Unit>) == 0x28, "EntitySetTemplate<Unit> size must be 0x28");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(EntitySetTemplate<Unit>) == 0x28, "EntitySetTemplate<Unit> size must be 0x28");
+  SCFA_LAYOUT_ASSERT(
     sizeof(TDatList<EntitySetBase, void>) == 0x08,
     "EntitySetTemplate<Unit> link-node size must be 0x08"
   );
@@ -970,15 +972,15 @@ namespace
 namespace
 {
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCommandQueue, mCommandVec) == 0x0C,
     "CUnitCommandQueue::mCommandVec offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCommand, mVarDat) + offsetof(SSTICommandVariableData, mCmdType) == 0x98,
     "CUnitCommand's command type must sit at +0x98 (0x00764C80)"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCommand, mTarget) == 0x11C,
     "CUnitCommand::mTarget offset must be 0x11C (0x00764CCE)"
   );
@@ -1003,7 +1005,7 @@ namespace
     int count = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(DumpUnitsCountEntry) == 8, "DumpUnitsCountEntry size must be 8");
+  SCFA_LAYOUT_ASSERT(sizeof(DumpUnitsCountEntry) == 8, "DumpUnitsCountEntry size must be 8");
   static_assert(
     std::is_trivially_copyable_v<DumpUnitsCountEntry>,
     "DumpUnitsCountEntry must be trivially copyable for the msvc8 _Insert_n memmove lane"
@@ -1477,8 +1479,9 @@ namespace moho
   extern bool sim_ParallelCoords;
   extern bool sim_ReconOverlap;
   extern bool sim_ParallelUnitSyncRefresh;
+  extern bool sim_UnitFlagLists;
   extern bool sim_ChecksumBatching;
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   extern CSyncObserver* sSyncObserver;
   extern std::mutex sSyncObserverLock;
   extern ISyncRouting* sSyncRouting;

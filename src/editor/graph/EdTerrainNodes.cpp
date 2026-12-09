@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The terrain graph's node types (FAF Studio's graphnodes.lua and graphnodes_land.lua): their pins, their parameters
 // (the inspector's sliders) and their evaluations over the field library's ops. A number parameter marked `wire` also
 // has an input pin of its name that overrides it.
@@ -14,7 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace faf::editor::terrain
+namespace scfa::editor::terrain
 {
   namespace
   {
@@ -4168,4 +4170,4 @@ namespace faf::editor::terrain
       );
     }
   }
-} // namespace faf::editor::terrain
+} // namespace scfa::editor::terrain

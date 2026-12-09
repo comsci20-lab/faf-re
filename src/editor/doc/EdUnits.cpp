@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdUnits.h"
 
 #include <algorithm>
@@ -8,7 +10,7 @@
 #include <cstring>
 #include <ranges>
 
-namespace faf::editor
+namespace scfa::editor
 {
   bool SaveUnit::operator==(
     const SaveUnit& other
@@ -649,4 +651,4 @@ namespace faf::editor
       std::ranges::to<std::vector<std::string>>();
     return names;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

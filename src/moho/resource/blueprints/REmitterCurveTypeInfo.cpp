@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "REmitterCurveTypeInfo.h"
 
 #include <bit>
@@ -53,7 +55,7 @@ namespace
     void SetCount(void* obj, int count) const override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CurveKeyVectorTypeInfo) == 0x68, "CurveKeyVectorTypeInfo size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(CurveKeyVectorTypeInfo) == 0x68, "CurveKeyVectorTypeInfo size must be 0x68");
 
   struct EmitterCurveValueTriplet
   {
@@ -62,7 +64,7 @@ namespace
     float Z{0.0f};
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EmitterCurveValueTriplet) == 0x0C, "EmitterCurveValueTriplet size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(EmitterCurveValueTriplet) == 0x0C, "EmitterCurveValueTriplet size must be 0x0C");
 
   /**
    * Address: 0x00517570 (FUN_00517570, gpg::RVectorType_REmitterCurveKey::dtr)

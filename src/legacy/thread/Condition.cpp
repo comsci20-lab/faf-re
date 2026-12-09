@@ -1,15 +1,17 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "legacy/thread/Condition.h"
 
 #include <limits>
 #include <system_error>
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "platform/Platform.h"
 #endif
 
 namespace fa
 {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   namespace
   {
     HANDLE AsHandle(

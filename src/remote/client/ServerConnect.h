@@ -1,13 +1,16 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "remote/net/LobbySignals.h"
+#include "remote/net/RoomSignals.h"
 #include "remote/net/UdpSocket.h"
 
 namespace moho
@@ -17,10 +20,10 @@ namespace moho
 } // namespace moho
 
 // Engine addition, server mode (docs/SWITCHES.md, "Server mode"): the client's entry into a
-// server-authoritative session. Built only with FAF_SERVER_MODE; without `/connectserver` on
+// server-authoritative session. Built only with SCFA_SERVER_MODE; without `/connectserver` on
 // the command line, the client takes every lockstep startup path exactly as before.
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** What `/connectserver <host:port> /servertoken <token>` asks for. */
   struct SServerConnectRequest
@@ -48,7 +51,7 @@ namespace faf::remote
   [[nodiscard]] EServerConnectArgs ReadServerConnectArgs(SServerConnectRequest& request, std::string& error);
 
   /**
-   * Plan WP12.2: one connection string's parts, as a launcher hands them over (the switches, or GPGNet's
+   * Plan WP12.2: one connection string's parts, as a launcher hands them over (the switches, or launcher link's
    * `JoinServer address token uid`), checked as the switches are: an IPv4 `a.b.c.d:port`, an IPv6 `[address]:port` or
    * a host name `name:port` (looked up when the session's channel opens), a token of 1 to 1024 printable characters
    * without spaces, a uid above 0. The error says what is wrong; the token never appears in it.
@@ -68,7 +71,8 @@ namespace faf::remote
    */
   [[nodiscard]] bool IsPeerLinkCommand(std::string_view command);
 
-  /** The GPGNet command a launcher sends in place of `CreateLobby` to put this game on a game server (plan WP12.2). */
+  /** The launcher link command a launcher sends in place of `CreateLobby` to put this game on a game server (plan
+   * WP12.2). */
   inline constexpr const char* kJoinServerCommand = "JoinServer";
   /** The game's answer to it: `ServerSession <"connected" | "failed" | "refused"> <why>`, never the token. */
   inline constexpr const char* kServerSessionCommand = "ServerSession";
@@ -118,10 +122,10 @@ namespace faf::remote
   void EndServerSession(int flushMs = 300);
 
   /**
-   * Plan WP2.12: the server's next lobby signal (remote/net/LobbySignals.h), if it is next in line: the lobby's own
+   * Plan WP2.12: the server's next lobby signal (remote/net/RoomSignals.h), if it is next in line: the lobby's own
    * frames after it wait until it has been taken. False outside a server session.
    */
-  [[nodiscard]] bool TakeServerLobbySignal(net::SLobbySignal& signal);
+  [[nodiscard]] bool TakeServerLobbySignal(net::SRoomSignal& signal);
   /** The lobby's connection to `uid` ends (`ConnLostEof`): the server said that participant left. */
   void EndServerLobbyPeer(std::int32_t uid);
   /**
@@ -146,6 +150,36 @@ namespace faf::remote
   [[nodiscard]] std::int32_t ServerSessionUid();
   /** The channel to the server is connected or reconnecting. */
   [[nodiscard]] bool ServerSessionUp();
+  /**
+   * Issue #190: how long nothing has come from the server, keepalives included (they go every 250 ms on an idle
+   * link), or 0 outside a session.
+   */
+  [[nodiscard]] std::uint64_t ServerSessionQuietUs();
+  /** Issue #529: the new sessions with the server started on their own (after a lost link or a changed address). */
+  [[nodiscard]] std::uint32_t ServerSessionReconnects();
+  /**
+   * Issue #529: the reliable messages the link took so far, and how many of them before its last lost channel (no
+   * answer is coming for those that weren't answered yet).
+   */
+  [[nodiscard]] std::uint64_t ServerSessionReliableSends();
+
+  /** Issue #529: the link to the server as the network panel shows it. */
+  struct SServerLinkView
+  {
+    double rttMs = 0.0;    // smoothed round trip
+    double rttMinMs = 0.0; // the lowest seen: the path with empty queues
+    double lossPercent = 0.0;
+    std::uint32_t reconnects = 0;
+    /**
+     * The round trip has stayed well over its lowest (100 ms for 5 s, until under 50 ms for 5 s): a queue on the way,
+     * most often the home router's buffer filled by another download or upload on the same line.
+     */
+    bool queueing = false;
+    double queueMs = 0.0; // the round trip over its lowest, now
+  };
+  /** The link's view, or none outside a connected server session. */
+  [[nodiscard]] std::optional<SServerLinkView> ServerSessionLinkView();
+  [[nodiscard]] std::uint64_t ServerSessionReliableSendsAtLoss();
 
   /**
    * Plan WP2.13, WP12.1: once a server session has its channel, the connector the lobby is made with
@@ -160,4 +194,4 @@ namespace faf::remote
    * ahead of `Loaded`. `gameMods`: the launch's `GameMods` in its byte form (`LaunchInfoBase::mGameMods`).
    */
   void ReportServerContent(moho::RRuleGameRules& rules, const std::string& gameMods);
-} // namespace faf::remote
+} // namespace scfa::remote

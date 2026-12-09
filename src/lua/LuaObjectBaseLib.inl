@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: the base library and coroutines (lbaselib).
 
 /**
@@ -20,7 +22,7 @@ int luaB_collectgarbage(
     moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(globalState) &&
     globalState->nblocks >= globalState->GCthreshold
   ) {
-    faf_lua51_gc_full(state);
+    scfa_lua51_gc_full(state);
   }
   return 0;
 }
@@ -997,11 +999,11 @@ struct LuaCall
   int m_numArgs = 0;           // +0x18 arguments pushed so far
   int m_startResults = 0;      // +0x1C stack index the first result lands at
 };
-FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_state) == 0x00, "LuaCall::m_state offset must be 0x00");
-FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_functionObj) == 0x04, "LuaCall::m_functionObj offset must be 0x04");
-FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_numArgs) == 0x18, "LuaCall::m_numArgs offset must be 0x18");
-FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_startResults) == 0x1C, "LuaCall::m_startResults offset must be 0x1C");
-FAF_LAYOUT_ASSERT(sizeof(LuaCall) == 0x20, "LuaCall size must be 0x20");
+SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_state) == 0x00, "LuaCall::m_state offset must be 0x00");
+SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_functionObj) == 0x04, "LuaCall::m_functionObj offset must be 0x04");
+SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_numArgs) == 0x18, "LuaCall::m_numArgs offset must be 0x18");
+SCFA_LAYOUT_ASSERT(offsetof(LuaCall, m_startResults) == 0x1C, "LuaCall::m_startResults offset must be 0x1C");
+SCFA_LAYOUT_ASSERT(sizeof(LuaCall) == 0x20, "LuaCall size must be 0x20");
 
 /**
  * Address: 0x00909A00 (FUN_00909A00)
@@ -1418,7 +1420,7 @@ namespace LuaPlus
 
     TString* const loadedSource = LuaLoadTString(loadState);
     proto->source = (loadedSource != nullptr) ? loadedSource : fallbackSource;
-    faf_lua51_gc_barrier_f(
+    scfa_lua51_gc_barrier_f(
       loadState->state,
       valtogco(proto),
       valtogco(proto->source)
@@ -1538,21 +1540,21 @@ extern "C" void luaV_settable(
 
       if (slot->tt != LUA_TNIL) {
         *slot = *val;
-        faf_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
+        scfa_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
         return;
       }
 
       Table* const metatable = table->metatable;
       if ((metatable->flags & kNoNewIndexTagMethodFlag) != 0) {
         *slot = *val;
-        faf_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
+        scfa_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
         return;
       }
 
       handler = luaT_gettm(metatable, kTagMethodNewIndex, state->l_G->tmname[kTagMethodNewIndex]);
       if (handler == nullptr) {
         *slot = *val;
-        faf_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
+        scfa_lua51_gc_barrier_back(state, table); // Lua 5.1.5 lvm.c: luaV_settable()
         return;
       }
     } else {
@@ -1670,7 +1672,7 @@ namespace moho
   TConVar<bool> gTConVar_lua_ArenaHugePages(
     "lua_ArenaHugePages",
     "Linux x64: commit the Lua heap in 2 MB steps advised for transparent huge pages (next commits; "
-    "FAF_LUA_HUGEPAGES=0 at start).",
+    "SCFA_LUA_HUGEPAGES=0 at start).",
     &lua::gArenaHugePages
   );
 

@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/net/StyleProof.h"
 
 #include <cstring>
 
 #include "monocypher.h"
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   namespace
   {
@@ -86,4 +88,4 @@ namespace faf::remote::net
     const SignedBytes bytes = BuildSignedBytes(signerUid, checkerUid, challenge, color);
     return crypto_eddsa_check(signature.data(), publicKey.data(), bytes.data(), bytes.size()) == 0;
   }
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

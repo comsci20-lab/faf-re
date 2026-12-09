@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/containers/FastVectorSOCellPosReflection.h"
 
 #include <cstddef>
@@ -188,7 +190,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::SOCellPos>::IsIndexed() const
  */
 void gpg::RFastVectorType<moho::SOCellPos>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::SOCellPos>) == 0x10,
     "gpg::core::FastVectorInline<moho::SOCellPos> is 0x10 bytes on x86"
   );

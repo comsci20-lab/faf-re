@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -27,10 +29,10 @@ namespace gpg::gal
     void* bits = nullptr; // +0x0C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(TextureLockRect, level) == 0x04, "TextureLockRect::level offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(TextureLockRect, pitch) == 0x08, "TextureLockRect::pitch offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(TextureLockRect, bits) == 0x0C, "TextureLockRect::bits offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(TextureLockRect) == 0x10, "TextureLockRect size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(TextureLockRect, level) == 0x04, "TextureLockRect::level offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(TextureLockRect, pitch) == 0x08, "TextureLockRect::pitch offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(TextureLockRect, bits) == 0x0C, "TextureLockRect::bits offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(TextureLockRect) == 0x10, "TextureLockRect size must be 0x10");
 
   /**
    * VFTABLE: 0x00D43AFC
@@ -116,5 +118,5 @@ namespace gpg::gal
     virtual void SaveToBuffer(gpg::MemBuffer<char>* outBuffer) = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(Texture) == 0x04, "Texture size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(Texture) == 0x04, "Texture size must be 0x04");
 } // namespace gpg::gal

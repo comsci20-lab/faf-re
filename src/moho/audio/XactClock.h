@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see XactClock.cpp.
 
 #pragma once
@@ -32,7 +34,7 @@ namespace moho
    * bits for this reason (x86 0x100062AD).
    *
    * `/realtickcount` keeps the system clock. The environment variable
-   * `FAF_TEST_TICK_OFFSET_DAYS` (test only) adds that many days to the clock
+   * `SCFA_TEST_TICK_OFFSET_DAYS` (test only) adds that many days to the clock
    * XACT would otherwise see, to reproduce the bug on a freshly booted machine.
    */
   void SND_InstallXactClock(const _GUID* engineClass);

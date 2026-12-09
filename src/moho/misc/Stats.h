@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include <functional>
 #include <vector>
 #endif
@@ -96,12 +98,12 @@ namespace moho
     fa::mutex mLock; // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(Stats<StatItem>, mItem) == 0x04, "Stats<StatItem>::mItem offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(Stats<StatItem>, mLock) == 0x08, "Stats<StatItem>::mLock offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(Stats<StatItem>) == 0x10, "Stats<StatItem> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(Stats<StatItem>, mItem) == 0x04, "Stats<StatItem>::mItem offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(Stats<StatItem>, mLock) == 0x08, "Stats<StatItem>::mLock offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(Stats<StatItem>) == 0x10, "Stats<StatItem> size must be 0x10");
   using Stats_StatItem = Stats<StatItem>;
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   /**
    * Engine addition, server mode: visits every item below the root, depth first in child order,
    * with its path as `GetItem` takes it ("Parent_Child"), holding the tree's lock throughout
@@ -176,14 +178,14 @@ namespace moho
     std::uint8_t mPad4D[3];          // +0x4D
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(EngineStats, mLogFileName) == 0x10, "EngineStats::mLogFileName offset must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(EngineStats, mLogFileName) == 0x10, "EngineStats::mLogFileName offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(
     offsetof(EngineStats, mResolvedLogFilePath) == 0x2C,
     "EngineStats::mResolvedLogFilePath offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(EngineStats, mLogFrameCount) == 0x48, "EngineStats::mLogFrameCount offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(EngineStats, mIsLogging) == 0x4C, "EngineStats::mIsLogging offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(sizeof(EngineStats) == 0x50, "EngineStats size must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(EngineStats, mLogFrameCount) == 0x48, "EngineStats::mLogFrameCount offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(EngineStats, mIsLogging) == 0x4C, "EngineStats::mIsLogging offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(sizeof(EngineStats) == 0x50, "EngineStats size must be 0x50");
 
   /**
    * The engine-stats singleton. `GetEngineStats` creates it on first use.
@@ -1012,9 +1014,9 @@ namespace moho
     fa::mutex mLock; // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(Stats<CArmyStatItem>, mItem) == 0x04, "Stats<CArmyStatItem>::mItem offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(Stats<CArmyStatItem>, mLock) == 0x08, "Stats<CArmyStatItem>::mLock offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(Stats<CArmyStatItem>) == 0x10, "Stats<CArmyStatItem> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(Stats<CArmyStatItem>, mItem) == 0x04, "Stats<CArmyStatItem>::mItem offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(Stats<CArmyStatItem>, mLock) == 0x08, "Stats<CArmyStatItem>::mLock offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(Stats<CArmyStatItem>) == 0x10, "Stats<CArmyStatItem> size must be 0x10");
 
   template <class T>
   class StatsRType;

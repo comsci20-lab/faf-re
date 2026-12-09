@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (in-game launcher, WP5): pictures the UI draws for itself at runtime, so no image files have to be
@@ -16,7 +18,7 @@
 namespace moho::uiart
 {
   /** Paths under this prefix are images kept in memory (RegisterImage), not files. */
-  inline constexpr std::string_view kMemoryPrefix = "/fafengine-mem/";
+  inline constexpr std::string_view kMemoryPrefix = "/scfa-mem/";
 
   struct Rgba
   {

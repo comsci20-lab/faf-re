@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -140,34 +142,34 @@ namespace gpg::gal
     fa::vector<Head> mHeads{};                // +0x24
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mDeviceType) == 0x04, "DeviceContext::mDeviceType offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mValidate) == 0x08, "DeviceContext::mValidate offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mAdapter) == 0x0C, "DeviceContext::mAdapter offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mVSync) == 0x10, "DeviceContext::mVSync offset must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(DeviceContext, mDeviceType) == 0x04, "DeviceContext::mDeviceType offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(DeviceContext, mValidate) == 0x08, "DeviceContext::mValidate offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(DeviceContext, mAdapter) == 0x0C, "DeviceContext::mAdapter offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(DeviceContext, mVSync) == 0x10, "DeviceContext::mVSync offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(
     offsetof(DeviceContext, mHWBasedInstancing) == 0x11,
     "DeviceContext::mHWBasedInstancing offset must be 0x11"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DeviceContext, mSupportsFloat16) == 0x12,
     "DeviceContext::mSupportsFloat16 offset must be 0x12"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DeviceContext, mVertexShaderProfile) == 0x14,
     "DeviceContext::mVertexShaderProfile offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DeviceContext, mPixelShaderProfile) == 0x18,
     "DeviceContext::mPixelShaderProfile offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DeviceContext, mMaxPrimitiveCount) == 0x1C,
     "DeviceContext::mMaxPrimitiveCount offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DeviceContext, mMaxVertexCount) == 0x20,
     "DeviceContext::mMaxVertexCount offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(offsetof(DeviceContext, mHeads) == 0x24, "DeviceContext::mHeads offset must be 0x24");
-  FAF_LAYOUT_ASSERT(sizeof(DeviceContext) == 0x34, "DeviceContext size must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(DeviceContext, mHeads) == 0x24, "DeviceContext::mHeads offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(DeviceContext) == 0x34, "DeviceContext size must be 0x34");
 } // namespace gpg::gal

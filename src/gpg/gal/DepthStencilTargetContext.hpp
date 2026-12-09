@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -44,21 +46,21 @@ namespace gpg::gal
     std::uint8_t padding0x11_[3]{}; // +0x11
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, width_) == 0x04,
     "DepthStencilTargetContext::width_ offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, height_) == 0x08,
     "DepthStencilTargetContext::height_ offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, format_) == 0x0C,
     "DepthStencilTargetContext::format_ offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DepthStencilTargetContext, field0x10_) == 0x10,
     "DepthStencilTargetContext::field0x10_ offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(DepthStencilTargetContext) == 0x14, "DepthStencilTargetContext size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(DepthStencilTargetContext) == 0x14, "DepthStencilTargetContext size must be 0x14");
 } // namespace gpg::gal

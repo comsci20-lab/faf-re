@@ -24,8 +24,10 @@ from common import clock
 
 # error: the replay could not be got ready (download, map, M28AI) or its shard's job died; a
 # replay the run meant to play and did not is a failure of the run, not a pass. oracle: with
-# shard.py --oracle-check, the visibility oracles differed (or reported nothing).
-FAILURES = ("desync", "crash", "incomplete", "timeout", "error", "oracle")
+# shard.py --oracle-check, the visibility oracles differed (or reported nothing). spy: with
+# shard.py --spy-check, the spy saw a key or id outside its audience, a raw renumbered id, an
+# undecoded view or a fan-out guard flag (or reported nothing).
+FAILURES = ("desync", "crash", "incomplete", "timeout", "error", "oracle", "spy")
 # Passing replays listed in report.md (GitHub caps a job summary at 1 MiB); report.json has all.
 PASS_ROWS = 500
 EXPECTED = "expected-"
@@ -121,6 +123,10 @@ def main():
             o = r["oracle"]
             detail = "oracle: %d of %d beats' entities differ, spatial %d of %d army-beats; %s" % (
                 o["differ"], o["beats"], o["spatial_differ"], o["spatial_beats"], detail)
+        if r["verdict"] == "spy" and r.get("spy"):
+            p = r["spy"]
+            detail = "spy: %d outside their audience, %d renumbered ids sent raw, %d undecoded, %d guard flags; %s" % (
+                p["outside"], p["raw"], p["undecoded"], p["guard"], detail)
         return "| %d | %s | %s | %s/%s | %s | %s | %s |" % (
             r["id"], r["verdict"], beat, r.get("last_beat", ""), r.get("length", ""), r.get("players", ""),
             r.get("map", ""), detail.replace("|", "/")[:160])

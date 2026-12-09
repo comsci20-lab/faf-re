@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Unit.cpp, included there: interface and script bits.
 
 /**
@@ -23,6 +25,9 @@ void Unit::CreateInterface(
   }
 
   mInterfaceCreated = 1u;
+#if SCFA_ARCH_64BIT
+  NoteSyncColdChanged(); // sim_SyncUnitDelta: a new client unit gets a whole record first
+#endif
 }
 
 /**
@@ -54,19 +59,43 @@ void Unit::SyncInterface(
   SSTIUnitVariableData& varData = VarDat();
   varData.mDidRefresh = false;
 
-  if (CommandQueue != nullptr && CommandQueue->mNeedsRefresh) {
+#if SCFA_ARCH_64BIT
+  // sim_QueueHint: the queue objects are read only when a write of their flags set the unit's hint since the last sync.
+  const std::uint8_t queueHint = sim_QueueHint ? mQueueHint : 3u;
+#else
+  const std::uint8_t queueHint = 3u;
+#endif
+  if ((queueHint & 1u) != 0u && CommandQueue != nullptr && CommandQueue->mNeedsRefresh) {
     varData.mCommands.ResetStorageToInline();
     AppendLiveCommandIdsToSnapshot(varData.mCommands, CommandQueue->mCommandVec);
     CommandQueue->mNeedsRefresh = false;
     varData.mDidRefresh = true;
   }
 
-  if (AiBuilder != nullptr && AiBuilder->BuilderIsFactoryQueueDirty()) {
+  if ((queueHint & 2u) != 0u && AiBuilder != nullptr && AiBuilder->BuilderIsFactoryQueueDirty()) {
     varData.mBuildQueue.ResetStorageToInline();
     AppendLiveCommandIdsToSnapshot(varData.mBuildQueue, AiBuilder->BuilderGetFactoryCommandQueue());
     AiBuilder->BuilderSetFactoryQueueDirty(false);
     varData.mDidRefresh = true;
   }
+#if SCFA_ARCH_64BIT
+  if ((queueHint & 3u) != 0u) {
+    ClearQueueSyncHint(); // both flags are clear now
+  }
+#endif
+
+#if SCFA_ARCH_64BIT
+  // sim_SyncUnitDelta: nothing the short record leaves out has changed since the last whole one.
+  if (syncData != nullptr && mSyncColdSent != 0u && !varData.mDidRefresh && SyncUnitDeltaForPacket()) {
+    QueueUnitHotUpdate(syncData, id_, varData);
+    Entity::SyncInterface(syncData);
+    return;
+  }
+  if (syncData != nullptr && SyncUnitDeltaForPacket()) {
+    mSyncColdSent = 1u;
+    CheckSyncUnitDelta(id_, varData, true);
+  }
+#endif
 
   // sim_ParallelSync finishes the copy on workers after the walk; otherwise the serial queue.
   SUnitVariableUpdateEntry* entry = QueueUnitVariableUpdateDeferred(syncData, id_, varData);
@@ -85,8 +114,13 @@ void Unit::PrepareSyncWalk(
   result.mKind = SSyncWalkResult::EKind::Serial;
   if (
     mOnDestroyDispatched != 0u || mInterfaceCreated == 0u || mQueueRelinkBlocked == 0u || !mAttachedEntities.empty() ||
-    mVarDat.mAuxValueVector.size() != 0u || (CommandQueue != nullptr && CommandQueue->mNeedsRefresh) ||
+    mVarDat.mAuxValueVector.size() != 0u ||
+#if SCFA_ARCH_64BIT
+    QueueNeedsSyncRefresh() // sim_QueueHint
+#else
+    (CommandQueue != nullptr && CommandQueue->mNeedsRefresh) ||
     (AiBuilder != nullptr && AiBuilder->BuilderIsFactoryQueueDirty())
+#endif
   ) {
     return;
   }
@@ -102,6 +136,11 @@ void Unit::PrepareSyncWalk(
 
   result.mKind = SSyncWalkResult::EKind::Records;
   result.mRequestRefreshUI = mVarDat.mRequestRefreshUI;
+#if SCFA_ARCH_64BIT
+  result.mUnitHot = mSyncColdSent != 0u && SyncUnitDeltaForPacket(); // mDidRefresh is false here
+  // sim_SyncEntityDelta: no attachments in this lane; the whole-record flag is set when queued.
+  result.mEntityHot = result.mUnitHot && mEntityColdSent != 0u && SyncEntityDeltaForPacket();
+#endif
   result.mEntityId = id_;
   result.mUnitData = &varData;
   result.mEntityData = &mVarDat;
@@ -189,7 +228,7 @@ void Unit::ToggleScriptBit(
   const std::uint32_t shift = static_cast<std::uint32_t>(static_cast<std::uint8_t>(bitIndex)) & 0x1Fu;
   const std::uint32_t mask = 1u << shift;
 
-  const UnitAttributes& attributes = GetAttributes();
+  const UnitAttributes& attributes = std::as_const(*this).GetAttributes();
   if ((attributes.toggleCapsMask & mask) == 0u) {
     return;
   }

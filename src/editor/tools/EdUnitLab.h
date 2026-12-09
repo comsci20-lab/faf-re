@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/doc/EdModProject.h"
@@ -6,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The unit lab's fields (FAF Studio's bpedit field catalogue, limited to what the game's unit blueprint holds
@@ -87,4 +89,4 @@ namespace faf::editor
     std::vector<Entry> mUndo;
     std::vector<Entry> mRedo;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

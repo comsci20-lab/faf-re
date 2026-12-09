@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/effects/rendering/CEfxBeam.h"
+#include "moho/effects/rendering/EffectSteps.h"
 
 #include <cmath>
 #include <cstdint>
@@ -421,6 +424,7 @@ namespace moho
     gpg::WriteArchive* const archive
   ) const
   {
+    EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     if (!archive) {
       return;
     }

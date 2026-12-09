@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "legacy/containers/Vector.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "moho/ai/CAiSiloBuildImplTypeInfo.h"
@@ -26,7 +28,7 @@ namespace
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SSiloBuildInfoTypeInfo) == 0x64, "SSiloBuildInfoTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SSiloBuildInfoTypeInfo) == 0x64, "SSiloBuildInfoTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BF7E40 (FUN_00BF7E40, atexit destructor of the SSiloBuildInfoTypeInfo object)

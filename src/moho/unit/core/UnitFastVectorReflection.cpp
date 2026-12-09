@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/core/UnitFastVectorReflection.h"
 
 #include <cstdint>
@@ -296,7 +298,7 @@ namespace gpg
    */
   void RFastVectorType<moho::WeakPtr<moho::Entity>>::Init()
   {
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       sizeof(gpg::core::FastVectorInline<moho::WeakPtr<moho::Entity>>) == 0x10,
       "gpg::core::FastVectorInline<moho::WeakPtr<moho::Entity>> is 0x10 bytes on x86"
     );
@@ -392,7 +394,7 @@ namespace gpg
    */
   void RFastVectorType<moho::ReconBlip*>::Init()
   {
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       sizeof(gpg::core::FastVectorInline<moho::ReconBlip*>) == 0x10,
       "gpg::core::FastVectorInline<moho::ReconBlip*> is 0x10 bytes on x86"
     );

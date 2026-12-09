@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // A match's switches from the in-game launcher (moho::CFG_SetLaunchArgs, .plans/ingame-launcher WP4): read by
 // CFG_GetArgOption as if they were on the command line, and gone once cleared.
 

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // What a mapper has to know about each terrain shader (FAF Studio's shaders.lua, from FAF's effects/terrain.fx): what
@@ -10,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The groups of the shader browser. */
   enum class ShaderFamily
@@ -55,4 +57,4 @@ namespace faf::editor
 
   /** How a profile reads its masks, in words: "half range", "full range", or "half range, layer 8 full". */
   [[nodiscard]] std::string MaskRangeText(std::uint8_t remapped);
-} // namespace faf::editor
+} // namespace scfa::editor

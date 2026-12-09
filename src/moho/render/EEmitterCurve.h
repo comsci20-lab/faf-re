@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -36,5 +38,5 @@ namespace moho
     EMITTER_LAST_CURVE = 21,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EEmitterCurve) == 0x4, "EEmitterCurve size must be 4 bytes");
+  SCFA_LAYOUT_ASSERT(sizeof(EEmitterCurve) == 0x4, "EEmitterCurve size must be 4 bytes");
 } // namespace moho

@@ -47,8 +47,8 @@ if(-not $GenerateOnly) {
     $target=Join-Path $mods $modName
     New-Item -ItemType Directory -Path "$target/hook/lua/ui/game","$target/modules" -Force | Out-Null
     [IO.File]::WriteAllText("$target/mod_info.lua", "name='Microchip Local Client Test Recorder'`nuid='$modUid'`nversion=1`nauthor='Microchip'`nui_only=true`nexclusive=false`nselectable=true`ndescription='Passive local-test logger; used with private test preferences.'`n",(New-Object Text.UTF8Encoding($false)))
-    Copy-Item -LiteralPath (Join-Path $repo 'data/fafengine/lua/diagnostics/networkrecorder.lua') -Destination "$target/modules/networkrecorder.lua" -Force
-    $hook=[IO.File]::ReadAllText((Join-Path $repo 'data/fafengine/lua/ui/game/gamemain.lua')).Replace('/fafengine/lua/diagnostics/networkrecorder.lua',"/mods/$modName/modules/networkrecorder.lua").Replace('microchip_network_diagnostics','microchip_client_test_recording')
+    Copy-Item -LiteralPath (Join-Path $repo 'data/scfa/lua/diagnostics/networkrecorder.lua') -Destination "$target/modules/networkrecorder.lua" -Force
+    $hook=[IO.File]::ReadAllText((Join-Path $repo 'data/scfa/lua/ui/game/gamemain.lua')).Replace('/scfa/lua/diagnostics/networkrecorder.lua',"/mods/$modName/modules/networkrecorder.lua").Replace('microchip_network_diagnostics','microchip_client_test_recording')
     [IO.File]::WriteAllText("$target/hook/lua/ui/game/gamemain.lua",$hook,(New-Object Text.UTF8Encoding($false)))
 }
 function New-TestScenario([bool]$OnlyClassic) {

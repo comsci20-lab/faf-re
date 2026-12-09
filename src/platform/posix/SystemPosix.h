@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "../PlatformDefines.h"
@@ -6,7 +8,7 @@
 // (platform/posix/Win32Shim.cpp) and the diagnostics need, with one body per system in
 // platform/posix/SystemPosix.cpp: Linux reads /proc, macOS asks Mach and the BSD calls.
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +34,7 @@ namespace platform::posix
   /// The CPUs the process may run on, one bit per CPU (the first 64).
   [[nodiscard]] std::uint64_t ProcessCpuMask() noexcept;
 
-  /// Every online CPU (the first 64).
+  /// Every online CPU (the first 64); Linux reads the list at the first call.
   [[nodiscard]] std::uint64_t OnlineCpuMask() noexcept;
 
   /// Restricts the process to `mask`; false when the system refused.

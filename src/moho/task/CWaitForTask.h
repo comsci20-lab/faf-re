@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -18,6 +22,10 @@ namespace moho
   class MOHO_CLANG_EMPTY_BASE_LAYOUT CWaitForTask : public CTask, public InstanceCounter<CWaitForTask>
   {
   public:
+    SCFA_TYPE_POOLED(
+      CWaitForTask
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Address: 0x004CA470 (FUN_004CA470, sub_4CA470)
      *
@@ -79,9 +87,11 @@ namespace moho
 
   public:
     // 0x18: reserved/unknown dword (constructors 0x004CA470/0x004CA520 do not initialize it).
+    SCFA_PACKED_PLACE(WeakPtr<STaskEventLinkage> mEventLinkRef); // 0x1C
+    SCFA_PACKED_PLACE(LuaPlus::LuaObject mEventObject);          // 0x24
     std::uint32_t mReserved18;
-    WeakPtr<STaskEventLinkage> mEventLinkRef; // 0x1C
-    LuaPlus::LuaObject mEventObject;          // 0x24
+    SCFA_RETAIL_PLACE(WeakPtr<STaskEventLinkage> mEventLinkRef); // 0x1C
+    SCFA_RETAIL_PLACE(LuaPlus::LuaObject mEventObject);          // 0x24
   };
 
   class CWaitForTaskTypeInfo : public gpg::RType
@@ -107,11 +117,11 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CWaitForTask) == 0x38, "CWaitForTask size must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(CWaitForTask, mReserved18) == 0x18, "CWaitForTask::mReserved18 offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(CWaitForTask, mEventLinkRef) == 0x1C, "CWaitForTask::mEventLinkRef offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CWaitForTask, mEventObject) == 0x24, "CWaitForTask::mEventObject offset must be 0x24");
-  FAF_LAYOUT_ASSERT(sizeof(CWaitForTaskTypeInfo) == 0x64, "CWaitForTaskTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CWaitForTask) == 0x38, "CWaitForTask size must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(CWaitForTask, mReserved18) == 0x18, "CWaitForTask::mReserved18 offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(CWaitForTask, mEventLinkRef) == 0x1C, "CWaitForTask::mEventLinkRef offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CWaitForTask, mEventObject) == 0x24, "CWaitForTask::mEventObject offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(CWaitForTaskTypeInfo) == 0x64, "CWaitForTaskTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC6280 (FUN_00BC6280, CWaitForTask startup type-info registration)

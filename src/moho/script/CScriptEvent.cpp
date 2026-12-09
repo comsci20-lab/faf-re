@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
 #include "CScriptEvent.h"
 
@@ -186,7 +188,7 @@ namespace
     return cached;
   }
 
-  gpg::RType* CachedCLobbyType()
+  gpg::RType* CachedCMatchLobbyType()
   {
     static gpg::RType* cached = nullptr;
     if (!cached) {
@@ -1858,11 +1860,11 @@ CDiscoveryService* moho::SCR_FromLua_CDiscoveryServiceOpt(
  * Address: 0x007CB720 (FUN_007CB720, func_GetCLobbyOpt)
  *
  * What it does:
- * Converts one Lua `_c_object` payload to `CLobby*`; raises Lua errors for
+ * Converts one Lua `_c_object` payload to `CMatchLobby*`; raises Lua errors for
  * missing payload or wrong runtime type, and returns nullptr for destroyed
  * game objects.
  */
-CLobby* moho::SCR_FromLua_CLobbyOpt(
+CMatchLobby* moho::SCR_FromLua_CMatchLobbyOpt(
   const LuaPlus::LuaObject& object,
   LuaPlus::LuaState* state
 )
@@ -1879,24 +1881,24 @@ CLobby* moho::SCR_FromLua_CLobbyOpt(
   }
 
   const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const lobbyType = CachedCLobbyType();
+  const gpg::RType* const lobbyType = CachedCMatchLobbyType();
   const gpg::RRef upcast = lobbyType ? gpg::REF_UpcastPtr(sourceRef, lobbyType) : gpg::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
   }
 
-  return static_cast<CLobby*>(upcast.mObj);
+  return static_cast<CMatchLobby*>(upcast.mObj);
 }
 
 /**
  * Address: 0x007CB7E0 (FUN_007CB7E0, Moho::SCR_FromLua_CLobby)
  *
  * What it does:
- * Converts one Lua `_c_object` payload to `CLobby*` and raises Lua errors
+ * Converts one Lua `_c_object` payload to `CMatchLobby*` and raises Lua errors
  * for missing, destroyed, or type-mismatched game objects.
  */
-CLobby* moho::SCR_FromLua_CLobby(
+CMatchLobby* moho::SCR_FromLua_CMatchLobby(
   const LuaPlus::LuaObject& object,
   LuaPlus::LuaState* state
 )
@@ -1914,14 +1916,14 @@ CLobby* moho::SCR_FromLua_CLobby(
   }
 
   const gpg::RRef sourceRef = SCR_MakeScriptObjectRef(scriptObject);
-  const gpg::RType* const lobbyType = CachedCLobbyType();
+  const gpg::RType* const lobbyType = CachedCMatchLobbyType();
   const gpg::RRef upcast = lobbyType ? gpg::REF_UpcastPtr(sourceRef, lobbyType) : gpg::RRef{};
   if (!upcast.mObj) {
     luaL_error(state ? state->GetActiveCState() : nullptr, kIncorrectGameObjectTypeError);
     return nullptr;
   }
 
-  return static_cast<CLobby*>(upcast.mObj);
+  return static_cast<CMatchLobby*>(upcast.mObj);
 }
 
 /**

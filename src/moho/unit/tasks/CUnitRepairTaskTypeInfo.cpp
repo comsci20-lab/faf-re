@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitRepairTaskTypeInfo.h"
 
 #include "moho/unit/tasks/CUnitRepairTask.h"
@@ -58,7 +60,7 @@ namespace moho
    */
   void CUnitRepairTaskTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(sizeof(moho::CUnitRepairTask) == 0x9C, "moho::CUnitRepairTask is 0x9C bytes on x86");
+    SCFA_LAYOUT_ASSERT(sizeof(moho::CUnitRepairTask) == 0x9C, "moho::CUnitRepairTask is 0x9C bytes on x86");
     size_ = sizeof(moho::CUnitRepairTask);
     (void)gpg::BindRTypeLifecycleCallbacks(
       this,

@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/LoopbackCommands.h"
 
 #include "moho/sim/ISTIDriver.h"
 
 // Engine addition, server mode: see LoopbackCommands.h.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   // The client manager's own messages: a client's driver slots never marshal these.
   void CLoopbackCommandIntake::SetCommandSource(
@@ -194,4 +196,4 @@ namespace faf::remote::client
   {
     Took(mServer.ExecuteDebugCommand(command, worldPos, focusArmy, entities));
   }
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

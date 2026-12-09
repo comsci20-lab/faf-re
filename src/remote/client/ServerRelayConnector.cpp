@@ -1,17 +1,19 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/ServerRelayConnector.h"
 
 #include <algorithm>
 #include <string>
 
 #include "moho/net/CMessage.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "netlink/EngineLinks.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
 
 // Engine addition, server mode: see ServerRelayConnector.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -94,7 +96,7 @@ namespace faf::remote
       }
       if (!mMadeSent) {
         mMadeSent = true;
-        moho::CMessage made(moho::ELobbyMsg::LOBMSG_ConnMade);
+        moho::CMessage made(moho::EMatchLobbyMsg::LOBMSG_ConnMade);
         (void)Dispatch(&made);
       }
       while (!mInbox.empty() && !mDestroy) {
@@ -103,13 +105,13 @@ namespace faf::remote
         // Types 200-209 are this side's own events; a peer can't make them up (CNetUDPConnection does the same).
         if (
           !WholeMessage(bytes) ||
-          (bytes[0] >= static_cast<std::uint8_t>(moho::ELobbyMsg::LOBMSG_ConnFailed) &&
-           bytes[0] < static_cast<std::uint8_t>(moho::ELobbyMsg::LOBMSG_ConnMsgEnd))
+          (bytes[0] >= static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_ConnFailed) &&
+           bytes[0] < static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_ConnMsgEnd))
         ) {
           ++mConnector.mDropped;
           continue;
         }
-        moho::CMessage message(static_cast<moho::ELobbyMsg>(bytes[0]));
+        moho::CMessage message(static_cast<moho::EMatchLobbyMsg>(bytes[0]));
         if (bytes.size() > 3u) {
           (void)message.Append(reinterpret_cast<const char*>(bytes.data() + 3), bytes.size() - 3u);
         }
@@ -117,7 +119,7 @@ namespace faf::remote
       }
       if ((mConnector.mLost || mGone) && !mLostSent && !mDestroy) {
         mLostSent = true;
-        moho::CMessage lost(moho::ELobbyMsg::LOBMSG_ConnLostEof);
+        moho::CMessage lost(moho::EMatchLobbyMsg::LOBMSG_ConnLostEof);
         (void)Dispatch(&lost);
       }
     }
@@ -180,8 +182,8 @@ namespace faf::remote
 
   moho::ENetProtocolType CServerRelayConnector::GetProtocol()
   {
-    // A multiplayer lobby (`CLobby::LaunchGame` tells multiplayer by a protocol). The LAN discovery `HostGame` opens
-    // with one needs a lobby with no NAT-traversal provider; a server session's lobby counts as having one.
+    // A multiplayer lobby (`CMatchLobby::LaunchGame` tells multiplayer by a protocol). The LAN discovery `HostGame`
+    // opens with one needs a lobby with no NAT-traversal provider; a server session's lobby counts as having one.
     return moho::ENetProtocolType::kUdp;
   }
 
@@ -210,14 +212,14 @@ namespace faf::remote
     const std::int32_t uid = UidForAddress(address, port);
     auto& slot = mConnections[uid];
     if (slot != nullptr && !slot->Destroyed() && slot->LostSent()) {
-      // `CLobby::Reconnect` asks for the new connection before it schedules the lost one's destroy: the lost one is
-      // kept until then, else the peer's new connection would be the one about to go (a freed pointer once it went).
+      // `CMatchLobby::Reconnect` asks for the new connection before it schedules the lost one's destroy: the lost one
+      // is kept until then, else the peer's new connection would be the one about to go (a freed pointer once it went).
       mRetired.push_back(std::move(slot));
     }
     if (slot == nullptr || slot->Destroyed()) {
       // A connection made after its participant left or the channel went waits quietly, as an accepted socket would:
-      // the lobby takes a loss on a pending connection as impossible (`CLobby::Reconnect`), and the server's signals
-      // or the session's end say what happens next.
+      // the lobby takes a loss on a pending connection as impossible (`CMatchLobby::Reconnect`), and the server's
+      // signals or the session's end say what happens next.
       const bool lost = mLost || std::find(mGoneUids.begin(), mGoneUids.end(), uid) != mGoneUids.end();
       slot = std::make_unique<CRelayConnection>(*this, uid, address, port, lost);
     }
@@ -322,7 +324,7 @@ namespace faf::remote
       }
     }
 
-    // A connection may close itself while it delivers (`CLobby` drops a rejected peer's): it goes after the pass.
+    // A connection may close itself while it delivers (`CMatchLobby` drops a rejected peer's): it goes after the pass.
     for (auto& [uid, connection] : mConnections) {
       if (mDestroyAsked) {
         return; // the lobby that would receive the rest is gone
@@ -339,21 +341,21 @@ namespace faf::remote
 
   void CServerRelayConnector::Push() {}
 
-  bool CLobbyInbox::IsSignal(
+  bool CMatchLobbyInbox::IsSignal(
     const std::vector<std::uint8_t>& frame
   ) noexcept
   {
     return frame.size() >= 2u && frame[1] == 0u; // varint uid 0: one byte
   }
 
-  void CLobbyInbox::Push(
+  void CMatchLobbyInbox::Push(
     std::vector<std::uint8_t> frame
   )
   {
     mFrames.push_back(std::move(frame));
   }
 
-  bool CLobbyInbox::TakeLobbyFrame(
+  bool CMatchLobbyInbox::TakeLobbyFrame(
     std::vector<std::uint8_t>& frame
   )
   {
@@ -365,14 +367,14 @@ namespace faf::remote
     return true;
   }
 
-  bool CLobbyInbox::TakeSignal(
-    net::SLobbySignal& signal
+  bool CMatchLobbyInbox::TakeSignal(
+    net::SRoomSignal& signal
   )
   {
     while (!mFrames.empty() && IsSignal(mFrames.front())) {
       const std::vector<std::uint8_t> frame = std::move(mFrames.front());
       mFrames.pop_front();
-      if (net::DecodeLobbySignal(std::span<const std::uint8_t>(frame).subspan(2), signal)) {
+      if (net::DecodeRoomSignal(std::span<const std::uint8_t>(frame).subspan(2), signal)) {
         return true;
       }
       ++mDropped;
@@ -384,7 +386,7 @@ namespace faf::remote
     HANDLE ev
   )
   {
-    (void)ev; // `CLobby` pulls every frame; the channel wakes nothing
+    (void)ev; // `CMatchLobby` pulls every frame; the channel wakes nothing
   }
 
   moho::SSendStampWindow CServerRelayConnector::SnapshotSendStamps(
@@ -408,4 +410,4 @@ namespace faf::remote
     writer.Bytes(data, size);
     mChannel.SendLobbyFrame(frame);
   }
-} // namespace faf::remote
+} // namespace scfa::remote

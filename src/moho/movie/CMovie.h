@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -80,7 +82,7 @@ namespace moho
     virtual std::shared_ptr<ID3DTextureSheet>* GetTextureSheetHandle(std::shared_ptr<ID3DTextureSheet>* outHandle) = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(IMovie) == 0x04, "IMovie size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(IMovie) == 0x04, "IMovie size must be 0x04");
 
   /**
    * The `Listener<SD3DDeviceEvent const&>` base is what the D3D device
@@ -340,17 +342,20 @@ namespace moho
     MwsfdPlaybackStateSubobj* mPly = nullptr; // +0x80
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mPlaybackEnabled) == 0x10, "CMovie::mPlaybackEnabled offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mTextureSheet) == 0x14, "CMovie::mTextureSheet offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mSubtitleBuffer) == 0x1C, "CMovie::mSubtitleBuffer offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mWorkbuffer) == 0x2C, "CMovie::mWorkbuffer offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mWidth) == 0x34, "CMovie::mWidth offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mHeight) == 0x38, "CMovie::mHeight offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mFrameCount) == 0x3C, "CMovie::mFrameCount offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mFrameRate) == 0x40, "CMovie::mFrameRate offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mMovieName) == 0x44, "CMovie::mMovieName offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mSubtitleText) == 0x60, "CMovie::mSubtitleText offset must be 0x60");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mFrameAdvanceBlocked) == 0x7C, "CMovie::mFrameAdvanceBlocked offset must be 0x7C");
-  FAF_LAYOUT_ASSERT(offsetof(CMovie, mPly) == 0x80, "CMovie::mPly offset must be 0x80");
-  FAF_LAYOUT_ASSERT(sizeof(CMovie) == 0x84, "CMovie size must be 0x84");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mPlaybackEnabled) == 0x10, "CMovie::mPlaybackEnabled offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mTextureSheet) == 0x14, "CMovie::mTextureSheet offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mSubtitleBuffer) == 0x1C, "CMovie::mSubtitleBuffer offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mWorkbuffer) == 0x2C, "CMovie::mWorkbuffer offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mWidth) == 0x34, "CMovie::mWidth offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mHeight) == 0x38, "CMovie::mHeight offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mFrameCount) == 0x3C, "CMovie::mFrameCount offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mFrameRate) == 0x40, "CMovie::mFrameRate offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mMovieName) == 0x44, "CMovie::mMovieName offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mSubtitleText) == 0x60, "CMovie::mSubtitleText offset must be 0x60");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CMovie, mFrameAdvanceBlocked) == 0x7C,
+    "CMovie::mFrameAdvanceBlocked offset must be 0x7C"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CMovie, mPly) == 0x80, "CMovie::mPly offset must be 0x80");
+  SCFA_LAYOUT_ASSERT(sizeof(CMovie) == 0x84, "CMovie size must be 0x84");
 } // namespace moho

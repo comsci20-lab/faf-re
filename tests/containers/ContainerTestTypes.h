@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Element types and helpers shared by the container suites (tests/containers).
@@ -7,7 +9,7 @@
 #include <ostream>
 #include <vector>
 
-namespace faf_container_tests
+namespace scfa_container_tests
 {
   /**
    * An element that counts its live instances and carries a magic word its destructor clears.
@@ -159,4 +161,4 @@ namespace faf_container_tests
   {
     return Values(c.begin(), c.end());
   }
-} // namespace faf_container_tests
+} // namespace scfa_container_tests

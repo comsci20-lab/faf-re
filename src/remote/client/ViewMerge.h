@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -12,7 +14,7 @@
 // both and shows them as one, less the team's blips of the player's own units, which the blip id's army byte tells
 // (ViewFrames.cpp, `DumpViews`). An empty team frame means none: a player cut from their team drops what they held.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   class CViewFrameMerger
   {
@@ -67,4 +69,4 @@ namespace faf::remote::client
     std::int32_t mArmy = -1;
     std::uint64_t mBlipsLeftOut = 0;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

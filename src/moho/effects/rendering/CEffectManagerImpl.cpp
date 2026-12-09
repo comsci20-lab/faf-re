@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/effects/rendering/CEffectManagerImpl.h"
 #include "moho/effects/rendering/EffectOps.h"
+#include "moho/effects/rendering/EffectSteps.h"
 #include "moho/effects/rendering/EffectTickObserver.h"
 
 #include <algorithm>
@@ -168,6 +171,7 @@ namespace moho
 
     template <class TEffect>
     [[nodiscard]] TEffect* LinkActiveEffect(
+      const IEffectManager* const manager,
       TDatList<IEffect, void>& activeEffects,
       TEffect* const effect
     )
@@ -177,6 +181,9 @@ namespace moho
       }
 
       effect->ListLinkBefore(&activeEffects);
+      if (CEffectSteps* const steps = CEffectSteps::Of(manager); steps != nullptr) {
+        steps->Append(effect); // sim_EffectSteps: the list's order, appended
+      }
       return effect;
     }
 
@@ -255,8 +262,8 @@ namespace moho
     {
       // A quaternion followed by a position, 0x1C bytes: that is `VTransform`,
       // which is also exactly what `entity.mVarDat.mCurTransform` already is.
-      FAF_LAYOUT_ASSERT(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
-      FAF_LAYOUT_ASSERT(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
+      SCFA_LAYOUT_ASSERT(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
+      SCFA_LAYOUT_ASSERT(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
 
       const VTransform& stackLane = entity.mVarDat.mCurTransform;
       effect.SetNParam(0, &stackLane.pos_.x, 3);
@@ -293,6 +300,7 @@ namespace moho
    */
   CEffectManagerImpl::~CEffectManagerImpl()
   {
+    CEffectSteps::Drop(this);
     // Preserve dtor behavior: migrate still-active effects into the pending
     // destroy list, then purge that list.
     while (!mActiveEffects.empty()) {
@@ -332,7 +340,7 @@ namespace moho
     // the base CEffectImpl ctor here would drop all of it. armyIndex is the
     // effect's script-object token, forwarded to the base effect.
     CEffectImpl* const effect =
-      LinkActiveEffect(mActiveEffects, new (std::nothrow) CEfxEmitter(this, position, armyIndex, blueprint));
+      LinkActiveEffect(this, mActiveEffects, new (std::nothrow) CEfxEmitter(this, position, armyIndex, blueprint));
     if (effect == nullptr) {
       return nullptr;
     }
@@ -372,7 +380,9 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      mActiveEffects, new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this,
+      mActiveEffects,
+      new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
     if (effect == nullptr) {
       return nullptr;
@@ -415,7 +425,9 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      mActiveEffects, new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this,
+      mActiveEffects,
+      new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
     if (effect == nullptr) {
       return nullptr;
@@ -457,7 +469,9 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      mActiveEffects, new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this,
+      mActiveEffects,
+      new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
     if (effect == nullptr) {
       return nullptr;
@@ -495,7 +509,9 @@ namespace moho
     }
 
     CEffectImpl* const effect = LinkActiveEffect(
-      mActiveEffects, new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
+      this,
+      mActiveEffects,
+      new (std::nothrow) CEfxEmitter(this, Wm3::Vector3<float>(0.0f, 0.0f, 0.0f), armyIndex, blueprint)
     );
     if (effect == nullptr) {
       return nullptr;
@@ -540,7 +556,7 @@ namespace moho
     if (effect == nullptr) {
       return nullptr;
     }
-    (void)LinkActiveEffect(mActiveEffects, effect);
+    (void)LinkActiveEffect(this, mActiveEffects, effect);
 
     effect->SetBone(entity, boneIndex);
 
@@ -583,6 +599,9 @@ namespace moho
     // client's.
     if (mSim != nullptr) {
       EFFECT_Op(EEffectOp::Destroy, {.effect = effect});
+    }
+    if (CEffectSteps* const steps = CEffectSteps::Of(this); steps != nullptr) {
+      steps->Remove(effect); // sim_EffectSteps: writes its record back first
     }
     if (gEffectTickObserver != nullptr) {
       gEffectTickObserver->OnEffectDestroyed(*effect); // plan WPR.10: null in the game
@@ -662,6 +681,21 @@ namespace moho
     }
     constexpr std::int32_t kNoEmitters = 0;
     (void)sEngineStatRenderActiveEmitters->SetInt(&kNoEmitters);
+
+#if SCFA_ARCH_64BIT
+    if (mSim != nullptr && sim_EffectSteps) {
+      CEffectSteps* steps = CEffectSteps::Of(this);
+      if (steps == nullptr) {
+        steps = &CEffectSteps::Make(this);
+        for (IEffect* const effect : mActiveEffects.owners()) {
+          steps->Append(effect);
+        }
+      }
+      TickSteps(*steps);
+      return;
+    }
+    CEffectSteps::Drop(this); // switched off: every record written back
+#endif
 
     if (TickParallel()) {
       return;
@@ -759,6 +793,116 @@ namespace moho
       );
     }
     return true;
+  }
+
+  void CEffectManagerImpl::TickSteps(
+    CEffectSteps& steps
+  )
+  {
+    steps.Compact();
+    const CEffectWorld world(*this);
+    const bool noCameras = world.Cameras().empty();
+    const std::uint32_t curTick = world.CurTick();
+    const bool lifetimeOnly = EFFECT_LifetimeOnly();
+    // With an observer or a dbg_ effect switch the steps on records are off: every effect runs its own OnTick.
+    const bool onRecords = gEffectTickObserver == nullptr && !dbg_EfxBeams && !dbg_Emitter && !dbg_Trail;
+    const bool workers = mSim != nullptr && sim_ParallelEffects && CSimWorkerPool::ParallelEnabled() && !dbg_EfxBeams &&
+      !dbg_Emitter && !dbg_Trail && tEffectTickChunk == nullptr;
+
+    // Pass 1, in list order: the steps done on records; the rest are collected in list order. Each effect's step
+    // reads and writes only itself (TicksOnWorkers), so the record steps may run before the earlier effects' OnTick.
+    static std::vector<std::size_t> sSlots;
+    sSlots.clear();
+    sEffectTickSnapshot.clear();
+    bool allOnWorkers = workers;
+    steps.mWalking = true;
+    const std::size_t walked = steps.Size();
+    for (std::size_t i = 0; i < walked; ++i) {
+      CEffectSteps::SStep& step = steps.At(i);
+      if (step.mEffect == nullptr) {
+        continue;
+      }
+      if (onRecords && steps.StepOnRecord(step, noCameras, lifetimeOnly, curTick)) {
+        continue;
+      }
+      steps.TakeBack(step);
+      if (allOnWorkers && !TicksOnWorkers(step.mEffect)) {
+        allOnWorkers = false;
+      }
+      sEffectTickSnapshot.push_back(step.mEffect);
+      sSlots.push_back(i);
+    }
+
+    const std::size_t count = sEffectTickSnapshot.size();
+    if (allOnWorkers && count != 0u && count >= static_cast<std::size_t>(std::max(1, sim_ParallelEffectsMin))) {
+      // As TickParallel: chunks of the collected effects on the workers, committed in chunk (list) order.
+      CEfxEmitter::PrepareTickStats();
+      CEfxTrailEmitter::PrepareTickStats();
+      const std::size_t chunkCount = (count + kEffectTickGrain - 1u) / kEffectTickGrain;
+      while (sEffectTickChunks.size() < chunkCount) {
+        sEffectTickChunks.push_back(std::make_unique<SEffectTickChunk>());
+      }
+      CSimWorkerPool::Get().ParallelFor(count, kEffectTickGrain, [](const std::size_t begin, const std::size_t end) {
+        struct SChunkScope
+        {
+          explicit SChunkScope(
+            SEffectTickChunk* const chunk
+          ) noexcept
+          {
+            tEffectTickChunk = chunk;
+          }
+          ~SChunkScope()
+          {
+            tEffectTickChunk = nullptr;
+          }
+        } scope(sEffectTickChunks[begin / kEffectTickGrain].get());
+        for (std::size_t i = begin; i < end; ++i) {
+          sEffectTickSnapshot[i]->OnTick();
+        }
+      });
+      SParticleBuffer* target = nullptr;
+      for (std::size_t i = 0; i < chunkCount; ++i) {
+        SEffectTickChunk& chunk = *sEffectTickChunks[i];
+        for (IEffect* const effect : chunk.mDestroyed) {
+          DestroyEffect(effect);
+        }
+        chunk.mDestroyed.clear();
+        SParticleBuffer& produced = chunk.mParticles;
+        if (produced.mParticles.empty() && produced.mTrails.empty() && produced.mBeams.empty()) {
+          continue;
+        }
+        if (target == nullptr) {
+          target = mSim->GetParticleBuffer();
+        }
+        AppendInOrder(target->mParticles, produced.mParticles);
+        AppendInOrder(target->mTrails, produced.mTrails);
+        AppendInOrder(target->mBeams, produced.mBeams);
+      }
+    } else {
+      for (std::size_t j = 0; j < count; ++j) {
+        sEffectTickSnapshot[j]->OnTick();
+      }
+    }
+    // Read the ticked effects again (those still active keep their slot: no compaction during the walk).
+    for (std::size_t j = 0; j < count; ++j) {
+      CEffectSteps::SStep& step = steps.At(sSlots[j]);
+      if (step.mEffect == sEffectTickSnapshot[j]) {
+        steps.Read(step, curTick);
+      }
+    }
+
+    // Effects linked during those OnTicks: the serial walk reaches them at the list's end, so they run now, in order.
+    for (std::size_t i = walked; i < steps.Size(); ++i) {
+      IEffect* const effect = steps.At(i).mEffect;
+      if (effect == nullptr) {
+        continue;
+      }
+      effect->OnTick();
+      if (CEffectSteps::SStep& step = steps.At(i); step.mEffect == effect) {
+        steps.Read(step, curTick);
+      }
+    }
+    steps.mWalking = false;
   }
 
   SParticleBuffer* EffectTickChunkParticleBuffer() noexcept
@@ -868,7 +1012,7 @@ namespace moho
     }
 
     // Blend mode and every beam parameter are seeded by the blueprint ctor above.
-    (void)LinkActiveEffect(mActiveEffects, effect);
+    (void)LinkActiveEffect(this, mActiveEffects, effect);
 
     // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
     EFFECT_Op(
@@ -906,7 +1050,7 @@ namespace moho
       }
     }
 
-    (void)LinkActiveEffect(mActiveEffects, effect);
+    (void)LinkActiveEffect(this, mActiveEffects, effect);
     EFFECT_Op(EEffectOp::CreateBeam, {.effect = effect, .beam = &params}); // plan WP9.1
     return effect;
   }
@@ -929,7 +1073,7 @@ namespace moho
     }
 
     // Blend mode and every beam parameter are seeded by the blueprint ctor above.
-    (void)LinkActiveEffect(mActiveEffects, effect);
+    (void)LinkActiveEffect(this, mActiveEffects, effect);
 
     const VTransform sourceTransform = sourceEntity->GetBoneWorldTransform(sourceBoneIndex);
     const float sourceLane[3] = {sourceTransform.pos_.x, sourceTransform.pos_.y, sourceTransform.pos_.z};
@@ -977,7 +1121,7 @@ namespace moho
     }
 
     // Blend mode and every beam parameter are seeded by the blueprint ctor above.
-    (void)LinkActiveEffect(mActiveEffects, effect);
+    (void)LinkActiveEffect(this, mActiveEffects, effect);
 
     effect->AttachEntityToEntity(sourceEntity, sourceBoneIndex, targetEntity, targetBoneIndex);
 

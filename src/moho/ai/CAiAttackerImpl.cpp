@@ -1,5 +1,7 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/CAiAttackerImpl.h"
+#include "moho/core/PartSlab.h"
 #include "legacy/math/X87Math.h"
 
 #include <utility>
@@ -16,7 +18,7 @@
 #include "moho/entity/CollisionBeamEntity.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector3f.h"
-#include "moho/math/Wm3Segment3FafExtras.h"
+#include "moho/math/Wm3Segment3ScfaExtras.h"
 #include "moho/misc/Listener.h"
 #include "moho/projectile/Projectile.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
@@ -574,7 +576,7 @@ UnitWeapon* CAiAttackerImpl::CreateWeapon(
   auto* const view = this;
   const int weaponIndex = static_cast<int>(view->mWeapons.size());
 
-  UnitWeapon* weapon = static_cast<UnitWeapon*>(::operator new(sizeof(UnitWeapon), std::nothrow));
+  UnitWeapon* weapon = static_cast<UnitWeapon*>(SCFA_PART_SLAB_RAW_NEW(UnitWeapon, std::nothrow));
   if (weapon != nullptr) {
     weapon = new (weapon) UnitWeapon(this, weaponBlueprint, weaponIndex);
   }

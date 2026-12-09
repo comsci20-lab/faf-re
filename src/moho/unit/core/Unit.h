@@ -1,7 +1,8 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a skeleton for reverse-engineering; adjust as needed.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/PartSlab.h"
 #include "moho/lua/CScrLuaBinderFwd.h"
 
 #include "platform/FieldOrder.h"
@@ -190,7 +191,7 @@ namespace moho
     std::int32_t key;
     std::int32_t value;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SExtraUnitDataPair) == 0x08, "SExtraUnitDataPair size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SExtraUnitDataPair) == 0x08, "SExtraUnitDataPair size must be 0x08");
 
   /**
    * Sync-filter extra data record owned by Sim::AdvanceBeat scratch vector.
@@ -214,8 +215,11 @@ namespace moho
     EntId unitEntityId;                                  // +0x18
     std::int32_t syncAuxWord1C;                          // +0x1C (not written by Sim::AdvanceBeat)
   };
-  FAF_LAYOUT_ASSERT(sizeof(SExtraUnitData) == 0x20, "SExtraUnitData size must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(SExtraUnitData, unitEntityId) == 0x18, "SExtraUnitData::unitEntityId offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(SExtraUnitData) == 0x20, "SExtraUnitData size must be 0x20");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SExtraUnitData, unitEntityId) == 0x18,
+    "SExtraUnitData::unitEntityId offset must be 0x18"
+  );
 
   /**
    * Reflection type in RTTI: Moho::SInfoCache
@@ -256,41 +260,45 @@ namespace moho
     // `moho/unit/core/SInfoCacheReflection.cpp`.
     static gpg::RType* sType;
 
-    CFormationInstance* mFormationLayer;  // +0x00
-    WeakPtr<Unit> mFormationLeadRef;      // +0x04
+    SCFA_PACKED_PLACE(CFormationInstance* mFormationLayer); // +0x00
+    SCFA_PACKED_PLACE(WeakPtr<Unit> mFormationLeadRef);     // +0x04
+    SCFA_PACKED_PLACE(float mFormationTopSpeed);            // +0x14
+    SCFA_PACKED_PLACE(float mFormationDistanceMetric);      // +0x18
+    SCFA_RETAIL_PLACE(CFormationInstance* mFormationLayer); // +0x00
+    SCFA_RETAIL_PLACE(WeakPtr<Unit> mFormationLeadRef);     // +0x04
     std::int32_t mFormationPriorityOrder; // +0x0C
     bool mHasFormationSpeedData;          // +0x10
     std::uint8_t mPad11[0x03];            // +0x11
-    float mFormationTopSpeed;             // +0x14
-    float mFormationDistanceMetric;       // +0x18
+    SCFA_RETAIL_PLACE(float mFormationTopSpeed);       // +0x14
+    SCFA_RETAIL_PLACE(float mFormationDistanceMetric); // +0x18
     Wm3::Vector3f mFormationHeadingHint;  // +0x1C
   };
-  FAF_LAYOUT_ASSERT(offsetof(SInfoCache, mFormationLayer) == 0x00, "SInfoCache::mFormationLayer offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SInfoCache, mFormationLayer) == 0x00, "SInfoCache::mFormationLayer offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationLeadRef) == 0x04,
     "SInfoCache::mFormationLeadRef offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationPriorityOrder) == 0x0C,
     "SInfoCache::mFormationPriorityOrder offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SInfoCache, mHasFormationSpeedData) == 0x10,
     "SInfoCache::mHasFormationSpeedData offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationTopSpeed) == 0x14,
     "SInfoCache::mFormationTopSpeed offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationDistanceMetric) == 0x18,
     "SInfoCache::mFormationDistanceMetric offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationHeadingHint) == 0x1C,
     "SInfoCache::mFormationHeadingHint offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SInfoCache) == 0x28, "SInfoCache size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(SInfoCache) == 0x28, "SInfoCache size must be 0x28");
 
   /**
    * Reflection type in RTTI: Moho::SSTIUnitConstantData
@@ -335,19 +343,19 @@ namespace moho
     std::uint8_t mFake;                            // +0x0C
     std::uint8_t pad_0D[3];                        // +0x0D
   };
-  FAF_LAYOUT_ASSERT(sizeof(SSTIUnitConstantData) == 0x10, "SSTIUnitConstantData size must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIUnitConstantData) == 0x10, "SSTIUnitConstantData size must be 0x10");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIUnitConstantData, mStatsRoot) == 0x04,
     "SSTIUnitConstantData::mStatsRoot offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitConstantData, mFake) == 0x0C, "SSTIUnitConstantData::mFake offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitConstantData, mFake) == 0x0C, "SSTIUnitConstantData::mFake offset must be 0x0C");
 
   struct SSTIUnitEconomyPair
   {
     float ENERGY; // +0x00
     float MASS;   // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(SSTIUnitEconomyPair) == 0x08, "SSTIUnitEconomyPair size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIUnitEconomyPair) == 0x08, "SSTIUnitEconomyPair size must be 0x08");
 
   struct UnitWeaponInfo
   {
@@ -424,21 +432,21 @@ namespace moho
     fa::string mUIMinRangeVisualId; // +0x60
     fa::string mUIMaxRangeVisualId; // +0x7C
   };
-  FAF_LAYOUT_ASSERT(sizeof(UnitWeaponInfo) == 0x98, "UnitWeaponInfo size must be 0x98");
-  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mCat1) == 0x00, "UnitWeaponInfo::mCat1 offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mCat2) == 0x28, "UnitWeaponInfo::mCat2 offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mLayer) == 0x50, "UnitWeaponInfo::mLayer offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mMinRadius) == 0x54, "UnitWeaponInfo::mMinRadius offset must be 0x54");
-  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mMaxRadius) == 0x58, "UnitWeaponInfo::mMaxRadius offset must be 0x58");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(UnitWeaponInfo) == 0x98, "UnitWeaponInfo size must be 0x98");
+  SCFA_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mCat1) == 0x00, "UnitWeaponInfo::mCat1 offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mCat2) == 0x28, "UnitWeaponInfo::mCat2 offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mLayer) == 0x50, "UnitWeaponInfo::mLayer offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mMinRadius) == 0x54, "UnitWeaponInfo::mMinRadius offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mMaxRadius) == 0x58, "UnitWeaponInfo::mMaxRadius offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitWeaponInfo, mEffectiveRadius) == 0x5C,
     "UnitWeaponInfo::mEffectiveRadius offset must be 0x5C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitWeaponInfo, mUIMinRangeVisualId) == 0x60,
     "UnitWeaponInfo::mUIMinRangeVisualId offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitWeaponInfo, mUIMaxRangeVisualId) == 0x7C,
     "UnitWeaponInfo::mUIMaxRangeVisualId offset must be 0x7C"
   );
@@ -451,7 +459,7 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_UnitWeaponInfoTypeInfo();
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(gpg::fastvector_n<UnitWeaponInfo, 1>) == 0xA8,
     "weapon-info vector (1 inline) size must be 0xA8"
   );
@@ -542,11 +550,12 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive);
 
     // Engine change (64-bit): states and flags first (platform/FieldOrder.h).
-    FAF_PACKED_PLACE(std::uint64_t mUnitStates);
-    FAF_PACKED_PLACE(std::uint32_t mScriptbits);
-    FAF_PACKED_PLACE(bool mDidRefresh);
-    FAF_PACKED_PLACE(bool mOverchargePaused);
-    FAF_PACKED_PLACE(std::uint8_t mPad222_227[0x06]);
+    SCFA_PACKED_PLACE(fa::string mCustomName); // +0x044
+    SCFA_PACKED_PLACE(std::uint64_t mUnitStates);
+    SCFA_PACKED_PLACE(std::uint32_t mScriptbits);
+    SCFA_PACKED_PLACE(bool mDidRefresh);
+    SCFA_PACKED_PLACE(bool mOverchargePaused);
+    SCFA_PACKED_PLACE(std::uint8_t mPad222_227[0x06]);
     EntId mCreator;                            // +0x000
     std::int32_t mCreationTick;                // +0x004
     bool mAutoMode;                            // +0x008
@@ -575,15 +584,20 @@ namespace moho
     /// resolves the id, adds that entity to the current selection and hands it
     /// this unit's selection-set names. Points the opposite way from `mCreator`.
     EntId mSelectionInheritorId;                  // +0x040
-    fa::string mCustomName;                       // +0x044
+    SCFA_RETAIL_PLACE(fa::string mCustomName);    // +0x044
     SSTIUnitEconomyPair mProduced;                // +0x060
     SSTIUnitEconomyPair mResourcesSpent;          // +0x068
     SSTIUnitEconomyPair mMaintainenceCost;        // +0x070
+    // Engine change (64-bit, platform/FieldOrder.h): both pose handles ahead of the three ids, so in a unit they share
+    // a cache line the step reads anyway; the sync step read the next line for mSharedPose alone (field x phase
+    // 109-mfp).
+    SCFA_PACKED_PLACE(std::shared_ptr<CAniPose> mPriorSharedPose);
+    SCFA_PACKED_PLACE(std::shared_ptr<CAniPose> mSharedPose);
     EntId mFocusUnit;                             // +0x078
     EntId mGuardedUnit;                           // +0x07C
     EntId mTargetBlip;                            // +0x080
-    std::shared_ptr<CAniPose> mPriorSharedPose;   // +0x084
-    std::shared_ptr<CAniPose> mSharedPose;        // +0x08C
+    SCFA_RETAIL_PLACE(std::shared_ptr<CAniPose> mPriorSharedPose); // +0x084
+    SCFA_RETAIL_PLACE(std::shared_ptr<CAniPose> mSharedPose);      // +0x08C
     std::uint8_t mPad094_097[0x04];               // +0x094
     // Per-sim CmdId snapshot lanes (NOT weak-command handles): the binary
     // treats these as 4-byte `CmdId` elements — `Unit::SyncInterface`
@@ -596,22 +610,22 @@ namespace moho
     gpg::fastvector_n<CmdId, 8> mBuildQueue;          // +0x0C8
     gpg::fastvector_n<UnitWeaponInfo, 1> mWeaponInfo; // +0x0F8
     UnitAttributes mAttributes;                       // +0x1A0
-    FAF_RETAIL_PLACE(std::uint32_t mScriptbits);      // +0x210
-    FAF_RETAIL_PLACE(std::uint64_t mUnitStates);      // +0x218
-    FAF_RETAIL_PLACE(bool mDidRefresh);               // +0x220
-    FAF_RETAIL_PLACE(bool mOverchargePaused);         // +0x221
-    FAF_RETAIL_PLACE(std::uint8_t mPad222_227[0x06]); // +0x222
+    SCFA_RETAIL_PLACE(std::uint32_t mScriptbits);     // +0x210
+    SCFA_RETAIL_PLACE(std::uint64_t mUnitStates);     // +0x218
+    SCFA_RETAIL_PLACE(bool mDidRefresh);              // +0x220
+    SCFA_RETAIL_PLACE(bool mOverchargePaused);        // +0x221
+    SCFA_RETAIL_PLACE(std::uint8_t mPad222_227[0x06]); // +0x222
   };
-  FAF_LAYOUT_ASSERT(sizeof(SSTIUnitVariableData) == 0x228, "SSTIUnitVariableData size must be 0x228");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mCustomName) == 0x044, "SSTIUnitVariableData::mCustomName offset");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mCommands) == 0x098, "SSTIUnitVariableData::mCommands offset");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mBuildQueue) == 0x0C8, "SSTIUnitVariableData::mBuildQueue offset");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mWeaponInfo) == 0x0F8, "SSTIUnitVariableData::mWeaponInfo offset");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mAttributes) == 0x1A0, "SSTIUnitVariableData::mAttributes offset");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mScriptbits) == 0x210, "SSTIUnitVariableData::mScriptbits offset");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mUnitStates) == 0x218, "SSTIUnitVariableData::mUnitStates offset");
-  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mDidRefresh) == 0x220, "SSTIUnitVariableData::mDidRefresh offset");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIUnitVariableData) == 0x228, "SSTIUnitVariableData size must be 0x228");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mCustomName) == 0x044, "SSTIUnitVariableData::mCustomName offset");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mCommands) == 0x098, "SSTIUnitVariableData::mCommands offset");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mBuildQueue) == 0x0C8, "SSTIUnitVariableData::mBuildQueue offset");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mWeaponInfo) == 0x0F8, "SSTIUnitVariableData::mWeaponInfo offset");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mAttributes) == 0x1A0, "SSTIUnitVariableData::mAttributes offset");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mScriptbits) == 0x210, "SSTIUnitVariableData::mScriptbits offset");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mUnitStates) == 0x218, "SSTIUnitVariableData::mUnitStates offset");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mDidRefresh) == 0x220, "SSTIUnitVariableData::mDidRefresh offset");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIUnitVariableData, mOverchargePaused) == 0x221,
     "SSTIUnitVariableData::mOverchargePaused offset"
   );
@@ -659,15 +673,74 @@ namespace moho
     std::int32_t mReconFlags = 0;         // +0x230
     std::uint32_t mReserved234 = 0;       // +0x234
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitVariableUpdateEntry, mVariableData) == 0x08,
     "SUnitVariableUpdateEntry::mVariableData offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitVariableUpdateEntry, mReconFlags) == 0x230,
     "SUnitVariableUpdateEntry::mReconFlags offset must be 0x230"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SUnitVariableUpdateEntry) == 0x238, "SUnitVariableUpdateEntry size must be 0x238");
+  SCFA_LAYOUT_ASSERT(sizeof(SUnitVariableUpdateEntry) == 0x238, "SUnitVariableUpdateEntry size must be 0x238");
+
+#if SCFA_ARCH_64BIT
+  /**
+   * Engine addition (sim_SyncUnitDelta, 64-bit): the members of `SSTIUnitVariableData` that a unit's record
+   * carries when the rest has not changed since its last whole record. The rest (custom name, command and
+   * build-queue snapshots, weapon infos, attributes, silo counts, creator, focus, guarded and target ids)
+   * changes only through the paths that clear `Unit::mSyncColdSent`. Applied over the client's copy, it
+   * leaves the same bytes a whole record would; `mDidRefresh` is false, as no queue snapshot was rebuilt.
+   */
+  struct SSTIUnitHotData
+  {
+    std::uint64_t mUnitStates = 0;
+    std::uint32_t mScriptbits = 0;
+    std::int32_t mCreationTick = 0;
+    float mFuelRatio = 0.0f;
+    float mShieldRatio = 0.0f;
+    std::int32_t mStunTicks = 0;
+    std::int32_t mJobType = 0;
+    std::int32_t mFireState = 0;
+    float mWorkProgress = 0.0f;
+    EntId mSelectionInheritorId = 0;
+    SSTIUnitEconomyPair mProduced{};
+    SSTIUnitEconomyPair mResourcesSpent{};
+    SSTIUnitEconomyPair mMaintainenceCost{};
+    bool mAutoMode = false;
+    bool mAutoSurfaceMode = false;
+    bool mIsBusy = false;
+    bool mIsPaused = false;
+    bool mIsValidTarget = false;
+    bool mRepeatQueue = false;
+    bool mOverchargePaused = false;
+    std::shared_ptr<CAniPose> mPriorSharedPose;
+    std::shared_ptr<CAniPose> mSharedPose;
+
+    void CaptureFrom(const SSTIUnitVariableData& data);
+    void ApplyTo(SSTIUnitVariableData& data) const;
+  };
+
+  /// Engine addition (sim_SyncUnitDelta, 64-bit): one record of `SSyncData::mUnitHotUpdates`.
+  struct SUnitHotUpdateEntry
+  {
+    EntId mEntityId = 0;
+    std::int32_t mReconFlags = 0;
+    SSTIUnitHotData mData;
+  };
+
+  /// Engine addition (sim_SyncUnitDelta): a unit whose large sync members are unchanged since its last whole
+  /// record sends `SUnitHotUpdateEntry` instead. Tools that read packets turn it off with BlockSyncUnitDelta.
+  extern bool sim_SyncUnitDelta;
+  /// Engine addition: logs every hot record whose unsent members differ from the unit's last whole record.
+  extern bool sim_SyncUnitDeltaCheck;
+  /// Engine addition (sim_QueueHint): the unit's queue hint byte decides whether its queues are read (Unit.cpp).
+  extern bool sim_QueueHint;
+  /// Engine addition (sim_PoseLaneMirror): units keep a copy of their actor's pose-lane flag (Unit.cpp).
+  extern bool sim_PoseLaneMirror;
+  /// For packet readers other than the game's own session (headless tools, the dedicated server).
+  void BlockSyncUnitDelta() noexcept;
+  [[nodiscard]] bool SyncUnitDeltaBlocked() noexcept;
+#endif
   /**
    * Address: 0x0055C620 (FUN_0055C620, preregister_SSTIUnitVariableDataTypeInfo)
    *
@@ -676,11 +749,11 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_SSTIUnitVariableDataTypeInfo();
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorN<WeakPtr<Entity>, 20>) == 0xB0,
     "FastVectorN<WeakPtr<Entity>,20> must be 0xB0"
   );
-  FAF_LAYOUT_ASSERT(sizeof(gpg::core::FastVectorN<ReconBlip*, 2>) == 0x18, "FastVectorN<ReconBlip*,2> must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(gpg::core::FastVectorN<ReconBlip*, 2>) == 0x18, "FastVectorN<ReconBlip*,2> must be 0x18");
 
   /**
    * VFTABLE: 0x00E2A574
@@ -696,15 +769,41 @@ namespace moho
   // `final` is an engine addition: nothing derives from it, and calls through a `Unit*` need no vtable.
   class Unit final : public IUnit, public Entity, public InstanceCounter<Unit>
   {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   public:
     /// Engine addition (`sim_UnitParts`): the block behind every unit that its parts are placed in.
-    static constexpr std::size_t kPartBytes = 2048u;
-    [[nodiscard]] static constexpr std::size_t PartOffset() noexcept;
+    static constexpr std::size_t kPartBytes = 4096u;
+    /// Engine addition (`sim_UnitLineAlign`, 64-bit): units start on a cache line, and their part block starts on
+    /// the first line after the unit. Read once, at the first unit allocation, so every unit is freed the way it was
+    /// allocated.
+    static constexpr std::size_t kLineBytes = 64u;
+    [[nodiscard]] static bool LineAligned() noexcept;
+    [[nodiscard]] static std::size_t PartOffset() noexcept
+    {
+      return LineAligned() ? (sizeof(Unit) + kLineBytes - 1u) & ~(kLineBytes - 1u)
+                           : (sizeof(Unit) + 15u) & ~std::size_t{15u};
+    }
+    /// Bytes of one unit with its part block (`size` is `sizeof(Unit)`).
+    [[nodiscard]] static std::size_t BlockBytes(
+      const std::size_t size
+    ) noexcept
+    {
+      return LineAligned() ? PartOffset() + kPartBytes : size + kPartBytes;
+    }
+    /// Engine addition (`sim_UnitParts`): where the next part goes in that block (null: none). Parts made after the
+    /// constructor for this unit (weapons, AI parts, bone manipulators) open it with `SUnitPartScope`.
+    char* mPartNext = nullptr;
+    [[nodiscard]] char* PartEnd() noexcept
+    {
+      return reinterpret_cast<char*>(this) + BlockBytes(sizeof(Unit));
+    }
     static void* operator new(
       const std::size_t size
     )
     {
+      if (LineAligned()) {
+        return ::operator new(BlockBytes(size), std::align_val_t{kLineBytes});
+      }
       return Entity::operator new(size + kPartBytes);
     }
     static void* operator new(
@@ -712,6 +811,9 @@ namespace moho
       const std::nothrow_t tag
     ) noexcept
     {
+      if (LineAligned()) {
+        return ::operator new(BlockBytes(size), std::align_val_t{kLineBytes}, tag);
+      }
       return Entity::operator new(size + kPartBytes, tag);
     }
     static void operator delete(
@@ -719,6 +821,10 @@ namespace moho
       const std::size_t size
     ) noexcept
     {
+      if (LineAligned()) {
+        ::operator delete(block, BlockBytes(size), std::align_val_t{kLineBytes});
+        return;
+      }
       Entity::operator delete(block, size + kPartBytes);
     }
 #endif
@@ -1949,29 +2055,62 @@ namespace moho
 
   public:
     // Engine change (64-bit): the members every tick reads, side by side (platform/FieldOrder.h).
-    FAF_PACKED_PLACE(CUnitCommandQueue* CommandQueue);
-    FAF_PACKED_PLACE(CAiSiloBuildImpl* AiSiloBuild);
-    FAF_PACKED_PLACE(CEconStorage* mExtraStorage);
-    FAF_PACKED_PLACE(CEconRequest* mConsumptionData);
-    FAF_PACKED_PLACE(CAniActor* AniActor);
-    FAF_PACKED_PLACE(CUnitMotion* UnitMotion);
-    FAF_PACKED_PLACE(IAiBuilder* AiBuilder);
-    FAF_PACKED_PLACE(IFormationInstance* GuardFormation);
-    FAF_PACKED_PLACE(bool ConsumptionActive);
-    FAF_PACKED_PLACE(bool ProductionActive);
-    FAF_PACKED_PLACE(char pad_053A[2]);
-    FAF_PACKED_PLACE(float ResourceConsumed);
-    FAF_PACKED_PLACE(bool mIsNotPod);
-    FAF_PACKED_PLACE(bool mIsEngineer);
-    FAF_PACKED_PLACE(bool mIsNaval);
-    FAF_PACKED_PLACE(bool mIsAir);
-    FAF_PACKED_PLACE(bool mUsesGridBasedMotion);
-    FAF_PACKED_PLACE(bool mIsMelee);
-    FAF_PACKED_PLACE(bool NeedSyncGameData);
-    FAF_PACKED_PLACE(char pad_068F[1]);
-    FAF_PACKED_PLACE(bool mNeedsKillCleanup);
-    FAF_PACKED_PLACE(char pad_0525[0x03]);
-    FAF_PACKED_PLACE(std::int32_t mCreationTick);
+    SCFA_PACKED_PLACE(CUnitCommandQueue* CommandQueue);
+    SCFA_PACKED_PLACE(CAiSiloBuildImpl* AiSiloBuild);
+    SCFA_PACKED_PLACE(CEconStorage* mExtraStorage);
+    SCFA_PACKED_PLACE(CEconRequest* mConsumptionData);
+    SCFA_PACKED_PLACE(CAniActor* AniActor);
+    SCFA_PACKED_PLACE(CUnitMotion* UnitMotion);
+    SCFA_PACKED_PLACE(IAiBuilder* AiBuilder);
+    SCFA_PACKED_PLACE(IFormationInstance* GuardFormation);
+    SCFA_PACKED_PLACE(bool ConsumptionActive);
+    SCFA_PACKED_PLACE(bool ProductionActive);
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_PoseLaneMirror): `AniActor->mPoseInBinaryLane`, kept beside `AniActor` (padding before
+    /// ResourceConsumed) so the sync and the recon refresh decide whether to hold client pose handles without reading
+    /// the actor. Only a new actor, SetPoses and a load change the actor's value (a pose update copies the pose it
+    /// replaces), and each of them calls NotePoseLane.
+    bool mPoseInBinaryLane = false;
+    /// Engine addition (sim_QueueHint), in the same padding: bit 1, the command queue may need a sync refresh; bit 2,
+    /// the factory queue may be dirty; bit 4, the command queue may hold commands. Every write of the queue's refresh
+    /// flag (which follows every change of its commands) sets bit 1 and sets bit 4 exactly as the queue then is; every
+    /// write of the factory flag sets bit 2; the sync clears bits 1 and 2 once it has seen both flags clear. A new
+    /// unit and a load start with all three set.
+    std::uint8_t mQueueHint = 7u;
+#endif
+    SCFA_PACKED_PLACE(float ResourceConsumed);
+    SCFA_PACKED_PLACE(bool mIsNotPod);
+    SCFA_PACKED_PLACE(bool mIsEngineer);
+    SCFA_PACKED_PLACE(bool mIsNaval);
+    SCFA_PACKED_PLACE(bool mIsAir);
+    SCFA_PACKED_PLACE(bool mUsesGridBasedMotion);
+    SCFA_PACKED_PLACE(bool mIsMelee);
+    SCFA_PACKED_PLACE(bool NeedSyncGameData);
+    SCFA_PACKED_PLACE(bool mNeedsKillCleanup);
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_UnitFlagLists): this unit is in Sim::mBeatAccumulated (it added to mProduced or
+    /// mResourcesSpent since the last start of a tick). Kept beside the flags above (resource management and the
+    /// sync read it every tick), in what was padding before mCreationTick.
+    bool mInBeatAccumulated = false;
+    /// Engine addition (sim_SyncUnitDelta): 1 once a whole record of this unit went out and its large sync members
+    /// have not been reachable for writing since. Cleared by the non-const GetAttributes, the custom name, the
+    /// sync-block refresh, queue snapshot rebuilds and interface creation.
+    std::uint8_t mSyncColdSent = 0;
+#endif
+    SCFA_PACKED_PLACE(std::int32_t mCreationTick);
+    SCFA_PACKED_PLACE(SSTIUnitVariableData mUnitVarDat);                          // 0x0288
+    SCFA_PACKED_PLACE(WeakPtr<Entity> FocusEntityRef);                            // 0x04D0
+    SCFA_PACKED_PLACE(WeakPtr<Unit> GuardedUnitRef);                              // 0x04E0
+    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> GuardedByList);                     // 0x04F8
+    SCFA_PACKED_PLACE(class CAiAttackerImpl* AiAttacker);                         // 0x0544
+    SCFA_PACKED_PLACE(IAiNavigator* AiNavigator);                                 // 0x054C
+    SCFA_PACKED_PLACE(IAiSteering* AiSteering);                                   // 0x0550
+    SCFA_PACKED_PLACE(gpg::DList<CEconomyEvent> mEconomyEventListHead);           // 0x0574
+    SCFA_PACKED_PLACE(SInfoCache mInfoCache);                                     // 0x0580
+    SCFA_PACKED_PLACE(gpg::core::FastVectorN<WeakPtr<Entity>, 20> mBlipsInRange); // 0x05B8
+    SCFA_PACKED_PLACE(char pad_053A[2]);
+    SCFA_PACKED_PLACE(char pad_068F[1]);
+    SCFA_PACKED_PLACE(char pad_0525[0x03]);
 
     SSTIUnitConstantData mConstDat; // 0x0278
     /**
@@ -1988,44 +2127,44 @@ namespace moho
      *    and repair lanes publish;
      *  - `mSelectionInheritorId`: the unit an upgrade hands its selection to.
      */
-    SSTIUnitVariableData mUnitVarDat;                  // 0x0288
-    FAF_RETAIL_PLACE(CUnitMotion* UnitMotion);         // 0x04B0
-    FAF_RETAIL_PLACE(CUnitCommandQueue* CommandQueue); // 0x04B4
+    SCFA_RETAIL_PLACE(SSTIUnitVariableData mUnitVarDat); // 0x0288
+    SCFA_RETAIL_PLACE(CUnitMotion* UnitMotion);          // 0x04B0
+    SCFA_RETAIL_PLACE(CUnitCommandQueue* CommandQueue);  // 0x04B4
     WeakPtr<Unit> CreatorRef;            // 0x04B8
     WeakPtr<Unit> TransportedByRef;      // 0x04C0
     WeakPtr<Unit> AssignedTransportRef;  // 0x04C8
-    WeakPtr<Entity> FocusEntityRef;      // 0x04D0
+    SCFA_RETAIL_PLACE(WeakPtr<Entity> FocusEntityRef); // 0x04D0
     WeakPtr<Entity> TargetBlipEntityRef; // 0x04D8
-    WeakPtr<Unit> GuardedUnitRef;        // 0x04E0
+    SCFA_RETAIL_PLACE(WeakPtr<Unit> GuardedUnitRef); // 0x04E0
     Wm3::Vector3f GuardedPos;            // 0x04E8
     char pad_04F4[4];                    // 0x04F4
     /// The units guarding this one: an `EntitySetTemplate<Unit>` (the serializer's type), kept in
     /// entity-id order by the set's `Add` 0x0057DDD0 / `Remove` 0x005E8960.
-    EntitySetTemplate<Unit> GuardedByList; // 0x04F8
-    FAF_RETAIL_PLACE(IFormationInstance* GuardFormation); // 0x0520
+    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> GuardedByList); // 0x04F8
+    SCFA_RETAIL_PLACE(IFormationInstance* GuardFormation);    // 0x0520
     // 0x0524: tested in Sim::AdvanceBeat, cleared by Unit::KillCleanup (0x006A8790)
-    FAF_RETAIL_PLACE(bool mNeedsKillCleanup);
-    FAF_RETAIL_PLACE(char pad_0525[0x03]);            // 0x0525
-    FAF_RETAIL_PLACE(std::int32_t mCreationTick);     // 0x0528: serialized runtime creation tick lane
-    FAF_RETAIL_PLACE(CEconStorage* mExtraStorage);    // 0x052C: owned max-storage contribution lane
+    SCFA_RETAIL_PLACE(bool mNeedsKillCleanup);
+    SCFA_RETAIL_PLACE(char pad_0525[0x03]);           // 0x0525
+    SCFA_RETAIL_PLACE(std::int32_t mCreationTick);    // 0x0528: serialized runtime creation tick lane
+    SCFA_RETAIL_PLACE(CEconStorage* mExtraStorage);   // 0x052C: owned max-storage contribution lane
     std::int32_t PriorityBoost;                       // 0x0530
-    FAF_RETAIL_PLACE(CEconRequest* mConsumptionData); // 0x0534
-    FAF_RETAIL_PLACE(bool ConsumptionActive);         // 0x0538
-    FAF_RETAIL_PLACE(bool ProductionActive);          // 0x0539
-    FAF_RETAIL_PLACE(char pad_053A[2]);               // 0x053A
-    FAF_RETAIL_PLACE(float ResourceConsumed);         // 0x053C
-    FAF_RETAIL_PLACE(CAniActor* AniActor);            // 0x0540
-    class CAiAttackerImpl* AiAttacker; // 0x0544
+    SCFA_RETAIL_PLACE(CEconRequest* mConsumptionData);    // 0x0534
+    SCFA_RETAIL_PLACE(bool ConsumptionActive);            // 0x0538
+    SCFA_RETAIL_PLACE(bool ProductionActive);             // 0x0539
+    SCFA_RETAIL_PLACE(char pad_053A[2]);                  // 0x053A
+    SCFA_RETAIL_PLACE(float ResourceConsumed);            // 0x053C
+    SCFA_RETAIL_PLACE(CAniActor* AniActor);               // 0x0540
+    SCFA_RETAIL_PLACE(class CAiAttackerImpl* AiAttacker); // 0x0544
     class IAiCommandDispatchImpl* AiCommandDispatch; // 0x0548
     /// Address: 0x0059A420 (FUN_0059A420) -- the compiler's out-of-line
     /// `IAiNavigator* <- AiNavigator` accessor emission for this field. It
     /// has no caller in the shipped binary (every formation-side reader,
     /// `CAiFormationInstance::CalcFormationSpeed`/`Update`, loads the field
     /// inline), so it anchors on the field rather than on a function.
-    IAiNavigator* AiNavigator;     // 0x054C
-    IAiSteering* AiSteering;       // 0x0550
-    FAF_RETAIL_PLACE(IAiBuilder* AiBuilder);         // 0x0554
-    FAF_RETAIL_PLACE(CAiSiloBuildImpl* AiSiloBuild); // 0x0558
+    SCFA_RETAIL_PLACE(IAiNavigator* AiNavigator);     // 0x054C
+    SCFA_RETAIL_PLACE(IAiSteering* AiSteering);       // 0x0550
+    SCFA_RETAIL_PLACE(IAiBuilder* AiBuilder);         // 0x0554
+    SCFA_RETAIL_PLACE(CAiSiloBuildImpl* AiSiloBuild); // 0x0558
     IAiTransport* AiTransport;     // 0x055C
     bool FootprintDown;            // 0x0560
     char pad_0561[0x03];           // 0x0561
@@ -2051,11 +2190,11 @@ namespace moho
      *   derivation (confirmed independently via `Moho::CCommandDB::commands`).
      */
     fa::map<fa::string, float> ArmorMultipliers;     // 0x0568
-    gpg::DList<CEconomyEvent> mEconomyEventListHead; // 0x0574
+    SCFA_RETAIL_PLACE(gpg::DList<CEconomyEvent> mEconomyEventListHead); // 0x0574
     std::uint8_t CurrentTerrainType;                 // 0x057C
     bool mDebugAIStates;                             // 0x057D
     char pad_057E[2];                                // 0x057E
-    SInfoCache mInfoCache;                           // 0x0580
+    SCFA_RETAIL_PLACE(SInfoCache mInfoCache);        // 0x0580
     gpg::Rect2i mReservedOgridRect;                  // 0x05A8, serialized as one Rect2i
     /**
      * Address: 0x006ADE50 (FUN_006ADE50, gpg::fastvector_n2_WeakPtr_Entity::fastvector_n2_WeakPtr_Entity)
@@ -2064,49 +2203,80 @@ namespace moho
      * Initializes the `mBlipsInRange` small-buffer vector to its inline
      * storage window and leaves the lane empty for range updates.
      */
-    gpg::core::FastVectorN<WeakPtr<Entity>, 20> mBlipsInRange; // 0x05B8
+    SCFA_RETAIL_PLACE(gpg::core::FastVectorN<WeakPtr<Entity>, 20> mBlipsInRange); // 0x05B8
     // External findings name; xrefs in current export set are still limited.
     std::int32_t mBlipLastUpdateTick; // 0x0668
     std::int32_t mUnknown066C;        // 0x066C
     // Unit::GetReconBlipList returns this+0x0670 (FA).
     gpg::core::FastVectorN<ReconBlip*, 2> mReconBlips; // 0x0670
-    FAF_RETAIL_PLACE(bool mIsNotPod);                  // 0x0688 ("POD"/"STATIONASSISTPOD" category checks in ctor)
-    FAF_RETAIL_PLACE(bool mIsEngineer);                // 0x0689 ("ENGINEER" category check in ctor)
-    FAF_RETAIL_PLACE(bool mIsNaval);                   // 0x068A ("NAVAL" category check in ctor)
-    FAF_RETAIL_PLACE(bool mIsAir);                     // 0x068B ("AIR" category check in ctor)
-    FAF_RETAIL_PLACE(bool mUsesGridBasedMotion);       // 0x068C ("GRIDBASEDMOTION" category check in ctor)
-    FAF_RETAIL_PLACE(bool mIsMelee);                   // 0x068D ("MELEE" category check in ctor)
-    FAF_RETAIL_PLACE(bool NeedSyncGameData);           // 0x068E
-    FAF_RETAIL_PLACE(char pad_068F[1]);                // 0x068F
+    SCFA_RETAIL_PLACE(bool mIsNotPod);                 // 0x0688 ("POD"/"STATIONASSISTPOD" category checks in ctor)
+    SCFA_RETAIL_PLACE(bool mIsEngineer);               // 0x0689 ("ENGINEER" category check in ctor)
+    SCFA_RETAIL_PLACE(bool mIsNaval);                  // 0x068A ("NAVAL" category check in ctor)
+    SCFA_RETAIL_PLACE(bool mIsAir);                    // 0x068B ("AIR" category check in ctor)
+    SCFA_RETAIL_PLACE(bool mUsesGridBasedMotion);      // 0x068C ("GRIDBASEDMOTION" category check in ctor)
+    SCFA_RETAIL_PLACE(bool mIsMelee);                  // 0x068D ("MELEE" category check in ctor)
+    SCFA_RETAIL_PLACE(bool NeedSyncGameData);          // 0x068E
+    SCFA_RETAIL_PLACE(char pad_068F[1]);               // 0x068F
     std::int32_t CaptorCount;                          // 0x0690
     char pad_0694[0x14];                               // 0x0694
+#if SCFA_ARCH_64BIT
+  public:
+    /// Engine addition (sim_PoseLaneMirror): copies `AniActor->mPoseInBinaryLane` (false without an actor).
+    void NotePoseLane() noexcept;
+    /// `POSE_HoldClientHandles(*AniActor)` (AniActor not null) from the unit's own copy of the actor's lane flag.
+    [[nodiscard]] bool HoldsClientPoseHandles() const noexcept;
+    /// Engine addition (sim_QueueHint): the command queue wrote its refresh flag; `hasCommands` is what it holds now.
+    void NoteQueueChanged(bool hasCommands) noexcept;
+    /// Engine addition (sim_QueueHint): the factory queue wrote its dirty flag.
+    void NoteFactoryQueueDirty() noexcept;
+    /// Engine addition (sim_QueueHint): false only when the command queue is known to be empty.
+    [[nodiscard]] bool QueueMayHaveCommands() const noexcept;
+    /// Engine addition (sim_QueueHint): the command or factory queue needs a sync refresh.
+    [[nodiscard]] bool QueueNeedsSyncRefresh() const noexcept;
+    /// Engine addition (sim_QueueHint): the sync has handled both queues' flags.
+    void ClearQueueSyncHint() noexcept;
+    void NoteSyncColdChanged() noexcept
+    {
+      mSyncColdSent = 0;
+    }
+
+  private:
+#endif
+
+  public:
+    /// Engine addition (sim_UnitFlagLists): call after adding to mProduced or mResourcesSpent; the next tick then
+    /// clears this unit's accumulators instead of walking every unit to clear them.
+    void NoteBeatAccumulated() noexcept;
+    /// Engine addition (sim_UnitFlagLists): call after setting mNeedsKillCleanup; the next kill-cleanup pass then
+    /// visits this unit's id instead of walking every unit for the flag.
+    void NoteKillCleanup() noexcept;
   };
 
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #endif
 
-  FAF_LAYOUT_ASSERT(offsetof(Unit, mUnitVarDat) == 0x0288, "Unit::mUnitVarDat offset must be 0x0288");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, GuardedByList) == 0x04F8, "Unit::GuardedByList offset must be 0x04F8");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, mCreationTick) == 0x0528, "Unit::mCreationTick offset must be 0x0528");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, mExtraStorage) == 0x052C, "Unit::mExtraStorage offset must be 0x052C");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, PriorityBoost) == 0x0530, "Unit::PriorityBoost offset must be 0x0530");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, mConsumptionData) == 0x0534, "Unit::mConsumptionData offset must be 0x0534");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, mDebugAIStates) == 0x057D, "Unit::mDebugAIStates offset must be 0x057D");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, mReservedOgridRect) == 0x05A8, "Unit::mReservedOgridRect offset must be 0x05A8");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, ArmorMultipliers) == 0x0568, "Unit::ArmorMultipliers offset must be 0x0568");
-  FAF_LAYOUT_ASSERT(sizeof(fa::map<fa::string, float>) == 0x0C, "Unit::ArmorMultipliers (fa::map) size must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, TransportLoadFactor) == 0x0564, "Unit::TransportLoadFactor offset must be 0x0564");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, mUnitVarDat) == 0x0288, "Unit::mUnitVarDat offset must be 0x0288");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, GuardedByList) == 0x04F8, "Unit::GuardedByList offset must be 0x04F8");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, mCreationTick) == 0x0528, "Unit::mCreationTick offset must be 0x0528");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, mExtraStorage) == 0x052C, "Unit::mExtraStorage offset must be 0x052C");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, PriorityBoost) == 0x0530, "Unit::PriorityBoost offset must be 0x0530");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, mConsumptionData) == 0x0534, "Unit::mConsumptionData offset must be 0x0534");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, mDebugAIStates) == 0x057D, "Unit::mDebugAIStates offset must be 0x057D");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, mReservedOgridRect) == 0x05A8, "Unit::mReservedOgridRect offset must be 0x05A8");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, ArmorMultipliers) == 0x0568, "Unit::ArmorMultipliers offset must be 0x0568");
+  SCFA_LAYOUT_ASSERT(sizeof(fa::map<fa::string, float>) == 0x0C, "Unit::ArmorMultipliers (fa::map) size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, TransportLoadFactor) == 0x0564, "Unit::TransportLoadFactor offset must be 0x0564");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Unit, mEconomyEventListHead) == 0x0574,
     "Unit::mEconomyEventListHead offset must be 0x0574"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Unit, mReconBlips) == 0x0670, "Unit::mReconBlips offset must be 0x0670");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, GuardFormation) == 0x0520, "Unit::GuardFormation offset must be 0x0520");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, UnitMotion) == 0x04B0, "Unit::UnitMotion offset must be 0x04B0");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, NeedSyncGameData) == 0x068E, "Unit::NeedSyncGameData offset must be 0x068E");
-  FAF_LAYOUT_ASSERT(offsetof(Unit, CaptorCount) == 0x0690, "Unit::CaptorCount offset must be 0x0690");
-  FAF_LAYOUT_ASSERT(sizeof(Unit) == 0x6A8, "Unit size must be 0x6A8");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, mReconBlips) == 0x0670, "Unit::mReconBlips offset must be 0x0670");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, GuardFormation) == 0x0520, "Unit::GuardFormation offset must be 0x0520");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, UnitMotion) == 0x04B0, "Unit::UnitMotion offset must be 0x04B0");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, NeedSyncGameData) == 0x068E, "Unit::NeedSyncGameData offset must be 0x068E");
+  SCFA_LAYOUT_ASSERT(offsetof(Unit, CaptorCount) == 0x0690, "Unit::CaptorCount offset must be 0x0690");
+  SCFA_LAYOUT_ASSERT(sizeof(Unit) == 0x6A8, "Unit size must be 0x6A8");
 
   /**
    * VFTABLE: 0x00E1F4CC
@@ -4916,12 +5086,32 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CScrLuaMetatableFactory<Unit>) == 0x08, "CScrLuaMetatableFactory<Unit> size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CScrLuaMetatableFactory<Unit>) == 0x08, "CScrLuaMetatableFactory<Unit> size must be 0x08");
 
-#if FAFRE_ARCH_64BIT
-  constexpr std::size_t Unit::PartOffset() noexcept
+#if SCFA_ARCH_64BIT
+  /// Engine addition (`sim_UnitParts`, 64-bit): while alive, the classes marked SCFA_PART_SLAB_ALLOCATED that are made
+  /// take their memory from the block behind `unit` (no unit, or a full block: the heap).
+  struct SUnitPartScope
   {
-    return (sizeof(Unit) + 15u) & ~std::size_t{15u};
-  }
+    explicit SUnitPartScope(
+      Unit* const unit
+    ) noexcept
+      : mScope(unit != nullptr ? unit->mPartNext : mNone, unit != nullptr ? unit->PartEnd() : nullptr)
+    {}
+    SUnitPartScope(const SUnitPartScope&) = delete;
+    SUnitPartScope& operator=(const SUnitPartScope&) = delete;
+
+  private:
+    char* mNone = nullptr;
+    CPartSlab::CScope mScope;
+  };
+#else
+  struct SUnitPartScope
+  {
+    explicit SUnitPartScope(
+      Unit*
+    ) noexcept
+    {}
+  };
 #endif
 } // namespace moho

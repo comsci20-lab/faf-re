@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "../../PlatformDefines.h"
@@ -6,7 +8,7 @@
 // code uses, for the Linux build. There are no drives: every drive's working directory is
 // the process's, and the current drive is reported as none (0).
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/direct.h is for builds without the Windows SDK"
 #endif
 

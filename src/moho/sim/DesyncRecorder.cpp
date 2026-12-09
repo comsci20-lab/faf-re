@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/DesyncRecorder.h"
 
 #include <algorithm>
@@ -365,7 +367,7 @@ namespace moho
       {
         const std::time_t now = std::time(nullptr);
         std::tm local{};
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
         (void)localtime_s(&local, &now);
 #else
         (void)localtime_r(&now, &local);
@@ -575,7 +577,7 @@ namespace moho
 
     /// Whether a dump and a telemetry record report this console variable: every `sim_` and `lua_`
     /// one, and every engine switch docs/SWITCHES.md lists, whatever its area (render, UI, net,
-    /// memory...). The build reads the names from that file (FAF_ENGINE_SWITCHES); `telemetry_*`
+    /// memory...). The build reads the names from that file (SCFA_ENGINE_SWITCHES); `telemetry_*`
     /// is never among them, as it holds the endpoints and the token.
     [[nodiscard]] bool ReportedSwitch(
       const std::string& name
@@ -583,7 +585,7 @@ namespace moho
     {
       static const std::set<std::string> sEngineSwitches = [] {
         std::set<std::string> names;
-        const std::string all = FAF_ENGINE_SWITCHES;
+        const std::string all = SCFA_ENGINE_SWITCHES;
         for (std::size_t begin = 0; begin < all.size();) {
           const std::size_t end = all.find('\n', begin);
           names.insert(all.substr(begin, end - begin));
@@ -1555,8 +1557,8 @@ namespace moho
     header += Printf(
       "  \"game\": {\"faf_game_version\": %d, \"sim_fixes\": %u, \"map\": %s, \"game_mods_md5\": \"%s\", "
       "\"replay\": %s, \"faf_game_id\": %s},\n",
-      FAF_GetSessionGameVersion(),
-      static_cast<unsigned>(gFafSessionSimFixes),
+      SCFA_GetSessionGameVersion(),
+      static_cast<unsigned>(gScfaSessionSimFixes),
       TELEMETRY_JsonString(mapName).c_str(),
       modsHash.Digest().ToString().c_str(),
       isReplay ? "true" : "false",
@@ -1707,8 +1709,8 @@ namespace moho
       defaults = sSwitchDefaults;
     }
     out.Add("faf.game.id", FafGameIdFromCommandLine());
-    out.Add("faf.game.version", static_cast<std::int64_t>(FAF_GetSessionGameVersion()));
-    out.Add("faf.sim_fixes", static_cast<std::int64_t>(gFafSessionSimFixes));
+    out.Add("faf.game.version", static_cast<std::int64_t>(SCFA_GetSessionGameVersion()));
+    out.Add("faf.sim_fixes", static_cast<std::int64_t>(gScfaSessionSimFixes));
     // The map's folder name, without the rest of its path.
     const std::size_t slash = mapName.find("/maps/");
     std::string mapFolder = slash == std::string::npos ? mapName : mapName.substr(slash + 6u);

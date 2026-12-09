@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "fuzz.h"
 
 #include <cfloat>
@@ -93,7 +95,7 @@ namespace difffuzz
   // One draw per expression: the order of a call's arguments is unspecified
   // (the Microsoft ABI evaluates them right to left, System V left to right),
   // and so is the order of a binary operator's operands (cl and clang differ).
-  // faf_math_dump compares the platforms' and retail's streams. Each ldexp
+  // scfa_math_dump compares the platforms' and retail's streams. Each ldexp
   // draws its exponent first, the order the Windows builds always used.
   float GenFloat(
     Rng& rng

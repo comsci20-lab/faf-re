@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/app: helpers the pieces of the former AppWindows.cpp share.
@@ -19,7 +21,7 @@
 #include <string>
 
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <d3d9.h>
 #endif
 
@@ -30,7 +32,7 @@
 #include "gpg/gal/DeviceContext.hpp"
 #include "gpg/gal/RenderProfiler.h"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
 #include "moho/console/CConCommand.h"
@@ -76,7 +78,7 @@
 #include "moho/misc/Stats.h"
 #include "moho/misc/TimeBar.h"
 #include "moho/net/CClientManagerImpl.h"
-#include "moho/net/CLobby.h"
+#include "moho/net/MatchLobby.h"
 #include "moho/net/Common.h"
 #include "moho/net/INetConnector.h"
 #include "moho/render/textures/CD3DBatchTexture.h"

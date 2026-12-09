@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -20,7 +22,7 @@
 // kBehindSeconds, the limit rises a step, and goes once it reaches the requested speed. The server runs at the lowest
 // of the requested speed, each seat's machine limit (step 0) and these.
 
-namespace faf::server
+namespace scfa::server
 {
   struct SLinkSample
   {
@@ -136,4 +138,4 @@ namespace faf::server
     };
     std::map<std::int32_t, SLink> mLinks;
   };
-} // namespace faf::server
+} // namespace scfa::server

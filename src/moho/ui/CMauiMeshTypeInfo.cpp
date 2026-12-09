@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiMeshTypeInfo.h"
 
 #include <cstdlib>
@@ -83,7 +85,7 @@ const char* CMauiMeshTypeInfo::GetName() const
  */
 void CMauiMeshTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiMesh) == 0x140, "moho::CMauiMesh is 0x140 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiMesh) == 0x140, "moho::CMauiMesh is 0x140 bytes on x86");
   size_ = sizeof(moho::CMauiMesh);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

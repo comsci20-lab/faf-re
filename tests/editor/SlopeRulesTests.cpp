@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The sim's terrain rules behind the slope view (src/editor/tools/EdSlopeRules.h): the fast tile ratings equal the
 // rules read straight, and the ring rule's pivot is ceil(the lowest ring sample) as the binary has it (0x00565179).
 
@@ -12,7 +14,7 @@
 
 namespace
 {
-  namespace sr = faf::editor::sloperules;
+  namespace sr = scfa::editor::sloperules;
 
   struct Field
   {

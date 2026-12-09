@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "RMeshBlueprintLODTypeInfo.h"
 
 #include <cstdlib>
@@ -42,7 +44,7 @@ namespace
     void SetCount(void* obj, int count) const override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(VectorTypeInfo) == 0x68, "VectorTypeInfo size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(VectorTypeInfo) == 0x68, "VectorTypeInfo size must be 0x68");
 
   /**
    * Address: 0x0051A400 (FUN_0051A400)

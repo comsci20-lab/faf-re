@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitAssistMoveTaskTypeInfo.h"
 
 #include "moho/unit/tasks/CUnitAssistMoveTask.h"
@@ -64,7 +66,7 @@ namespace moho
    */
   void CUnitAssistMoveTaskTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(sizeof(moho::CUnitAssistMoveTask) == 0x68, "moho::CUnitAssistMoveTask is 0x68 bytes on x86");
+    SCFA_LAYOUT_ASSERT(sizeof(moho::CUnitAssistMoveTask) == 0x68, "moho::CUnitAssistMoveTask is 0x68 bytes on x86");
     size_ = sizeof(moho::CUnitAssistMoveTask);
     (void)gpg::BindRTypeLifecycleCallbacks(
       this,

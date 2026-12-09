@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The gpg string helpers (src/gpg/core/containers/String.h, String.cpp): UTF-8 walking and
 // coding, tokens, word starts, prefix and case tests, wildcards, filenames, printf.
 
@@ -43,9 +45,9 @@ namespace
   }
 
   /**
-   * The case-sensitive matcher of the binary (0x009383D0): the classic last-star backtracking,
-   * except that a star that ends the pattern matches only an empty rest (CScrLuaObjectFactory
-   * relies on it: "STR_MatchWildcard never matches a pattern that ends in `*`").
+   * The case-sensitive matcher of the binary (0x009383D0): the classic last-star backtracking. A
+   * star that ends the pattern takes the rest of the text (0x00938400-0x00938416 stop on the
+   * terminator, and 0x00938350 then reports a match; issue #530).
    */
   [[nodiscard]] bool ReferenceMatchCaseSensitive(
     const char* t,
@@ -58,7 +60,7 @@ namespace
       if (*p == '*') {
         ++p;
         if (*p == '\0') {
-          return *t == '\0';
+          return true;
         }
         starPattern = p;
         starText = t;
@@ -388,12 +390,17 @@ TEST(
   EXPECT_TRUE(gpg::STR_MatchWildcard("units.lua", "*.lua"));
   EXPECT_TRUE(gpg::STR_MatchWildcard("abc", "a*c"));
   EXPECT_FALSE(gpg::STR_MatchWildcard("ABC", "abc"));
-  // A pattern that ends in '*' matches only when nothing is left for the star (the binary's
-  // behaviour; CScrLuaObjectFactory.cpp builds its listings around it).
-  EXPECT_FALSE(gpg::STR_MatchWildcard("abc", "*"));
-  EXPECT_FALSE(gpg::STR_MatchWildcard("abc", "a*"));
+  // A star that ends the pattern takes the rest of the text, as in the binary (issue #530:
+  // DiskFindFiles(dir, '*.*') listed nothing).
+  EXPECT_TRUE(gpg::STR_MatchWildcard("abc", "*"));
+  EXPECT_TRUE(gpg::STR_MatchWildcard("abc", "a*"));
   EXPECT_TRUE(gpg::STR_MatchWildcard("a", "a*"));
   EXPECT_TRUE(gpg::STR_MatchWildcard("", "*"));
+  EXPECT_TRUE(gpg::STR_MatchWildcard("mod_info.lua", "*.*"));
+  EXPECT_TRUE(gpg::STR_MatchWildcard("a.b.c", "*.*"));
+  EXPECT_FALSE(gpg::STR_MatchWildcard("readme", "*.*"));
+  EXPECT_TRUE(gpg::STR_MatchWildcard("units_db.lua", "units*"));
+  EXPECT_FALSE(gpg::STR_MatchWildcard("unit", "units*"));
   // '?' takes a whole UTF-8 character in the case-sensitive matcher.
   EXPECT_TRUE(gpg::STR_MatchWildcard("\xC3\xA9", "?"));
   EXPECT_TRUE(gpg::STR_MatchWildcard("x\xE2\x82\xACy", "x?y"));
@@ -428,12 +435,10 @@ TEST(
       gpg::STR_MatchWildcard(text.c_str(), pattern.c_str()), ReferenceMatchCaseSensitive(text.c_str(), pattern.c_str())
     ) << "'"
       << text << "' against '" << pattern << "'";
-    if (pattern.empty() || pattern.back() != '*') {
-      ASSERT_EQ(
-        gpg::STR_MatchWildcard(text.c_str(), pattern.c_str()), ReferenceMatch(text.c_str(), pattern.c_str(), false)
-      ) << "'"
-        << text << "' against '" << pattern << "'";
-    }
+    ASSERT_EQ(
+      gpg::STR_MatchWildcard(text.c_str(), pattern.c_str()), ReferenceMatch(text.c_str(), pattern.c_str(), false)
+    ) << "'"
+      << text << "' against '" << pattern << "'";
   }
 }
 

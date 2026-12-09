@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/AniPoseBones.h"
+#include "moho/core/PartSlab.h"
 #include "moho/animation/CSlaveManipulator.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -293,13 +296,40 @@ bool moho::CSlaveManipulator::ManipulatorUpdate()
     return false;
   }
 
-  CAniPoseBone* const sourceBone = moho::ResolvePoseBone(mOwnerActor->mPriorPose.get(), mSourceBoneIndex);
-  if (sourceBone == nullptr) {
+  const SSlaveStep stepped = NextSlaveStep(mOwnerActor->mPriorPose.get());
+  if (!stepped.mValid) {
     return false;
+  }
+  mCurrentRotation = stepped.mRotation;
+  const bool reachedTarget = stepped.mSignal;
+
+  if (
+    CAniPoseBone* const destinationBone = moho::ResolvePoseBone(mOwnerActor->mPose.get(), watchedBinding->mBoneIndex);
+    destinationBone != nullptr
+  ) {
+    destinationBone->Rotate(mCurrentRotation);
+  }
+  EventSetSignaled(reachedTarget);
+  return true;
+}
+
+/**
+ * 0x00646161..0x00646251 of `ManipulatorUpdate` (0x00646140) without its stores: the rotation (+0x84) and the
+ * signal the step leaves, from the source bone of `sourcePose`. Its own function (engine refactor) so that
+ * `EvaluatePoseStep` predicts the step with the same instructions.
+ */
+moho::CSlaveManipulator::SSlaveStep moho::CSlaveManipulator::NextSlaveStep(
+  CAniPose* const sourcePose
+) const
+{
+  SSlaveStep step{mCurrentRotation, true, false};
+  const CAniPoseBone* const sourceBone = moho::ResolvePoseBone(sourcePose, mSourceBoneIndex);
+  if (sourceBone == nullptr) {
+    return step;
   }
   const SAniSkelBone* const restBone = sourceBone->ResolveSkeletonBone();
   if (restBone == nullptr) {
-    return false;
+    return step;
   }
 
   const VAxes3 restAxes{restBone->mLocalTransform.orient_};
@@ -315,19 +345,44 @@ bool moho::CSlaveManipulator::ManipulatorUpdate()
     (void)moho::BlendOrientationDeltaByMaxAngle(
       targetRotation, mCurrentRotation, mMaxRate, &reachedTarget, &steppedRotation
     );
-    mCurrentRotation = steppedRotation;
+    step.mRotation = steppedRotation;
   } else {
-    mCurrentRotation = targetRotation;
+    step.mRotation = targetRotation;
+  }
+  step.mSignal = reachedTarget;
+  step.mValid = true;
+  return step;
+}
+
+/**
+ * Engine addition (sim_PoseSteadySkip), not in the binary. The update returns before any write without an active
+ * first watch bone (0x0064615B) or (an engine guard) without the source bone or its skeleton bone. Otherwise it
+ * stores the rotation, turns the destination bone by it (0x00646289; nothing goes into the pose when that bone does
+ * not resolve) and signals (0x00646294). The source bone comes from the prior pose (`[actor+8]`, 0x00646164), which
+ * after the swap is the pose the actor holds now. The rotation is written only here, by the constructors and by the
+ * loader, so a steady step turns the bone as the last update did. Steady when the step would leave rotation and
+ * signal as they are (no waiter woken).
+ */
+std::uint8_t moho::CSlaveManipulator::EvaluatePoseStep(
+  bool& outSteady
+) const
+{
+  outSteady = false;
+  const SAniManipBinding* const watchedBinding = mWatchBones.begin();
+  if (watchedBinding == nullptr || (watchedBinding->mFlags & 0x8000) == 0) {
+    outSteady = true;
+    return kPoseWriteNone;
   }
 
-  if (
-    CAniPoseBone* const destinationBone = moho::ResolvePoseBone(mOwnerActor->mPose.get(), watchedBinding->mBoneIndex);
-    destinationBone != nullptr
-  ) {
-    destinationBone->Rotate(mCurrentRotation);
+  const SSlaveStep stepped = NextSlaveStep(mOwnerActor->mPose.get());
+  if (!stepped.mValid) {
+    outSteady = true;
+    return kPoseWriteNone;
   }
-  EventSetSignaled(reachedTarget);
-  return true;
+  outSteady = std::memcmp(&stepped.mRotation, &mCurrentRotation, sizeof(Wm3::Quaternionf)) == 0 &&
+    stepped.mSignal == mTriggered && (!stepped.mSignal || mWaitLinks.mNext == &mWaitLinks);
+  return moho::ResolvePoseBone(mOwnerActor->mPose.get(), watchedBinding->mBoneIndex) != nullptr ? kPoseWriteTurn
+                                                                                                : kPoseWriteNone;
 }
 
 /**
@@ -467,7 +522,7 @@ int moho::cfunc_CSlaveManipulatorSetMaxRateL(
  */
 gpg::RRef moho::CSlaveManipulatorTypeInfo::NewRef()
 {
-  auto* const storage = static_cast<CSlaveManipulator*>(::operator new(sizeof(CSlaveManipulator), std::nothrow));
+  auto* const storage = static_cast<CSlaveManipulator*>(SCFA_PART_SLAB_RAW_NEW(CSlaveManipulator, std::nothrow));
   CSlaveManipulator* object = nullptr;
   if (storage) {
     object = new (storage) CSlaveManipulator();

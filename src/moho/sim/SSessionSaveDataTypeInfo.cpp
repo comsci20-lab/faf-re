@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SSessionSaveDataTypeInfo.h"
 
 #include <cstdlib>
@@ -67,7 +69,7 @@ const char* SSessionSaveDataTypeInfo::GetName() const
  */
 void SSessionSaveDataTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::SSessionSaveData) == 0x0C, "moho::SSessionSaveData is 0x0C bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::SSessionSaveData) == 0x0C, "moho::SSessionSaveData is 0x0C bytes on x86");
   size_ = sizeof(moho::SSessionSaveData);
   gpg::RType::Init();
   (void)gpg::BindRTypeLifecycleCallbacks(

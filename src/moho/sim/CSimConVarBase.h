@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -71,13 +73,13 @@ namespace moho
    */
   [[nodiscard]] std::uint32_t GetSimConVarIndexCounter() noexcept;
 
-  FAF_LAYOUT_ASSERT(sizeof(CSimConVarBase) == 0x10, "CSimConVarBase size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CSimConVarBase, mName) == 0x04, "CSimConVarBase::mName offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CSimConVarBase) == 0x10, "CSimConVarBase size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CSimConVarBase, mName) == 0x04, "CSimConVarBase::mName offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSimConVarBase, mAllowWithoutCheats) == 0x08,
     "CSimConVarBase::mAllowWithoutCheats offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CSimConVarBase, mIndex) == 0x0C, "CSimConVarBase::mIndex offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CSimConVarBase, mIndex) == 0x0C, "CSimConVarBase::mIndex offset must be 0x0C");
 
   template <typename T>
   class TSimConVar : public CSimConVarBase
@@ -172,23 +174,23 @@ namespace moho
   template <>
   CSimConVarInstanceBase* TSimConVar<fa::string>::CreateInstance();
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(TSimConVar<bool>, mDefaultValue) == 0x10,
     "TSimConVar<bool>::mDefaultValue offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(TSimConVar<int>, mDefaultValue) == 0x10,
     "TSimConVar<int>::mDefaultValue offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(TSimConVar<float>, mDefaultValue) == 0x10,
     "TSimConVar<float>::mDefaultValue offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(TSimConVar<std::uint8_t>, mDefaultValue) == 0x10,
     "TSimConVar<uint8_t>::mDefaultValue offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(TSimConVar<fa::string>, mDefaultValue) == 0x10,
     "TSimConVar<string>::mDefaultValue offset must be 0x10"
   );

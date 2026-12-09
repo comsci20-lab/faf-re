@@ -1,8 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, not in the shipped binary (see FrameSampler.h).
 
 #include "gpg/core/diagnostics/FrameSampler.h"
+#include "platform/EnvNames.h"
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 // The sampler suspends the main thread and walks its stack with DbgHelp: Windows only. The Linux
 // client (issue #255) marks frames for nothing.
 void gpg::diag::FrameSamplerMark() {}
@@ -78,7 +81,7 @@ namespace gpg::diag
       std::deque<Window> windows;
       std::unordered_map<std::uintptr_t, std::pair<std::uintptr_t, std::string>>
         symbols;                                             // address -> function start, name
-      std::string dumpPath;                                  // FAF_FRAME_SAMPLER_DUMP, empty when off
+      std::string dumpPath;                                  // SCFA_FRAME_SAMPLER_DUMP, empty when off
       int dumpPhase = 0;                                     // the phase `folded` counts belong to
       std::unordered_map<std::string, std::uint32_t> folded; // whole stack, root first -> samples
     };
@@ -102,7 +105,7 @@ namespace gpg::diag
       std::uintptr_t* const frames
     )
     {
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
       std::uint32_t depth = 0;
       while (depth < kMaxDepth && context.Rip != 0) {
         frames[depth++] = static_cast<std::uintptr_t>(context.Rip);
@@ -339,7 +342,7 @@ namespace gpg::diag
       {
         char value[MAX_PATH]{};
         std::size_t length = 0U;
-        if (::getenv_s(&length, value, sizeof(value), "FAF_FRAME_SAMPLER_DUMP") == 0 && length > 1U) {
+        if (::getenv_s(&length, value, sizeof(value), SCFA_ENV("FRAME_SAMPLER_DUMP")) == 0 && length > 1U) {
           state.dumpPath = value;
         }
       }
@@ -387,7 +390,7 @@ namespace gpg::diag
     static const double threshold = [] {
       char value[16]{};
       std::size_t length = 0U;
-      if (::getenv_s(&length, value, sizeof(value), "FAF_FRAME_SAMPLER") != 0 || length == 0U) {
+      if (::getenv_s(&length, value, sizeof(value), SCFA_ENV("FRAME_SAMPLER")) != 0 || length == 0U) {
         return 0.0;
       }
       return std::atof(value);
@@ -440,4 +443,4 @@ namespace gpg::diag
     state.lastMark = now;
   }
 } // namespace gpg::diag
-#endif // FAFRE_PLATFORM_WINDOWS
+#endif // SCFA_PLATFORM_WINDOWS

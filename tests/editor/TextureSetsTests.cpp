@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Tile sizes from texel density (src/editor/tools/EdTexScale.cpp, FAF Studio's texscale.lua) and texture sets
 // (src/editor/tools/EdTextureSets.cpp, its texsets.lua).
 
@@ -13,7 +15,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   TEST(
     TextureSets,

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg/gal/effects/ModernHlsl.h: the rewrite of an effect into plain HLSL for DXC, and the $Globals
 // layout the parameter store writes. The layouts follow the HLSL constant-buffer packing rules
 // ("Packing rules for constant variables", Direct3D HLSL documentation): a scalar or vector packs
@@ -20,7 +22,7 @@
 #include "gpg/gal/effects/TextureFiltering.h"
 
 using namespace gpg::gal::effects;
-using faf_gal_tests::Count;
+using scfa_gal_tests::Count;
 
 namespace
 {
@@ -218,10 +220,10 @@ TEST(
   EffectConstructsBecomePlainHlsl
 )
 {
-  Generated generated = Generate(faf_gal_tests::kDrawEffect);
+  Generated generated = Generate(scfa_gal_tests::kDrawEffect);
   const std::string& hlsl = generated.modern.hlsl;
 
-  EXPECT_TRUE(Contains(hlsl, "struct faf_sampler")) << "the prelude";
+  EXPECT_TRUE(Contains(hlsl, "struct scfa_sampler")) << "the prelude";
   EXPECT_TRUE(Contains(hlsl, "#define sqrt(x) sqrt(abs(x))")) << "D3D9's sqrt on |x|";
   EXPECT_FALSE(Contains(hlsl, "technique10"));
   EXPECT_FALSE(Contains(hlsl, "BlendState"));
@@ -245,25 +247,25 @@ TEST(
   EXPECT_EQ(generated.modern.textures[1].dimension, TextureDimension::TextureCube);
   EXPECT_EQ(generated.modern.textures[1].slot, 1U);
   EXPECT_TRUE(Contains(hlsl, "Texture2D BaseTexture : register(t0);"));
-  EXPECT_TRUE(Contains(hlsl, "TextureCube EnvTexture__faf_cube : register(t1);"));
+  EXPECT_TRUE(Contains(hlsl, "TextureCube EnvTexture__scfa_cube : register(t1);"));
   EXPECT_FALSE(Contains(hlsl, "UnusedTexture"));
-  EXPECT_TRUE(Contains(hlsl, "SamplerState faf_smp_BaseSampler : register(s0);"));
-  EXPECT_TRUE(Contains(hlsl, "SamplerState faf_smp_EnvSampler : register(s1);"));
-  EXPECT_TRUE(
-    Contains(hlsl, "#define BaseSampler faf_make_sampler(BaseTexture, faf_nullCube, faf_null3D, faf_smp_BaseSampler)")
-  );
+  EXPECT_TRUE(Contains(hlsl, "SamplerState scfa_smp_BaseSampler : register(s0);"));
+  EXPECT_TRUE(Contains(hlsl, "SamplerState scfa_smp_EnvSampler : register(s1);"));
   EXPECT_TRUE(Contains(
-    hlsl, "#define EnvSampler faf_make_sampler(faf_null2D, EnvTexture__faf_cube, faf_null3D, faf_smp_EnvSampler)"
+    hlsl, "#define BaseSampler scfa_make_sampler(BaseTexture, scfa_nullCube, scfa_null3D, scfa_smp_BaseSampler)"
+  ));
+  EXPECT_TRUE(Contains(
+    hlsl, "#define EnvSampler scfa_make_sampler(scfa_null2D, EnvTexture__scfa_cube, scfa_null3D, scfa_smp_EnvSampler)"
   ));
 
   // A sampler-typed function parameter takes the joined type.
-  EXPECT_TRUE(Contains(hlsl, "float4 Lookup( faf_sampler s, float2 uv )"));
+  EXPECT_TRUE(Contains(hlsl, "float4 Lookup( scfa_sampler s, float2 uv )"));
 
   // The vertex shader writes a global: it works on a local copy.
-  EXPECT_TRUE(Contains(hlsl, "float faf_local_Scale = Scale;"));
-  EXPECT_TRUE(Contains(hlsl, "faf_local_Scale = faf_local_Scale * 2;"));
-  EXPECT_TRUE(Contains(hlsl, "position * faf_local_Scale + bias"));
-  EXPECT_EQ(Count(hlsl, "faf_local_Tint"), 0U) << "a global only read keeps no copy";
+  EXPECT_TRUE(Contains(hlsl, "float scfa_local_Scale = Scale;"));
+  EXPECT_TRUE(Contains(hlsl, "scfa_local_Scale = scfa_local_Scale * 2;"));
+  EXPECT_TRUE(Contains(hlsl, "position * scfa_local_Scale + bias"));
+  EXPECT_EQ(Count(hlsl, "scfa_local_Tint"), 0U) << "a global only read keeps no copy";
 
   // The vertex output struct takes the stage-boundary semantic.
   EXPECT_TRUE(Contains(hlsl, "float4 pos : SV_Position;"));
@@ -278,36 +280,36 @@ TEST(
   OneEntryPointPerStageFunctionAndArguments
 )
 {
-  Generated generated = Generate(faf_gal_tests::kDrawEffect);
+  Generated generated = Generate(scfa_gal_tests::kDrawEffect);
   const std::vector<ShaderEntry>& entries = generated.modern.entries;
   ASSERT_EQ(entries.size(), 3U);
   EXPECT_EQ(entries[0].stage, ShaderStage::Vertex);
   EXPECT_EQ(entries[0].function, "MainVS");
   EXPECT_EQ(entries[0].arguments, "0.5");
-  EXPECT_EQ(entries[0].name, "faf_entry_vs_0");
+  EXPECT_EQ(entries[0].name, "scfa_entry_vs_0");
   EXPECT_EQ(entries[1].stage, ShaderStage::Pixel);
   EXPECT_EQ(entries[1].function, "MainPS");
-  EXPECT_EQ(entries[1].name, "faf_entry_ps_1");
+  EXPECT_EQ(entries[1].name, "scfa_entry_ps_1");
   EXPECT_EQ(entries[2].arguments, "1.5");
-  EXPECT_EQ(entries[2].name, "faf_entry_vs_2");
+  EXPECT_EQ(entries[2].name, "scfa_entry_vs_2");
 
   const Technique* const draw = generated.description.FindTechnique("Draw");
   ASSERT_NE(draw, nullptr);
   ASSERT_EQ(draw->passes.size(), 3U);
-  EXPECT_EQ(draw->passes[0].vertexShader.entry, "faf_entry_vs_0");
-  EXPECT_EQ(draw->passes[0].pixelShader.entry, "faf_entry_ps_1");
-  EXPECT_EQ(draw->passes[1].vertexShader.entry, "faf_entry_vs_0") << "the same function and arguments share an entry";
-  EXPECT_EQ(draw->passes[1].pixelShader.entry, "faf_entry_ps_1");
-  EXPECT_EQ(draw->passes[2].vertexShader.entry, "faf_entry_vs_2");
-  EXPECT_EQ(draw->passes[2].pixelShader.entry, "faf_entry_ps_1");
+  EXPECT_EQ(draw->passes[0].vertexShader.entry, "scfa_entry_vs_0");
+  EXPECT_EQ(draw->passes[0].pixelShader.entry, "scfa_entry_ps_1");
+  EXPECT_EQ(draw->passes[1].vertexShader.entry, "scfa_entry_vs_0") << "the same function and arguments share an entry";
+  EXPECT_EQ(draw->passes[1].pixelShader.entry, "scfa_entry_ps_1");
+  EXPECT_EQ(draw->passes[2].vertexShader.entry, "scfa_entry_vs_2");
+  EXPECT_EQ(draw->passes[2].pixelShader.entry, "scfa_entry_ps_1");
 
   const std::string& hlsl = generated.modern.hlsl;
-  EXPECT_TRUE(Contains(hlsl, "VSOut faf_entry_vs_0(float3 position : POSITION, float2 uv : TEXCOORD0)"));
+  EXPECT_TRUE(Contains(hlsl, "VSOut scfa_entry_vs_0(float3 position : POSITION, float2 uv : TEXCOORD0)"));
   EXPECT_TRUE(Contains(hlsl, "return MainVS(position, uv, 0.5);"));
   EXPECT_TRUE(Contains(hlsl, "return MainVS(position, uv, 1.5);"));
-  EXPECT_TRUE(Contains(hlsl, "float4 faf_entry_ps_1(VSOut i) : SV_Target0"));
+  EXPECT_TRUE(Contains(hlsl, "float4 scfa_entry_ps_1(VSOut i) : SV_Target0"));
   EXPECT_TRUE(Contains(hlsl, "return MainPS(i);"));
-  EXPECT_EQ(Count(hlsl, "faf_entry_"), 3U);
+  EXPECT_EQ(Count(hlsl, "scfa_entry_"), 3U);
 }
 
 TEST(
@@ -345,14 +347,14 @@ technique10 T
   // A void vertex shader with out parameters: SV_Position on the out position, no `return`.
   EXPECT_TRUE(Contains(
     hlsl,
-    "void faf_entry_vs_0(float4 p : POSITION, float3 normal : NORMAL0, out float4 op : SV_Position, out float2 ouv : "
+    "void scfa_entry_vs_0(float4 p : POSITION, float3 normal : NORMAL0, out float4 op : SV_Position, out float2 ouv : "
     "TEXCOORD0)"
   ));
   // Two inputs on one semantic: the second reads the first.
   EXPECT_TRUE(Contains(hlsl, "    PlainVS(p, normal, (float3)normal, op, ouv);"));
   EXPECT_TRUE(Contains(
     hlsl,
-    "float4 faf_entry_ps_1(float4 pos : SV_Position, float2 uv : TEXCOORD0, out float depth : SV_Depth) : SV_Target0"
+    "float4 scfa_entry_ps_1(float4 pos : SV_Position, float2 uv : TEXCOORD0, out float depth : SV_Depth) : SV_Target0"
   ));
   // Uniform parameters the pass leaves out: their default, or 0.
   EXPECT_TRUE(Contains(hlsl, "return DepthPS(pos, uv, depth, 0.25, 0);"));
@@ -361,7 +363,7 @@ technique10 T
   const Technique* const technique = generated.description.FindTechnique("T");
   ASSERT_NE(technique, nullptr);
   EXPECT_TRUE(technique->passes[1].pixelShader.entry.empty());
-  EXPECT_EQ(technique->passes[1].vertexShader.entry, "faf_entry_vs_0");
+  EXPECT_EQ(technique->passes[1].vertexShader.entry, "scfa_entry_vs_0");
 }
 
 TEST(
@@ -424,17 +426,17 @@ float4 PSCube( float3 dir : TEXCOORD0 ) : COLOR0 { return texCUBE( AnySampler, d
   EXPECT_EQ(textures[3].slot, 3U);
 
   const std::string& hlsl = generated.modern.hlsl;
-  EXPECT_TRUE(
-    Contains(hlsl, "#define AnySampler faf_make_sampler(Shared, Shared__faf_cube, Shared__faf_3d, faf_smp_AnySampler)")
-  );
-  EXPECT_TRUE(Contains(hlsl, "Texture3D Volume__faf_3d : register(t3);"));
   EXPECT_TRUE(Contains(
-    hlsl, "#define VolumeSampler faf_make_sampler(faf_null2D, faf_nullCube, Volume__faf_3d, faf_smp_VolumeSampler)"
+    hlsl, "#define AnySampler scfa_make_sampler(Shared, Shared__scfa_cube, Shared__scfa_3d, scfa_smp_AnySampler)"
+  ));
+  EXPECT_TRUE(Contains(hlsl, "Texture3D Volume__scfa_3d : register(t3);"));
+  EXPECT_TRUE(Contains(
+    hlsl, "#define VolumeSampler scfa_make_sampler(scfa_null2D, scfa_nullCube, Volume__scfa_3d, scfa_smp_VolumeSampler)"
   ));
   EXPECT_TRUE(
-    Contains(hlsl, "#define Unbound faf_make_sampler(faf_null2D, faf_nullCube, faf_null3D, faf_smp_Unbound)")
+    Contains(hlsl, "#define Unbound scfa_make_sampler(scfa_null2D, scfa_nullCube, scfa_null3D, scfa_smp_Unbound)")
   );
-  EXPECT_TRUE(Contains(hlsl, "SamplerState faf_smp_Unbound : register(s2);"));
+  EXPECT_TRUE(Contains(hlsl, "SamplerState scfa_smp_Unbound : register(s2);"));
 }
 
 // Engine addition (ren_ShadowCascades): the lighting shadow samplers read through the cascade atlas, the
@@ -456,12 +458,12 @@ float4 BlurPS( float2 uv : TEXCOORD0 ) : COLOR0 { return tex2D( ShadowVerticalBl
   const std::string& hlsl = generated.modern.hlsl;
   EXPECT_TRUE(Contains(
     hlsl,
-    "#define ShadowSampler faf_make_shadow_sampler(ShadowTexture, faf_nullCube, faf_null3D, faf_smp_ShadowSampler)"
+    "#define ShadowSampler scfa_make_shadow_sampler(ShadowTexture, scfa_nullCube, scfa_null3D, scfa_smp_ShadowSampler)"
   ));
-  EXPECT_TRUE(Contains(hlsl, "#define ShadowVerticalBlurSampler faf_make_sampler("));
-  EXPECT_TRUE(Contains(hlsl, "float4 faf_ShadowCascades[9];"));
-  EXPECT_TRUE(Contains(hlsl, "float2 faf_shadow_uv(float2 uv)"));
-  EXPECT_LT(hlsl.find("float4 faf_ShadowCascades[9];"), hlsl.find("float2 faf_shadow_uv(float2 uv)"))
+  EXPECT_TRUE(Contains(hlsl, "#define ShadowVerticalBlurSampler scfa_make_sampler("));
+  EXPECT_TRUE(Contains(hlsl, "float4 scfa_ShadowCascades[9];"));
+  EXPECT_TRUE(Contains(hlsl, "float2 scfa_shadow_uv(float2 uv)"));
+  EXPECT_LT(hlsl.find("float4 scfa_ShadowCascades[9];"), hlsl.find("float2 scfa_shadow_uv(float2 uv)"))
     << "the helpers read the parameter";
   EXPECT_FALSE(
     HasNote(generated.modern.notes, "a shadow sampler is used other than in a tex2D lookup; shadow cascades are off")
@@ -469,8 +471,8 @@ float4 BlurPS( float2 uv : TEXCOORD0 ) : COLOR0 { return tex2D( ShadowVerticalBl
 
   // Without the parameter (an effect the runtime didn't give it) nothing changes.
   Generated plain = Generate(body);
-  EXPECT_TRUE(Contains(plain.modern.hlsl, "#define ShadowSampler faf_make_sampler("));
-  EXPECT_FALSE(Contains(plain.modern.hlsl, "faf_shadow_uv"));
+  EXPECT_TRUE(Contains(plain.modern.hlsl, "#define ShadowSampler scfa_make_sampler("));
+  EXPECT_FALSE(Contains(plain.modern.hlsl, "scfa_shadow_uv"));
 
   // A sampler handed to a function can't take the cascade type: the effect keeps the plain one and the
   // shadow renderer is told to keep the single map.
@@ -482,7 +484,7 @@ float Look( sampler2D s, float2 uv ) { return tex2D( s, uv ).r; }
 float4 PassPS( float2 uv : TEXCOORD0 ) : COLOR0 { return Look( shadowSampler, uv ); }
 )fx";
   Generated blocked = Generate(passed);
-  EXPECT_TRUE(Contains(blocked.modern.hlsl, "#define shadowSampler faf_make_sampler("));
+  EXPECT_TRUE(Contains(blocked.modern.hlsl, "#define shadowSampler scfa_make_sampler("));
   EXPECT_TRUE(
     HasNote(blocked.modern.notes, "a shadow sampler is used other than in a tex2D lookup; shadow cascades are off")
   );
@@ -497,7 +499,7 @@ TEST(
   TessellatedPassesGetHullAndDomainEntries
 )
 {
-  Generated generated = Generate(faf_gal_tests::kTessellatedEffect);
+  Generated generated = Generate(scfa_gal_tests::kTessellatedEffect);
   ASSERT_EQ(generated.description.techniques.size(), 1U);
   const Pass& pass = generated.description.techniques[0].passes[0];
   EXPECT_TRUE(pass.Tessellated());
@@ -513,11 +515,11 @@ TEST(
   EXPECT_EQ(hulls, 1U);
   EXPECT_EQ(domains, 1U);
   const std::string& hlsl = generated.modern.hlsl;
-  EXPECT_TRUE(Contains(hlsl, "InputPatch<ControlPoint, 3> faf_patch"));
-  EXPECT_TRUE(Contains(hlsl, "OutputPatch<ControlPoint, 3> faf_patch"));
-  EXPECT_TRUE(Contains(hlsl, "Place(faf_weights, faf_patch[0], faf_patch[1], faf_patch[2], 2.0)"))
+  EXPECT_TRUE(Contains(hlsl, "InputPatch<ControlPoint, 3> scfa_patch"));
+  EXPECT_TRUE(Contains(hlsl, "OutputPatch<ControlPoint, 3> scfa_patch"));
+  EXPECT_TRUE(Contains(hlsl, "Place(scfa_weights, scfa_patch[0], scfa_patch[1], scfa_patch[2], 2.0)"))
     << "the pass's argument";
-  EXPECT_TRUE(Contains(hlsl, "Factors(faf_patch[0], faf_patch[1], faf_patch[2])"));
+  EXPECT_TRUE(Contains(hlsl, "Factors(scfa_patch[0], scfa_patch[1], scfa_patch[2])"));
 }
 
 // A hull shader without its domain shader (or the reverse) is not a tessellated pass: the pass keeps neither
@@ -527,7 +529,7 @@ TEST(
   AHullShaderWithoutItsDomainShaderDropsBoth
 )
 {
-  std::string source = faf_gal_tests::kTessellatedEffect;
+  std::string source = scfa_gal_tests::kTessellatedEffect;
   const std::string domain = "        SetDomainShader( CompileShader( ds_5_0, Place( 2.0 ) ) );\n";
   const std::size_t at = source.find(domain);
   ASSERT_NE(at, std::string::npos);
@@ -548,7 +550,7 @@ TEST(
   ADomainFunctionWithTheWrongParametersDropsTheTessellation
 )
 {
-  std::string source = faf_gal_tests::kTessellatedEffect;
+  std::string source = scfa_gal_tests::kTessellatedEffect;
   const std::string head =
     "Surface Place( float3 weights, ControlPoint a, ControlPoint b, ControlPoint c, uniform float scale )";
   const std::size_t at = source.find(head);
@@ -663,16 +665,16 @@ technique Water
   EXPECT_NE(water.passes[0].pixelShader.entry, water.passes[1].pixelShader.entry);
   EXPECT_TRUE(Contains(
     hlsl,
-    "    float4 faf_output = WaterPS(p);\n"
-    "    uint faf_alpha = (uint)round(saturate(faf_output.a) * 255.0);\n"
-    "    uint faf_ref = 0u;\n"
-    "    if (!(faf_alpha != faf_ref)) discard;\n"
-    "    return faf_output;\n"
+    "    float4 scfa_output = WaterPS(p);\n"
+    "    uint scfa_alpha = (uint)round(saturate(scfa_output.a) * 255.0);\n"
+    "    uint scfa_ref = 0u;\n"
+    "    if (!(scfa_alpha != scfa_ref)) discard;\n"
+    "    return scfa_output;\n"
   ));
   // A struct output tests its first float4 member.
-  EXPECT_TRUE(Contains(hlsl, "saturate(faf_output.colour.a)"));
-  EXPECT_TRUE(Contains(hlsl, "if (!(faf_alpha >= faf_ref)) discard;"));
-  EXPECT_TRUE(Contains(hlsl, "uint faf_ref = 128u;"));
+  EXPECT_TRUE(Contains(hlsl, "saturate(scfa_output.colour.a)"));
+  EXPECT_TRUE(Contains(hlsl, "if (!(scfa_alpha >= scfa_ref)) discard;"));
+  EXPECT_TRUE(Contains(hlsl, "uint scfa_ref = 128u;"));
   // Without a float4 colour to test, the pass is noted and runs untested.
   EXPECT_TRUE(HasNote(modern.notes, "technique Water: alpha test on VoidPS without a float4 colour"));
   // The effects' own D3D10 stand-in is emptied: the entry wrapper tests instead.
@@ -698,7 +700,7 @@ TEST(
   EXPECT_TRUE(Contains(hlsl, "#define FOO 1\n"));
   EXPECT_TRUE(Contains(hlsl, "static const float kScale = 2;"));
   EXPECT_TRUE(Contains(hlsl, "float Helper( float x ) { return x * kScale; }"));
-  EXPECT_EQ(Count(hlsl, "faf_local_Shadowed"), 0U) << "a parameter or local of the same name shadows the global";
+  EXPECT_EQ(Count(hlsl, "scfa_local_Shadowed"), 0U) << "a parameter or local of the same name shadows the global";
   EXPECT_TRUE(generated.modern.entries.empty());
   EXPECT_TRUE(Contains(hlsl, "// ---- entry points (generated) ----"));
 }
@@ -725,11 +727,11 @@ float4 PS( float4 c : COLOR0 ) : COLOR0
 technique10 T { pass P0 { PixelShader = compile ps_4_0 PS(); } }
 )fx");
   const std::string& hlsl = generated.modern.hlsl;
-  EXPECT_TRUE(Contains(hlsl, "float4 faf_local_Colour = Colour;"));
-  EXPECT_TRUE(Contains(hlsl, "float faf_local_Counter = Counter;"));
-  EXPECT_TRUE(Contains(hlsl, "float faf_local_Total = Total;"));
-  EXPECT_TRUE(Contains(hlsl, "float4 faf_local_Palette[2] = Palette;"));
-  EXPECT_EQ(Count(hlsl, "faf_local_ReadOnly"), 0U);
+  EXPECT_TRUE(Contains(hlsl, "float4 scfa_local_Colour = Colour;"));
+  EXPECT_TRUE(Contains(hlsl, "float scfa_local_Counter = Counter;"));
+  EXPECT_TRUE(Contains(hlsl, "float scfa_local_Total = Total;"));
+  EXPECT_TRUE(Contains(hlsl, "float4 scfa_local_Palette[2] = Palette;"));
+  EXPECT_EQ(Count(hlsl, "scfa_local_ReadOnly"), 0U);
 }
 
 TEST(

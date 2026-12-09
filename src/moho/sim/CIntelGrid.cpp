@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CIntelGrid.h"
 #include "moho/console/CConCommand.h"
 
@@ -26,6 +28,13 @@ namespace moho
     "sim_IntelRasterRows",
     "Raster intel circles row by row instead of column by column (same grid).",
     &sim_IntelRasterRows
+  );
+
+  bool sim_IntelGridBits = true;
+  TConVar<bool> gTConVar_sim_IntelGridBits(
+    "sim_IntelGridBits",
+    "Intel point tests read a bit per grid cell, kept next to the cell counts (same result, 64-bit).",
+    &sim_IntelGridBits
   );
 } // namespace moho
 
@@ -220,9 +229,42 @@ namespace moho
     mGrid.reset(new std::int8_t[cellCount + chunks]);
     std::memset(mGrid.get(), 0, cellCount);
     std::memset(mGrid.get() + cellCount, 1, chunks);
+#if SCFA_ARCH_64BIT
+    // sim_IntelGridBits: every cell is 0, so every bit is clear.
+    mBitWords = (mWidth + 63u) / 64u;
+    const std::size_t bitWordCount = static_cast<std::size_t>(mBitWords) * mHeight;
+    mBits.reset(new std::uint64_t[bitWordCount == 0u ? 1u : bitWordCount]());
+#endif
 
     mGridSize = size;
   }
+
+#if SCFA_ARCH_64BIT
+  void CIntelGrid::RefreshBits(
+    const std::uint32_t z,
+    const std::uint32_t first,
+    const std::uint32_t last
+  ) noexcept
+  {
+    const std::int8_t* const row = mGrid.get() + static_cast<std::size_t>(z) * mWidth;
+    std::uint64_t* const words = mBits.get() + static_cast<std::size_t>(z) * mBitWords;
+    std::uint32_t x = first;
+    while (x < last) {
+      const std::uint32_t wordIndex = x >> 6u;
+      const std::uint32_t wordEnd = std::min(last, (wordIndex + 1u) * 64u);
+      std::uint64_t set = 0u;
+      std::uint64_t mask = 0u;
+      for (; x < wordEnd; ++x) {
+        const std::uint64_t bit = std::uint64_t{1} << (x & 63u);
+        mask |= bit;
+        if (row[x] != 0) {
+          set |= bit;
+        }
+      }
+      words[wordIndex] = (words[wordIndex] & ~mask) | set;
+    }
+  }
+#endif
 
   /**
    * Address: 0x00508D80 (FUN_00508D80, CIntelGrid storage-release lane)
@@ -265,6 +307,11 @@ namespace moho
   {
     const std::uint32_t x = static_cast<std::uint32_t>(gridCell.x);
     const std::uint32_t z = static_cast<std::uint32_t>(gridCell.y);
+#if SCFA_ARCH_64BIT
+    if (sim_IntelGridBits) {
+      return x < mWidth && z < mHeight && CellBit(x, z);
+    }
+#endif
     return x < mWidth && z < mHeight && mGrid[z * mWidth + x] != 0;
   }
 
@@ -568,6 +615,13 @@ namespace moho
         for (std::int32_t column = first; column < last; ++column) {
           row[column] = static_cast<std::int8_t>(row[column] + cellDelta);
         }
+#if SCFA_ARCH_64BIT
+        if (first < last) {
+          RefreshBits(
+            static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(x + first), static_cast<std::uint32_t>(x + last)
+          );
+        }
+#endif
       }
       return;
     }
@@ -580,6 +634,9 @@ namespace moho
       for (; z < zMax; ++z) {
         std::int8_t& cell = mGrid[x + z * width];
         cell = static_cast<std::int8_t>(cell + cellDelta);
+#if SCFA_ARCH_64BIT
+        RefreshBits(static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(x) + 1u);
+#endif
       }
     }
   }

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The FAF Studio features of the editor's second round that need the field library: kept paths, the map skeleton, the
 // detail pass's density, the mission import, the JSON tree and the icon comparison.
 
@@ -13,7 +15,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -334,4 +336,4 @@ OPERATION_NAME = 'Operation Test'
     EXPECT_NEAR(gains[0], 1.5f, 1e-4f);
     EXPECT_EQ(IconFactionOf("xsl0101"), "Seraphim");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

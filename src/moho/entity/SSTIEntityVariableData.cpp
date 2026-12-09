@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/entity/SSTIEntityVariableData.h"
 
@@ -118,15 +120,15 @@ namespace
     gpg::RType::load_func_t mLoadCallback = nullptr;
     gpg::RType::save_func_t mSaveCallback = nullptr;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityAttributesSerializerHelper, mLoadCallback) == 0x0C,
     "EntityAttributesSerializerHelper::mLoadCallback offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityAttributesSerializerHelper, mSaveCallback) == 0x10,
     "EntityAttributesSerializerHelper::mSaveCallback offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(EntityAttributesSerializerHelper) == 0x14,
     "EntityAttributesSerializerHelper size must be 0x14"
   );
@@ -191,15 +193,15 @@ namespace
     gpg::RType::load_func_t mLoadCallback = nullptr;
     gpg::RType::save_func_t mSaveCallback = nullptr;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityAttachInfoSerializerHelper, mLoadCallback) == 0x0C,
     "SSTIEntityAttachInfoSerializerHelper::mLoadCallback offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityAttachInfoSerializerHelper, mSaveCallback) == 0x10,
     "SSTIEntityAttachInfoSerializerHelper::mSaveCallback offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(SSTIEntityAttachInfoSerializerHelper) == 0x14,
     "SSTIEntityAttachInfoSerializerHelper size must be 0x14"
   );
@@ -574,7 +576,7 @@ namespace moho
     [[nodiscard]] bool UsesFootprintWord()
     {
       return gSimExactArchive.load(std::memory_order_relaxed) ||
-        FAF_GetSessionGameVersion() >= kFafGameVersionFootprintWord;
+        SCFA_GetSessionGameVersion() >= kFafGameVersionFootprintWord;
     }
   } // namespace
 
@@ -764,6 +766,60 @@ namespace moho
   {
     return (mLayerMask & kUserEntityUnderwaterLayerMaskBits) != 0u;
   }
+
+#if SCFA_ARCH_64BIT
+  void SSTIEntityHotData::CaptureFrom(
+    const SSTIEntityVariableData& data
+  ) noexcept
+  {
+    mCurTransform = data.mCurTransform;
+    mLastTransform = data.mLastTransform;
+    mScale = data.mScale;
+    mHealth = data.mHealth;
+    mMaxHealth = data.mMaxHealth;
+    mCurImpactValue = data.mCurImpactValue;
+    mFractionComplete = data.mFractionComplete;
+    mAttachmentParentRef = data.mAttachmentParentRef;
+    mScrollBeatStart = data.mScrollBeatStart;
+    mScrollBeatEnd = data.mScrollBeatEnd;
+    mLayerMask = data.mLayerMask;
+    mVisibilityMode = data.mVisibilityMode;
+    mIsBeingBuilt = data.mIsBeingBuilt;
+    mIsDead = data.mIsDead;
+    mRequestRefreshUI = data.mRequestRefreshUI;
+    mVisibilityHidden = data.mVisibilityHidden;
+    mUsingAltFootprint = data.mUsingAltFootprint;
+    mUsingAltFootprintSecondary = data.mUsingAltFootprintSecondary;
+    mPad00A6[0] = data.pad_00A6_00A7[0];
+    mPad00A6[1] = data.pad_00A6_00A7[1];
+  }
+
+  void SSTIEntityHotData::ApplyTo(
+    SSTIEntityVariableData& data
+  ) const noexcept
+  {
+    data.mCurTransform = mCurTransform;
+    data.mLastTransform = mLastTransform;
+    data.mScale = mScale;
+    data.mHealth = mHealth;
+    data.mMaxHealth = mMaxHealth;
+    data.mCurImpactValue = mCurImpactValue;
+    data.mFractionComplete = mFractionComplete;
+    data.mAttachmentParentRef = mAttachmentParentRef;
+    data.mScrollBeatStart = mScrollBeatStart;
+    data.mScrollBeatEnd = mScrollBeatEnd;
+    data.mLayerMask = mLayerMask;
+    data.mVisibilityMode = mVisibilityMode;
+    data.mIsBeingBuilt = mIsBeingBuilt;
+    data.mIsDead = mIsDead;
+    data.mRequestRefreshUI = mRequestRefreshUI;
+    data.mVisibilityHidden = mVisibilityHidden;
+    data.mUsingAltFootprint = mUsingAltFootprint;
+    data.mUsingAltFootprintSecondary = mUsingAltFootprintSecondary;
+    data.pad_00A6_00A7[0] = mPad00A6[0];
+    data.pad_00A6_00A7[1] = mPad00A6[1];
+  }
+#endif
 
   /**
    * Address: 0x005581D0 (FUN_005581D0, preregister_SSTIEntityAttachInfoTypeInfo)

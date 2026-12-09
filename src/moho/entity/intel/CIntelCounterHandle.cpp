@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CIntelCounterHandle.h"
 
 #include <new>
@@ -318,7 +320,7 @@ namespace moho
   {
     this->CIntelCounterHandle::~CIntelCounterHandle();
     if ((shouldDelete & 1) != 0) {
-      FAF_PART_SLAB_FREE(this); // engine addition, sim_UnitParts: the class's own allocation
+      SCFA_PART_SLAB_FREE(this); // engine addition, sim_UnitParts: the class's own allocation
     }
   }
 } // namespace moho

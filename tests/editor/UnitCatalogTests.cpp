@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Units tool's browser (src/editor/ui/EdUnitCatalog.cpp): a unit's faction, kind and tech from its categories,
 // the filter in the build menu's order, and the chips' counts.
 
@@ -5,12 +7,12 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::EdUnitFilter;
-using faf::editor::EdUnitInfo;
-using faf::editor::FactionCounts;
-using faf::editor::FilterUnits;
-using faf::editor::KindCounts;
-using faf::editor::UnitInfoFrom;
+using scfa::editor::EdUnitFilter;
+using scfa::editor::EdUnitInfo;
+using scfa::editor::FactionCounts;
+using scfa::editor::FilterUnits;
+using scfa::editor::KindCounts;
+using scfa::editor::UnitInfoFrom;
 
 namespace
 {

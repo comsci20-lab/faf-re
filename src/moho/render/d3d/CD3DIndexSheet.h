@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -153,10 +155,10 @@ namespace moho
     gpg::gal::IndexBufferContext mContext;    // +0x18
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CD3DIndexSheet::BufferHandle) == 0x08, "CD3DIndexSheet::BufferHandle size must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mLink) == 0x04, "CD3DIndexSheet::mLink offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mDevice) == 0x0C, "CD3DIndexSheet::mDevice offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mBuffer) == 0x10, "CD3DIndexSheet::mBuffer offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mContext) == 0x18, "CD3DIndexSheet::mContext offset must be 0x18");
-  FAF_LAYOUT_ASSERT(sizeof(CD3DIndexSheet) == 0x28, "CD3DIndexSheet size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DIndexSheet::BufferHandle) == 0x08, "CD3DIndexSheet::BufferHandle size must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mLink) == 0x04, "CD3DIndexSheet::mLink offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mDevice) == 0x0C, "CD3DIndexSheet::mDevice offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mBuffer) == 0x10, "CD3DIndexSheet::mBuffer offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DIndexSheet, mContext) == 0x18, "CD3DIndexSheet::mContext offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DIndexSheet) == 0x28, "CD3DIndexSheet size must be 0x28");
 } // namespace moho

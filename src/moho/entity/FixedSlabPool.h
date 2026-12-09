@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -32,7 +34,7 @@ namespace moho
 
   namespace slab_region
   {
-#if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_64BIT
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
     constexpr std::size_t kReserveBytes = 2uz << 30; // 2 GB virtual address space
 #else
     constexpr std::size_t kReserveBytes = 128u * 1024u * 1024u; // 128 MB virtual address space

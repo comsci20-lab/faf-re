@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/misc/ScrBreakpoint.h"
 
 #include <clocale>
@@ -21,7 +23,7 @@ namespace
     std::uint32_t lane6;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(DwordLane) == 0x1C, "DwordLane size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(DwordLane) == 0x1C, "DwordLane size must be 0x1C");
 
 } // namespace
 

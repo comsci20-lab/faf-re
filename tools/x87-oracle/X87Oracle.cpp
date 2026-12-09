@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (#262): the software x87 (legacy/math/X87Soft.cpp) against the x87 unit
 // (legacy/math/X87Math64.S), in one process on x86-64. Every input gives the same result bits,
 // or the run fails and lists the first differences.
 //
-//   faf_x87_oracle all [threads]                   every routine below, as the CI runs it
-//   faf_x87_oracle exhaustive <routine> [threads]   all 2^32 float inputs of a one-argument routine
-//   faf_x87_oracle random <routine> <count> [seed] [threads]
+//   scfa_x87_oracle all [threads]                   every routine below, as the CI runs it
+//   scfa_x87_oracle exhaustive <routine> [threads]   all 2^32 float inputs of a one-argument routine
+//   scfa_x87_oracle random <routine> <count> [seed] [threads]
 //
 // One-argument routines: sinf cosf tanf round_to_int exp ln log10 asin acos (the last two take the
 // float widened to double, as Lua's math.asin does). Every routine also runs under `random`.

@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdTextureFiles.h"
 
 #include <algorithm>
 #include <cmath>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   void NormalRelief(
     std::vector<std::uint32_t>& pixels
@@ -57,4 +59,4 @@ namespace faf::editor
     }
     return file;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CAniDefaultSkel.h"
 #include "gpg/core/containers/ArchiveSerialization.h"
 #include "gpg/core/reflection/Reflection.h"
@@ -33,6 +35,9 @@ namespace moho
     mBoneNameToIndex.push_back(rootNameIndex);
 
     UpdateBoneBounds();
+#if SCFA_ARCH_64BIT
+    BuildSubtreeMasks();
+#endif
   }
 
   /**

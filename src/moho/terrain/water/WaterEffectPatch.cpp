@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/terrain/water/WaterEffectPatch.h"
 
 #include <cstddef>
@@ -22,44 +24,44 @@ namespace moho::water
 
     // What the replaced lines call. All of it is declared before HighFidelityPS, after the samplers.
     //
-    // FafFootprint: the size in uv of one screen pixel of the lookup position, per axis, limited so a wild normal
+    // ScfaFootprint: the size in uv of one screen pixel of the lookup position, per axis, limited so a wild normal
     // cannot smear a reflection across the screen. The tap offsets are in units of that footprint: a rotated grid (4
     // taps) and the same plus four between them (8).
     constexpr const char* kDeclarations = R"HLSL(
 // ---- FAF water quality (WaterEffectPatch): filtered reflection and refraction lookups, see docs/WATER_QUALITY.md ----
-float3 faf_WaterFilter = float3(0, 0, 0); // reflection taps (0, 4, 8), refraction taps (0, 4), shoreline blend (0, 1)
+float3 scfa_WaterFilter = float3(0, 0, 0); // reflection taps (0, 4, 8), refraction taps (0, 4), shoreline blend (0, 1)
 
-float2 FafFootprint(float2 uv)
+float2 ScfaFootprint(float2 uv)
 {
     return min(abs(ddx(uv)) + abs(ddy(uv)), float2(0.02, 0.02));
 }
 
 // One reflection tap, accumulated alpha weighted: rgb * a and a. The rgb of a texel that holds no reflection (a = 0) is the clear colour and
 // must not leak into the average.
-void FafReflectionTap(float2 uv, inout float4 acc)
+void ScfaReflectionTap(float2 uv, inout float4 acc)
 {
     float4 t = tex2D(ReflectionSampler, uv);
     acc.rgb += t.rgb * t.a;
     acc.a += t.a;
 }
 
-float4 FafSampleReflection(float2 uv)
+float4 ScfaSampleReflection(float2 uv)
 {
-    if (faf_WaterFilter.x < 3.5)
+    if (scfa_WaterFilter.x < 3.5)
         return tex2D(ReflectionSampler, uv);
-    float2 f = FafFootprint(uv);
+    float2 f = ScfaFootprint(uv);
     float4 acc = float4(0, 0, 0, 0);
-    FafReflectionTap(uv + f * float2(-0.375, -0.125), acc);
-    FafReflectionTap(uv + f * float2( 0.125, -0.375), acc);
-    FafReflectionTap(uv + f * float2( 0.375,  0.125), acc);
-    FafReflectionTap(uv + f * float2(-0.125,  0.375), acc);
+    ScfaReflectionTap(uv + f * float2(-0.375, -0.125), acc);
+    ScfaReflectionTap(uv + f * float2( 0.125, -0.375), acc);
+    ScfaReflectionTap(uv + f * float2( 0.375,  0.125), acc);
+    ScfaReflectionTap(uv + f * float2(-0.125,  0.375), acc);
     float n = 4.0;
-    if (faf_WaterFilter.x > 6.5)
+    if (scfa_WaterFilter.x > 6.5)
     {
-        FafReflectionTap(uv + f * float2(-0.25,  0.25), acc);
-        FafReflectionTap(uv + f * float2( 0.25, -0.25), acc);
-        FafReflectionTap(uv + f * float2(-0.5,   0.0 ), acc);
-        FafReflectionTap(uv + f * float2( 0.5,   0.0 ), acc);
+        ScfaReflectionTap(uv + f * float2(-0.25,  0.25), acc);
+        ScfaReflectionTap(uv + f * float2( 0.25, -0.25), acc);
+        ScfaReflectionTap(uv + f * float2(-0.5,   0.0 ), acc);
+        ScfaReflectionTap(uv + f * float2( 0.5,   0.0 ), acc);
         n = 8.0;
     }
     return float4(acc.rgb / max(acc.a, 0.0001), acc.a / n);
@@ -67,50 +69,50 @@ float4 FafSampleReflection(float2 uv)
 
 // One refraction tap: a texel that holds a unit part above the water or the land cut-out (alpha above 0) is replaced by the unrefracted
 // background, as the shipped shader does for its single tap, before it is averaged.
-void FafRefractionTap(float2 uv, float3 background, inout float3 acc)
+void ScfaRefractionTap(float2 uv, float3 background, inout float3 acc)
 {
     float4 t = tex2D(RefractionSampler, uv);
     acc += lerp(t.rgb, background, saturate(t.a * 255));
 }
 
-float4 FafSampleRefraction(float2 uv, float4 backGround)
+float4 ScfaSampleRefraction(float2 uv, float4 backGround)
 {
-    if (faf_WaterFilter.y < 3.5)
+    if (scfa_WaterFilter.y < 3.5)
         return tex2D(RefractionSampler, uv);
-    float2 f = FafFootprint(uv);
+    float2 f = ScfaFootprint(uv);
     float3 acc = float3(0, 0, 0);
-    FafRefractionTap(uv + f * float2(-0.375, -0.125), backGround.rgb, acc);
-    FafRefractionTap(uv + f * float2( 0.125, -0.375), backGround.rgb, acc);
-    FafRefractionTap(uv + f * float2( 0.375,  0.125), backGround.rgb, acc);
-    FafRefractionTap(uv + f * float2(-0.125,  0.375), backGround.rgb, acc);
+    ScfaRefractionTap(uv + f * float2(-0.375, -0.125), backGround.rgb, acc);
+    ScfaRefractionTap(uv + f * float2( 0.125, -0.375), backGround.rgb, acc);
+    ScfaRefractionTap(uv + f * float2( 0.375,  0.125), backGround.rgb, acc);
+    ScfaRefractionTap(uv + f * float2(-0.125,  0.375), backGround.rgb, acc);
     // the shipped shader lerps with the alpha of the lookup afterwards; the average is already clean, so it reports no alpha
     return float4(acc * 0.25, 0.0);
 }
 // The same for the detailed water (water_hd.fx), which reads the bent refraction inside a branch: the footprint is taken
 // by the caller outside it (a derivative inside a branch is undefined), and the taps are level 0 reads.
-void FafRefractionTapLod(float2 uv, float3 background, inout float3 acc)
+void ScfaRefractionTapLod(float2 uv, float3 background, inout float3 acc)
 {
     float4 t = tex2Dlod(RefractionSampler, float4(uv, 0.0, 0.0));
     acc += lerp(t.rgb, background, saturate(t.a * 255));
 }
 
-float4 FafSampleRefractionLod(float2 uv, float4 backGround, float2 f)
+float4 ScfaSampleRefractionLod(float2 uv, float4 backGround, float2 f)
 {
-    if (faf_WaterFilter.y < 3.5)
+    if (scfa_WaterFilter.y < 3.5)
         return tex2Dlod(RefractionSampler, float4(uv, 0.0, 0.0));
     float3 acc = float3(0, 0, 0);
-    FafRefractionTapLod(uv + f * float2(-0.375, -0.125), backGround.rgb, acc);
-    FafRefractionTapLod(uv + f * float2( 0.125, -0.375), backGround.rgb, acc);
-    FafRefractionTapLod(uv + f * float2( 0.375,  0.125), backGround.rgb, acc);
-    FafRefractionTapLod(uv + f * float2(-0.125,  0.375), backGround.rgb, acc);
+    ScfaRefractionTapLod(uv + f * float2(-0.375, -0.125), backGround.rgb, acc);
+    ScfaRefractionTapLod(uv + f * float2( 0.125, -0.375), backGround.rgb, acc);
+    ScfaRefractionTapLod(uv + f * float2( 0.375,  0.125), backGround.rgb, acc);
+    ScfaRefractionTapLod(uv + f * float2(-0.125,  0.375), backGround.rgb, acc);
     return float4(acc * 0.25, 0.0);
 }
 // The water is drawn opaque where the land mask of the refraction map is 0 and not at all where it is set, so the shoreline is a staircase of
 // whole pixels. A water pixel next to land takes the colour of that land by the share of its four neighbours that are land: the staircase
 // becomes a one pixel gradient. (The land pixels themselves are not drawn, so the land keeps its own colour.)
-float3 FafShoreline(float3 water, float2 screenPos)
+float3 ScfaShoreline(float3 water, float2 screenPos)
 {
-    if (faf_WaterFilter.z < 0.5)
+    if (scfa_WaterFilter.z < 0.5)
         return water;
     float2 px = float2(abs(ddx(screenPos.x)), abs(ddy(screenPos.y)));
     float3 landColour = float3(0, 0, 0);
@@ -191,21 +193,21 @@ float3 FafShoreline(float3 water, float2 screenPos)
 
     if (
       !ReplaceOnce(
-        text, kReflectionLookup, "float4 unitReflections = FafSampleReflection(refractionPos);", result.error
+        text, kReflectionLookup, "float4 unitReflections = ScfaSampleReflection(refractionPos);", result.error
       ) ||
       !ReplaceOnce(
         text,
         kRefractionLookup,
-        "float4 refractedPixels = FafSampleRefraction(refractionPos, backGroundPixels);",
+        "float4 refractedPixels = ScfaSampleRefraction(refractionPos, backGroundPixels);",
         result.error
       ) ||
-      !ReplaceOnce(text, kResult, "returnPixels.rgb = FafShoreline(water, screenPos);", result.error)
+      !ReplaceOnce(text, kResult, "returnPixels.rgb = ScfaShoreline(water, screenPos);", result.error)
     ) {
       return result;
     }
     // The refraction filter needs the unrefracted background pixel, which the shader reads before the lookup.
     const size_t background = text.find("float4 backGroundPixels");
-    if (background == npos || background > text.find("FafSampleRefraction(refractionPos")) {
+    if (background == npos || background > text.find("ScfaSampleRefraction(refractionPos")) {
       result.error = "backGroundPixels is not defined before the refraction lookup";
       return result;
     }
@@ -235,19 +237,19 @@ float3 FafShoreline(float3 water, float2 screenPos)
       !ReplaceOnce(
         text,
         kDetailBranch,
-        "const float2 fafFootprint = FafFootprint(refractionPos);\n    " + string(kDetailBranch),
+        "const float2 scfaFootprint = ScfaFootprint(refractionPos);\n    " + string(kDetailBranch),
         result.error
       ) ||
       !ReplaceOnce(
         text,
         kDetailRefraction,
-        "refractedPixels = FafSampleRefractionLod(refractionPos, backGroundPixels, fafFootprint);",
+        "refractedPixels = ScfaSampleRefractionLod(refractionPos, backGroundPixels, scfaFootprint);",
         result.error
       ) ||
       !ReplaceOnce(
-        text, kDetailReflection, "float4 unitReflections = FafSampleReflection(refractionPos);", result.error
+        text, kDetailReflection, "float4 unitReflections = ScfaSampleReflection(refractionPos);", result.error
       ) ||
-      !ReplaceOnce(text, kResult, "returnPixels.rgb = FafShoreline(water, screenPos);", result.error)
+      !ReplaceOnce(text, kResult, "returnPixels.rgb = ScfaShoreline(water, screenPos);", result.error)
     ) {
       return result;
     }

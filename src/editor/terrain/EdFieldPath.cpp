@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // path (spline) ops of the field engine (FAF Studio's docs/projects/editor/TERRAIN_GEN_DESIGN.md, stage T4). Engine
 // independent like EdFieldCore; registered through RegisterOp.
 //
@@ -46,7 +48,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace faf::editor::field
+namespace scfa::editor::field
 {
   namespace
   {
@@ -677,4 +679,4 @@ namespace faf::editor::field
     };
     const PathOpRegistrar gPathOpRegistrar{};
   } // namespace
-} // namespace faf::editor::field
+} // namespace scfa::editor::field

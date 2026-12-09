@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/particles/ParticleRenderBuckets.h"
+#include "platform/EnvNames.h"
 
 #include <utility>
 #include <algorithm>
@@ -68,7 +71,7 @@ namespace
     float inverseResistanceSq = 0.0f; // +0x58
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SParticleInstance) == 0x5C, "SParticleInstance size must be 0x5C");
+  SCFA_LAYOUT_ASSERT(sizeof(SParticleInstance) == 0x5C, "SParticleInstance size must be 0x5C");
 
   /**
    * Address: 0x00496710 (FUN_00496710, sub_496710)
@@ -192,7 +195,7 @@ namespace
     float emitterAge = 0.0f;      // +0x30  SWorldTrail::mEmitterAge
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(STrailVertex) == 0x34, "STrailVertex size must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(STrailVertex) == 0x34, "STrailVertex size must be 0x34");
 
   /// Vertices emitted per trail segment: two ribbon ends, two sides each.
   inline constexpr std::size_t kTrailSegmentVertexCount = 4U;
@@ -908,7 +911,7 @@ namespace moho
     ParticleMirrorStore sParticleMirror;
 
     /**
-     * Engine diagnostics (`ren_ParticleBatch`): FAF_PARTICLE_BATCH_DIAG=1 draws every gathered
+     * Engine diagnostics (`ren_ParticleBatch`): SCFA_PARTICLE_BATCH_DIAG=1 draws every gathered
      * work item on its own (same data, the per-buffer draw split), to tell a data difference from a
      * draw difference. 0 when unset.
      */
@@ -917,7 +920,7 @@ namespace moho
       static const int sMode = [] {
         char value[8] = {};
         std::size_t length = 0U;
-        return (::getenv_s(&length, value, sizeof(value), "FAF_PARTICLE_BATCH_DIAG") == 0 && length != 0U)
+        return (::getenv_s(&length, value, sizeof(value), SCFA_ENV("PARTICLE_BATCH_DIAG")) == 0 && length != 0U)
           ? std::atoi(value)
           : 0;
       }();

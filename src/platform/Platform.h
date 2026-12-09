@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 
 #if defined(_MSC_VER)
 #define FA_FASTCALL __fastcall
@@ -10,7 +12,7 @@
 
 #include "PlatformDefines.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -34,7 +36,7 @@
 #define MOHO_FORCEINLINE __forceinline
 #define MOHO_RESTRICT __restrict
 #else
-#if FAFRE_ARCH_X86 || FAFRE_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64
 #include <immintrin.h>
 #endif
 #define MOHO_FORCEINLINE inline __attribute__((always_inline))

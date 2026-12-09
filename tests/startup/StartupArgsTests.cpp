@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Command-line option lookup (moho/misc/StartupHelpers.cpp): CFG_GetArgOption, CFG_GetArgs and the alias helpers the
 // window and adapter options go through. Each test swaps the C runtime's __argc/__argv for its own list and restores
 // them afterwards.
@@ -253,4 +255,26 @@ TEST_F(
   EXPECT_FALSE(lua_toboolean(L, -1)) << "the option is not on the command line";
   ASSERT_EQ(log.mSeen.size(), 1U);
   EXPECT_EQ(log.mSeen[0], option);
+}
+
+TEST_F(
+  ArgsFixture,
+  LauncherLinkComesOnlyFromTheInGameLauncher
+)
+{
+  SetArgs({"game.exe", "/init", "init_faf.lua", "/gpgnet", "127.0.0.1:7237", "/nosound"});
+  moho::CFG_ClearLaunchArgs();
+  // Players' builds: an outside program can't link to the game through its command line. Other switches still work.
+  EXPECT_EQ(moho::CFG_GetArgOption("/gpgnet", 1, nullptr), moho::CFG_AcceptsExternalLaunchLink());
+  EXPECT_EQ(moho::CFG_GetArgOption("/GPGNET", 0, nullptr), moho::CFG_AcceptsExternalLaunchLink());
+  EXPECT_TRUE(moho::CFG_GetArgOption("/init", 1, nullptr));
+  EXPECT_TRUE(moho::CFG_GetArgOption("/nosound", 0, nullptr));
+
+  // The in-game launcher's match switches always carry the link.
+  moho::CFG_SetLaunchArgs({"/gpgnet", "127.0.0.1:52114"});
+  fa::vector<fa::string> values;
+  ASSERT_TRUE(moho::CFG_GetArgOption("/gpgnet", 1, &values));
+  ASSERT_EQ(values.size(), 1u);
+  EXPECT_STREQ(values[0].c_str(), "127.0.0.1:52114");
+  moho::CFG_ClearLaunchArgs();
 }

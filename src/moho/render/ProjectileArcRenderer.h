@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -113,27 +115,27 @@ namespace moho
     }
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ProjectileArcTrack, mActive) == 0x0000,
     "ProjectileArcTrack::mActive offset must be 0x0000"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ProjectileArcTrack, mSamples) == 0x0008,
     "ProjectileArcTrack::mSamples offset must be 0x0008"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ProjectileArcTrack, mTicksSinceSample) == 0x0C18,
     "ProjectileArcTrack::mTicksSinceSample offset must be 0x0C18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ProjectileArcTrack, mLatestPosition) == 0x0C1C,
     "ProjectileArcTrack::mLatestPosition offset must be 0x0C1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(ProjectileArcTrack, mVisible) == 0x0C28,
     "ProjectileArcTrack::mVisible offset must be 0x0C28"
   );
-  FAF_LAYOUT_ASSERT(sizeof(ProjectileArcTrack) == 0x0C30, "ProjectileArcTrack size must be 0x0C30");
+  SCFA_LAYOUT_ASSERT(sizeof(ProjectileArcTrack) == 0x0C30, "ProjectileArcTrack size must be 0x0C30");
   static_assert(alignof(ProjectileArcTrack) == 8, "ProjectileArcTrack must be 8-aligned");
 
   /** Arc tracks keyed by entity id. Head node at 0x010C4318, so the map object starts at 0x010C4314. */

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayViewBench.h"
 
 #include <algorithm>
@@ -23,7 +25,7 @@
 
 // Engine addition, server mode: see ReplayViewBench.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -312,13 +314,19 @@ namespace faf::headless
       static const remote::wire::BitWriter noLane;
       const remote::wire::BitWriter& team = lanes.team != nullptr ? *lanes.team : noLane;
       const remote::wire::BitWriter& poses = lanes.poses != nullptr ? *lanes.poses : noLane;
+      std::vector<std::vector<std::uint8_t>> tables;
+      {
+        const std::lock_guard<std::mutex> lock(mPoseDumpTablesLock);
+        tables.swap(mPoseDumpTables);
+      }
       mPoseDump->QueueView(
         *mRules,
         ViewBeat(),
         std::span<const std::uint8_t>(lanes.frame.Bytes().data(), lanes.frame.Bytes().size()),
         std::span<const std::uint8_t>(team.Bytes().data(), team.Bytes().size()),
         std::span<const std::uint8_t>(poses.Bytes().data(), poses.Bytes().size()),
-        lanes.poses != nullptr
+        lanes.poses != nullptr,
+        std::move(tables)
       );
     }
     // On the view's own job (a worker or a pipeline thread): its two lanes, and its routed one read back.
@@ -519,6 +527,11 @@ namespace faf::headless
       mSessionTables.WritePending(record);
       mTableBytes += record.Bytes().size();
       ++mTableRecords;
+      if (mPoseDump) {
+        // Plan WP8.5: the pose dump's client takes the record with its next view (the names its tracks use).
+        const std::lock_guard<std::mutex> lock(mPoseDumpTablesLock);
+        mPoseDumpTables.emplace_back(record.Bytes().begin(), record.Bytes().end());
+      }
     }
     remote::CViewLanes::OnViewFrames(sim);
 
@@ -656,6 +669,15 @@ namespace faf::headless
       summary += "; poses: " + std::to_string(Poses().PosedUnits()) + " units with a pose at the end, " +
         std::to_string(Poses().TotalChangedBones() / beats) + " bones changed a beat (all units), " +
         std::to_string(Poses().TotalHookedUnits() / beats) + " units a beat read from the animation hook's marks";
+      if (Poses().TracksOn()) {
+        // Plan WP8.5: what the clients play themselves.
+        summary += "; tracks: " + std::to_string(Poses().TotalTrackedUnits() / beats) + " units a beat played, " +
+          std::to_string(Poses().TotalCoveredBones() / beats) + " bones a beat covered, " +
+          std::to_string(Poses().TotalTrackChanges()) + " track lists sent in all, animations not played as tracks " +
+          std::to_string(Poses().TotalSkippedTracks(0)) + " without frames / " +
+          std::to_string(Poses().TotalSkippedTracks(1)) + " done / " + std::to_string(Poses().TotalSkippedTracks(2)) +
+          " on some bones only (manipulator-beats)";
+      }
       if (PoseBudget() != 0u) {
         summary += ", budget " + std::to_string(PoseBudget()) + " bytes a beat, " + std::to_string(OwedPoses()) +
           " poses owed at the end";
@@ -862,7 +884,8 @@ namespace faf::headless
           "\n  effects client %zu: entities as the client's ids %llu, held under none %llu; applied %llu (created "
           "%llu, "
           "replacing %llu, setters %llu, lights %llu, destroyed by script %llu), ended %llu, dropped with their entity "
-          "%llu, at a whole view %llu; skipped: entity not held %llu, unknown effect %llu, name not sent %llu",
+          "%llu, at a whole view %llu; skipped: entity not held %llu, unknown effect %llu, name not sent %llu, "
+          "blueprint or entity state not held %llu",
           army,
           static_cast<unsigned long long>(view.route.Translated()),
           static_cast<unsigned long long>(view.route.Untranslated()),
@@ -877,7 +900,8 @@ namespace faf::headless
           static_cast<unsigned long long>(applied.droppedWhole),
           skipped(EEffectSkip::EntityNotHeld),
           skipped(EEffectSkip::UnknownEffect),
-          skipped(EEffectSkip::UnknownName)
+          skipped(EEffectSkip::UnknownName),
+          skipped(EEffectSkip::UnknownBlueprint)
         );
         summary += text;
         std::snprintf(
@@ -983,4 +1007,4 @@ namespace faf::headless
     }
     return summary;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

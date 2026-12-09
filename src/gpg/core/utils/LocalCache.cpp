@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/utils/LocalCache.h"
+#include "platform/EnvNames.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -16,7 +19,7 @@ namespace gpg
       // ~/Library/Caches), then std::filesystem, so the headless POSIX builds keep the same caches.
       std::filesystem::path folder;
       if (
-        const char* const configured = std::getenv("FAF_SHADER_CACHE_DIR");
+        const char* const configured = std::getenv(SCFA_ENV("SHADER_CACHE_DIR"));
         configured != nullptr && configured[0] != '\0'
       ) {
         folder = configured;

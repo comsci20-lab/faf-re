@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -174,33 +176,33 @@ namespace moho
     HBITMAP mBitmap;                 // +0x50
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CD3DFont::SKerningPair) == 0x08, "moho::CD3DFont::SKerningPair size must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DFont::SKerningPair) == 0x08, "moho::CD3DFont::SKerningPair size must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DFont::SKerningPair, mLeft) == 0x00,
     "moho::CD3DFont::SKerningPair::mLeft offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DFont::SKerningPair, mRight) == 0x02,
     "moho::CD3DFont::SKerningPair::mRight offset must be 0x02"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DFont::SKerningPair, mAmount) == 0x04,
     "moho::CD3DFont::SKerningPair::mAmount offset must be 0x04"
   );
 
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mFont) == 0x08, "moho::CD3DFont::mFont offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mIsTruetype) == 0x0C, "moho::CD3DFont::mIsTruetype offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mHeight) == 0x10, "moho::CD3DFont::mHeight offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mAscent) == 0x14, "moho::CD3DFont::mAscent offset must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mFont) == 0x08, "moho::CD3DFont::mFont offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mIsTruetype) == 0x0C, "moho::CD3DFont::mIsTruetype offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mHeight) == 0x10, "moho::CD3DFont::mHeight offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mAscent) == 0x14, "moho::CD3DFont::mAscent offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DFont, mExternalLeading) == 0x20,
     "moho::CD3DFont::mExternalLeading offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mCharInfo) == 0x2C, "moho::CD3DFont::mCharInfo offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mKerningPairs) == 0x3C, "moho::CD3DFont::mKerningPairs offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mDeviceContext) == 0x4C, "moho::CD3DFont::mDeviceContext offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DFont, mBitmap) == 0x50, "moho::CD3DFont::mBitmap offset must be 0x50");
-  FAF_LAYOUT_ASSERT(sizeof(CD3DFont) == 0x54, "moho::CD3DFont size must be 0x54");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mCharInfo) == 0x2C, "moho::CD3DFont::mCharInfo offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mKerningPairs) == 0x3C, "moho::CD3DFont::mKerningPairs offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mDeviceContext) == 0x4C, "moho::CD3DFont::mDeviceContext offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DFont, mBitmap) == 0x50, "moho::CD3DFont::mBitmap offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DFont) == 0x54, "moho::CD3DFont size must be 0x54");
   /**
    * Engine addition (ren_GlyphCache): writes the glyphs rasterized since the cache was last written,
    * once none was added for a few seconds, or at once with `now`. Cheap when there is nothing new.

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -30,7 +32,7 @@ namespace moho
     IMPACT_UnitUnderwater = 11,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EImpactType) == 0x04, "EImpactType size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(EImpactType) == 0x04, "EImpactType size must be 0x04");
 
   /**
    * Address: 0x0067B240 (FUN_0067B240, Moho::ENT_GetImpactType)
@@ -89,7 +91,7 @@ namespace moho
     void AddEnums();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EImpactTypeTypeInfo) == 0x78, "EImpactTypeTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EImpactTypeTypeInfo) == 0x78, "EImpactTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BC7A70 (FUN_00BC7A70, register_EImpactTypeTypeInfo)

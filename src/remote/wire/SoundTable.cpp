@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/SoundTable.h"
 
 // Engine addition, server mode: see SoundTable.h.
@@ -5,7 +7,7 @@
 // Entry record: varuint id, then four strings (bank, cue, LOD cutoff, RPC loop variable), each
 // a varuint byte length and the bytes.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   namespace
   {
@@ -92,4 +94,4 @@ namespace faf::remote::wire
   {
     return id < mEntries.size() ? &mEntries[id] : nullptr;
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

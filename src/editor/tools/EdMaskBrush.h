@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -7,7 +9,7 @@
 
 #include "editor/tools/EdHeightBrush.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The Texture tool's modes. */
   enum class MaskBrushMode
@@ -221,4 +223,4 @@ namespace faf::editor
     const MaskTerrain& terrain,
     const std::vector<MaskRule>& rules
   );
-} // namespace faf::editor
+} // namespace scfa::editor

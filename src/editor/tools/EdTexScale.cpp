@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdTexScale.h"
 
 #include <algorithm>
@@ -5,7 +7,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -93,4 +95,4 @@ namespace faf::editor
     std::memcpy(&width, static_cast<const char*>(bytes) + 16, sizeof(width));
     return width > 0 && width < 65536 ? static_cast<int>(width) : 0;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

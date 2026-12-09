@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine definitions the standalone difffuzz build does not compile (plan
 // WPR.21). moho/collision/CColPrimitiveBase.cpp is compiled whole for the
 // collision rows; its box SetTransform (VAxes3), CColPrimitiveBase::Collide
 // (the assert) and Vector4f.cpp's ToString (STR_Printf) reach TUs that pull in
 // reflection, the renderer's math and gpg's strings. No target calls those
-// paths: reaching one aborts. faf_math_dump links the engine and does not use
+// paths: reaching one aborts. scfa_math_dump links the engine and does not use
 // this file.
 
 #include "gpg/core/containers/String.h"

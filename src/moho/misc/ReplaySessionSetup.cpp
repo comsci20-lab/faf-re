@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): VCR_SetupReplaySession,
 // which reads a replay file into a replay session's launch info, moved unchanged
 // out of moho/misc/SessionStartup.cpp (the front end's session launch, user side):
@@ -43,7 +45,7 @@
 // Engine addition: helpers shared with the file these functions came from.
 namespace
 {
-  using moho::EGpgNetOpenMode;
+  using moho::ELinkStreamMode;
 
   // Engine addition: /noversioncheck at runtime. The in-game launcher turns it on, so its replays screen plays
   // replays of any FAF game version, with the engine patches of the nearest version this engine models (their own
@@ -61,19 +63,19 @@ namespace
    *
    * What it does:
    * Opens one local file stream for replay/network URI fallback according to
-   * recovered GPGNet mode semantics.
+   * recovered launcher link mode semantics.
    */
-  [[nodiscard]] std::unique_ptr<gpg::Stream> OpenGPGNet(
+  [[nodiscard]] std::unique_ptr<gpg::Stream> OpenLinkStream(
     const gpg::StrArg filename,
-    const EGpgNetOpenMode mode
+    const ELinkStreamMode mode
   )
   {
     switch (mode) {
-    case EGpgNetOpenMode::Read: {
+    case ELinkStreamMode::Read: {
       fa::auto_ptr<gpg::Stream> openedStream = moho::DISK_OpenFileRead(filename);
       return std::unique_ptr<gpg::Stream>(openedStream.release());
     }
-    case EGpgNetOpenMode::Write: {
+    case ELinkStreamMode::Write: {
       fa::auto_ptr<gpg::Stream> openedStream = moho::DISK_OpenFileWrite(filename);
       return std::unique_ptr<gpg::Stream>(openedStream.release());
     }
@@ -85,21 +87,21 @@ namespace
    * Address: 0x008754D0 (FUN_008754D0, sub_8754D0)
    *
    * What it does:
-   * Connects to GPGNet host endpoint, emits one mode byte plus replay request
+   * Connects to launcher link host endpoint, emits one mode byte plus replay request
    * path payload, and returns the live TCP stream lane.
    */
   [[nodiscard]]
-  std::unique_ptr<gpg::Stream> OpenGPGNetSocket(
+  std::unique_ptr<gpg::Stream> OpenLinkStreamSocket(
     const gpg::StrArg host,
     const fa::string& requestPath,
-    const EGpgNetOpenMode mode
+    const ELinkStreamMode mode
   )
   {
-    constexpr u_short kDefaultGpgNetPort = 15000;
+    constexpr u_short kDefaultLauncherLinkPort = 15000;
 
     u_long address = 0;
     u_short port = 0;
-    if (!moho::NET_GetAddrInfo(host, kDefaultGpgNetPort, true, address, port)) {
+    if (!moho::NET_GetAddrInfo(host, kDefaultLauncherLinkPort, true, address, port)) {
       gpg::Logf("NET_GetAddrInfo(%s) failed: %s", host, moho::NET_GetWinsockErrorString());
       return {};
     }
@@ -115,9 +117,9 @@ namespace
 
     const char modeByte = [&]() -> char {
       switch (mode) {
-      case EGpgNetOpenMode::Read:
+      case ELinkStreamMode::Read:
         return 'G';
-      case EGpgNetOpenMode::Write:
+      case ELinkStreamMode::Write:
         return 'P';
       default:
         throw std::runtime_error("unexpected mode in OpenGPGNet.");
@@ -138,9 +140,9 @@ namespace
    * for plain/drive-letter paths.
    */
   [[nodiscard]]
-  std::unique_ptr<gpg::Stream> OpenGPGNetURI(
+  std::unique_ptr<gpg::Stream> OpenLinkStreamURI(
     const gpg::StrArg uri,
-    const EGpgNetOpenMode mode
+    const ELinkStreamMode mode
   )
   {
     fa::string scheme{};
@@ -149,16 +151,16 @@ namespace
     fa::string uriQuery{};
     fa::string uriFragment{};
     if (!moho::URI_Split(uri, &scheme, &authority, &uriPath, &uriQuery, &uriFragment)) {
-      return OpenGPGNet(uri, mode);
+      return OpenLinkStream(uri, mode);
     }
 
     if (gpg::STR_CompareNoCase(scheme.c_str(), "gpgnet:") == 0 && gpg::STR_StartsWith(authority.c_str(), "//")) {
       const fa::string requestPath = uriPath + uriQuery + uriFragment;
-      return OpenGPGNetSocket(authority.c_str() + 2, requestPath, mode);
+      return OpenLinkStreamSocket(authority.c_str() + 2, requestPath, mode);
     }
 
     if (scheme.size() == 2u) {
-      return OpenGPGNet(uri, mode);
+      return OpenLinkStream(uri, mode);
     }
 
     return {};
@@ -199,9 +201,9 @@ void moho::VCR_WriteReplayHeader(
   constexpr std::uint8_t kReplayUnitSourceListEnd = 0xFFu;
 
   const LaunchInfoNew* const launchInfo = sessionInfo.mLaunchInfo->GetNew();
-  // FAF addition: the build is the game version this session runs as (`FAF_BeginSession` ran
+  // FAF addition: the build is the game version this session runs as (`SCFA_BeginSession` ran
   // before the sink was opened), so a replay always names the patches it was recorded with.
-  stream.Write(gpg::STR_Printf("Supreme Commander v%1.2f.%4i", kReplayEngineVersion, FAF_GetSessionGameVersion()));
+  stream.Write(gpg::STR_Printf("Supreme Commander v%1.2f.%4i", kReplayEngineVersion, SCFA_GetSessionGameVersion()));
   stream.Write("\r\n");
   stream.Write(kReplayFormatBanner, kReplayFormatBannerBytes);
   stream.Write(sessionInfo.mMapName);
@@ -246,12 +248,12 @@ void moho::VCR_WriteReplayHeader(
   stream.Write(launchInfo->mInitSeed);
 }
 
-std::unique_ptr<gpg::Stream> moho::VCR_OpenGPGNetURI(
+std::unique_ptr<gpg::Stream> moho::VCR_OpenLinkStreamURI(
   const gpg::StrArg uri,
-  const EGpgNetOpenMode mode
+  const ELinkStreamMode mode
 )
 {
-  return OpenGPGNetURI(uri, mode);
+  return OpenLinkStreamURI(uri, mode);
 }
 
 namespace moho
@@ -380,7 +382,7 @@ namespace moho
 
     std::unique_ptr<gpg::Stream> replayStream{};
     try {
-      replayStream = OpenGPGNetURI(filename, EGpgNetOpenMode::Read);
+      replayStream = OpenLinkStreamURI(filename, ELinkStreamMode::Read);
     } catch (...) {
       return refuse("The file could not be opened.");
     }
@@ -426,7 +428,7 @@ namespace moho
       // The binary accepts only its own build ("Supreme Commander v1.50.3835"). This engine
       // plays every FAF game version it models, each with that version's engine patches, so a
       // replay is accepted when its build lies in that range.
-      int recordedGameVersion = FAF_ParseReplayGameVersion(replayVersion.view());
+      int recordedGameVersion = SCFA_ParseReplayGameVersion(replayVersion.view());
       if (recordedGameVersion < kFafGameVersionOldestSupported || recordedGameVersion > kFafGameVersionLatest) {
         // FAF addition, not in the shipped binary: /noversioncheck plays a replay
         // whose header names another engine version instead of refusing it, with
@@ -455,7 +457,30 @@ namespace moho
         );
         recordedGameVersion = playedGameVersion;
       }
-      FAF_SetReplayGameVersion(recordedGameVersion);
+
+      // Engine addition (issue #535): the watcher simulates the game on its own game data, and the version above only
+      // picks the engine patches. A live stream on other data goes out of step at its first checksum, so it is
+      // refused before loading, with both versions named; only /noversioncheck overrides it, not rep_PlayAnyVersion,
+      // which the launcher's Replays page leaves on for versions this engine doesn't model. A replay file is only
+      // logged: the launcher plays files on their own version's files, and a file can be watched again.
+      if (const int dataVersion = SCFA_GetGameDataVersion(); dataVersion != recordedGameVersion) {
+        if (filename != nullptr && SCFA_IsLiveReplayStream(filename)) {
+          const std::string mismatch = SCFA_LiveStreamDataMismatch(recordedGameVersion, dataVersion);
+          if (!CFG_GetArgOption("/noversioncheck", 0, nullptr)) {
+            gpg::Warnf("Live game %s refused: %s", filename, mismatch.c_str());
+            return refuse(fa::string(mismatch.c_str()));
+          }
+          gpg::Warnf("Live game %s: %s Watching anyway (/noversioncheck).", filename, mismatch.c_str());
+        } else {
+          gpg::Logf(
+            "Replay %s was recorded on FAF game version %d, and the game data is version %d.",
+            filename,
+            recordedGameVersion,
+            dataVersion
+          );
+        }
+      }
+      SCFA_SetReplayGameVersion(recordedGameVersion);
 
       fa::string ignoredString{};
       replayReader.ReadString(&ignoredString);

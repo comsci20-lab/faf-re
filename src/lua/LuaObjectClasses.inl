@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: the LuaState, LuaStackObject and LuaObject methods.
 
 LuaState* LuaState::GetActiveState()
@@ -82,7 +84,7 @@ const LuaObject* LuaState::GetThreadObject() const
 
 // The two bridges below are x86 register/stack adapters written in inline
 // assembly; x64 has neither inline asm nor those conventions.
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
 /**
  * Address: 0x004CCA70 (FUN_004CCA70)
  *
@@ -1738,14 +1740,14 @@ namespace
     std::byte pad00[68];
     std::uint32_t lane44;
   };
-  FAF_LAYOUT_ASSERT(offsetof(OwnerWordLaneAt68, lane44) == 68, "OwnerWordLaneAt68::lane44 offset must be 68");
+  SCFA_LAYOUT_ASSERT(offsetof(OwnerWordLaneAt68, lane44) == 68, "OwnerWordLaneAt68::lane44 offset must be 68");
 
   struct OwnerWordWritePair
   {
     OwnerWordLaneAt68* owner;
     std::uint32_t value;
   };
-  FAF_LAYOUT_ASSERT(sizeof(OwnerWordWritePair) == 0x08, "OwnerWordWritePair size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(OwnerWordWritePair) == 0x08, "OwnerWordWritePair size must be 0x08");
 
   /**
    * Address: 0x009284D0 (FUN_009284D0)
@@ -1768,7 +1770,7 @@ namespace
   {
     if (object->tt == LUA_TTABLE) {
       static_cast<Table*>(object->value.p)->metatable = &metatableObject->h;
-      faf_lua51_gc_barrier_f(
+      scfa_lua51_gc_barrier_f(
         state, static_cast<GCObject*>(object->value.p), metatableObject
       ); // Lua 5.1.5 lapi.c: setmetatable barrier
       return;
@@ -1776,7 +1778,7 @@ namespace
 
     if (object->tt == LUA_TUSERDATA) {
       static_cast<Udata*>(object->value.p)->metatable = &metatableObject->h;
-      faf_lua51_gc_barrier_f(
+      scfa_lua51_gc_barrier_f(
         state, static_cast<GCObject*>(object->value.p), metatableObject
       ); // Lua 5.1.5 lapi.c: setmetatable barrier
       return;
@@ -2476,7 +2478,7 @@ void LuaObject::Register(
 
   for (int upvalueIndex = tagMethod - 1; upvalueIndex >= 0; --upvalueIndex) {
     closure->c.upvalue[upvalueIndex] = closureState->top[upvalueIndex];
-    faf_lua51_gc_barrier_value(
+    scfa_lua51_gc_barrier_value(
       closureState,
       valtogco(closure),
       &closure->c.upvalue[upvalueIndex]

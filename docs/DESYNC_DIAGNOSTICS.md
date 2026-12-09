@@ -6,7 +6,7 @@ A desync is a multiplayer game whose players' sims stop agreeing: every 50 beats
 |---|---|---|---|
 | Desync recorder | On by default in live multiplayer: keeps the state each beat hashes for the recent beats in memory, copied as bytes (`/nodesyncdump` turns it off). After a mismatch it writes `desync_<game id>_beat<N>_army<A>.zip` into the folder of the game's log file (`/log`; the working folder without it); the log names the folder at game start. `/desyncrecorder` records the full sync log instead, call trace included, at a sim-time cost | #216 | [Desync recorder](SWITCHES.md#desync-recorder) |
 | `tools/cmd/desync-diff` | Compares two players' dumps and prints the first value that differs: beat, entity, field; also the desync server's dump receiver | #217 | [README](../tools/cmd/desync-diff/README.md) |
-| Desync telemetry | Off unless the player agreed: `/telemetry` on the command line, which the FAF client passes (#337); `/notelemetry` turns it off and wins. With it, a live multiplayer game sends one small record per desync and one per game end to the faf-re desync server's OpenTelemetry collector, and uploads the dump as `.tar.gz` to its dump receiver; the switches point both at a server of your own | #218 | [Desync telemetry](SWITCHES.md#desync-telemetry) |
+| Desync telemetry | Off unless the player agreed: `/telemetry` on the command line, which the FAF client passes (#337); `/notelemetry` turns it off and wins. With it, a live multiplayer game sends one small record per desync and one per game end to the scfa-re desync server's OpenTelemetry collector, and uploads the dump as `.tar.gz` to its dump receiver; the switches point both at a server of your own | #218 | [Desync telemetry](SWITCHES.md#desync-telemetry) |
 
 This page is the setup side: what reaches the servers, how to run them, and how to check it works. Every field and switch is listed in [SWITCHES.md](SWITCHES.md#desync-telemetry). A ready server with both parts, for Docker Compose or Kubernetes, is [tools/desync-server](../tools/desync-server/README.md).
 
@@ -23,7 +23,7 @@ A `faf.desync` record from a test game (`tools/scenarios/2p-desync-dump-upload.y
 
 ```json
 {
-  "faf.game.id": "424242", "faf.game.version": "3835", "faf.map": "faf_re_lockstep",
+  "faf.game.id": "424242", "faf.game.version": "3835", "faf.map": "scfa_re_lockstep",
   "faf.game.mods_md5": "fba282cd5faca1f7619e4b7969a27f66", "faf.checksum_period": "50",
   "faf.players": "2", "faf.army.local": "0", "faf.sim.workers": "0", "faf.sse2": false,
   "faf.switches.hash": "4ac2958328f7dd61d7fedfc3d585d2ed", "faf.switches.changed": "sim_DesyncRecorder=1",
@@ -82,7 +82,7 @@ Run it: `otelcol --config collector.yaml`. To keep the records somewhere searcha
 With Docker, the same file mounted as the image's config (not run in this repository's tests):
 
 ```sh
-docker run -d --name faf-otel -p 4318:4318 \
+docker run -d --name scfa-otel -p 4318:4318 \
   -v "$PWD/collector.yaml:/etc/otelcol/config.yaml" -v "$PWD/data:/data" \
   otel/opentelemetry-collector:0.164.0
 ```
@@ -118,7 +118,7 @@ The client deletes its `.tar.gz` once the receiver answers 2xx, after six failed
 
 ## Game side
 
-Without `/telemetry` on its command line a game sends nothing: no records, no dump (#337). With it, a live multiplayer game sends its records to `https://fafre-metrics.draiget.dev/v1/logs` and its dump to `https://fafre-metrics.draiget.dev/dumps` (the Linux build posts plain `http://`: it has no TLS library), the faf-re desync server behind Cloudflare. `/notelemetry` sends nothing, even with `/telemetry`. To use a server of your own, add to the game's command line (or set the switches in the console):
+Without `/telemetry` on its command line a game sends nothing: no records, no dump (#337). With it, a live multiplayer game sends its records to `https://fafre-metrics.draiget.dev/v1/logs` and its dump to `https://fafre-metrics.draiget.dev/dumps` (the Linux build posts plain `http://`: it has no TLS library), the scfa-re desync server behind Cloudflare. `/notelemetry` sends nothing, even with `/telemetry`. To use a server of your own, add to the game's command line (or set the switches in the console):
 
 ```
 /telemetryendpoint https://collector.example.org /telemetrytoken <token>
@@ -140,7 +140,7 @@ Telemetry: dump desync_424242_beat300_army0.tar.gz (766498 bytes) posted, HTTP s
 Telemetry: 2 record(s) sent, 0 dropped, 0 kept for a retry (last HTTP status 201)
 ```
 
-What isn't sent yet waits in `faf_telemetry_outbox_<pid>.txt` next to the game log and goes out with the next record or at the next start.
+What isn't sent yet waits in `scfa_telemetry_outbox_<pid>.txt` next to the game log and goes out with the next record or at the next start.
 
 ## Checking a setup locally
 

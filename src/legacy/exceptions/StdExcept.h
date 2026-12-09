@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -48,7 +50,7 @@ namespace fa
     ~exception() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(exception) == 0x0C, "fa::exception size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(exception) == 0x0C, "fa::exception size must be 0x0C");
 
   /**
    * The message-carrying layer of MSVC8's `<stdexcept>`, which unlike the
@@ -139,8 +141,8 @@ namespace fa
     sizeof(runtime_error) == sizeof(exception) + sizeof(string),
     "fa::runtime_error must be its base plus exactly one string"
   );
-  FAF_LAYOUT_ASSERT(sizeof(runtime_error) == 0x28, "fa::runtime_error size must be 0x28");
-  FAF_LAYOUT_ASSERT(sizeof(logic_error) == 0x28, "fa::logic_error size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(runtime_error) == 0x28, "fa::runtime_error size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(logic_error) == 0x28, "fa::logic_error size must be 0x28");
 
   // The six leaves MSVC8 derives from these two - length_error, out_of_range,
   // invalid_argument and domain_error from logic_error, range_error and

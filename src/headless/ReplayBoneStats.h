@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -21,7 +23,7 @@ namespace moho
   struct SSyncData;
 }
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayBoneStats
   {
@@ -74,4 +76,4 @@ namespace faf::headless
     std::vector<std::uint32_t> mChangedPerBeat;
     std::uint64_t mBeats = 0;
   };
-} // namespace faf::headless
+} // namespace scfa::headless

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -339,50 +341,53 @@ namespace moho
     fa::vector<CD3DEffect*> mEffects;                     // +0x1E8
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mMipSkipLevels) == 0x34,
     "CD3DDeviceResources::mMipSkipLevels offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDeviceResources, mDevice) == 0x38, "CD3DDeviceResources::mDevice offset must be 0x38");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CD3DDeviceResources, mDevice) == 0x38,
+    "CD3DDeviceResources::mDevice offset must be 0x38"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mVertexSheet1) == 0x3C,
     "CD3DDeviceResources::mVertexSheet1 offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mVertexSheet2) == 0x7C,
     "CD3DDeviceResources::mVertexSheet2 offset must be 0x7C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mIndexSheet1) == 0xBC,
     "CD3DDeviceResources::mIndexSheet1 offset must be 0xBC"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mIndexSheet2) == 0xE4,
     "CD3DDeviceResources::mIndexSheet2 offset must be 0xE4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mRenderTarget) == 0x10C,
     "CD3DDeviceResources::mRenderTarget offset must be 0x10C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mDepthStencil) == 0x134,
     "CD3DDeviceResources::mDepthStencil offset must be 0x134"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mTextureList) == 0x160,
     "CD3DDeviceResources::mTextureList offset must be 0x160"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mTextureSheet) == 0x168,
     "CD3DDeviceResources::mTextureSheet offset must be 0x168"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mVertexFormats) == 0x1D8,
     "CD3DDeviceResources::mVertexFormats offset must be 0x1D8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDeviceResources, mEffects) == 0x1E8,
     "CD3DDeviceResources::mEffects offset must be 0x1E8"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CD3DDeviceResources) == 0x1F8, "CD3DDeviceResources size must be 0x1F8");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DDeviceResources) == 0x1F8, "CD3DDeviceResources size must be 0x1F8");
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Objects extras: per-start statistics, footprint snapping and fit, scatter by area, ground path graphs, chain checks.
 
 #include "editor/doc/EdSaveFile.h"
@@ -10,7 +12,7 @@
 
 #include <cmath>
 
-namespace faf::editor
+namespace scfa::editor
 {
   TEST(
     MapStats,
@@ -133,4 +135,4 @@ namespace faf::editor
     EXPECT_TRUE(shortFound);
     EXPECT_TRUE(twiceFound);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

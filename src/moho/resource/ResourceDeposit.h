@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -123,12 +125,15 @@ namespace moho
    */
   void register_ResourceDepositTypeInfo();
 
-  FAF_LAYOUT_ASSERT(sizeof(ResourceDeposit) == 0x14, "ResourceDeposit size must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(ResourceDeposit, depositType) == 0x10, "ResourceDeposit::depositType offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(ResourceDepositDistance) == 0x18, "ResourceDepositDistance size must be 0x18");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ResourceDeposit) == 0x14, "ResourceDeposit size must be 0x14");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(ResourceDeposit, depositType) == 0x10,
+    "ResourceDeposit::depositType offset must be 0x10"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(ResourceDepositDistance) == 0x18, "ResourceDepositDistance size must be 0x18");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ResourceDepositDistance, centerDistance) == 0x14,
     "ResourceDepositDistance::centerDistance offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(sizeof(ResourceDepositTypeInfo) == 0x64, "ResourceDepositTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(ResourceDepositTypeInfo) == 0x64, "ResourceDepositTypeInfo size must be 0x64");
 } // namespace moho

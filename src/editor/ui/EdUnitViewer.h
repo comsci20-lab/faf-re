@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -17,7 +19,7 @@ namespace moho
   class CD3DDynamicTextureSheet;
 }
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdModPanel;
   class EdUnitLabPanel;
@@ -152,4 +154,4 @@ namespace faf::editor
     std::string mStatus;
     bool mFocus = false;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/ui/EdLayout.h"
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The panels' scale goes from 75% to 160%: above that, rows of buttons overlap (user, 2026-11-15). The toolbar's
@@ -31,4 +33,4 @@ namespace faf::editor
   {
     return FillHeightFor(ImGui::GetContentRegionAvail().y, reserve, minimum);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

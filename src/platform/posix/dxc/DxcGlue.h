@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (issue #255): the Linux client's DXC, behind plain C++ types. DXC's Linux headers
 // bring their own Win32 types (dxc/WinAdapter.h), which clash with the POSIX <Windows.h> every
 // other client file is compiled with, so DxcGlue.cpp is the one file that includes them and is
-// compiled without that header (cmake/FafPosixClient.cmake). libdxcompiler.so is loaded at run time,
+// compiled without that header (cmake/ScfaPosixClient.cmake). libdxcompiler.so is loaded at run time,
 // as dxcompiler.dll is on Windows (gpg/gal/effects/ShaderCompiler.cpp).
 
 #include <string>

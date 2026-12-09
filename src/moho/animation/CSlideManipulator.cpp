@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/AniPoseBones.h"
+#include "moho/core/PartSlab.h"
 #include "moho/animation/CSlideManipulator.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -474,36 +477,10 @@ bool moho::CSlideManipulator::ManipulatorUpdate()
     return false;
   }
 
-  // 0x00647370..0x006473B0: `max > v ? v : max`, then `0 > v ? 0 : v`, so an
-  // unordered speed lands on `max`.
-  const auto clampStepSpeed = [](const float speed, const float maxSpeed) noexcept {
-    const float capped = (maxSpeed > speed) ? speed : maxSpeed;
-    return (0.0f > capped) ? 0.0f : capped;
-  };
-
-  const float maxSpeed = mSpeed;
-  if (maxSpeed > 0.0f) {
-    if (mDeceleration > 0.0f && ShouldDecelerateBeforeGoal(*this)) {
-      mCurrentSpeed = clampStepSpeed(mCurrentSpeed - (mDeceleration * kSlideRateScale), maxSpeed);
-    } else if (mAcceleration > 0.0f) {
-      mCurrentSpeed = clampStepSpeed((mAcceleration * kSlideRateScale) + mCurrentSpeed, maxSpeed);
-    } else {
-      mCurrentSpeed = maxSpeed;
-    }
-  }
-
-  Wm3::Vector3f delta{mGoal.x - mCurrentPosition.x, mGoal.y - mCurrentPosition.y, mGoal.z - mCurrentPosition.z};
-
-  if (maxSpeed > 0.0f && VecLimitLengthTo(&delta, mCurrentSpeed)) {
-    mCurrentPosition.x += delta.x;
-    mCurrentPosition.y += delta.y;
-    mCurrentPosition.z += delta.z;
-    EventSetSignaled(false);
-  } else {
-    mCurrentSpeed = 0.0f;
-    mCurrentPosition = mGoal;
-    EventSetSignaled(true);
-  }
+  const SSlideStep stepped = NextSlideStep();
+  mCurrentSpeed = stepped.mSpeed;
+  mCurrentPosition = stepped.mPosition;
+  EventSetSignaled(stepped.mSignal);
 
   CAniPoseBone* const watchedBone = moho::ResolvePoseBone(mOwnerActor, watchedBinding->mBoneIndex);
   if (watchedBone == nullptr) {
@@ -523,6 +500,78 @@ bool moho::CSlideManipulator::ManipulatorUpdate()
   }
 
   return true;
+}
+
+/**
+ * 0x00647315..0x00647488 of `ManipulatorUpdate` (0x00647300) without its stores: the speed (+0x9C), the position
+ * (+0x80) and the signal (+0x04, or EventSetSignaled(true)) the step leaves. Its own function (engine refactor) so
+ * that `EvaluatePoseStep` predicts the step with the same instructions.
+ */
+moho::CSlideManipulator::SSlideStep moho::CSlideManipulator::NextSlideStep() const
+{
+  // 0x00647370..0x006473B0: `max > v ? v : max`, then `0 > v ? 0 : v`, so an
+  // unordered speed lands on `max`.
+  const auto clampStepSpeed = [](const float speed, const float maxSpeed) noexcept {
+    const float capped = (maxSpeed > speed) ? speed : maxSpeed;
+    return (0.0f > capped) ? 0.0f : capped;
+  };
+
+  SSlideStep step{mCurrentPosition, mCurrentSpeed, false};
+  const float maxSpeed = mSpeed;
+  if (maxSpeed > 0.0f) {
+    // 0x00647347: FUN_00647250 reads the speed and position as they were before this step.
+    if (mDeceleration > 0.0f && ShouldDecelerateBeforeGoal(*this)) {
+      step.mSpeed = clampStepSpeed(mCurrentSpeed - (mDeceleration * kSlideRateScale), maxSpeed);
+    } else if (mAcceleration > 0.0f) {
+      step.mSpeed = clampStepSpeed((mAcceleration * kSlideRateScale) + mCurrentSpeed, maxSpeed);
+    } else {
+      step.mSpeed = maxSpeed;
+    }
+  }
+
+  Wm3::Vector3f delta{mGoal.x - mCurrentPosition.x, mGoal.y - mCurrentPosition.y, mGoal.z - mCurrentPosition.z};
+
+  if (maxSpeed > 0.0f && VecLimitLengthTo(&delta, step.mSpeed)) {
+    step.mPosition.x += delta.x;
+    step.mPosition.y += delta.y;
+    step.mPosition.z += delta.z;
+    step.mSignal = false; // 0x0064745A: `mov byte [edi+4], 0`, no waiter woken
+  } else {
+    step.mSpeed = 0.0f;
+    step.mPosition = mGoal;
+    step.mSignal = true;
+  }
+  return step;
+}
+
+/**
+ * Engine addition (sim_PoseSteadySkip), not in the binary. The update returns before any write without an active
+ * first watch bone (0x0064730F). Otherwise it stores the step's speed, position and signal, and adds the position,
+ * turned by the watched bone's orientation, to that bone (0x006474C3..0x006474FA), with the interpolation skip when
+ * the speed is negative (0x0064750B); nothing goes into the pose when the bone does not resolve. The position is
+ * written only here and by the constructors and the loader, so a steady step writes what the last update wrote.
+ * Steady when the step would leave speed, position and signal as they are (no waiter woken).
+ */
+std::uint8_t moho::CSlideManipulator::EvaluatePoseStep(
+  bool& outSteady
+) const
+{
+  outSteady = false;
+  const SAniManipBinding* const watchedBinding = mWatchBones.begin();
+  if (watchedBinding == nullptr || (watchedBinding->mFlags & 0x8000) == 0) {
+    outSteady = true;
+    return kPoseWriteNone;
+  }
+
+  const SSlideStep stepped = NextSlideStep();
+  outSteady = std::memcmp(&stepped.mSpeed, &mCurrentSpeed, sizeof(float)) == 0 &&
+    std::memcmp(&stepped.mPosition, &mCurrentPosition, sizeof(Wm3::Vector3f)) == 0 && stepped.mSignal == mTriggered &&
+    (!stepped.mSignal || mWaitLinks.mNext == &mWaitLinks);
+
+  if (moho::ResolvePoseBone(mOwnerActor, watchedBinding->mBoneIndex) == nullptr) {
+    return kPoseWriteNone;
+  }
+  return mSpeed < 0.0f ? kPoseWriteOffsetNoInterp : kPoseWriteOffset;
 }
 
 /**
@@ -610,8 +659,10 @@ int moho::cfunc_CreateSliderL(
     LuaPlus::LuaState::Error(boneArg.m_state, "A valid bone is required");
   }
 
-  moho::CSlideManipulator* const manipulator =
-    new moho::CSlideManipulator(unit->SimulationRef, unit->AniActor, boneIndex);
+  moho::CSlideManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+    const moho::SUnitPartScope partScope(unit);
+    return new moho::CSlideManipulator(unit->SimulationRef, unit->AniActor, boneIndex);
+  }();
 
   if (argumentCount >= 7) {
     manipulator->SetWorldUnits(LuaPlus::LuaStackObject(state, 7).GetBoolean());
@@ -1050,7 +1101,7 @@ int moho::cfunc_CSlideManipulatorBeenDestroyedL(
  */
 gpg::RRef moho::CSlideManipulatorTypeInfo::NewRef()
 {
-  auto* const storage = static_cast<CSlideManipulator*>(::operator new(sizeof(CSlideManipulator), std::nothrow));
+  auto* const storage = static_cast<CSlideManipulator*>(SCFA_PART_SLAB_RAW_NEW(CSlideManipulator, std::nothrow));
   CSlideManipulator* object = nullptr;
   if (storage) {
     object = new (storage) CSlideManipulator();

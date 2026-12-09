@@ -1,5 +1,5 @@
 -- UI half of the range-ring A/B test (tools/scenarios/1p-ringgpu-*.yaml). Run with
--- FAF_GPU_PROFILE=<frames> in the environment, so the log carries each render pass's CPU and GPU
+-- SCFA_GPU_PROFILE=<frames> in the environment, so the log carries each render pass's CPU and GPU
 -- time, and ring-gpu\capture.ps1 alongside for the screenshots.
 --
 -- Pauses the game once both packs are up, then for every scene (camera, overlay, selection) runs

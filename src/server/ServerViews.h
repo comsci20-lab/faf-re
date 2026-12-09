@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -11,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "remote/ViewLanes.h"
@@ -36,7 +39,7 @@ namespace moho
 // every record they'd hold, against nothing, and its army and grid lanes are whole too (plan WP14.1). The
 // Lua lane can't be: what the UI built from earlier beats' `Sync` needs the client's resync (WP6.8).
 
-namespace faf::server
+namespace scfa::server
 {
   class CServerNet;
   class CEffectOpRecorder;
@@ -138,6 +141,17 @@ namespace faf::server
     }
     /** What the views have been made of so far, for the console. */
     [[nodiscard]] std::string LaneReport() const;
+    /**
+     * Issue #190, from any thread: player `uid`'s view gets the game's score history at the next beat's sync
+     * (`CSyncRouter::SendScoreHistory`), for the score screen of a player the server is about to let go.
+     */
+    void SendScoreHistory(std::int32_t uid);
+    /**
+     * Issue #538, from any thread: the next beat's `Sync` ends the game for every player
+     * (`CSyncRouter::RequestGameEnd`: `GameResult` with these `{army, result}` pairs, armies from 1, and `GameEnded`).
+     * False without Lua routing, when no request reaches the players.
+     */
+    [[nodiscard]] bool EndGame(std::vector<std::pair<std::int32_t, std::string>> results);
 
   protected:
     /** Last beat's views are over, so the id maps are quiet: the players' commands go in, and whoever left loses their
@@ -164,6 +178,10 @@ namespace faf::server
     CServerNet& mNet;
     std::map<std::size_t, std::int32_t> mPlayers;
     std::vector<std::size_t> mLuaResyncs; // plan WP14.1: returning players' views, for the next `OnLuaRouterBeat`
+    std::mutex mScoreLock;
+    std::vector<std::int32_t> mScoreHistories; // issue #190: players owed the score history (`SendScoreHistory`)
+    // Issue #538, under mScoreLock: the game's end for the next `OnLuaRouterBeat` (`EndGame`).
+    std::optional<std::vector<std::pair<std::int32_t, std::string>>> mGameEnd;
     std::uint32_t mViewMask = 0u;
     std::uint64_t mFailures = 0;
     std::atomic<std::uint64_t> mFrameBytes{0};
@@ -233,4 +251,4 @@ namespace faf::server
     bool mInstalled = false;
     bool mObserverViews = false;
   };
-} // namespace faf::server
+} // namespace scfa::server

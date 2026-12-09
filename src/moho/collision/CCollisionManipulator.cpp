@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CCollisionManipulator.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 
@@ -641,6 +643,98 @@ namespace moho
     return AddWatchBone(boneIndex);
   }
 
+  namespace
+  {
+    /**
+     * 0x00637D17..0x00637D8B of `ManipulatorUpdate`: a watch bone at `bonePos` is below the surface (the larger
+     * of terrain and water at its x/z). Its own function (engine refactor) so that `EvaluatePoseStep` tests the
+     * same instructions.
+     */
+    [[nodiscard]] bool IsBelowTerrainSurface(
+      const Sim* const sim,
+      const Wm3::Vector3f& bonePos
+    )
+    {
+      const float surfaceY = SampleTerrainSurfaceY(sim, bonePos);
+      return surfaceY > bonePos.y;
+    }
+
+    /**
+     * 0x00637E6A..0x00637EF8 of `ManipulatorUpdate`: `bonePos` in the owner's local frame, `(bone - unitPos)`
+     * rotated by the conjugate of the unit orientation (`-0.0f - lane` at 0xE4F748) through `MultQuadVec`
+     * (0x00452D40). Its own function (engine refactor), shared with `EvaluatePoseStep`.
+     */
+    [[nodiscard]] Wm3::Vector3f OwnerLocalBonePosition(
+      Unit* const ownerUnit,
+      const Wm3::Vector3f& bonePos
+    )
+    {
+      const VTransform& ownerTransform = ownerUnit->GetTransform();
+      const Wm3::Vector3f offset{
+        bonePos.x - ownerTransform.pos_.x,
+        bonePos.y - ownerTransform.pos_.y,
+        bonePos.z - ownerTransform.pos_.z,
+      };
+      const Wm3::Quaternionf inverseOrient = ConjugateQuat(ownerTransform.orient_);
+      Wm3::Vector3f localPos{};
+      MultQuadVec(&localPos, &offset, &inverseOrient);
+      return localPos;
+    }
+  } // namespace
+
+  /**
+   * Engine addition (sim_PoseSteadySkip), not in the binary. The update (0x00637C90) writes no bone; it reads
+   * each active watch bone's composite position and changes that bone's notified flag, with a script call, when the
+   * bone crosses the surface (terrain check, 0x00637D17..0x00637E5C) or the 0.1 line in the owner's frame
+   * (0x00637E6A..0x00637F7A). When the actor's step is otherwise steady, the bones reach this manipulator as they
+   * did in its last update, so each is where that update saw it (`mSteadyBonePos`). Steady when, from those
+   * positions, the surface and the owner's transform as they are now, no flag would change (so no script runs).
+   * With callbacks off or no owner the update returns before reading anything.
+   */
+  std::uint8_t CCollisionManipulator::EvaluatePoseStep(
+    bool& outSteady
+  ) const
+  {
+    outSteady = false;
+    if (!mCollisionCallbacksEnabled || !mOwnerUnit) {
+      outSteady = true;
+      return kPoseWriteNone;
+    }
+#if SCFA_ARCH_64BIT
+    const auto watchCount = static_cast<std::uint32_t>(mWatchBones.end() - mWatchBones.begin());
+    if (!mSteadyValid || watchCount != mSteadyWatchCount) {
+      return kPoseWriteNone;
+    }
+    const CAniPose* const pose = mOwnerActor->mPose.get();
+    std::uint32_t slot = 0u;
+    for (const auto* watchBone = mWatchBones.begin(); watchBone != mWatchBones.end(); ++watchBone, ++slot) {
+      const auto flags = static_cast<std::uint32_t>(watchBone->mFlags);
+      if (
+        (flags & kWatchBoneActiveMask) == 0u || static_cast<std::uint32_t>(watchBone->mBoneIndex) >= pose->mBones.size()
+      ) {
+        continue;
+      }
+      if ((mSteadyBoneMask & (1u << slot)) == 0u) {
+        return kPoseWriteNone; // the last update did not test this bone
+      }
+      const Wm3::Vector3f& bonePos = mSteadyBonePos[slot];
+      if (mTerrainCollisionCheckEnabled) {
+        const bool below = IsBelowTerrainSurface(mOwnerSim, bonePos);
+        if (below != ((flags & kTerrainCollisionNotifiedMask) != 0u)) {
+          return kPoseWriteNone;
+        }
+        continue;
+      }
+      const Wm3::Vector3f localPos = OwnerLocalBonePosition(mOwnerUnit, bonePos);
+      if ((kAnimCollisionLocalHeight > localPos.y) != ((flags & kAnimCollisionNotifiedMask) != 0u)) {
+        return kPoseWriteNone;
+      }
+    }
+    outSteady = true;
+#endif
+    return kPoseWriteNone;
+  }
+
   /**
    * Address: 0x00637C90 (FUN_00637C90)
    *
@@ -653,6 +747,9 @@ namespace moho
    */
   bool CCollisionManipulator::ManipulatorUpdate()
   {
+#if SCFA_ARCH_64BIT
+    mSteadyValid = false; // engine addition (sim_PoseSteadySkip)
+#endif
     if (!mCollisionCallbacksEnabled || !mOwnerUnit) {
       return false;
     }
@@ -669,7 +766,18 @@ namespace moho
 
     // The flags are written straight back to the binding at the same points as
     // the binary, since a callback may itself touch the watch-bone flags.
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSteadySkip): the positions tested, by watch slot (a counter, not the cursor's
+    // offset: a script may grow the watch list), and whether a script ran.
+    const auto watchCount = static_cast<std::uint32_t>(mWatchBones.end() - mWatchBones.begin());
+    std::uint32_t steadySlot = 0u;
+    std::uint32_t steadyMask = 0u;
+    bool steadyRecordable = watchCount <= kSteadyBoneSlots;
+#endif
     for (auto* watchBone = mWatchBones.begin(); watchBone != mWatchBones.end(); ++watchBone) {
+#if SCFA_ARCH_64BIT
+      const std::uint32_t slot = steadySlot++;
+#endif
       if ((static_cast<std::uint32_t>(watchBone->mFlags) & kWatchBoneActiveMask) == 0u) {
         continue;
       }
@@ -681,13 +789,18 @@ namespace moho
         continue;
       }
       const CAniPoseBone& poseBone = pose->mBones[static_cast<std::size_t>(boneIndex)];
+      const Wm3::Vector3f bonePos = poseBone.GetCompositeTransform().pos_;
+#if SCFA_ARCH_64BIT
+      if (slot < kSteadyBoneSlots) {
+        mSteadyBonePos[slot] = bonePos;
+        steadyMask |= 1u << slot;
+      }
+#endif
 
       if (mTerrainCollisionCheckEnabled) {
         // 0x00637D17..0x00637D8D: world bone position against max(terrain,
         // water) at its x/z; `below` is `surface > bone.y`.
-        const Wm3::Vector3f bonePos = poseBone.GetCompositeTransform().pos_;
-        const float surfaceY = SampleTerrainSurfaceY(mOwnerSim, bonePos);
-        const bool below = surfaceY > bonePos.y;
+        const bool below = IsBelowTerrainSurface(mOwnerSim, bonePos);
 
         const std::uint32_t flags = static_cast<std::uint32_t>(watchBone->mFlags);
         if ((flags & kTerrainCollisionNotifiedMask) != 0u) {
@@ -696,31 +809,29 @@ namespace moho
           }
           // 0x00637DA2..0x00637DF4: clear first, then fire with the world position.
           watchBone->mFlags = static_cast<int>(flags & ~kTerrainCollisionNotifiedMask);
+#if SCFA_ARCH_64BIT
+          steadyRecordable = false;
+#endif
           DispatchOwnerScriptCallback(mOwnerUnit, "OnNotAnimTerrainCollision", lookupBoneName(boneIndex), bonePos);
         } else if (below) {
           // 0x00637E0A..0x00637E5C: set first, then fire with the world position.
           watchBone->mFlags = static_cast<int>(flags | kTerrainCollisionNotifiedMask);
+#if SCFA_ARCH_64BIT
+          steadyRecordable = false;
+#endif
           DispatchOwnerScriptCallback(mOwnerUnit, "OnAnimTerrainCollision", lookupBoneName(boneIndex), bonePos);
         }
         continue;
       }
 
-      // 0x00637E6A..0x00637EF8: bone position in the unit's local frame --
-      // `(bone - unitPos)` rotated by the conjugate of the unit orientation
-      // (`-0.0f - lane` at 0xE4F748) through `MultQuadVec` (0x00452D40).
-      const VTransform& ownerTransform = mOwnerUnit->GetTransform();
-      const Wm3::Vector3f& bonePos = poseBone.GetCompositeTransform().pos_;
-      const Wm3::Vector3f offset{
-        bonePos.x - ownerTransform.pos_.x,
-        bonePos.y - ownerTransform.pos_.y,
-        bonePos.z - ownerTransform.pos_.z,
-      };
-      const Wm3::Quaternionf inverseOrient = ConjugateQuat(ownerTransform.orient_);
-      Wm3::Vector3f localPos{};
-      MultQuadVec(&localPos, &offset, &inverseOrient);
+      // 0x00637E6A..0x00637EF8: bone position in the unit's local frame.
+      const Wm3::Vector3f localPos = OwnerLocalBonePosition(mOwnerUnit, bonePos);
 
       if (kAnimCollisionLocalHeight > localPos.y) {
         if ((static_cast<std::uint32_t>(watchBone->mFlags) & kAnimCollisionNotifiedMask) == 0u) {
+#if SCFA_ARCH_64BIT
+          steadyRecordable = false;
+#endif
           // 0x00637F16..0x00637F64: fire with the local position, then set the bit.
           DispatchOwnerScriptCallback(mOwnerUnit, "OnAnimCollision", lookupBoneName(boneIndex), localPos);
           watchBone->mFlags =
@@ -732,6 +843,12 @@ namespace moho
           static_cast<int>(static_cast<std::uint32_t>(watchBone->mFlags) & ~kAnimCollisionNotifiedMask);
       }
     }
+
+#if SCFA_ARCH_64BIT
+    mSteadyBoneMask = steadyMask;
+    mSteadyWatchCount = watchCount;
+    mSteadyValid = steadyRecordable;
+#endif
 
     // The binary leaves no meaningful return value; the caller discards it.
     return false;

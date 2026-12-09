@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -13,7 +15,7 @@ namespace moho
    *
    * The chain is typed by `WeakPtrNode`, the data half every `WeakPtr<T>`
    * shares, and the slot by `WeakObject*` (type-safe node/owner typing after
-   * 4z0t's `Refaf::WeakObject`, FA-Binary-Patches). Unlike his CRTP
+   * 4z0t's `Rescfa::WeakObject`, FA-Binary-Patches). Unlike his CRTP
    * `WeakObject<T>`, this stays one non-template class: nodes hold the address
    * of a `WeakObject` sub-object, so a derived type references itself through
    * a base's head (`WeakPtr<Unit>` and `WeakPtr<IUnit>` share `IUnit`'s), and

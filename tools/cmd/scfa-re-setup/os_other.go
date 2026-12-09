@@ -12,9 +12,12 @@ func newSystem(o options) (*system, error) {
 func platformChecks(s *system) []check            { return nil }
 func writeHint(s *system) []string                { return nil }
 func steamRoots() []string                        { return nil }
+func findFAInGOG() string                         { return "" }
+func documentsFolder() string                     { return "" }
+func openBrowser(page string)                     {}
 func freeBytes(dir string) (uint64, error)        { return 0, errors.New("unsupported") }
 func engineRunning(exe string) (bool, error)      { return false, nil }
 func createShortcuts(s *system) ([]string, error) { return nil, errors.New("unsupported") }
-func afterInstall(s *system)                      {}
+func afterInstall(s *system, shortcut bool)       {}
 func pauseIfOwnConsole()                          {}
 func waitForProcess(pid int)                      {}

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The server's view audit (remote/ViewAudit.h, `srv_ViewAudit`): what it counts as an incident in a view's Lua `Sync`,
 // command-records lane and army lane, on hand-made lanes.
 
@@ -13,10 +15,10 @@
 
 namespace
 {
-  using faf::remote::CViewAudit;
-  using faf::remote::EViewAuditIncident;
-  using faf::remote::SAuditEntity;
-  using faf::remote::SViewAuditLuaFacts;
+  using scfa::remote::CViewAudit;
+  using scfa::remote::EViewAuditIncident;
+  using scfa::remote::SAuditEntity;
+  using scfa::remote::SViewAuditLuaFacts;
 
   /** `LuaObject::ToByteStream`'s encoding, by hand. */
   class CTable
@@ -151,14 +153,14 @@ TEST(
 {
   CViewAudit audit;
   CTable sync;
-  sync.Begin().String("NoSuchKeyInAnyPolicy").Bool(true).String("EnhanceMessage").Bool(true).End();
+  sync.Begin().String("NoSuchKeyInAnyPolicy").Bool(true).String("RecallRequest").Bool(true).End();
   audit.CheckLuaPayload(10u, 0u, 0, sync.Bytes(), Facts());
   EXPECT_EQ(audit.Incidents(EViewAuditIncident::UnroutedKey), 1u);
   EXPECT_EQ(audit.Incidents(EViewAuditIncident::ObserversKey), 1u);
 
   // Written under the view's own focus, an observers' key is that player's (the fan-out writes it per player).
   CViewAudit focused;
-  focused.CheckLuaPayload(10u, 0u, 0, sync.Bytes(), Facts({"EnhanceMessage"}));
+  focused.CheckLuaPayload(10u, 0u, 0, sync.Bytes(), Facts({"RecallRequest"}));
   EXPECT_EQ(focused.Incidents(EViewAuditIncident::ObserversKey), 0u);
 
   // The router's own count of writes it had no route for.
@@ -319,7 +321,7 @@ TEST(
   CommandRecordsNameHeldEntitiesOnly
 )
 {
-  namespace wire = faf::remote::wire;
+  namespace wire = scfa::remote::wire;
   wire::SCommandLane lane;
   wire::SCommandUpdate update;
   update.id = 0x0000002Au;
@@ -352,7 +354,7 @@ TEST(
   OtherArmiesFocusOnlyFieldsAreZero
 )
 {
-  std::vector<faf::remote::wire::SArmyRecord> records(3);
+  std::vector<scfa::remote::wire::SArmyRecord> records(3);
   records[0].economy[0] = 500.0f; // the view's own
   records[0].useWholeMap = 1u;
   CViewAudit clean;

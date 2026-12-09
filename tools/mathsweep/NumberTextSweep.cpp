@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.17): Lua's number text on every float, hashed per
 // block of 2^20 inputs, to diff between C libraries.
 //
@@ -6,13 +8,13 @@
 //   format <block> <hash of the formatted strings>
 //   parse  <block> <hash of (float)strtod(formatted)>
 // Usage: NumberTextSweep [first-block last-block]; build like MathSweep.cpp. Built with
-// -DFAF_ENGINE_NUMBER_TEXT -I src it runs the engine's lua/LuaNumberText.h instead of the C
+// -DSCFA_ENGINE_NUMBER_TEXT -I src it runs the engine's lua/LuaNumberText.h instead of the C
 // library calls (on Windows the two are the same).
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#if defined(FAF_ENGINE_NUMBER_TEXT)
+#if defined(SCFA_ENGINE_NUMBER_TEXT)
 #include "lua/LuaNumberText.h"
 #define FORMAT_NUMBER(out, size, form, value) lua::FormatNumberLikeWindowsCrt(out, form, value)
 #define PARSE_NUMBER(text, end) lua::ParseNumberLikeWindowsCrt(text, end)

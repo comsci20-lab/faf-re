@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -8,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** One terrain layer texture the game data has. */
   struct LayerTexture
@@ -81,4 +83,4 @@ namespace faf::editor
 
   /** "grass001" from ".../grass001_albedo.dds"; "(empty)" for none. */
   std::string LayerTextureName(const std::string& path);
-} // namespace faf::editor
+} // namespace scfa::editor

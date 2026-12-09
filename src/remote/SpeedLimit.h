@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -18,7 +20,7 @@
 // server's view, so it times that the same way and sends the step to the server (`ESeatMessage::SpeedLimit`), which
 // runs at the slowest playing seat's limit.
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** The speed steps the game-speed controls reach (`WLD_DecreaseSimRate` stops at -10, `WLD_IncreaseSimRate` at 50).
    */
@@ -147,4 +149,4 @@ namespace faf::remote
     }
     return static_cast<int>(shifted) + kMinSpeedLimit;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

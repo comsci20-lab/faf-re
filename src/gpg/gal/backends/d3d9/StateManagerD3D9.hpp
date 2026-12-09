@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -262,27 +264,27 @@ namespace gpg::gal
 
   struct StateManagerD3D9LayoutVerifier
   {
-    FAF_LAYOUT_ASSERT(offsetof(StateManagerD3D9, device_) == 0x08, "StateManagerD3D9::device_ offset must be 0x08");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(offsetof(StateManagerD3D9, device_) == 0x08, "StateManagerD3D9::device_ offset must be 0x08");
+    SCFA_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, renderStateCache_) == 0x0C,
       "StateManagerD3D9::renderStateCache_ offset must be 0x0C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, samplerStateCache_) == 0x1C,
       "StateManagerD3D9::samplerStateCache_ offset must be 0x1C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, textureStageStateCache_) == 0x11C,
       "StateManagerD3D9::textureStageStateCache_ offset must be 0x11C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, activeVertexShader_) == 0x19C,
       "StateManagerD3D9::activeVertexShader_ offset must be 0x19C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StateManagerD3D9, activeFvf_) == 0x1A4,
       "StateManagerD3D9::activeFvf_ offset must be 0x1A4"
     );
-    FAF_LAYOUT_ASSERT(sizeof(StateManagerD3D9) == 0x1A8, "StateManagerD3D9 size must be 0x1A8");
+    SCFA_LAYOUT_ASSERT(sizeof(StateManagerD3D9) == 0x1A8, "StateManagerD3D9 size must be 0x1A8");
   };
 } // namespace gpg::gal

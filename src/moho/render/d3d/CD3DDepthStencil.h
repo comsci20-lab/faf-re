@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -100,19 +102,19 @@ namespace moho
     SurfaceHandle mSurface;                            // +0x24
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CD3DDepthStencil::SurfaceHandle) == 0x08,
     "CD3DDepthStencil::SurfaceHandle size must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDepthStencil, mLink) == 0x04, "CD3DDepthStencil::mLink offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDepthStencil, mLink) == 0x04, "CD3DDepthStencil::mLink offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDepthStencil, mOwnerDevice) == 0x0C,
     "CD3DDepthStencil::mOwnerDevice offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDepthStencil, mDepthContext) == 0x10,
     "CD3DDepthStencil::mDepthContext offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDepthStencil, mSurface) == 0x24, "CD3DDepthStencil::mSurface offset must be 0x24");
-  FAF_LAYOUT_ASSERT(sizeof(CD3DDepthStencil) == 0x2C, "CD3DDepthStencil size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDepthStencil, mSurface) == 0x24, "CD3DDepthStencil::mSurface offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DDepthStencil) == 0x2C, "CD3DDepthStencil size must be 0x2C");
 } // namespace moho

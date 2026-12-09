@@ -1,6 +1,6 @@
-"""Turns a probe run's P lines into faf_math_dump --values lines.
+"""Turns a probe run's P lines into scfa_math_dump --values lines.
 
-faf_math_dump checks our functions against retail on "name iteration inputs ->
+scfa_math_dump checks our functions against retail on "name iteration inputs ->
 outputs" lines, but only for rows whose inputs are all plain values (a row on
 engine objects builds its objects from generated inputs, which a recorded
 pointer cannot replace). kRows names those rows and says how a P line's words
@@ -8,7 +8,7 @@ become the row's. Faulting variants are dropped, identical inputs are written
 once, and NaN outputs are canonical, as --values expects.
 
 usage: probe_values.py <probe_out.txt> <values.txt>
-       faf_math_dump --values values.txt
+       scfa_math_dump --values values.txt
 """
 import struct
 import sys

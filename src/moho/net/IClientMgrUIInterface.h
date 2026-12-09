@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -111,7 +113,7 @@ namespace moho
    *
    * The game's user-interface side of the client manager: posts disconnect
    * notices, chat and game-speed changes to the main thread and forwards
-   * bottleneck reports to GPGNet. `func_DoPreload` installs the one instance,
+   * bottleneck reports to launcher link. `func_DoPreload` installs the one instance,
    * `sCWldUiInterface`, on the session's client manager.
    */
   class CWldUiInterface final : public IClientMgrUIInterface

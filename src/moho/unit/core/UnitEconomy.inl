@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Unit.cpp, included there: consumption, production and weak references.
 
 /**
@@ -169,6 +171,9 @@ void Unit::RefreshSyncBlock(
 )
 {
   if (NeedSyncGameData) {
+#if SCFA_ARCH_64BIT
+    NoteSyncColdChanged(); // sim_SyncUnitDelta: ids, silo counts and weapon infos are rewritten
+#endif
     SSTIUnitVariableData& varDat = VarDat();
 
     varDat.mCreator = WeakRefEntityId<Unit>(CreatorRef);
@@ -241,7 +246,11 @@ void Unit::RefreshSyncBlock(
     NeedSyncGameData = false;
   }
 
+#if SCFA_ARCH_64BIT
+  if (!HoldsClientPoseHandles()) { // engine addition (sim_PoseLaneMirror): the unit's copy, not the actor's line
+#else
   if (!POSE_HoldClientHandles(*AniActor)) {
+#endif
     if (VarDat().mSharedPose.get() != nullptr || VarDat().mPriorSharedPose.get() != nullptr) {
       std::shared_ptr<CAniPose> none;
       std::shared_ptr<CAniPose> nonePrior;

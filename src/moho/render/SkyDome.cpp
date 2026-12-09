@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/SkyDome.h"
 #include <algorithm>
 #include <array>
@@ -40,7 +42,7 @@ namespace
     float v;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SkyDomeVertex) == 0x14, "SkyDomeVertex size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(SkyDomeVertex) == 0x14, "SkyDomeVertex size must be 0x14");
 
   [[maybe_unused]] constexpr float kHalfPi = 1.5707964f;
   constexpr float kTwoPi = 6.2831855f;
@@ -76,7 +78,7 @@ namespace
     0.98741001f,  0.0026400001f, 0.0011f,     0.30000001f, -0.59482002f,  -0.80386001f,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(kSkyDomeCirrusRuntimeTable) == 0x50, "SkyDome cirrus runtime table must be 0x50 bytes");
+  SCFA_LAYOUT_ASSERT(sizeof(kSkyDomeCirrusRuntimeTable) == 0x50, "SkyDome cirrus runtime table must be 0x50 bytes");
 
 } // namespace
 

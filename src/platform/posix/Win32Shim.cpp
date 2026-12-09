@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.5): POSIX implementations of the Win32 and MSVC
 // CRT calls declared in platform/posix/win32/Windows.h, for the Linux build. Windows builds do
 // not compile this file.
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 
 #include "platform/posix/win32/Windows.h"
 #include "platform/posix/win32/io.h"
@@ -51,7 +53,7 @@ namespace
 {
   // A file's times as Windows names them. macOS records when a file was created (its birth time);
   // Linux's stat has no such field, and the inode change time stands in for it.
-#if FAFRE_PLATFORM_MACOS // struct stat's st_*timespec fields and st_birthtimespec
+#if SCFA_PLATFORM_MACOS // struct stat's st_*timespec fields and st_birthtimespec
   [[nodiscard]] const timespec& StatCreationTime(
     const struct stat& status
   ) noexcept
@@ -1414,7 +1416,8 @@ void SetLastError(
   tLastError = error;
 }
 
-/// A kernel CPU list such as "0-7,16-23" from a sysfs file; CPUs above 63 are left out, and an unreadable file is 0.
+/// The process's CPU set, and as the system mask every online CPU (Linux reads the list at the first call) plus that
+/// set; CPUs above 63 are left out.
 BOOL GetProcessAffinityMask(
   HANDLE,
   DWORD_PTR* const processMask,
@@ -2085,7 +2088,7 @@ BOOL CreateDirectoryA(
   return TRUE;
 }
 
-void FAF_SetPathSpellingTrace(
+void SCFA_SetPathSpellingTrace(
   std::FILE* const file
 )
 {
@@ -2309,7 +2312,7 @@ HRESULT SHGetFolderPathW(
   const int kind = folder & ~CSIDL_FLAG_CREATE;
   std::string resolved;
   switch (kind) {
-#if FAFRE_PLATFORM_MACOS // ~/Library/Application Support: macOS has no XDG folders
+#if SCFA_PLATFORM_MACOS // ~/Library/Application Support: macOS has no XDG folders
   case CSIDL_LOCAL_APPDATA:
   case CSIDL_APPDATA:
     // Both of Windows' application data folders are the one macOS has; the caches go to
@@ -3068,7 +3071,7 @@ unsigned int _controlfp(
   // Windows x64: the rounding and exception-mask fields apply to the x87 control word and to
   // MXCSR; the precision field is not supported (ignored). Only the rounding field is mapped; the
   // engine passes _MCW_PC only, which is ignored as on x64.
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
   std::uint16_t x87 = 0;
   __asm__ volatile("fnstcw %0" : "=m"(x87));
   std::uint32_t mxcsr = platform::ReadMxcsr();
@@ -3646,4 +3649,4 @@ namespace
   }
 } // namespace
 
-#endif // !FAFRE_PLATFORM_WINDOWS
+#endif // !SCFA_PLATFORM_WINDOWS

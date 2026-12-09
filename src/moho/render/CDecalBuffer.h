@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "legacy/containers/Map.h"
@@ -34,7 +36,7 @@ namespace moho
    */
   using CDecalBucketSet = fa::set<CDecalHandle*>;
   using CDecalStartTickMapStorage = fa::map<std::uint32_t, CDecalBucketSet>;
-  FAF_LAYOUT_ASSERT(sizeof(CDecalStartTickMapStorage) == 0x0C, "CDecalStartTickMapStorage size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CDecalStartTickMapStorage) == 0x0C, "CDecalStartTickMapStorage size must be 0x0C");
 
   class CDecalBuffer
   {
@@ -172,29 +174,43 @@ namespace moho
     fa::vector<SDecalInfo> mVisibleDecals;           // +0x0CCC
     fa::vector<std::uint32_t> mPendingHideObjectIds; // +0x0CDC
     std::uint32_t mPendingHideObjectIdsAux;          // +0x0CEC
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_DecalSettledSkip): the decals `CleanupTick` still visits, in handle-list order. A decal
+    /// leaves it once its flags hold every bit a visit could set (`mSettledMask`) and its focus state is what a visit
+    /// would leave; then a visit changes nothing until the alliances, the army list or the focus army change, which
+    /// puts every decal back (`mActiveValid`).
+    CDecalActiveList mActiveHead;
+    std::uint32_t mSettledMask = 0;
+    std::int32_t mSettledFocus = -2;
+    std::size_t mSettledArmies = 0;
+    bool mActiveValid = false;
+#endif
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CDecalBuffer, mSim) == 0x0000, "CDecalBuffer::mSim offset must be 0x0000");
-  FAF_LAYOUT_ASSERT(offsetof(CDecalBuffer, mPool) == 0x0008, "CDecalBuffer::mPool offset must be 0x0008");
-  FAF_LAYOUT_ASSERT(
+  /// Engine addition: see `CDecalBuffer::mActiveHead` (64-bit).
+  extern bool sim_DecalSettledSkip;
+
+  SCFA_LAYOUT_ASSERT(offsetof(CDecalBuffer, mSim) == 0x0000, "CDecalBuffer::mSim offset must be 0x0000");
+  SCFA_LAYOUT_ASSERT(offsetof(CDecalBuffer, mPool) == 0x0008, "CDecalBuffer::mPool offset must be 0x0008");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mHandleListHead) == 0x0CB8,
     "CDecalBuffer::mHandleListHead offset must be 0x0CB8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mStartTickBuckets) == 0x0CC0,
     "CDecalBuffer::mStartTickBuckets offset must be 0x0CC0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mVisibleDecals) == 0x0CCC,
     "CDecalBuffer::mVisibleDecals offset must be 0x0CCC"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mPendingHideObjectIds) == 0x0CDC,
     "CDecalBuffer::mPendingHideObjectIds offset must be 0x0CDC"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CDecalBuffer, mPendingHideObjectIdsAux) == 0x0CEC,
     "CDecalBuffer::mPendingHideObjectIdsAux offset must be 0x0CEC"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CDecalBuffer) == 0xCF0, "CDecalBuffer size must be 0xCF0");
+  SCFA_LAYOUT_ASSERT(sizeof(CDecalBuffer) == 0xCF0, "CDecalBuffer size must be 0xCF0");
 } // namespace moho

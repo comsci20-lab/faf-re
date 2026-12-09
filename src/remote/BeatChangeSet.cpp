@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/BeatChangeSet.h"
 
 #include <algorithm>
@@ -9,7 +11,7 @@
 
 // Engine addition, server mode: see BeatChangeSet.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   void CBeatChangeSet::OnEntityWillSync(
     moho::Entity& entity
@@ -62,4 +64,4 @@ namespace faf::remote
     mBeat = sim.mCurBeat;
     OnBeatChanges(sim, packet);
   }
-} // namespace faf::remote
+} // namespace scfa::remote

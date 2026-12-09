@@ -1,5 +1,5 @@
 -- In-game test of the dynamic lights (docs/DYNAMIC_LIGHTS.md, "In-game tests"). Not part of the engine: copy this file to
--- <exe folder>/fafengine/lua/test/dynlights_test.lua; the hook tests/lights/ingame/hooks/simInit.lua (appended to <exe folder>/fafengine/lua/simInit.lua) runs it in the sim after the session began.
+-- <exe folder>/scfa/lua/test/dynlights_test.lua; the hook tests/lights/ingame/hooks/simInit.lua (appended to <exe folder>/scfa/lua/simInit.lua) runs it in the sim after the session began.
 --
 -- A fixed scene around the first army's commander. Every phase is bracketed by quiet time (no light of the script) so a frame of the phase can
 -- be compared with a frame of the quiet time before or after it (analyze.py): the camera stands still after the commander has landed.
@@ -14,7 +14,7 @@
 --   t = 96 s   F  forty static lights on a grid (the old limit was 16 on units / 28 on terrain), until t = 108 s
 --   t = 112 s     done
 
-local Light = import('/fafengine/lua/dynlights/light.lua')
+local Light = import('/scfa/lua/dynlights/light.lua')
 local Entity = import('/lua/sim/entity.lua').Entity
 
 local function Say(text)

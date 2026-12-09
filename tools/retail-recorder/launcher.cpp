@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // recorder.exe <out.txt> <timeout-seconds> <game-log-or-"-"> <exe> [args...]
 //
 // Starts the game minimized, loads recorder.dll (next to this exe) into it
 // once its window is idle (before the replay's sim starts), and waits until
 // it exits, the timeout passes, or the game log shows the parity hook's
 // "over=true" heartbeat; then ends it (the last unflushed lines are lost, and a
-// cut-off last line reads as BAD in faf_math_dump --values). The DLL writes its lines to <out.txt>
+// cut-off last line reads as BAD in scfa_math_dump --values). The DLL writes its lines to <out.txt>
 // (RETAIL_RECORDER_OUT). Exit code: the game's, or 124 on a timeout.
 #include <windows.h>
 

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -50,8 +52,8 @@ namespace moho
    */
   using SkyDomeDecalUploadList = fa::list<SkyDomeDecalVertices>;
 
-  FAF_LAYOUT_ASSERT(sizeof(SkyDomeDecalVertices) == 0x28, "SkyDomeDecalVertices size must be 0x28");
-  FAF_LAYOUT_ASSERT(sizeof(SkyDomeDecalUploadList) == 0x0C, "SkyDomeDecalUploadList size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SkyDomeDecalVertices) == 0x28, "SkyDomeDecalVertices size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(SkyDomeDecalUploadList) == 0x0C, "SkyDomeDecalUploadList size must be 0x0C");
 
   /**
    * VFTABLE: 0x00E422A0
@@ -80,7 +82,7 @@ namespace moho
       std::uint8_t mPayload[0x3C]; // +0x00
     };
 
-    FAF_LAYOUT_ASSERT(sizeof(CumulusVertex) == 0x3C, "SkyDome::CumulusVertex size must be 0x3C");
+    SCFA_LAYOUT_ASSERT(sizeof(CumulusVertex) == 0x3C, "SkyDome::CumulusVertex size must be 0x3C");
 
     /**
      * Address: 0x008149E0 (FUN_008149E0, ??0SkyDome@Moho@@QAE@XZ)
@@ -420,23 +422,23 @@ namespace moho
     std::shared_ptr<gpg::gal::Texture> mCloudsTexture;        // +0x21C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mDomeOrigin) == 0x20, "SkyDome::mDomeOrigin offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mDomeShapeParams) == 0x2C, "SkyDome::mDomeShapeParams offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mWidth) == 0x38, "SkyDome::mWidth offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mHeight) == 0x3C, "SkyDome::mHeight offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonSize) == 0x40, "SkyDome::mHorizonSize offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonColor) == 0x44, "SkyDome::mHorizonColor offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mSkyColor) == 0x50, "SkyDome::mSkyColor offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonLookupPath) == 0x5C, "SkyDome::mHorizonLookupPath offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonBlend) == 0x78, "SkyDome::mHorizonBlend offset must be 0x78");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mCirrusTexPath) == 0x124, "SkyDome::mCirrusTexPath offset must be 0x124");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mDomeVertexCount) == 0x190, "SkyDome::mDomeVertexCount offset must be 0x190");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mDomeFormat) == 0x198, "SkyDome::mDomeFormat offset must be 0x198");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mNeedsRebuild) == 0x1C8, "SkyDome::mNeedsRebuild offset must be 0x1C8");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mCirrusTex) == 0x214, "SkyDome::mCirrusTex offset must be 0x214");
-  FAF_LAYOUT_ASSERT(offsetof(SkyDome, mCloudsTexture) == 0x21C, "SkyDome::mCloudsTexture offset must be 0x21C");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mDomeOrigin) == 0x20, "SkyDome::mDomeOrigin offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mDomeShapeParams) == 0x2C, "SkyDome::mDomeShapeParams offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mWidth) == 0x38, "SkyDome::mWidth offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mHeight) == 0x3C, "SkyDome::mHeight offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonSize) == 0x40, "SkyDome::mHorizonSize offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonColor) == 0x44, "SkyDome::mHorizonColor offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mSkyColor) == 0x50, "SkyDome::mSkyColor offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonLookupPath) == 0x5C, "SkyDome::mHorizonLookupPath offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mHorizonBlend) == 0x78, "SkyDome::mHorizonBlend offset must be 0x78");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mCirrusTexPath) == 0x124, "SkyDome::mCirrusTexPath offset must be 0x124");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mDomeVertexCount) == 0x190, "SkyDome::mDomeVertexCount offset must be 0x190");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mDomeFormat) == 0x198, "SkyDome::mDomeFormat offset must be 0x198");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mNeedsRebuild) == 0x1C8, "SkyDome::mNeedsRebuild offset must be 0x1C8");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mCirrusTex) == 0x214, "SkyDome::mCirrusTex offset must be 0x214");
+  SCFA_LAYOUT_ASSERT(offsetof(SkyDome, mCloudsTexture) == 0x21C, "SkyDome::mCloudsTexture offset must be 0x21C");
   // The members end at 0x224; the `CResourceWatcher` base's 8-aligned vector
   // rounds the class to 0x228 (`CWldTerrainRes` places the next member at
   // `mSkyDome + 0x228`).
-  FAF_LAYOUT_ASSERT(sizeof(SkyDome) == 0x228, "SkyDome size must be 0x228");
+  SCFA_LAYOUT_ASSERT(sizeof(SkyDome) == 0x228, "SkyDome size must be 0x228");
 } // namespace moho

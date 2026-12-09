@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: the Effects 11 side of the
 // Direct3D 11 gal backend (effects, techniques, variables).
 
 #include <algorithm>
+#include "platform/EnvNames.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -247,7 +250,7 @@ namespace gpg::gal
     }
     // Present when the effect uses the fixed-function vertex emulation
     // (EffectSourceD3D11.h).
-    ID3DX11EffectVariable* const viewportSize = mEffect->GetVariableByName("faf_ViewportSize");
+    ID3DX11EffectVariable* const viewportSize = mEffect->GetVariableByName("scfa_ViewportSize");
     if (viewportSize != nullptr && viewportSize->IsValid()) {
       mViewportSize = viewportSize->AsVector();
     }
@@ -278,8 +281,8 @@ namespace gpg::gal
     CheckHresult("EffectTechniqueD3D11.cpp", __LINE__, mTechnique->GetDesc(&desc));
     mBegun = true;
 
-    // Diagnostics: FAF_GAL_SKIP_TECHNIQUES=";A;B;" draws techniques A and B with no passes.
-    static const char* const skipped = std::getenv("FAF_GAL_SKIP_TECHNIQUES");
+    // Diagnostics: SCFA_GAL_SKIP_TECHNIQUES=";A;B;" draws techniques A and B with no passes.
+    static const char* const skipped = std::getenv(SCFA_ENV("GAL_SKIP_TECHNIQUES"));
     if (skipped != nullptr && std::strstr(skipped, (";" + std::string(mName.c_str()) + ";").c_str()) != nullptr) {
       return 0;
     }
@@ -293,7 +296,7 @@ namespace gpg::gal
     }
     Device::GetInstance()->EndTechnique();
     mBegun = false;
-    if (ActiveDevice().Tracing() && std::getenv("FAF_GAL_TRACE_DUMPS") != nullptr) {
+    if (ActiveDevice().Tracing() && std::getenv(SCFA_ENV("GAL_TRACE_DUMPS")) != nullptr) {
       ActiveDevice().DumpBoundTarget(mName.c_str());
     }
   }

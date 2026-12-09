@@ -33,7 +33,7 @@ internal static class Setup
     internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 16777216 };
     internal static string Prefs { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forged Alliance Forever", "client.prefs"); } }
     internal static string Work { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microchip", "faf-re-builder"); } }
-    // Your fork's branch: the engine and its fafengine Lua are built and installed together from it.
+    // Your fork's branch: the engine and its scfa Lua are built and installed together from it.
     internal const string SourceRepo = "comsci20-lab/faf-re";
     internal const string SourceBranch = "master";
     internal static readonly string[] Hooks = { "lobby.lua", "connectiontest.lua", "connectionscore.lua", "waitscores.lua" };
@@ -65,7 +65,7 @@ internal static class Setup
     {
         try
         {
-            if (!Directory.Exists(Path.Combine(path, "fafengine"))) return false;
+            if (!Directory.Exists(Path.Combine(path, "scfa"))) return false;
             using (var reader = new BinaryReader(File.OpenRead(Path.Combine(path, "main_x64.exe"))))
             {
                 if (reader.ReadUInt16() != 0x5a4d) return false;
@@ -159,7 +159,7 @@ internal static class Setup
         if (!IsEngine(target)) throw new IOException("Install faf-re first.");
         if (workers < 1 || workers > MaximumWorkers) throw new ArgumentOutOfRangeException("workers");
         var files = new Dictionary<string, byte[]>(); AddHooks(files, target);
-        string lobby = Path.Combine(target, "fafengine", "lua", "ui", "lobby", "lobby.lua");
+        string lobby = Path.Combine(target, "scfa", "lua", "ui", "lobby", "lobby.lua");
         files[lobby] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Resource("lobby.lua")).Replace("local microchipSimWorkers = nil", "local microchipSimWorkers = " + (enabled ? workers : 0)));
         files[Path.Combine(target, "microchip-threading.json")] = Encoding.UTF8.GetBytes(Json.Serialize(new { enabled = enabled, workers = workers, allCores = allCores }));
         AddAffinity(files, target, allCores);
@@ -184,17 +184,17 @@ internal static class Setup
     }
     internal static void AddHooks(Dictionary<string, byte[]> files, string target)
     {
-        foreach (string name in Hooks) files[Path.Combine(target, "fafengine", "lua", "ui", "lobby", name)] = Resource(name);
+        foreach (string name in Hooks) files[Path.Combine(target, "scfa", "lua", "ui", "lobby", name)] = Resource(name);
         if (File.Exists(Path.Combine(target, "microchip-threading.json")))
         {
             int[] saved = Threading(target);
-            string lobby = Path.Combine(target, "fafengine", "lua", "ui", "lobby", "lobby.lua");
+            string lobby = Path.Combine(target, "scfa", "lua", "ui", "lobby", "lobby.lua");
             files[lobby] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Resource("lobby.lua")).Replace("local microchipSimWorkers = nil", "local microchipSimWorkers = " + (saved[0] != 0 ? saved[1] : 0)));
         }
     }
     internal static bool LagTestInstalled(string target)
     {
-        return target != null && Hooks.All(name => File.Exists(Path.Combine(target, "fafengine", "lua", "ui", "lobby", name)));
+        return target != null && Hooks.All(name => File.Exists(Path.Combine(target, "scfa", "lua", "ui", "lobby", name)));
     }
     internal static bool LagTestCurrent(string target)
     {
@@ -204,7 +204,7 @@ internal static class Setup
     }
     internal static string InstallHooks(string target)
     {
-        if (!IsEngine(target)) throw new IOException("Choose the folder containing the existing faf-re main_x64.exe and fafengine directory.");
+        if (!IsEngine(target)) throw new IOException("Choose the folder containing the existing faf-re main_x64.exe and scfa directory.");
         var files = new Dictionary<string, byte[]>(); AddHooks(files, target);
         if (File.Exists(Path.Combine(target, "microchip-threading.json"))) AddAffinity(files, target, Threading(target)[2] != 0);
         return WriteFiles(target, files);
@@ -214,19 +214,19 @@ internal static class Setup
         root = Path.GetFullPath(root);
         string target = existingTarget ?? Path.Combine(root, "bin_x64"), original = Path.Combine(root, "bin");
         if (!File.Exists(Path.Combine(root, "fa_path.lua")) || !File.Exists(Path.Combine(original, "init_faf.lua"))) throw new IOException("Choose the FAF data folder containing fa_path.lua and bin. Launch a normal FAF game once first.");
-        if (!IsEngine(output)) throw new IOException("The build did not produce a valid x64 engine and its fafengine folder.");
+        if (!IsEngine(output)) throw new IOException("The build did not produce a valid x64 engine and its scfa folder.");
         var files = new Dictionary<string, byte[]>();
         foreach (string name in new[] { "main_x64.exe", "dxcompiler.dll", "dxil.dll" }) files.Add(Path.Combine(target, name), File.ReadAllBytes(Path.Combine(output, name)));
-        string engineHooks = Path.Combine(output, "fafengine");
+        string engineHooks = Path.Combine(output, "scfa");
         if (Directory.Exists(engineHooks))
             foreach (string source in Directory.GetFiles(engineHooks, "*", SearchOption.AllDirectories))
-                files.Add(Path.Combine(target, "fafengine", source.Substring(engineHooks.Length + 1)), File.ReadAllBytes(source));
-        // The build's own fafengine Lua (lobby, lag scores, options) matches its engine; only the
+                files.Add(Path.Combine(target, "scfa", source.Substring(engineHooks.Length + 1)), File.ReadAllBytes(source));
+        // The build's own scfa Lua (lobby, lag scores, options) matches its engine; only the
         // saved sim-worker choice is written into its lobby.lua.
         if (File.Exists(Path.Combine(target, "microchip-threading.json")))
         {
             int[] saved = Threading(target);
-            string lobby = Path.Combine(target, "fafengine", "lua", "ui", "lobby", "lobby.lua");
+            string lobby = Path.Combine(target, "scfa", "lua", "ui", "lobby", "lobby.lua");
             if (files.ContainsKey(lobby))
                 files[lobby] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(files[lobby]).Replace("local microchipSimWorkers = nil", "local microchipSimWorkers = " + (saved[0] != 0 ? saved[1] : 0)));
         }
@@ -400,7 +400,7 @@ internal sealed class BuilderForm : Form
         applyThreading.Click += async delegate { await Act("Threading"); };
         data.TextChanged += delegate { if (!busy) Detect(); };
         refresh.Click += async delegate { await LoadVersions(); };
-        browseEngine.Click += delegate { using (var picker = new FolderBrowserDialog()) { if (picker.ShowDialog(this) == DialogResult.OK) { if (!Setup.IsEngine(picker.SelectedPath)) { MessageBox.Show(this, "Choose the folder containing faf-re main_x64.exe and fafengine."); return; } Detect(picker.SelectedPath); } } };
+        browseEngine.Click += delegate { using (var picker = new FolderBrowserDialog()) { if (picker.ShowDialog(this) == DialogResult.OK) { if (!Setup.IsEngine(picker.SelectedPath)) { MessageBox.Show(this, "Choose the folder containing faf-re main_x64.exe and scfa."); return; } Detect(picker.SelectedPath); } } };
         browseData.Click += delegate { using (var picker = new FolderBrowserDialog()) { if (picker.ShowDialog(this) == DialogResult.OK) data.Text = picker.SelectedPath; } };
         install.Click += async delegate { await Act("Build"); };
         lag.Click += async delegate { await Act("Lag"); };

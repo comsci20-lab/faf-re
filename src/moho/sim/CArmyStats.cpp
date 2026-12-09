@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // `CArmyStats::DumpStats` (0x0070C160) asks for its output directory through a
 // `wxDirDialog` on the first call (0x0070C438); the dialog is the client's
 // (moho/app/SnapshotDirectoryDialog.cpp, through sSnapshotDirectoryPrompt), so
@@ -12,6 +14,7 @@
 #include <cstring>
 #include <float.h>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -25,6 +28,7 @@
 #include "legacy/containers/Vector.h"
 #include "gpg/core/containers/String.h"
 #include "gpg/core/streams/FileStream.h"
+#include "gpg/core/streams/MemBufferStream.h"
 #include "gpg/core/utils/Logging.h"
 #include "legacy/containers/Set.h"
 #include "lua/LuaObject.h"
@@ -953,7 +957,9 @@ namespace moho
    * Writes one army snapshot to `<snapshotDir>/SnapShot<N>.txt` and mirrors it to
    * the engine log. The first call resolves the output directory: it defaults to
    * `%USERPROFILE%/Desktop` and then offers a `wxDirDialog` (0x0070C438) whose
-   * accepted path replaces it. wx leaves the x87 control word on its own setting,
+   * accepted path replaces it; a cancelled prompt writes nothing and asks again on
+   * the next call (issue #411; the binary's cancel, 0x0070C4F1 -> 0x0070C57D, kept
+   * the Desktop and wrote there). wx leaves the x87 control word on its own setting,
    * so the sim's 24-bit precision is restored right after the dialog closes
    * (`_controlfp(_PC_24, _MCW_PC)` at 0x0070C587).
    */
@@ -1001,28 +1007,38 @@ namespace moho
       nullptr,
     };
 
+    bool writeFile = true;
     if (gSnapshotDirectory.size() == 0u) {
       gSnapshotDirectory.assign(gpg::STR_Printf("%s/Desktop", std::getenv("USERPROFILE")), 0, fa::string::npos);
 
       // Engine addition (dedicated-server plan WPL.4): the wxDirDialog
       // (0x0070C438) is the client's (moho/app/SnapshotDirectoryDialog.cpp);
       // a headless build keeps the default.
-      if (sSnapshotDirectoryPrompt != nullptr) {
-        sSnapshotDirectoryPrompt(gSnapshotDirectory);
-      }
+      writeFile = sSnapshotDirectoryPrompt == nullptr || sSnapshotDirectoryPrompt(gSnapshotDirectory);
 
       platform::SetX87PrecisionControl(_PC_24);
+      if (!writeFile) {
+        // Asked again next time. The dump below still runs (its stat reads create the items it
+        // names, in every player's sim alike); only the file is left out.
+        gSnapshotDirectory.clear();
+        gpg::Logf("Army snapshot file not written: no folder chosen.");
+      }
     }
 
     CAiBrain* const brain = mOwnerArmy;
     CArmyImpl* const army = brain->mArmy;
     RRuleGameRules* const rules = brain->mSim->mRules;
 
-    const std::int32_t snapshotIndex = gSnapshotIndex++;
-    const fa::string snapshotPath = gpg::STR_Printf("%s/SnapShot%d.txt", gSnapshotDirectory.c_str(), snapshotIndex);
-
-    gpg::FileStream snapshotStream(snapshotPath.c_str(), gpg::Stream::ModeSend, 0u, 4096);
-    gpg::TextWriter writer(&snapshotStream, 2);
+    // A cancelled folder prompt sends the text to a buffer that is dropped.
+    std::optional<gpg::FileStream> snapshotFile;
+    gpg::MemBufferStream droppedText(4096u);
+    gpg::Stream* snapshotStream = &droppedText;
+    if (writeFile) {
+      const std::int32_t snapshotIndex = gSnapshotIndex++;
+      const fa::string snapshotPath = gpg::STR_Printf("%s/SnapShot%d.txt", gSnapshotDirectory.c_str(), snapshotIndex);
+      snapshotStream = &snapshotFile.emplace(snapshotPath.c_str(), gpg::Stream::ModeSend, 0u, 4096);
+    }
+    gpg::TextWriter writer(snapshotStream, 2);
 
     gpg::Logf("********** DUMPING ARMY BUILT SUMMARY FOR ARMY (%d) **********", army->mConstDat.mArmyIndex);
 
@@ -1078,7 +1094,7 @@ namespace moho
     DumpCategorySums(writer, rules, enemiesKilled, categoryNames, "%s : %d");
 
     gpg::Logf("***************************************************************");
-    snapshotStream.VirtClose(gpg::Stream::ModeBoth);
+    snapshotStream->VirtClose(gpg::Stream::ModeBoth);
   }
 
   /**

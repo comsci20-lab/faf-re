@@ -1,11 +1,13 @@
-# Dedicated server: network measurements
+# Client-server: network measurements
 
-Measured on 2026-11-15 on master (`9a1ccbc43`); the test player changes these runs needed are in `ae8637b10`, `8a2b8bb73` and `9a1ccbc43`, and the replay seat mode's compression fix in `5b039f406`. The commands to repeat every run are at the end.
+The server design on its own, measured on 2026-11-15 on master (`9a1ccbc43`): one real internet path and simulated links, no native ICE games. Client-server against native ICE, both played in the same games on the same simulated networks and measured the same way, is [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md) (2026-12-06), which replaces the native ICE figures this document used to quote. The test player changes these runs needed are in `ae8637b10`, `8a2b8bb73` and `9a1ccbc43`, and the replay seat mode's compression fix in `5b039f406`. The commands to repeat every run are at the end.
 
-The document has two parts, and they must not be mixed up:
+The document has four parts, and they must not be mixed up:
 
 - **Part 1, real games over the real internet.** Nothing is simulated: the server ran on a rented server in a data centre, the players connected over a home internet connection, and every delay, jitter and loss figure is what that path did.
 - **Part 2, simulated links.** Server and players on one Linux machine at home, with delay, jitter and loss added on purpose by the test player, to see what worse connections than ours would do.
+- **Part 3, the server's side of a link on the bench** (2026-12-07): the server's channel counters (losses counted, resends, timeouts) over 10-minute simulated runs, and what its settings change.
+- **Part 4, bandwidth per game size** (2026-12-08): three recorded games, 2, 8 and 16 players, played whole through the server on one Linux machine with no network, measuring what each player and the server send.
 
 ## Summary
 
@@ -13,15 +15,19 @@ The document has two parts, and they must not be mixed up:
 
 - **Throughput grows with the game.** Per player: a 30-minute 4v4 AI game 31.5 KB/s mean and 55.5 KB/s in its busiest 10 seconds (9 KB/s in the first five minutes, 42-45 KB/s in the last); a whole recorded 1v1 28.7 KB/s mean, 113 KB/s in its busiest 10 seconds; a whole recorded 8-player game 82.6 KB/s mean, 223 KB/s in its busiest 10 seconds (1.8 Mbit/s). What a player sends is under 1 KB/s.
 - **The server's upload is what scales:** 661 KB/s on average for the 8-player game, 1,560 KB/s (12.5 Mbit/s) in its busiest 10 seconds.
-- **Order latency: about RTT + 170 ms.** In the AI game the first view showing an order came after 234 ms (median), 271 ms (90 %) and 345 ms (99 %), over 2,176 orders; the same game with no network gave 165 ms. Lockstep takes about 500 ms.
+- **Order latency: about RTT + 170 ms.** In the AI game the first view showing an order came after 234 ms (median), 271 ms (90 %) and 345 ms (99 %), over 2,176 orders; the same game with no network gave 165 ms. Native ICE takes about 545 ms ([NETWORK_COMPARISON.md](NETWORK_COMPARISON.md) measures both designs in the same games).
 - **Jitter and loss on this path were small.** In the AI game 21 of 339,686 server datagrams never arrived (0.006 %), all in a few short bursts, and none arrived out of order. Views came 47 ms late at the median and 140 ms at the 99th percentile, against 42 and 148 ms for the same game with no network: the internet added about 5 ms at the median. Every view of every run decoded and no player had to rejoin.
 
 **Simulated links** (one machine, delay and loss added by the test player):
 
-- Order latency follows RTT one for one: 158 ms with no delay, 240 ms at RTT 60, 339 ms at 150, 475 ms at 300 (medians). Lockstep takes about 500 ms whatever the RTT, so the server is faster up to about RTT 300 ms. At RTT 50, 100 and 150 ms the server showed an order in 224, 266 and 330 ms (medians), against about 550 ms for lockstep.
+- Order latency follows RTT one for one: 158 ms with no delay, 240 ms at RTT 60, 339 ms at 150, 475 ms at 300 (medians). [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md) measured native ICE per order in the same lab, game and orders: 543-549 ms at the median at every round trip up to 150 ms, against 166-323 ms for the server, and adds how steady each design stays.
 - At 5 % loss each way the median order still showed in 297 ms (270 ms with no loss); the 99th percentile of late views went from 96 to 219 ms. Every view decoded.
 
 **Problems found:** a server listening on all addresses on a machine with two addresses answered from the wrong one and no player could join; the replay test mode sent uncompressed streams (fixed in `5b039f406`); a 2-CPU server can't run a late 8-player game at full speed (61 s behind over 40 minutes); twice, one player's connection had an RTT of 140-287 ms for three to five minutes while the others on the same connection stayed near 60 ms (cause unknown; a third run had none).
+
+**Bandwidth per game size** (Part 4: whole recorded games through the server, master of 2026-12-07, which plays units' animations on the player's side): per player 17.4 KB/s on average in a 1v1, 79.6 in an 8-player game and 56.0 in a 16-player game; the busiest 10 seconds of any player 44, 204 and 142 KB/s. A player needs about 0.4 Mbit/s down for a 1v1 and about 1.7 Mbit/s for 8 or 16 players; the server about 0.7 Mbit/s up for a 1v1 and 11-12 Mbit/s for 8 or 16 players. Playing animations on the player's side cut a whole 1v1's bytes by 45 % and the bigger games' by 5-6 %.
+
+**The server's side of a connection** (Part 3: 10-minute runs over simulated connections): the server resends about one packet for each one lost (at 10 % loss it counted 12.2-12.7 % of its packets lost and resent 1.9-2.0 KB a second). When packets are lost several in a row, its wait before resending doubles each time, so the slowest 1 % of its updates arrived 357-411 ms late instead of 154-161 ms at the same loss. Where packets arrive out of order, it first mistakes late packets for lost ones, then learns to wait longer, as its rules intend. A player with a slow upload who sends one large order can stall the server's updates to that player for seconds (problem 6).
 
 ## Terms
 
@@ -29,8 +35,8 @@ The document has two parts, and they must not be mixed up:
 |---|---|
 | Beat | One simulation step. Normal speed is 10 beats a second, so a beat is 100 ms. |
 | View | What the server sends one player each beat: only what that player's team may see. |
-| Test player | `faf_server_probe`. It joins the server like a game client, decodes every view, checks it against the server's checksums, and can give orders. It draws nothing, so latency figures leave out a real client's frame time and view buffer. |
-| RTT | Round-trip time to the server and back. "Ping" is the same measured with ICMP. "Game channel RTT" is measured by the game's own connection on its datagrams. |
+| Test player | `scfa_server_probe`. It joins the server like a game client, decodes every view, checks it against the server's checksums, and can give orders. It draws nothing, so latency figures leave out a real client's frame time and view buffer. |
+| RTT | Round-trip time to the server and back. "Ping" is the same measured with ICMP. "Connection RTT" is measured by the game's own connection on its datagrams. |
 | Order latency | Per order: how many beats until the server ran it; time until the server's answer arrived; time until the first view showing the order on the unit arrived. |
 | Download / upload | Datagram payload per second as the player's connection counted it (without 28 bytes of IP and UDP headers per datagram). "Before compression" is the same views decoded. |
 | Views late (jitter) | Each view's arrival time minus its beat's time (beat number × 100 ms), measured against the earliest such offset the player saw. It is how much a client must buffer to show beats evenly. It includes both network jitter and unevenness in the server's own beat timing; the no-network baseline run shows the server's part alone. |
@@ -91,7 +97,7 @@ The first 40 s (joining and the first whole view of the map) are left out of the
 
 ## Jitter, loss and RTT
 
-| Run | Players | Views late, median / 90 % / 99 % / worst (ms) | Game channel RTT, median / 99 % / worst (ms) | Download: server datagrams lost, of received (worst 1 s) | Download: datagrams out of order | Upload: share counted lost, mean / worst second (%) | ICMP ping median / 99 % / worst (ms), lost | Views, failed to decode | Rejoins |
+| Run | Players | Views late, median / 90 % / 99 % / worst (ms) | Connection RTT, median / 99 % / worst (ms) | Download: server datagrams lost, of received (worst 1 s) | Download: datagrams out of order | Upload: share counted lost, mean / worst second (%) | ICMP ping median / 99 % / worst (ms), lost | Views, failed to decode | Rejoins |
 |---|---|---|---|---|---|---|---|---|---|
 | 30-min 4v4 AI game, internet | 4 | 47 / 75 / 140 / 542 | 60.2 / 110.1 / 165.5 | 21 of 339,686 (0.006 %; worst 1 s 8.3 %) | 0 (0.000 %) | 0.11 / 12.5 | 58.7 / 61.2 / 93.9, 1 of 9316 lost | 72004, 0 | 0 |
 | 10-min 4v4, internet | 4 | 20 / 40 / 91 / 351 | 62.0 / 82.0 / 140.1 | not recorded | not recorded | 0.19 / 12.1 | 58.7 / 60.2 / 66.3, 0 of 3688 lost | 24008, 0 | 0 |
@@ -132,7 +138,7 @@ Everything in this part ran on one machine over loopback. The delay, jitter and 
 
 ![Order latency by link](images/server-network/latency_by_link.svg)
 
-| Link | Game channel RTT, median (ms) | Server ran it, beats later (median) | Server's answer, median / 90 % (ms) | First view showing it, median / 90 % / 99 % / worst (ms) | Orders seen |
+| Link | Connection RTT, median (ms) | Server ran it, beats later (median) | Server's answer, median / 90 % (ms) | First view showing it, median / 90 % / 99 % / worst (ms) | Orders seen |
 |---|---|---|---|---|---|
 | no delay | 10 | 1 | 52 / 107 | 158 / 214 / 312 / 321 | 192 of 196 |
 | simulated 30 ms each way, 3 ms jitter | 65 | 2 | 133 / 171 | 240 / 275 / 366 / 373 | 192 of 196 |
@@ -146,16 +152,7 @@ The orders not seen were sent at or after beat 6,000, when the game had already 
 
 ## Lockstep against the server at RTT 50, 100 and 150 ms
 
-| Simulated link, each way | Game channel RTT, median (ms) | Server: first view showing an order, median / 90 % / 99 % (ms) | Lockstep: a beat's issue until it is shown, averages over 100 beats (ms) |
-|---|---|---|---|
-| none | 10 | 157 / 209 / 220 | 506-545 |
-| 25 ms, 3 ms jitter | 55 | 224 / 257 / 272 | 501-516 |
-| 50 ms, 5 ms jitter | 107 | 266 / 320 / 377 | 502-569 |
-| 75 ms, 8 ms jitter | 160 | 330 / 368 / 445 | 500-512 |
-
-Server: the 10-minute 4v4 of Part 2, run on 2026-11-15 with each of the four test players on its own link in the same game; 193 orders seen per player, every one of the 6,001 views decoded and all 751 checksum checks matched for each player, and the server kept real time (10:00 of game time in 10:01). Lockstep: measured on 2026-11-10 with two clients of this engine in a 1v1 on Seton's Clutch through a relay that delayed each direction by the same amount; there the RTT is the delay set on the link, not one measured in the game. Lockstep's figure starts when a beat is issued, and an order first waits for the next beat (0-100 ms), so its order latency is about 50 ms more on average: about 550 ms. The `net_Lag` of 500 ms covers any RTT below it, which is why lockstep's figure does not change with the RTT.
-
-At every RTT measured, the server shows an order in 30-60 % of the time lockstep takes: 224 against about 550 ms at RTT 50, 266 at 100, 330 at 150.
+The first comparison here put this section's server runs (2026-11-15, a 4v4 with test players) next to lockstep figures from another day and another game (2026-11-10, a 1v1 of two clients through a relay that delayed each direction), and that figure started when a beat was issued, not when an order was given. [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md) replaces it: both designs in the same lab, with the same match, the same orders and the same networks, each measured from the order given to the beat holding it on that player's screen. There the server's median order took 166 ms with no delay and 225, 266 and 323 ms at RTT 50, 100 and 150 ms with jitter, against 543-548 ms for native ICE at every one, and the comparison adds how steady the picture stays and whose game a bad connection spoils.
 
 ## Loss
 
@@ -172,12 +169,70 @@ Simulated 50 ms each way (RTT about 105 ms) with 5 ms jitter, plus random loss o
 
 A lost datagram is resent and later views wait behind it, so loss stretches the tail while the median barely moves. The earlier matrix (2026-11-10, a 12-player game, before compression) went further: at 300 ms and 5 % loss views came up to 2.3 s late, a 2 s cut in the link was bounded by the cut (2.1-2.4 s worst), and no player disconnected.
 
+# Part 3: the server's side of a link, on the bench
+
+Added 2026-12-07. The network bench of [NETWORK_MEASUREMENTS.md](NETWORK_MEASUREMENTS.md) runs the server's real `NetChannel` against a player's, on simulated links, and prints each channel's counters at the end of a run. These are 10-minute runs, views of 1,000 bytes on average (early in a game), two seeds each. "Counted lost" is the share of the server's datagrams it counted lost and sent again: losses on the link, resends lost again, and datagrams that were only late ("spurious", their acknowledgement came after all).
+
+| Link | Loss each way | Server datagrams a second | Counted lost | Spurious (10 min) | Resent (KB/s) | Resend timeout (ms) | Round trip, smoothed (ms) | Count threshold / time threshold (eighths of a round trip) | Views late, 99 % (ms) |
+|---|---|---|---|---|---|---|---|---|---|
+| 20 ms each way, ±5 | 10 %, one at a time | 19.9-20.1 | 12.2-12.7 % | 43-67 | 1.90-2.03 | 80-87 | 42 | 3 / 9 | 154-161 |
+| 20 ms each way, ±5 | 10 %, in runs of 3 | 19.5-19.7 | 10.9-12.2 % | 12-34 | 1.57-1.83 | 78 | 41-42 | 3 / 9 | 357-411 |
+| 20 ms each way, ±5 | 6 %, in runs of 3 | 18.8 | 6.8-7.3 % | 0-5 | 0.92-1.00 | 82-86 | 40-42 | 3 / 9 | 267-277 |
+| wifi (15 ms ±25) | 2 %, in runs of 3 | 17.9-18.0 | 2.3-2.6 % | 0-2 | 0.30-0.35 | 104-122 | 26-39 | 3 / 9 | 160-166 |
+| wifi, datagrams may pass each other | 2 %, in runs of 3 | 18.2-18.3 | 2.1-2.4 % | 128-137 | 0.52-0.57 | 97-137 | 20-36 | 5-7 / 16 | 152-169 |
+| worst (75 ms ±50) | 5 %, one at a time | 18.0 | 4.0-4.4 % | 25-33 | 0.57-0.61 | 303-331 | 144-154 | 3 / 9 | 394-402 |
+
+- **The server resends what is lost, about once per loss.** Counted lost tracks the link's loss, a little above it at 10 % where a resend is sometimes lost again; the bytes resent are 3 to 18 % of the about 11 KB/s the server sends a player early in a game.
+- **Runs of losses cost the time, not the count.** At 10 % loss the 99th percentile of views late goes from 154-161 ms (losses one at a time) to 357-411 ms (in runs of 3): a run outlasts the resend timeout, the resend falls into the same run, and the timeout doubles each time until something new is acknowledged ([NETWORK_MEASUREMENTS.md](NETWORK_MEASUREMENTS.md#problems-found), problem 2). The server now copies each resend after a timeout once, 20 ms later (`--timeout-copy-ms`): in the lab it froze 381 against 540 ms a minute at 8 % loss in runs of 4 and 9 against 122 on the worst network.
+- **Reordering is learned.** On a link where datagrams pass each other, the server first counts late datagrams lost (128-137 spurious losses in 10 minutes), then raises its thresholds to 5-7 later datagrams and 16 eighths of a round trip, as its rules say, and stops.
+- **The resend timeout is the round trip plus a margin**: 78-137 ms at a 40 ms round trip, 303-331 ms at 150 ms, above the 50 ms floor in every run, which is why the floor's setting (`minrto`) changed nothing in the sweeps.
+
+The server's own settings, swept on the bench ([NETWORK_MEASUREMENTS.md](NETWORK_MEASUREMENTS.md#console-variable-sweeps)): its congestion window (`--congestion-control`), the acknowledgement delay and the least resend timeout moved a player's freezes on the bad network between 117 and 568 ms a minute in 3-minute cells, where a few freezes decide the figure, and none moved the delay after a click by more than 50 ms; the view's size did (30,000-byte views: 351 against 234 ms on the typical network), by the time a large view takes and the deeper buffer it settles on.
+
+**A player's slow uplink stalls the server's stream to that player.** On a 256 kbit/s uplink, one 44,891-byte order made the player's channel resend it 3 to 13 times over in 7 of 8 late-game runs, the player's acknowledgements of the views waited behind it, and the server's views to that player arrived up to 3.3 to 13.8 s late ([NETWORK_MEASUREMENTS.md](NETWORK_MEASUREMENTS.md#problems-found), problem 1). The server's congestion window does not help; the resends come from the player's side. A congestion window on the player's own channel (the bench's `clientcc=1`) removes it: in the same 8 runs no view came more than 1.4 s late, orders reached the screen after 260 to 344 ms (median of the minute), and the player resent at most 109 KB. The game client has it since 8 December (`net_ServerLinkCongestion`, on by default). Rerun with the window on and off (3 runs of the late game): frozen 290 against 6,297 ms a minute, the latest view 1.1 against 10.6 s late; early in a game one run in three still resent 334 KB and held orders up to 12 s while the views stayed smooth. At ordinary loss (3 % steady, `bad`, `wifi`, 11 runs each) the order's median moved by 5 to 11 ms either way. In the lab, on a 256 kbit/s uplink with heavy orders over 10 minutes (two games each), the window froze 15 and 17 ms a minute against 115 and 16 without, with orders' 99th percentile at 1,255 and 1,244 against 1,427 and 1,631 ms.
+
+**The model** ([NETWORK_MEASUREMENTS.md](NETWORK_MEASUREMENTS.md#client-server)) draws the server's datagrams to a player through these same rules and plays the views through the client's display code; its predictions against these runs and the lab's games are there and in [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md).
+
+# Part 4: bandwidth per game size
+
+Three recorded FAF games played whole, at normal speed, through the server's seats and network on one Linux machine with no network between them (loopback): the 1v1 26930624 (8,191 beats), the 8-player game 26928802 (23,202 beats) and the 16-player game 26913258 (28,226 beats). Each seat had a test player that decoded every view and printed its download every 10 seconds. The replay's players' commands drive the game, so every player's view is what that player's team would see. Measured on 2026-12-08 on master as of `19e508a86`, where players receive each unit's animation clips and timing and play them themselves instead of receiving every animated bone. The same runs before that change are given for comparison. The first 40 s (joining and the first whole view of the map) are left out.
+
+Each game ran twice: with no limit on animation data, and with each player's animation data limited to 16 KB/s (server option `--pose-budget-kbps 16`, units on the player's screen first). Every run played its replay with no checksum mismatch, every view of every player decoded, and the 8- and 16-player games reached their recorded end. The 1v1 recording stops before the game's end.
+
+| Game | Animation limit | Download per player, mean (KB/s) | Before compression, mean (KB/s) | Busiest 10 s of any player (KB/s) | Upload per player (KB/s) | Server upload, mean / busiest 10 s (KB/s) | Server upload, busiest 10 s (Mbit/s) |
+|---|---|---|---|---|---|---|---|
+| 1v1 | none | 17.4 | 29.2 | 44.3 | 0.60 | 35 / 82 | 0.7 |
+| 1v1 | 16 KB/s | 17.4 | 29.2 | 44.2 | 0.59 | 35 / 82 | 0.7 |
+| 8 players | none | 79.6 | 103.7 | 204.2 | 0.67 | 569 / 1,346 | 10.8 |
+| 8 players | 16 KB/s | 75.9 | 98.4 | 175.7 | 0.67 | 534 / 1,239 | 9.9 |
+| 16 players | none | 56.0 | 78.5 | 141.7 | 0.62 | 654 / 1,439 | 11.5 |
+| 16 players | 16 KB/s | 52.7 | 73.7 | 144.0 | 0.60 | 567 / 1,470 | 11.8 |
+
+"Server upload" sums every player's download in each 10-second window. The 16-player game needed less per player than the 8-player one, and about the same server total.
+
+**Before players played animations themselves** (the same games and runs, a day earlier):
+
+| Game | Animation limit | Download per player, mean (KB/s) | Busiest 10 s of any player (KB/s) | Server upload, busiest 10 s (Mbit/s) | Bytes per player over the game, before → after |
+|---|---|---|---|---|---|
+| 1v1 | none | 31.4 | 120.2 | 1.2 | 25.5 → 14.1 MB (-45 %) |
+| 1v1 | 16 KB/s | 19.8 | 42.2 | 0.6 | 16.0 → 14.1 MB (-12 %) |
+| 8 players | none | 87.0 | 245.8 | 13.4 | 205.7 → 193.7 MB (-6 %) |
+| 8 players | 16 KB/s | 77.4 | 185.6 | 11.2 | 194.3 → 189.1 MB (-3 %) |
+| 16 players | none | 50.1 | 190.6 | 14.4 | 182.2 → 172.4 MB (-5 %) |
+| 16 players | 16 KB/s | 46.9 | 146.0 | 9.5 | 173.7 → 169.5 MB (-2 %) |
+
+Compare the bytes over the game rather than the means: the earlier 16-player run fell behind real time (3,723 s for its 28,226 beats, against 3,152 s now), which spread its bytes over more seconds. In a 1v1, where animated units are most of what changes, playing animations on the player's side halves the traffic, and the 16 KB/s limit no longer changes it. In the 8- and 16-player games the change is 2-6 %, so animations are a small share of their bytes.
+
+**Connection a player needs**, from the busiest 10 seconds of any player: about 0.4 Mbit/s down for a 1v1 and about 1.7 Mbit/s down for an 8- or 16-player game, under 0.1 Mbit/s up. The server needs about 0.7 Mbit/s up for a 1v1 and about 11-12 Mbit/s for 8 or 16 players. The minimums the server host publishes with each lobby (165 KB/s per player up to 2 players and 360 KB/s above, set from the runs of 2026-11-11) are above every figure here.
+
 # Problems found
 
 1. **Listening on all addresses fails on a server with two addresses.** The rented server has two public addresses on one interface. The game server listened on `0.0.0.0`; its answers left from the machine's default address, not the one the players sent to, and the home NAT dropped them. The server received 1,356 datagrams and no player joined. Binding `--listen` to the public address worked around it. The network code had no way to answer from the address a datagram arrived on. Fixed later the same day, with IPv6 support (issue #160): a server listening on all addresses (`0.0.0.0` or `[::]`) on Linux now answers each player from the address the player sent to; a regression test sends to 127.0.0.3 on a server listening on all addresses and fails without the fix.
 2. **The replay test mode sent uncompressed streams.** `headless --seats-listen` built its network without the server's compression level, so it measured about 25 % more bytes than decoded views instead of about a third fewer. Fixed in `5b039f406`; the recorded 12-player run in the earlier loss matrix ran before the fix.
 3. **2 CPUs are not enough for a late 8-player game.** The rented server fell behind real time in the recorded 8-player game: 2,555 of 23,202 beats late and 61.1 s lost over 2,381 s. That is why that run's "views late" reaches a minute: the views were on time for a game that ran slow. The capacity test of 2026-11-04 (about 4 games per core on bigger machines) still stands; a 2-CPU machine is small.
 4. **One flow's RTT can be much worse than another's on the same path.** In the whole 1v1 one player's RTT reached 287 ms (per-minute medians 183, 252, 175, 126, 110 ms, then 59-77 ms); the other player, on the same machine and NAT, stayed at 62-66 ms, and ICMP ping stayed at 58.8 ms median. The same game played again an hour later had no episode, and the AI game had a shorter one on one flow at minute 10. The game recovered each time without a rejoin. The episode in the AI game cost the affected player little: its 60 orders during those three minutes showed after 248 ms (median, worst 455 ms), against 234 ms for its other 521 orders.
+5. **A changed address ends a server player's game.** The game client connects to the server once and has no way back in, so a player whose home address changes (a router restart, a mobile handover) is out for the rest of the game; native ICE links run ICE again and come back. Measured in [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md#events-on-one-connection).
+6. **A player's slow uplink can stall the server's views to that player for seconds.** A large order on a 256 kbit/s uplink is resent many times over by the player's own channel, and the player's acknowledgements wait behind it ([Part 3](#part-3-the-servers-side-of-a-link-on-the-bench)). Since 8 December the player's channel keeps a congestion window (`net_ServerLinkCongestion`), which removes it late in a game; early in a game one bench run in three still held orders for seconds.
 
 # What these runs do not cover
 
@@ -190,7 +245,7 @@ A lost datagram is resent and later views wait behind it, so loss stretches the 
 
 # How to rerun
 
-Build `server`, `headless` and `faf_server_probe` on Linux (preset `linux-clang-x64-release`; `faf_server_probe` is `EXCLUDE_FROM_ALL`, so name it as a target). On the server machine, `--data` is a folder with the FAF game data, maps and, for replays, the `.scfareplay` files.
+Build `server`, `headless` and `scfa_server_probe` on Linux (preset `linux-clang-x64-release`; `scfa_server_probe` is `EXCLUDE_FROM_ALL`, so name it as a target). On the server machine, `--data` is a folder with the FAF game data, maps and, for replays, the `.scfareplay` files.
 
 **A match with test players** (the AI game and the 10-minute 4v4). The match file is a Lua file with `MatchSeed`, `MatchTokens` (one token per player uid) and `MatchConfig` (`GameOptions` and `PlayerOptions`, as FAF's lobby writes them). The AI game used `ScenarioFile = '/maps/scmp_009/scmp_009_scenario.lua'`, `Victory = 'sandbox'`, `MatchSeed = 5151`, human seats with `OwnerID` 1001-1004 on teams 2, 2, 3, 3 and four `AIPersonality = 'adaptive'` AIs, two on each team.
 
@@ -198,7 +253,7 @@ Build `server`, `headless` and `faf_server_probe` on Linux (preset `linux-clang-
 server --match match4v4ai.lua --out <dir> --data <data> --listen <the server's public address>:27250 \
   --join-seconds 90 --timeout 38 --stop-beat 18000 --status-minutes 0.25 /simworkers 1 /nobugreport /nosound
 # on each player's machine, one per uid:
-faf_server_probe --server <address>:27250 --uid 1001 --token <its token> --seconds 1900 \
+scfa_server_probe --server <address>:27250 --uid 1001 --token <its token> --seconds 1900 \
   --beat-ms 100 --rate-every 1 --order-at 25 --order-every 3
 ```
 
@@ -209,8 +264,10 @@ These runs used the server's own public address in `--listen`, as `0.0.0.0` fail
 ```sh
 headless --replay <data>/replays/<id>.scfareplay --seats --seats-listen <address>:27251 \
   --view-pipeline 2 --pace 100 --timeout <minutes> /init <data>/faf/bin/init_replay.lua /nobugreport /nosound /simworkers 1
-faf_server_probe --server <address>:27251 --uid 0 --token seat-0 --seconds <n> --beat-ms 100 --rate-every 1
+scfa_server_probe --server <address>:27251 --uid 0 --token seat-0 --seconds <n> --beat-ms 100 --rate-every 1
 ```
+
+**Bandwidth per game size** (Part 4): the recorded-game command above with `--pace 100`, and `--pose-budget-kbps 16` for the runs with the animation limit; one test player per seat with `--rate-every 10`. The figures are the test players' 10-second rate lines, from 40 s on.
 
 **Simulated links**: add `--latency-ms <each way>`, `--jitter-ms <n>` and `--loss <percent>` to a test player. Each test player can have its own link in the same game.
 

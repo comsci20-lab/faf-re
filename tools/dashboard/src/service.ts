@@ -3,7 +3,7 @@
 // views draw them as they draw one host's. Reconnects after a break; each reconnect starts with a fresh snapshot.
 
 import { ApiError } from "./api.ts";
-import { ControlRootApi, hostOfKey, lobbyFrom, type ControlApi, type Me, type ServiceHost, type ServiceLobby } from "./control.ts";
+import { ControlRootApi, hostOfKey, lobbyFrom, sharedStream, type ControlApi, type Me, type ServiceHost, type ServiceLobby } from "./control.ts";
 import { actions, displayName, emit, RUNNING, store } from "./plane/store.ts";
 
 const RETRY_MS = 3000;
@@ -144,21 +144,33 @@ function onEvent(name: string, data: unknown): void {
 
 function follow(api: ControlApi): void {
   stream?.abort();
+  if (sharedStream.live) sharedStream.closed();
   const controller = new AbortController();
   stream = controller;
+  // The page's one stream: the service's own events, and a lobby page's (relayed) through `sharedStream`.
   api
-    .events(onEvent, controller.signal, () => {
-      if (stream !== controller) return;
-      service.live = true;
-      emit("service");
-      callbacks?.onHealth(null, false);
-    })
+    .events(
+      (name, data) => {
+        if (stream !== controller) return;
+        onEvent(name, data);
+        sharedStream.dispatch(name, data);
+      },
+      controller.signal,
+      () => {
+        if (stream !== controller) return;
+        service.live = true;
+        emit("service");
+        callbacks?.onHealth(null, false);
+        sharedStream.opened();
+      },
+    )
     .then(
       () => retry(null),
       (error: unknown) => retry(error),
     );
   function retry(error: unknown): void {
     if (controller.signal.aborted || stream !== controller) return;
+    sharedStream.closed();
     service.live = false;
     emit("service");
     const signedOut = error instanceof ApiError && error.status === 401;
@@ -221,6 +233,7 @@ export function startService(api: ControlApi, me: Me, events: ServiceCallbacks):
 export function stopService(): void {
   stream?.abort();
   stream = null;
+  sharedStream.closed();
   window.clearInterval(meTimer);
   meTimer = undefined;
   callbacks = null;

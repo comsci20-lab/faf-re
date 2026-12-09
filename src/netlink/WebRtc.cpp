@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "netlink/WebRtc.h"
 
 #include "netlink/Json.h"
@@ -10,7 +12,7 @@
 #include <utility>
 #include <variant>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   bool IsWebRtcSignal(
     const std::string& json
@@ -236,4 +238,4 @@ namespace faf::netlink
       }
     } catch (const std::exception&) {}
   }
-} // namespace faf::netlink
+} // namespace scfa::netlink

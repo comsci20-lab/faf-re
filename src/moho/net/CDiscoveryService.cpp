@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/net/CDiscoveryService.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 
@@ -17,7 +19,7 @@
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
 #include "moho/net/Common.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "moho/net/INetDatagramHandler.h"
 #include "moho/net/INetDatagramSocket.h"
 #include "moho/script/CScriptEvent.h"
@@ -30,7 +32,7 @@ namespace
   constexpr const char* kCDiscoveryServiceDestroyHelp = "CDiscoveryService.Destory(self)";
 
   // Fixed discovery-reply wire header (mirrors the 0x0B/0x01/0x00 bytes
-  // `CLobby::OnDatagram` writes when replying to a discovery request).
+  // `CMatchLobby::OnDatagram` writes when replying to a discovery request).
   constexpr std::uint8_t kDiscoveryReplyMagic = 0x0B;
   constexpr std::uint8_t kDiscoveryLobbyProtocolVersion = 0x01;
   constexpr std::uint8_t kDiscoverySupComGameTypeFlag = 0x00;
@@ -156,7 +158,7 @@ namespace
     if (nowSeconds >= discoveryService->mNextDiscoveryBroadcastTimeSeconds) {
       gpg::Logf("LOBBY: Broadcasting discovery request to port %d.", 15000);
 
-      moho::CMessage request(moho::ELobbyMsg::LOBMSG_DiscoveryRequest);
+      moho::CMessage request(moho::EMatchLobbyMsg::LOBMSG_DiscoveryRequest);
       discoveryService->mDatagramSocket->SendDefault(&request, 15000);
       discoveryService->mNextDiscoveryBroadcastTimeSeconds = nowSeconds + 2.0f;
     }
@@ -210,8 +212,8 @@ namespace
     }
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CDiscoveryServicePullTask) == 0x18, "CDiscoveryServicePullTask size must be 0x18");
-  FAF_LAYOUT_ASSERT(sizeof(CDiscoveryServicePushTask) == 0x1C, "CDiscoveryServicePushTask size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(CDiscoveryServicePullTask) == 0x18, "CDiscoveryServicePullTask size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CDiscoveryServicePushTask) == 0x1C, "CDiscoveryServicePushTask size must be 0x1C");
   // The tasks are built in place in the service's storage, on every build.
   static_assert(
     sizeof(moho::CDiscoveryService::mPullTaskStorage) >= sizeof(CDiscoveryServicePullTask),
@@ -357,7 +359,7 @@ void moho::CDiscoveryService::OnDatagram(
   const u_short port
 )
 {
-  if (msg->GetType() != ELobbyMsg::LOBMSG_DiscoveryResponse) {
+  if (msg->GetType() != EMatchLobbyMsg::LOBMSG_DiscoveryResponse) {
     gpg::Logf(
       "LOBBY: Ignoring unknown kind of discovery reply (type=%d) from %s:%d",
       static_cast<int>(msg->GetType().raw()),

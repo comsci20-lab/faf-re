@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CRejoinFeed.h"
 
 #include <algorithm>
@@ -1094,10 +1096,10 @@ namespace
     static std::atomic<int> sCount{0};
     std::error_code ignored;
     const std::filesystem::path path = std::filesystem::temp_directory_path(ignored) /
-      ("faf_rejoin_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+      ("scfa_rejoin_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
        std::to_string(sCount.fetch_add(1)) + ".bin");
     std::FILE* file = nullptr;
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     if (fopen_s(&file, path.string().c_str(), "w+bD") != 0) {
       file = nullptr;
     }
@@ -1508,7 +1510,7 @@ namespace
       auto* const dispatcher = static_cast<CMessageDispatcher*>(mLink);
       dispatcher->PushReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, this);
       dispatcher->PushReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, this);
-      dispatcher->PushReceiver(MSGTYPE_LobbyBase, MSGTYPE_LobbyEnd, this);
+      dispatcher->PushReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, this);
     }
 
     void ReceiveMessage(
@@ -1566,7 +1568,7 @@ namespace
       auto* const dispatcher = static_cast<CMessageDispatcher*>(mLink);
       dispatcher->RemoveReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, this);
       dispatcher->RemoveReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, this);
-      dispatcher->RemoveReceiver(MSGTYPE_LobbyBase, MSGTYPE_LobbyEnd, this);
+      dispatcher->RemoveReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, this);
       return mLink;
     }
 
@@ -1962,7 +1964,7 @@ std::expected<void, fa::string> moho::REJOIN_BeginSetup(
     // In native mode the launcher knows players, not the addresses the game gives their links.
     std::string address = entry.substr(0, equals);
     if (!address.empty() && address.find_first_not_of("0123456789") == std::string::npos) {
-      address = faf::netlink::EngineAddressText(std::atoll(address.c_str()));
+      address = scfa::netlink::EngineAddressText(std::atoll(address.c_str()));
     }
     if (!NET_GetAddrInfo(address.c_str(), 0, false, peer->address, peer->port) || peer->port == 0) {
       return refuse("A peer's address could not be read.");
@@ -1989,7 +1991,7 @@ std::expected<void, fa::string> moho::REJOIN_BeginSetup(
     auto* const dispatcher = static_cast<CMessageDispatcher*>(peer.link);
     dispatcher->PushReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, &peer.receiver);
     dispatcher->PushReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, &peer.receiver);
-    dispatcher->PushReceiver(MSGTYPE_LobbyBase, MSGTYPE_LobbyEnd, &peer.receiver);
+    dispatcher->PushReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, &peer.receiver);
 
     CMessage request(EClientMsg::CLIMSG_PeerFeatures);
     CMessageStream stream(request);
@@ -2034,9 +2036,9 @@ fa::auto_ptr<SWldSessionInfo> moho::REJOIN_PollSetup(
       *failureReason = reason;
     }
     *failed = true;
-    // The receivers let go of the links first, as the lobby does (CLobby::~CLobby): from Destroy on, the connector's
-    // thread deletes the links, and with them their linkages to the receivers, which sSetup.reset() would unlink on
-    // this thread with no lock in common.
+    // The receivers let go of the links first, as the lobby does (CMatchLobby::~CMatchLobby): from Destroy on, the
+    // connector's thread deletes the links, and with them their linkages to the receivers, which sSetup.reset() would
+    // unlink on this thread with no lock in common.
     for (const auto& peer : list) {
       peer->receiver.RemoveAllLinkages();
     }
@@ -2165,7 +2167,7 @@ fa::auto_ptr<SWldSessionInfo> moho::REJOIN_PollSetup(
     return refuse("A command source given does not fit the recorded game.");
   }
 
-  // As `CLobby::LaunchGame` sets up this client's session.
+  // As `CMatchLobby::LaunchGame` sets up this client's session.
   for (std::size_t army = 0; army < launchInfo->mArmyLaunchInfo.size(); ++army) {
     if (launchInfo->mArmyLaunchInfo[army].mUnitSources.Contains(static_cast<unsigned int>(localSource))) {
       launchInfo->mCommandSources.mOriginalSource = static_cast<std::int32_t>(army);
@@ -2192,7 +2194,7 @@ fa::auto_ptr<SWldSessionInfo> moho::REJOIN_PollSetup(
       auto* const dispatcher = static_cast<CMessageDispatcher*>(peer->link);
       dispatcher->RemoveReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, &peer->receiver);
       dispatcher->RemoveReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, &peer->receiver);
-      dispatcher->RemoveReceiver(MSGTYPE_LobbyBase, MSGTYPE_LobbyEnd, &peer->receiver);
+      dispatcher->RemoveReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, &peer->receiver);
       manager->CreateNetClient(name, client, client, static_cast<std::uint32_t>(client), peer->link);
     } else {
       manager->CreateNullClient(name, client, client, static_cast<std::uint32_t>(client));

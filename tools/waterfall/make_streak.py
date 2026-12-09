@@ -15,7 +15,7 @@ import sys
 from PIL import Image
 
 W, H = 64, 256
-DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "fafengine", "textures", "particles", "waterfall_streak_01.dds")
+DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "scfa", "textures", "particles", "waterfall_streak_01.dds")
 
 
 def smooth(t):

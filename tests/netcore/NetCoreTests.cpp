@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The network layer's small parts without a socket: moho/net/Common.h (the ping statistics, the names of player
 // states and protocols, dotted addresses), the peer features announcement and rejoin bookkeeping
 // (moho/net/PeerFeatures.h, issue #285) and the seat key that proves a rejoining player (moho/net/RejoinKey.h,

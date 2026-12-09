@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -132,7 +134,7 @@ cbuffer ScaleConstants : register(b0)
 #ifndef SCALE_TEXTURE_REG
 #define SCALE_TEXTURE_REG t4
 #endif
-Texture2D<float4> faf_scene : register(SCALE_TEXTURE_REG);
+Texture2D<float4> scfa_scene : register(SCALE_TEXTURE_REG);
 
 struct ScaleVertex { float4 position : SV_Position; };
 ScaleVertex ScaleVS(uint id : SV_VertexID)
@@ -162,7 +164,7 @@ float4 UpscalePS(ScaleVertex v) : SV_Target0
     {
         // diagnostic (ren_RenderScaleSharpness = -1): the texels of the scaled world as they are, no filter
         int2 lo0 = int2(uSource.xy);
-        return float4(faf_scene.Load(int3(clamp(int2(floor(uv)), lo0, lo0 + int2(uSource.zw) - 1), 0)).rgb, 1.0);
+        return float4(scfa_scene.Load(int3(clamp(int2(floor(uv)), lo0, lo0 + int2(uSource.zw) - 1), 0)).rgb, 1.0);
     }
     float2 f = uv - 0.5;
     float2 base = floor(f);
@@ -178,7 +180,7 @@ float4 UpscalePS(ScaleVertex v) : SV_Target0
         [unroll] for (int i = 0; i < 4; ++i)
         {
             int2 p = clamp(origin + int2(i, j), lo, hi);
-            float3 s = faf_scene.Load(int3(p, 0)).rgb;
+            float3 s = scfa_scene.Load(int3(p, 0)).rgb;
             c[j * 4 + i] = s;
             l[j * 4 + i] = ScaleLuma(s);
         }
@@ -242,11 +244,11 @@ float4 SharpenPS(ScaleVertex v) : SV_Target0
     int2 pixel = int2(floor(v.position.xy));
     int2 lo = int2(uDest.xy);
     int2 hi = lo + int2(uDest.zw) - 1;
-    float3 cc = faf_scene.Load(int3(pixel, 0)).rgb;
-    float3 cn = faf_scene.Load(int3(clamp(pixel + int2(0, -1), lo, hi), 0)).rgb;
-    float3 cs = faf_scene.Load(int3(clamp(pixel + int2(0, 1), lo, hi), 0)).rgb;
-    float3 cw = faf_scene.Load(int3(clamp(pixel + int2(-1, 0), lo, hi), 0)).rgb;
-    float3 ce = faf_scene.Load(int3(clamp(pixel + int2(1, 0), lo, hi), 0)).rgb;
+    float3 cc = scfa_scene.Load(int3(pixel, 0)).rgb;
+    float3 cn = scfa_scene.Load(int3(clamp(pixel + int2(0, -1), lo, hi), 0)).rgb;
+    float3 cs = scfa_scene.Load(int3(clamp(pixel + int2(0, 1), lo, hi), 0)).rgb;
+    float3 cw = scfa_scene.Load(int3(clamp(pixel + int2(-1, 0), lo, hi), 0)).rgb;
+    float3 ce = scfa_scene.Load(int3(clamp(pixel + int2(1, 0), lo, hi), 0)).rgb;
     float3 mn = min(min(cn, cs), min(cw, ce));
     float3 mx = max(max(cn, cs), max(cw, ce));
     // How negative the lobe may get before the result reaches 0 (low side) or 1 (high side), per channel; the least of the three channels

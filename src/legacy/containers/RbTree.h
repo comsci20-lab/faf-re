@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cassert>
@@ -270,7 +272,7 @@ namespace fa
      */
     /**
      * Address: 0x007CB130 (FUN_007CB130, sub_7CB130) -- `fa::
-     * set<char>`'s `rb_min`, the same `CLobby.cpp` ignore-names
+     * set<char>`'s `rb_min`, the same `CMatchLobby.cpp` ignore-names
      * separator-set instantiation cited on `alloc_raw`/`copy_from`/
      * `~rb_tree`/`erase_range`/`destroy_subtree` above (node 0x10,
      * colour@0x0D/isNil@0x0E). Register-convention body (`__usercall
@@ -2264,7 +2266,7 @@ namespace fa
        * real call for the tree member.)
        *
        * Address: 0x007CC2F0 (FUN_007CC2F0, sub_7CC2F0) -- `fa::
-       * set<char>`'s copy constructor for `CLobby.cpp`'s ignore-names
+       * set<char>`'s copy constructor for `CMatchLobby.cpp`'s ignore-names
        * separator set (node 0x10, colour@0x0D/isNil@0x0E -- see
        * `alloc_raw`/`copy_from` below). Real SEH-protected body:
        * `buy_head()` inlined at the call site (`call sub_7CC520`
@@ -2274,7 +2276,7 @@ namespace fa
        * itself) followed by `call sub_7CC3B0` (`copy_from`'s top-
        * level clone for this instantiation, cited below). Reached
        * from `func_GetIgnoreNames`/`BuildLobbyIgnoreNameList`
-       * (0x007CBC80, `CLobby.cpp`), which explicitly copy-constructs
+       * (0x007CBC80, `CMatchLobby.cpp`), which explicitly copy-constructs
        * a local from its by-value `std::set<char>` parameter before
        * consuming it -- the real binary's `sub_7CC2F0(&v4.mSet, &a2)`
        * -- mirrored in the recovered source as an explicit `const
@@ -2786,7 +2788,7 @@ namespace fa
        * compiler-emitted, not hand-written source).
        *
        * Address: 0x007CC2B0 (FUN_007CC2B0, sub_7CC2B0) -- `fa::
-       * set<char>`'s destructor for `CLobby.cpp`'s ignore-names
+       * set<char>`'s destructor for `CMatchLobby.cpp`'s ignore-names
        * separator set (node 0x10, colour@0x0D/isNil@0x0E -- the same
        * instantiation cited on `alloc_raw`/`copy_from` above and
        * `erase_range`/`destroy_subtree` below). `this` arrives in
@@ -2800,11 +2802,11 @@ namespace fa
        * `func_GetIgnoreNames` drives for the actual
        * character-by-character split (fully recovered as of the
        * `FUN_007CD3A0` dedicated pass -- see `Moho::
-       * BuildLobbyIgnoreNameList`'s Doxygen block in `CLobby.cpp` for
+       * BuildLobbyIgnoreNameList`'s Doxygen block in `CMatchLobby.cpp` for
        * the whole instantiation's address roster), not eleven
        * separate hand-written callers of this member. Reached in the
        * recovered tree via `BuildLobbyIgnoreNameList`'s
-       * `localSeparators` local (`CLobby.cpp`) going out of scope --
+       * `localSeparators` local (`CMatchLobby.cpp`) going out of scope --
        * an ordinary implicit local destructor call, the same
        * evidentiary pattern as every other implicit `~rb_tree()`
        * citation in this file.
@@ -2812,7 +2814,7 @@ namespace fa
        * Address: 0x007C7640 (FUN_007C7640, sub_7C7640) -- a further
        * duplicate emission of the same `fa::set<char>` instance's
        * destructor, reached from `FUN_007CCA70`'s (the pipeline's
-       * `is_any_ofF<char>`/`token_finderF` builder, `CLobby.cpp`)
+       * `is_any_ofF<char>`/`token_finderF` builder, `CMatchLobby.cpp`)
        * cold/EH-unwind path rather than its own call instruction.
        * Reads `head_`/`size_` at the same `+0x04`/`+0x08` offsets as
        * `FUN_007CC2B0` above and performs the identical `erase_range`
@@ -5655,7 +5657,7 @@ namespace fa
       // category), not this project's own fa::set<uint32_t>.
       /**
        * Address: 0x007CAC80 (FUN_007CAC80, sub_7CAC80) -- `fa::
-       * set<char>`'s `erase_node`, the same `CLobby.cpp` ignore-names
+       * set<char>`'s `erase_node`, the same `CMatchLobby.cpp` ignore-names
        * separator-set instantiation cited on `alloc_raw`/`copy_from`/
        * `~rb_tree`/`erase_range`/`destroy_subtree`/`rb_min`/
        * `rotate_left`/`rotate_right` above (node 0x10, colour@0x0D/
@@ -6470,7 +6472,7 @@ namespace fa
        * which is what calls this member.
        *
        * Address: 0x007CA730 (FUN_007CA730, sub_7CA730) -- `fa::
-       * set<char>`'s `erase_range`, the same `CLobby.cpp` ignore-
+       * set<char>`'s `erase_range`, the same `CMatchLobby.cpp` ignore-
        * names separator-set instantiation cited on `alloc_raw`/
        * `copy_from`/`~rb_tree` above (node 0x10, colour@0x0D/isNil@
        * 0x0E). `this` in `edi`, matching this member's fast-path
@@ -7178,8 +7180,8 @@ namespace fa
        * same paragraph).
        *
        * Address: 0x007CC520 (FUN_007CC520, sub_7CC520) -- `fa::
-       * set<char>` instantiation behind `CLobby.cpp`'s ignore-names
-       * separator set (`Moho::CLobby::ConnectToPeer` ->
+       * set<char>` instantiation behind `CMatchLobby.cpp`'s ignore-names
+       * separator set (`Moho::CMatchLobby::ConnectToPeer` ->
        * `GetIgnoreNamesSeparators`/`BuildLobbyIgnoreNameList`), node
        * 0x10 (12-byte link triple + 1-byte `char` value, colour/nil
        * rounded up), colour@0x0D/isNil@0x0E. `operator new(0x10)` via
@@ -8842,7 +8844,7 @@ namespace fa
        * `TeardownSoundStructs` cluster.)
        *
        * Address: 0x007CB080 (FUN_007CB080, sub_7CB080) -- `fa::
-       * set<char>`'s `destroy_subtree`, the same `CLobby.cpp`
+       * set<char>`'s `destroy_subtree`, the same `CMatchLobby.cpp`
        * ignore-names separator-set instantiation cited on
        * `alloc_raw`/`copy_from`/`~rb_tree`/`erase_range` above (node
        * 0x10, isNil@0x0E for this 1-byte `char` value_type). Recurses
@@ -9437,7 +9439,7 @@ namespace fa
        */
       /**
        * Address: 0x007CB0C0 (FUN_007CB0C0, sub_7CB0C0) -- `fa::
-       * set<char>`'s left rotate, the same `CLobby.cpp` ignore-names
+       * set<char>`'s left rotate, the same `CMatchLobby.cpp` ignore-names
        * separator-set instantiation cited on `alloc_raw`/`copy_from`/
        * `~rb_tree`/`erase_range`/`destroy_subtree`/`rb_min` above
        * (node 0x10, colour@0x0D/isNil@0x0E). IDA's own type recovery
@@ -10546,7 +10548,7 @@ namespace fa
        * checked-iterator category as `FUN_004E3A30` immediately above.
        */
       // ---- 12-byte payload (x86); field order is ABI ---------------------
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
       void* proxy_ = nullptr; // +0x00
 #endif
       /**

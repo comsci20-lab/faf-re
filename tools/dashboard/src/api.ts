@@ -38,6 +38,12 @@ export interface Seat {
   [key: string]: unknown;
 }
 
+/** A request to watch that waits for the organiser: the token it asked with and where it came from. */
+export interface ObserverRequest {
+  token: string;
+  from: string;
+}
+
 export interface Status {
   id: number;
   ok: true;
@@ -51,6 +57,8 @@ export interface Status {
   start_when_ready_seconds?: number;
   /** Seconds left of a running countdown; present only while one runs. */
   countdown_seconds?: number;
+  /** In the game, with observers: the requests to watch that wait for the organiser's answer, oldest first. */
+  observers_waiting?: ObserverRequest[];
   [key: string]: unknown;
 }
 
@@ -276,6 +284,9 @@ export interface LobbyMapRef {
   players?: number | null;
 }
 
+/** What the server does with a player whose game content (blueprints, sim mods) or UI mods aren't the match's. */
+export type ContentCheck = "off" | "warn" | "refuse";
+
 export interface Lobby {
   id: string;
   name?: string | null;
@@ -298,6 +309,10 @@ export interface Lobby {
   started_at?: string | null;
   control?: string | null;
   start_when_ready?: number | null;
+  /** The content policy it was made with: "off", "warn" or "refuse"; absent is the server's default (warn). */
+  content_check?: ContentCheck | null;
+  /** The UI mods it allows; absent: not judged; empty: none. */
+  ui_mods?: string[] | null;
   seats?: LobbySeat[] | null;
   hint?: Hint | null;
   phase?: string | null;
@@ -351,6 +366,10 @@ export interface NewLobby {
   seats: NewSeat[];
   control: "player" | "organiser";
   start_when_ready: number;
+  /** The content policy: absent leaves the server's default (warn). */
+  content_check?: ContentCheck;
+  /** The UI mods a player may run: absent, not judged; empty, none. */
+  ui_mods?: string[];
   lobby_minutes: number;
   cpus: number[] | "auto";
   cores?: number;

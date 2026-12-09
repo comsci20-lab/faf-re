@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/terrain/water/Shoreline.h"
 
 #include <algorithm>
@@ -85,7 +87,7 @@ namespace
   {
     std::uint8_t bytes[0x18]; // +0x00 opaque 24-byte shoreline mesh record
   };
-  FAF_LAYOUT_ASSERT(sizeof(ShorelineMeshRecord) == 0x18, "ShorelineMeshRecord size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(ShorelineMeshRecord) == 0x18, "ShorelineMeshRecord size must be 0x18");
 
   // Retail 4094. Room for three triangles of the last cell past the cap check stays inside the sheet.
   constexpr std::int32_t kMaxShorelineTriangles = 65000;

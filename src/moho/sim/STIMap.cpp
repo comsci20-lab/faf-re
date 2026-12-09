@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "STIMap.h"
 
 #include <algorithm>
@@ -32,7 +34,7 @@
 #include "lua/LuaTableIterator.h"
 #include "moho/console/CConCommand.h"
 
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
 #include <emmintrin.h>
 #endif
 
@@ -700,7 +702,7 @@ namespace
     }
   }
 
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
   /**
    * The largest plane distance of the samples `x0..x1` of a row, at least `best`: four at a time, each with
    * PlaneDistanceAbs's operations in its order, so the result has the same bits.
@@ -765,7 +767,7 @@ namespace
     if (tierCount <= 0) {
       return;
     }
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
     const bool wide = moho::map_HeightErrorWide;
 #endif
 
@@ -813,7 +815,7 @@ namespace
             while (true) {
               const std::int32_t split = (zSpan != 0) ? (splitAccum / zSpan) : 0;
 
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
               if (wide) {
                 // Both corners of a cell are clamped to the field, so no sample of a row needs clamping.
                 const std::uint16_t* const samples = field.data + row * field.width;

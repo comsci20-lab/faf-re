@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/sim: helpers the pieces of the former CPlatoon.cpp share.
@@ -81,7 +83,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CPlatoon>) == 0x08,
     "CScrLuaMetatableFactory<CPlatoon> size must be 0x08"
   );
@@ -103,7 +105,7 @@ namespace
     moho::Unit* unit = nullptr; // +0x00
     float distanceSq = 0.0f;    // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(PlatoonUnitSearchEntry) == 0x8, "PlatoonUnitSearchEntry size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(PlatoonUnitSearchEntry) == 0x8, "PlatoonUnitSearchEntry size must be 0x8");
 
   [[nodiscard]] moho::CScrLuaInitFormSet& SimLuaInitSet()
   {

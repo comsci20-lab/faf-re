@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -6,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A grid of 16-bit heights, row by row (the height field's words: 1/128 of a game unit). */
   struct HeightImage
@@ -77,4 +79,4 @@ namespace faf::editor
 
   /** Every height times `scale`, kept within 0..65535. */
   void ScaleHeights(HeightImage& image, float scale);
-} // namespace faf::editor
+} // namespace scfa::editor

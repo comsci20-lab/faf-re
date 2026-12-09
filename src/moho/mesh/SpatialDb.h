@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -51,20 +53,20 @@ namespace moho
     T* mOwner;                       // +0x24
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SpatialEntry<UserEntity>) == 0x28, "SpatialEntry<T> size must be 0x28");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialEntry<UserEntity>) == 0x28, "SpatialEntry<T> size must be 0x28");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialEntry<UserEntity>, mEntityType) == 0x18,
     "SpatialEntry<T>::mEntityType offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialEntry<UserEntity>, mShardData) == 0x1C,
     "SpatialEntry<T>::mShardData offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialEntry<UserEntity>, mFadeOut) == 0x20,
     "SpatialEntry<T>::mFadeOut offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SpatialEntry<UserEntity>, mOwner) == 0x24, "SpatialEntry<T>::mOwner offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(SpatialEntry<UserEntity>, mOwner) == 0x24, "SpatialEntry<T>::mOwner offset must be 0x24");
 
   /**
    * The spatial map's ordering: entries that never fade (`mFadeOut <= 0`)
@@ -102,7 +104,7 @@ namespace moho
   template <class T>
   using SpatialMap = fa::multiset<SpatialEntry<T>, SpatialEntryLess<T>>;
 
-  FAF_LAYOUT_ASSERT(sizeof(SpatialMap<UserEntity>) == 0x0C, "SpatialMap<T> size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialMap<UserEntity>) == 0x0C, "SpatialMap<T> size must be 0x0C");
 
   template <class T>
   struct SpatialShard
@@ -166,17 +168,17 @@ namespace moho
     void RecalculateBounds();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SpatialShard<UserEntity>) == 0x60, "SpatialShard<T> size must be 0x60");
-  FAF_LAYOUT_ASSERT(offsetof(SpatialShard<UserEntity>, mLevel) == 0x14, "SpatialShard<T>::mLevel offset must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialShard<UserEntity>) == 0x60, "SpatialShard<T> size must be 0x60");
+  SCFA_LAYOUT_ASSERT(offsetof(SpatialShard<UserEntity>, mLevel) == 0x14, "SpatialShard<T>::mLevel offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShard<UserEntity>, mBounds) == 0x28,
     "SpatialShard<T>::mBounds offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShard<UserEntity>, mShards) == 0x40,
     "SpatialShard<T>::mShards offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SpatialShard<UserEntity>, mData) == 0x50, "SpatialShard<T>::mData offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(SpatialShard<UserEntity>, mData) == 0x50, "SpatialShard<T>::mData offset must be 0x50");
 
   template <class T>
   struct SpatialShardData
@@ -390,28 +392,28 @@ namespace moho
     );
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SpatialShardData<UserEntity>) == 0x60, "SpatialShardData<T> size must be 0x60");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialShardData<UserEntity>) == 0x60, "SpatialShardData<T> size must be 0x60");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShardData<UserEntity>, mTimeSinceRecalc) == 0x14,
     "SpatialShardData<T>::mTimeSinceRecalc offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShardData<UserEntity>, mBounds) == 0x18,
     "SpatialShardData<T>::mBounds offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShardData<UserEntity>, mMapUnits) == 0x30,
     "SpatialShardData<T>::mMapUnits offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShardData<UserEntity>, mMapProjectiles) == 0x3C,
     "SpatialShardData<T>::mMapProjectiles offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShardData<UserEntity>, mMapProps) == 0x48,
     "SpatialShardData<T>::mMapProps offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SpatialShardData<UserEntity>, mMapEntities) == 0x54,
     "SpatialShardData<T>::mMapEntities offset must be 0x54"
   );
@@ -550,6 +552,6 @@ namespace moho
     void UpdateBounds(const Wm3::AxisAlignedBox3f& bounds);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SpatialDBEntry<UserEntity>) == 0x08, "SpatialDBEntry size must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SpatialDBEntry<UserEntity>, mNode) == 0x04, "SpatialDBEntry::mNode offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialDBEntry<UserEntity>) == 0x08, "SpatialDBEntry size must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(SpatialDBEntry<UserEntity>, mNode) == 0x04, "SpatialDBEntry::mNode offset must be 0x04");
 } // namespace moho

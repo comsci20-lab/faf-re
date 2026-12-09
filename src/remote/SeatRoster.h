@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -13,7 +15,7 @@
 // which the client's `CRemoteClientManager` answers the user code's roster questions from. `Chat`: one chat message
 // between two clients, through the server (a server client has no peers of its own).
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** The longest chat payload the server relays; FAF's chat lines are a few hundred bytes. */
   inline constexpr std::size_t kMaxChatBytes = 4096;
@@ -52,4 +54,4 @@ namespace faf::remote
     std::uint64_t mLastUs = 0;
     bool mStarted = false;
   };
-} // namespace faf::remote
+} // namespace scfa::remote

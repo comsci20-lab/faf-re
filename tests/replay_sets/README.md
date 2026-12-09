@@ -9,7 +9,7 @@ A hash cannot be turned back into a function call: it holds no inputs, and most 
 ## Running it (Windows, x86)
 
 ```
-cmake --preset clang-x86-release -B build/call-hash -DFAF_CALL_HASH_BUILD=ON
+cmake --preset clang-x86-release -B build/call-hash -DSCFA_CALL_HASH_BUILD=ON
 cmake --build build/call-hash --target headless
 tools\retail-recorder\build.bat
 tools\retail-recorder\check_replay_sets.ps1 -BuildDir build\call-hash

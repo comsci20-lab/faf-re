@@ -9,7 +9,7 @@
 # is built, and the Dx9 renderer and application layers (nothing in the engine
 # referenced them) are gone with it. The tree is shared and read-only.
 
-set(WM3_ROOT "${FAF_DEPENDENCIES_DIR}/WildMagic3p8")
+set(WM3_ROOT "${SCFA_DEPENDENCIES_DIR}/WildMagic3p8")
 set(WM3_FOUNDATION "${WM3_ROOT}/Foundation")
 set(WM3_FOUNDATION_SUBDIRS
   Approximation Collision Containment Controllers Curves Detail Distance Effects

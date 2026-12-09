@@ -1,4 +1,5 @@
-#ifdef _WIN32
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_WINDOWS
 #include "moho/audio/RecoverableCue.h"
 #include "moho/audio/AudioOutputSelection.h"
 #include "moho/audio/XactClock.h"

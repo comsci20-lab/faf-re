@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/CVFSImpl.h"
 
 #include <Windows.h>
@@ -267,15 +269,15 @@ namespace
     fa::string mResolvedPath{};
     bool mIsDirectory = false;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SearchPathCandidate, mResolvedPath) == 0x00,
     "SearchPathCandidate::mResolvedPath offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SearchPathCandidate, mIsDirectory) == 0x1C,
     "SearchPathCandidate::mIsDirectory offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SearchPathCandidate) == 0x20, "SearchPathCandidate size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(SearchPathCandidate) == 0x20, "SearchPathCandidate size must be 0x20");
 
   /**
    * What it does:
@@ -876,7 +878,7 @@ namespace moho
     std::vector<SFileReplacement> replacements
   )
   {
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
     // The retail layout has no room for the table: nothing is replaced.
     (void)replacements;
     ReleaseMountedZipHandle(archive);
@@ -899,7 +901,7 @@ namespace moho
     const fa::string& loweredMountedPath
   ) const
   {
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
     (void)loweredMountedPath;
     return nullptr;
 #else
@@ -1059,7 +1061,7 @@ namespace moho
     }
 
     const fa::string loweredPath = gpg::STR_ToLower(SafePathArg(sourcePath));
-#if !FAF_RETAIL_LAYOUT
+#if !SCFA_RETAIL_LAYOUT
     // Engine addition (SetFileReplacements): a replaced file's archive path maps back to its game path.
     for (const SFileReplacement& replacement : mReplacements) {
       if (replacement.mDiskPath.view() == loweredPath.view()) {

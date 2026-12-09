@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -20,7 +22,7 @@
 // requests: a reply goes to the connection its request came from, an event to every connection. One more connection
 // is closed at once, and so is one that doesn't prove the key within 5 s.
 
-namespace faf::server
+namespace scfa::server
 {
   class CRestListener; // plan WP17.11, RestListener.h
 
@@ -100,4 +102,4 @@ namespace faf::server
     std::vector<std::string> mNews;
     std::unique_ptr<CRestListener> mRest; // plan WP17.11, with OpenRest
   };
-} // namespace faf::server
+} // namespace scfa::server

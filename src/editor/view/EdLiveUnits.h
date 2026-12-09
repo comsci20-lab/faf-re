@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The running play's units as the editor's view in front of it sees and edits them (user ask 2026-11-11: select, move
@@ -63,4 +65,4 @@ namespace faf::editor
 
   /** "Shield" for RULEUTC_ShieldToggle. */
   std::string ToggleName(const std::string& cap);
-} // namespace faf::editor
+} // namespace scfa::editor

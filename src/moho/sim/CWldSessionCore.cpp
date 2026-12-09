@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/SimKeyframe.h"
@@ -322,7 +324,7 @@ namespace moho
 
     // Engine addition (water bodies, .plans/water-levels/PLAN.md): the session's own map gets
     // the bodies the sim fills from the same scenario under the same game version
-    // (FAF_BeginSession ran before this), so the water is drawn and queried where the sim has it.
+    // (SCFA_BeginSession ran before this), so the water is drawn and queried where the sim has it.
     // The water map was built at load with the sea only; it is built again with the bodies.
     if (mWldMap != nullptr && mWldMap->mTerrainRes != nullptr && mWldMap->mTerrainRes->mMap != nullptr) {
       IWldTerrainRes* const terrainRes = mWldMap->mTerrainRes;
@@ -1612,7 +1614,7 @@ namespace moho
     return mBeatDebugCanvas;
   }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   namespace
   {
     CWldSession::BeatObserver sBeatObserver = nullptr;
@@ -1638,7 +1640,7 @@ namespace moho
     // The timeline that made the bar: FAF's Lua's own copy when it carries one (issue #327), else the engine's.
     (void)SCR_LuaDoString(
       "local path = '/lua/ui/game/replay_timeline.lua' "
-      "if not DiskGetFileInfo(path) then path = '/fafengine/modules/lua/ui/game/replay_timeline.lua' end "
+      "if not DiskGetFileInfo(path) then path = '/scfa/modules/lua/ui/game/replay_timeline.lua' end "
       "import(path).OnSimReplaced()",
       mState
     );
@@ -1766,9 +1768,9 @@ namespace moho
 
     ReportBeatDesyncs(beat);
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     // Engine addition, server mode: `/sessionsummary` (WP11.6 check). Without it, nothing.
-    faf::remote::client::NoteSessionBeat(*this, beat);
+    scfa::remote::client::NoteSessionBeat(*this, beat);
 #endif
 
     if (beat.mGameOver && IsGameOver == 0u) {
@@ -1791,7 +1793,7 @@ namespace moho
     PlannedFactoryManager::Get().Update(*this);
 
     UpdateOrphansAndVisibility();
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     if (sBeatObserver != nullptr) {
       sBeatObserver(*this, beat.mCurBeat, sBeatObserverContext);
     }
@@ -1810,7 +1812,7 @@ namespace moho
     }
 
     if (!beat.mSubmitArmyStats.empty()) {
-      GPGNET_SubmitArmyStats(beat.mSubmitArmyStats);
+      LAUNCHLINK_SubmitArmyStats(beat.mSubmitArmyStats);
     }
 
     if (dbg_Metronome && USER_GetSound() != nullptr) {
@@ -1951,12 +1953,25 @@ namespace moho
         unit->UpdateUnitData(unitUpdate.mVariableData, unitUpdate.mReconFlags);
       }
     }
+#if SCFA_ARCH_64BIT
+    // sim_SyncUnitDelta: short records, over the unit's last whole one.
+    for (const SUnitHotUpdateEntry& hotUpdate : beat.mUnitHotUpdates) {
+      auto* const unit = static_cast<UserUnit*>(LookupEntityId(hotUpdate.mEntityId));
+      unit->UpdateUnitHotData(hotUpdate.mData, static_cast<std::uint32_t>(hotUpdate.mReconFlags));
+    }
+#endif
 
     if (!ApplyEntityUpdatesParallel(*this, beat.mEntityUpdates)) {
       for (const SEntityVariableUpdateEntry& entityUpdate : beat.mEntityUpdates) {
         LookupEntityId(entityUpdate.mEntityId)->UpdateEntityData(entityUpdate.mVariableData);
       }
     }
+#if SCFA_ARCH_64BIT
+    // sim_SyncEntityDelta: short records, over the entity's last whole one.
+    for (const SEntityHotUpdateEntry& hotUpdate : beat.mEntityHotUpdates) {
+      LookupEntityId(hotUpdate.mEntityId)->UpdateEntityHotData(hotUpdate.mData);
+    }
+#endif
 
     // Erase means "the sim is done with this entity but the client may still be
     // animating it": drop it from the id map and park it in the orphan set.
@@ -2066,7 +2081,7 @@ namespace moho
           continue;
         }
         desyncArmyNames.push_back(armyName);
-        GPGNET_ReportDesync(desync.beat, desync.army, desync.hash2.ToString(), desync.hash1.ToString());
+        LAUNCHLINK_ReportDesync(desync.beat, desync.army, desync.hash2.ToString(), desync.hash1.ToString());
       }
 
       if (!desyncArmyNames.empty()) {

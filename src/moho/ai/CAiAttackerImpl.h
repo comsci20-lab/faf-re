@@ -1,7 +1,9 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a skeleton for reverse-engineering; adjust as needed.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/PartSlab.h"
+#include "platform/FieldOrder.h"
 #include "legacy/containers/Vector.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/EAiAttackerEvent.h"
@@ -62,6 +64,9 @@ namespace moho
   class CAiAttackerImpl : public IAiAttacker, public CScriptObject
   {
   public:
+    // Engine addition (sim_UnitParts, 64-bit): one made for a unit while its part scope is open sits in the block
+    // behind the unit (moho/core/PartSlab.h).
+    SCFA_PART_SLAB_ALLOCATED
     /**
      * Attacker targeting outcome recorded into `mReportingState` (+0xA0) and
      * broadcast to listeners by `SetState` (see FUN_005D7320). These are the
@@ -431,29 +436,33 @@ namespace moho
     /// serializer/construct helpers resolve lazily).
     static gpg::RType* sType;
 
-    Unit* mUnit = nullptr;                  // +0x40
-    CTaskStage mStage;                      // +0x44
-    fa::vector<UnitWeapon*> mWeapons;       // +0x58
+    SCFA_PACKED_PLACE(Unit* mUnit = nullptr);            // +0x40
+    SCFA_PACKED_PLACE(CTaskStage mStage);                // +0x44
+    SCFA_PACKED_PLACE(fa::vector<UnitWeapon*> mWeapons); // +0x58
+    SCFA_PACKED_PLACE(CAiTarget mDesiredTarget);         // +0x80
+    SCFA_RETAIL_PLACE(Unit* mUnit = nullptr);            // +0x40
+    SCFA_RETAIL_PLACE(CTaskStage mStage);                // +0x44
+    SCFA_RETAIL_PLACE(fa::vector<UnitWeapon*> mWeapons); // +0x58
     WeakPtr<CTaskThread> mThread;           // +0x68
     fa::vector<CAcquireTargetTask*> mTasks; // +0x70
-    CAiTarget mDesiredTarget;               // +0x80
+    SCFA_RETAIL_PLACE(CAiTarget mDesiredTarget); // +0x80
     EAiAttackerEvent mReportingState{};     // +0xA0
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mUnit) == 0x40, "CAiAttackerImpl::mUnit offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mStage) == 0x44, "CAiAttackerImpl::mStage offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mWeapons) == 0x58, "CAiAttackerImpl::mWeapons offset must be 0x58");
-  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mThread) == 0x68, "CAiAttackerImpl::mThread offset must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mTasks) == 0x70, "CAiAttackerImpl::mTasks offset must be 0x70");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mUnit) == 0x40, "CAiAttackerImpl::mUnit offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mStage) == 0x44, "CAiAttackerImpl::mStage offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mWeapons) == 0x58, "CAiAttackerImpl::mWeapons offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mThread) == 0x68, "CAiAttackerImpl::mThread offset must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiAttackerImpl, mTasks) == 0x70, "CAiAttackerImpl::mTasks offset must be 0x70");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiAttackerImpl, mDesiredTarget) == 0x80,
     "CAiAttackerImpl::mDesiredTarget offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiAttackerImpl, mReportingState) == 0xA0,
     "CAiAttackerImpl::mReportingState offset must be 0xA0"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CAiAttackerImpl) == 0xA4, "CAiAttackerImpl size must be 0xA4");
+  SCFA_LAYOUT_ASSERT(sizeof(CAiAttackerImpl) == 0xA4, "CAiAttackerImpl size must be 0xA4");
 
   /**
    * Address: 0x005D62B0 (FUN_005D62B0, ?AI_CreateAttacker@Moho@@YAPAVIAiAttacker@1@PAVUnit@1@@Z)

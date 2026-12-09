@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -27,7 +29,7 @@
 // it. A helper made again after it was deleted is a new one (a generation each), as the units' weak links to the old
 // one go.
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayCommandDump
   {
@@ -100,4 +102,4 @@ namespace faf::headless
     std::uint64_t mEntries = 0;        // queue entries written
     std::uint64_t mMissingEntries = 0; // of them with no helper
   };
-} // namespace faf::headless
+} // namespace scfa::headless

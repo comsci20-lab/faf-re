@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/misc/CEconomyEvent.h"
 #include "moho/misc/EconomyRequestRelease.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -646,6 +648,7 @@ void moho::CEconomyEvent::ProcessTick()
       const SEconValue granted = TakeGrantedResourcesAndReset(mRequest);
       mUnit->mUnitVarDat.mResourcesSpent.ENERGY += granted.energy;
       mUnit->mUnitVarDat.mResourcesSpent.MASS += granted.mass;
+      mUnit->NoteBeatAccumulated(); // engine addition, sim_UnitFlagLists
 
       --mRemainingTicks;
 

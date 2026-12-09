@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/tools/EdHeightBrush.h"
@@ -5,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** What the symmetry check found on a height field. */
   struct SymmetryReport
@@ -106,4 +108,4 @@ namespace faf::editor
    */
   DetectedSymmetry
   DetectSymmetry(const std::uint16_t* heights, int width, int height, const std::vector<SymmetryMarker>& markers = {});
-} // namespace faf::editor
+} // namespace scfa::editor

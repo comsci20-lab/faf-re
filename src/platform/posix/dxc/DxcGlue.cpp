@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issue #255): see DxcGlue.h. Compiled without the POSIX <Windows.h>: the Win32
 // names here are DXC's own (dxc/WinAdapter.h, through dxc/dxcapi.h).
 
@@ -127,7 +129,7 @@ namespace
 
 namespace
 {
-#if FAFRE_PLATFORM_MACOS // Mach-O dynamic libraries end in .dylib
+#if SCFA_PLATFORM_MACOS // Mach-O dynamic libraries end in .dylib
   constexpr const char* kSignerFile = "libdxil.dylib";
   constexpr const char* kCompilerFile = "libdxcompiler.dylib";
 #else
@@ -167,7 +169,7 @@ std::string platform::posix::dxc::Load(
     }
   }
   if (gLibrary.compiler == nullptr) {
-    return std::string(kCompilerFile) + " not found next to the executable, in FAF_DXC_DIR or on the library path";
+    return std::string(kCompilerFile) + " not found next to the executable, in SCFA_DXC_DIR or on the library path";
   }
   const auto create = reinterpret_cast<DxcCreateInstanceProc>(::dlsym(gLibrary.compiler, "DxcCreateInstance"));
   CComPtr<IDxcCompiler3> probe;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/UserWorkerPool.h"
 #include "gpg/core/profiling/Profiler.h"
 #include "moho/core/ThreadPlacement.h"
@@ -89,7 +91,7 @@ namespace moho
 
         const std::size_t begin = chunk * grain;
         try {
-          FAF_PROFILE_ZONE_NAMED("UserWorker Task");
+          SCFA_PROFILE_ZONE_NAMED("UserWorker Task");
           fn(context, begin, std::min(count, begin + grain));
         } catch (...) {
           const std::lock_guard<std::mutex> errorLock(errorMutex);

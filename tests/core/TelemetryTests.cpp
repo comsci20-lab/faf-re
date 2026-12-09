@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Desync telemetry's local parts (src/moho/sim/DesyncTelemetry.cpp): the dump scrubber, the JSON string escaper, the
 // OTLP attribute builder and the on/off switches. Nothing here sends: TELEMETRY_Send is never called, and the switches
-// are put back after each test (the default endpoint is the live faf-re desync server).
+// are put back after each test (the default endpoint is the live scfa-re desync server).
 
 #include <string>
 #include <gtest/gtest.h>

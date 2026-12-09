@@ -1,3 +1,6 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+
 #include <cstdlib>
 
 #include "platform/PlatformDefines.h"
@@ -108,7 +111,7 @@ namespace
       header.mGameIdPart3 == moho::APP_GetGameIdPart(2) && header.mGameIdPart4 == moho::APP_GetGameIdPart(3);
   }
 
-  using moho::EGpgNetOpenMode;
+  using moho::ELinkStreamMode;
 
   constexpr std::uint8_t kInvalidSourceIndex = 255u;
   constexpr const char* kSessionSendChatMessageHelpText = "SessionSendChatMessage([client-or-clients,] message)";
@@ -212,7 +215,7 @@ namespace moho
     // The build in the replay header is the FAF game version (0xEFB / 3835 in the target binary,
     // stamped there by the FAF client; FUN_00875B60 writer, FUN_008765E0 reader). The writer now
     // records the version the session runs as, and the reader accepts every version
-    // `FafGameVersion.h` models -- see `FAF_SetReplayGameVersion`.
+    // `FafGameVersion.h` models -- see `SCFA_SetReplayGameVersion`.
     /// Terminates one army's unit-source list; no source index can reach it.
   } // namespace
 
@@ -275,7 +278,7 @@ namespace moho
       replayPath = FILE_SuggestedExt((replayDirectory + name).c_str(), USER_GetReplayExt().c_str());
     }
 
-    std::unique_ptr<gpg::Stream> replayStream = moho::VCR_OpenGPGNetURI(replayPath.c_str(), EGpgNetOpenMode::Write);
+    std::unique_ptr<gpg::Stream> replayStream = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), ELinkStreamMode::Write);
     // Engine addition (issue #275): a peer back from a restart gets this recording from here.
     if (net_RejoinAccept != 0 && replayStream != nullptr) {
       replayStream = REJOIN_WrapRecording(std::move(replayStream));
@@ -363,11 +366,11 @@ namespace moho
 
     const LuaPlus::LuaObject scenarioInfo = launchData["scenarioInfo"];
     // Engine addition (experimental flow-field pathing): a single-player game plays with the player's choice,
-    // and its options say so, as a lobby's do (CLobby::LaunchGame), so its replay plays with it too.
-    if (FAF_FlowFieldWanted()) {
+    // and its options say so, as a lobby's do (CMatchLobby::LaunchGame), so its replay plays with it too.
+    if (SCFA_FlowFieldWanted()) {
       LuaPlus::LuaObject options = scenarioInfo["Options"];
       if (options.IsTable()) {
-        options.SetBoolean(kFafFlowFieldOption, true);
+        options.SetBoolean(kScfaFlowFieldOption, true);
       }
     }
     launchInfo->mScenarioInfo = SCR_ToString(scenarioInfo);
@@ -1049,7 +1052,7 @@ namespace moho
       clientEntry.SetObject("fafReNetwork", diagnostics);
       // Engine addition (issue #275): only while this client takes its seat back.
       // Once it is on its way back it isn't reported as quiet, so FAF's Connectivity
-      // dialog doesn't open and auto-eject it; /fafengine's hook of that dialog shows
+      // dialog doesn't open and auto-eject it; /scfa's hook of that dialog shows
       // a panel with the stage instead.
       {
         std::scoped_lock rejoinLock(clientManager->mLock);
@@ -1381,7 +1384,7 @@ namespace
       return 0;
     }
     std::string text;
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     if (const char* const local = std::getenv("LOCALAPPDATA")) {
       const std::string path = std::string(local) + "\\Microchip\\faf-lag\\game-waits.csv";
       if (std::FILE* const file = std::fopen(path.c_str(), "rb")) {
@@ -1429,7 +1432,7 @@ namespace
       (void)::moho::func_MicrochipVisibleEnemies();
       (void)::moho::func_InternalSaveGame_LuaFuncDef();
       (void)func_MicrochipReadWaitHistory_LuaFuncDef();
-#ifdef _WIN32
+#if SCFA_PLATFORM_WINDOWS
       ::moho::RegisterOfflineTranslation();
 #endif
     }

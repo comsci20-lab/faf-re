@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // RecoverableCue (src/moho/audio/RecoverableCue.h): the cue AudioEngine::Play hands out on Windows, which
 // outlives a rebuild of the XACT engine on a new sound output. Fake XACT cues and a fake sound
 // bank stand in for XACT.

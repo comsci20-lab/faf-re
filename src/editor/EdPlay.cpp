@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/EdPlay.h"
 #include "editor/EdLuaDebugger.h"
 #include "editor/EdMemTrace.h"
@@ -43,7 +45,7 @@ namespace moho
   extern bool ren_FogOfWarHidden;
 }
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -1263,7 +1265,7 @@ end
     case moho::EWldFrameAction::Exit:
       return "Ending";
     }
-    FAF_UNREACHABLE();
+    SCFA_UNREACHABLE();
   }
 
   void EdPlay::ReadCommandLine()
@@ -1735,4 +1737,4 @@ end
       }
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

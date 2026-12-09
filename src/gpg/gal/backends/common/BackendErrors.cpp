@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see BackendErrors.h.
 
 #include "BackendErrors.h"
+#include "platform/EnvNames.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -41,7 +44,7 @@ namespace gpg::gal::backend
   float Direct3D9PixelCentreShift() noexcept
   {
     static const float shift = [] {
-      const char* const value = std::getenv("FAF_GAL_D3D10_PIXEL_CENTRES");
+      const char* const value = std::getenv(SCFA_ENV("GAL_D3D10_PIXEL_CENTRES"));
       return (value != nullptr && value[0] == '1') ? 0.0f : 0.5f;
     }();
     return shift;
@@ -50,7 +53,7 @@ namespace gpg::gal::backend
   bool Direct3D10TechniqueCull() noexcept
   {
     static const bool cull = [] {
-      const char* const value = std::getenv("FAF_GAL_D3D10_CULL");
+      const char* const value = std::getenv(SCFA_ENV("GAL_D3D10_CULL"));
       return value != nullptr && value[0] == '1';
     }();
     return cull;
@@ -60,7 +63,7 @@ namespace gpg::gal::backend
     const char* const name
   )
   {
-    const char* const value = std::getenv("FAF_GAL_FAIL_SETUP");
+    const char* const value = std::getenv(SCFA_ENV("GAL_FAIL_SETUP"));
     if (value == nullptr || value[0] == '\0' || name == nullptr) {
       return false;
     }

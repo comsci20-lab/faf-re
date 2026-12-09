@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -32,11 +34,11 @@ namespace moho
     fa::list<SNamedFootprint> mFootprints; // +0x00
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SRuleFootprintsBlueprint, mFootprints) == 0x00,
     "SRuleFootprintsBlueprint::mFootprints offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SRuleFootprintsBlueprint) == 0x0C, "SRuleFootprintsBlueprint size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SRuleFootprintsBlueprint) == 0x0C, "SRuleFootprintsBlueprint size must be 0x0C");
 
   /**
    * Address: 0x00513E70 (FUN_00513E70, preregister_SRuleFootprintsBlueprintTypeInfo)

@@ -10,15 +10,15 @@ On Linux, with the pinned toolchain (see [README.md](../README.md)):
 
 ```
 cmake --preset linux-clang-x64-release
-cmake --build --preset linux-clang-x64-release --target server faf_server_probe
+cmake --build --preset linux-clang-x64-release --target server scfa_server_probe
 cd tools && go build -o ../build/server-host ./cmd/server-host
 ```
 
-- `server` runs one lobby and its game; `faf_server_probe` is a test player that can sit in a seat without a game client.
+- `server` runs one lobby and its game; `scfa_server_probe` is a test player that can sit in a seat without a game client.
 - `server-host` starts a `server` per lobby. It needs Go (the version in `tools/go.mod`).
 - The game data is a folder laid out as `--data` describes in [SWITCHES.md](SWITCHES.md): `fa/`, `faf/` (with `faf/bin/init_replay.lua`) and `vault/`.
 
-Players need a game built with server mode, which every build has unless it was turned off (`FAF_SERVER_MODE=OFF`, preset `clang-x64-release-noserver`): only such a build has the join switches (`/connectserver`) and joins from the in-game launcher. A retail or FAF `ForgedAlliance.exe` doesn't.
+Players need a game built with server mode, which every build has unless it was turned off (`SCFA_SERVER_MODE=OFF`, preset `clang-x64-release-noserver`): only such a build has the join switches (`/connectserver`) and joins from the in-game launcher. A retail or FAF `ForgedAlliance.exe` doesn't.
 
 ## 2. Make an admin token
 
@@ -196,7 +196,7 @@ server --match match.lua --out game --data /path/to/data \
   --rest 127.0.0.1:27181 --rest-token-file admin.token
 ```
 
-The server's own REST API (`--rest`, the lobby API below) is a feature of the server for scripts and other tools, for example `faf_server_control` or `curl`. The dashboard doesn't connect to it: it reaches games through `server-host`, which runs each lobby's server with `--rest` itself and proxies it. To drive a game from the dashboard, run it under `server-host`. To see a seat taken without a game client: `faf_server_probe --server 127.0.0.1:27185 --uid 1001 --token <its MatchTokens entry> --lobby-name Probe --no-decode --seconds 3600`.
+The server's own REST API (`--rest`, the lobby API below) is a feature of the server for scripts and other tools, for example `scfa_server_control` or `curl`. The dashboard doesn't connect to it: it reaches games through `server-host`, which runs each lobby's server with `--rest` itself and proxies it. To drive a game from the dashboard, run it under `server-host`. To see a seat taken without a game client: `scfa_server_probe --server 127.0.0.1:27185 --uid 1001 --token <its MatchTokens entry> --lobby-name Probe --no-decode --seconds 3600`.
 
 ## API
 
@@ -213,7 +213,7 @@ The host (`server-host`):
 | `POST /api/v1/plan` | `{"players": 8, "km": 20, "cores": 2}` or `{..., "cpus": [3, 11]}`, and `"side": "operator"` (default) or `"pool"`: the planner's answer without starting anything, on that side's CPUs (below): `side`, `plan` with `estimate` (cores mean, worst, suggested; `memory_mb`; `upload_kbps`; `basis`), `cores`, `cpus`, `nodes`, `fits` and `warnings` (each `code`, `severity`, `text`). On the pool side without `cores` or `cpus`, the pool's cores per game |
 | `GET /api/v1/settings[?map=<id>]` | the game's settings as FAF's Lua defines them (the server binary reads them, `--describe-settings`): `options` (each `key`, `label`, `help`, `default`, `group` rules, teams or ai, and its `values`), `ai` (each `key`, `name`, `rating`) and, with a map that has its own `_options.lua` (adaptive maps; `has_options` in `/maps`), `map_options`. A lobby starts from every option's default and the request's `options` (game and map options together, values as strings or numbers as FAF has them) change them |
 | `GET /api/v1/lobbies` | every lobby: `id`, `name`, `state`, `map`, `cpus`, `port`, `seats` (with each human's `join` line), `observers` (each `name`, `referee`, `watch` line), `observer_delay_seconds`, `observe_port`, `hint`, `nodes`, `warnings` (the placement's), `usage` (its server's `cpu_cores` and `rss_mb`, every 2 s), `kind` (`tournament` or `custom`), `side` (`operator`, or `pool` for a player's request), `request` (the request it came from, or null), `queued_at` (when it was queued, or null if it never waited), `started_at`, `phase`, `beat`, `exit` |
-| `POST /api/v1/lobbies` | a new lobby: `{"map": "scmp_009", "seats": [{"kind": "human", "name": "Ann", "faction": 1, "team": 2}, {"kind": "ai", "ai": "adaptive", "faction": 2, "team": 3}], "options": {"Victory": "demoralization"}, "control": "player", "kind": "custom", "start_when_ready": 10, "lobby_minutes": 60, "observers": [{"name": "Caster"}, {"name": "Ref", "referee": true}], "observer_delay_seconds": 120, "cpus": "auto", "cores": 1, "queue": true}`; `cpus` may instead list CPU ids. Faction 1-4 (UEF, Aeon, Cybran, Seraphim) or 5 (random, chosen by the host); team 1 is no team, 2-9 teams 1-8. `kind` defaults from `control` (`organiser`: `tournament`, `player`: `custom`), and `control` from `kind` when only that is given. While player hosting runs, Auto picks CPUs outside the pool. When the lobby doesn't fit now (CPUs, memory, the host's lobby limit, ports), `"queue": true` answers `202 {"ok": true, "queued": <queued item>}` and the lobby waits in the operator queue; without it the answer is `409` |
+| `POST /api/v1/lobbies` | a new lobby: `{"map": "scmp_009", "seats": [{"kind": "human", "name": "Ann", "faction": 1, "team": 2}, {"kind": "ai", "ai": "adaptive", "faction": 2, "team": 3}], "options": {"Victory": "demoralization"}, "control": "player", "kind": "custom", "start_when_ready": 10, "lobby_minutes": 60, "observers": [{"name": "Caster"}, {"name": "Ref", "referee": true}], "observer_delay_seconds": 120, "cpus": "auto", "cores": 1, "queue": true}`; `cpus` may instead list CPU ids. The content policy: `"content_check": "off" | "warn" | "refuse"` for a player whose game content (blueprints, sim mods) isn't the server's (left out: the server's default, warn), and `"ui_mods": ["<uid>", ...]` the UI mods a player may run (left out: not judged; `[]`: none); they become the match file's `MatchContentCheck` and `MatchUiMods`. Faction 1-4 (UEF, Aeon, Cybran, Seraphim) or 5 (random, chosen by the host); team 1 is no team, 2-9 teams 1-8. `kind` defaults from `control` (`organiser`: `tournament`, `player`: `custom`), and `control` from `kind` when only that is given. While player hosting runs, Auto picks CPUs outside the pool. When the lobby doesn't fit now (CPUs, memory, the host's lobby limit, ports), `"queue": true` answers `202 {"ok": true, "queued": <queued item>}` and the lobby waits in the operator queue; without it the answer is `409` |
 | `DELETE /api/v1/lobbies/<id>` | stops the lobby's server (SIGTERM, a kill after 10 s); `?forget=1` then removes it from the list |
 | `GET /api/v1/lobbies/<id>/log?lines=500` | the last lines of that lobby's `server.log` (default 500, at most 5000), also after it ended: `lines`, `size` (bytes), `state` |
 | `GET /api/v1/lobbies/<id>/log/stream` | Server-Sent Events: each new line of its `server.log` as a `data:` event, from the moment the stream opens; when the lobby has ended and its log is read to the end, an `end` event, and the stream closes |

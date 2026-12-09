@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Adaptive tool's panel: an adaptive map's whole setup in one place (EdShell::DrawAdaptivePanel). Which resources
 // spawn with which army, the lobby options' groups, the crazyrush lists, and the lobby options in `_options.lua` that
 // the script reads them by; the Properties panel keeps the one-marker view of the same tables.
@@ -21,7 +23,7 @@
 #include "editor/ui/EdHelp.h"
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -365,4 +367,4 @@ namespace faf::editor
       mDocument.SetOptionsText(options);
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

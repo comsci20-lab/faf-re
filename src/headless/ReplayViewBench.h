@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include <mutex>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -17,7 +20,7 @@
 #include "server/EffectOpEncoder.h"
 #include "server/EffectOpRouter.h"
 
-namespace faf::server
+namespace scfa::server
 {
   class CEffectOpRecorder;
 }
@@ -42,7 +45,7 @@ namespace moho
 // bytes of all lanes. The summary gives the mean, p50, p95, p99 and maximum of each time and the
 // bytes per client per second.
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayEffectDump;
   class CReplayPoseDump;
@@ -67,6 +70,8 @@ namespace faf::headless
     }
     void Install();
     void Uninstall();
+    /** Plan WP5.14: the run is over (ReplayRunner, before its last `FinishViews`): no command records are to come. */
+    using remote::CViewLanes::StopCommandWaits;
     /** `--spy` with `--lua-routing`: every Lua key each view receives is checked (ReplaySyncSpy.h). */
     void EnableLuaSpy() noexcept
     {
@@ -212,7 +217,7 @@ namespace faf::headless
         const std::string*
       ) override
       {
-        return true; // blueprints aren't checked here (faf_server_probe --rebuild checks them with its rules)
+        return true; // blueprints aren't checked here (scfa_server_probe --rebuild checks them with its rules)
       }
       void Change(
         std::uint32_t,
@@ -271,6 +276,8 @@ namespace faf::headless
     std::unique_ptr<server::CEffectOpRecorder> mEffectRecorder;
     std::unique_ptr<CReplayEffectDump> mEffectDump; // `EnableEffectDump`
     std::unique_ptr<CReplayPoseDump> mPoseDump;     // `EnablePoseDump`
+    std::mutex mPoseDumpTablesLock;
+    std::vector<std::vector<std::uint8_t>> mPoseDumpTables; // plan WP8.5: session records for the dump's next view
     moho::RRuleGameRules* mRules = nullptr;         // the sim's, from the first beat (the pose dump's client)
     // Plan WP8.4, with poses: each view's pose lane bytes, one entry per beat, by army (each written by its view's
     // own job only).
@@ -282,4 +289,4 @@ namespace faf::headless
     std::vector<SEffectView> mEffectViews;                  // by army
     std::array<std::uint64_t, kEffectKinds> mEffectKinds{}; // every op, by `EEffectOp`, once
   };
-} // namespace faf::headless
+} // namespace scfa::headless

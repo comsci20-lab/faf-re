@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "remote/wire/ArmyLane.h"
@@ -12,10 +14,10 @@ namespace moho
   struct SSTIArmyVariableData;
 } // namespace moho
 
-namespace faf::remote
+namespace scfa::remote
 {
   [[nodiscard]] wire::SArmyRecord ArmyToWire(const moho::SSTIArmyVariableData& army);
 
   /** Writes `record` into `army`; categories resolve through `rules` (the client's). */
   void ArmyFromWire(const wire::SArmyRecord& record, moho::SSTIArmyVariableData& army, moho::RRuleGameRules* rules);
-} // namespace faf::remote
+} // namespace scfa::remote

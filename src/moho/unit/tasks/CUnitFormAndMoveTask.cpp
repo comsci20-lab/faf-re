@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitFormAndMoveTask.h"
 
 #include <new>
@@ -385,7 +387,10 @@ namespace moho
    */
   class CUnitFormAndMoveTaskSerializer : public gpg::SerSaveLoadHelper<CUnitFormAndMoveTask>
   {};
-  FAF_LAYOUT_ASSERT(sizeof(CUnitFormAndMoveTaskSerializer) == 0x14, "CUnitFormAndMoveTaskSerializer size must be 0x14");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(CUnitFormAndMoveTaskSerializer) == 0x14,
+    "CUnitFormAndMoveTaskSerializer size must be 0x14"
+  );
 } // namespace moho
 
 namespace

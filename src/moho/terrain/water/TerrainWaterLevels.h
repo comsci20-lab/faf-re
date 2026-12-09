@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 namespace moho
@@ -8,14 +10,14 @@ namespace moho
 
 // Engine side of TerrainWaterLevelPatch.h: what the terrain effect's UtilityTextureC holds. On a map with water bodies,
 // and while the patched effect is the one in use, it is the terrain's water level map (one texel per block with the
-// level and abyss of its water) and `fafWaterLevelParams` says so; otherwise it is the water map, as shipped.
+// level and abyss of its water) and `scfaWaterLevelParams` says so; otherwise it is the water map, as shipped.
 namespace moho::water
 {
-  // Set by the effect loader: terrain.fx was built with the patch (FafWaterDepth exists).
+  // Set by the effect loader: terrain.fx was built with the patch (ScfaWaterDepth exists).
   void SetTerrainWaterLevelsPatched(bool patched);
   [[nodiscard]] bool TerrainWaterLevelsPatched();
 
-  // True when the environment variable FAF_NO_RENDER_ADDITIONS is 1: the effect loader then leaves terrain.fx alone.
+  // True when the environment variable SCFA_NO_RENDER_ADDITIONS is 1: the effect loader then leaves terrain.fx alone.
   [[nodiscard]] bool TerrainWaterLevelsAdditionsDisabled();
 
   // True while the effect loader should patch terrain.fx: the map being drawn has water bodies (and
@@ -29,6 +31,6 @@ namespace moho::water
   bool ApplyTerrainWaterLevelsLive();
 
   // Binds UtilityTextureC of the terrain effect (called where the shipped code bound the water map) and sets
-  // fafWaterLevelParams.
+  // scfaWaterLevelParams.
   void BindTerrainWaterMap(IWldTerrainRes& terrainRes, ShaderVar& utilityTextureC);
 } // namespace moho::water

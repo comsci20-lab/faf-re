@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The node graph's model (src/editor/graph/EdNodeGraph.cpp): links, loops, order, revisions and the graph file.
 
 #include "editor/graph/EdNodeGraph.h"
@@ -8,7 +10,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   NodeTypeRegistry MakeRegistry()
   {

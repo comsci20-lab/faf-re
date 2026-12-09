@@ -140,7 +140,7 @@ type ContractConfig struct {
 	IceServers []IceServerConfig `yaml:"iceServers"`
 	// Shaping is where link steps apply: "turn" (default) in mpemu's TURN
 	// server, which shapes only paths through it; "links" in every netlink
-	// link's sends (FAF_NETLINK_TEST_SHAPING), whichever path ICE picks. Use
+	// link's sends (SCFA_NETLINK_TEST_SHAPING), whichever path ICE picks. Use
 	// "links" when every player is our build, the bridge or the bridge's
 	// retail game, or a game on the jar with jarBind (issue #242).
 	Shaping string `yaml:"shaping"`

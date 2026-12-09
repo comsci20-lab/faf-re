@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher plan, WP4): a FAF match's switches (src/online/LaunchArgs.h).
 
 #include "online/LaunchArgs.h"
@@ -7,7 +9,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace faf::online
+namespace scfa::online
 {
   namespace
   {
@@ -250,7 +252,7 @@ namespace faf::online
       );
     }
     args.push_back("/gpgnet");
-    args.push_back("127.0.0.1:" + std::to_string(local.gpgnetPort));
+    args.push_back("127.0.0.1:" + std::to_string(local.linkPort));
     if (!local.logFile.empty()) {
       args.push_back("/log");
       args.push_back(local.logFile);
@@ -267,4 +269,4 @@ namespace faf::online
     }
     return args;
   }
-} // namespace faf::online
+} // namespace scfa::online

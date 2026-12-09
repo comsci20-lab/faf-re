@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "RUnitBlueprintNestedTypeInfo.h"
 
 #include <cstdint>
@@ -308,7 +310,7 @@ namespace
     storage.reserve(requiredCount);
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(VectorFloatReflectionType) == 0x68, "VectorFloatReflectionType size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(VectorFloatReflectionType) == 0x68, "VectorFloatReflectionType size must be 0x68");
 
   /**
    * Address: 0x00BF32C0 (FUN_00BF32C0, atexit destructor of the RUnitBlueprintGeneralTypeInfo object)

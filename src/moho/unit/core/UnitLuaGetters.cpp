@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/core/UnitLuaPrivate.h"
+#include <utility>
 
 namespace
 {
@@ -1059,7 +1062,10 @@ int moho::cfunc_GetFireStateL(
       }
 
       // 0x008BB648: IUnit slot 16 (`GetAttributes`), `test byte [eax+60h], 20h`.
-      if ((userUnit->GetAttributes().commandCapsMask & static_cast<std::uint32_t>(RULEUCC_RetaliateToggle)) == 0u) {
+      if (
+        (std::as_const(*userUnit).GetAttributes().commandCapsMask &
+         static_cast<std::uint32_t>(RULEUCC_RetaliateToggle)) == 0u
+      ) {
         continue;
       }
 
@@ -1801,7 +1807,7 @@ int moho::cfunc_GetScriptBitL(
       // 0x008BBD4A: IUnit slot 16 (`GetAttributes`); `shl edx, cl` masks the
       // count to five bits.
       const std::uint32_t toggleMask = 1u << (static_cast<std::uint32_t>(bitIndex) & 0x1Fu);
-      if ((userUnit->GetAttributes().toggleCapsMask & toggleMask) == 0u) {
+      if ((std::as_const(*userUnit).GetAttributes().toggleCapsMask & toggleMask) == 0u) {
         continue;
       }
 
@@ -2147,7 +2153,7 @@ int moho::cfunc_UnitGetBuildRateL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
-  lua_pushnumber(rawState, unit->GetAttributes().buildRate);
+  lua_pushnumber(rawState, std::as_const(*unit).GetAttributes().buildRate);
   return 1;
 }
 
@@ -2200,7 +2206,7 @@ int moho::cfunc_UnitGetConsumptionPerSecondEnergyL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
-  lua_pushnumber(rawState, unit->GetAttributes().consumptionPerSecondEnergy);
+  lua_pushnumber(rawState, std::as_const(*unit).GetAttributes().consumptionPerSecondEnergy);
   return 1;
 }
 
@@ -2253,7 +2259,7 @@ int moho::cfunc_UnitGetConsumptionPerSecondMassL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
-  lua_pushnumber(rawState, unit->GetAttributes().consumptionPerSecondMass);
+  lua_pushnumber(rawState, std::as_const(*unit).GetAttributes().consumptionPerSecondMass);
   return 1;
 }
 
@@ -2306,7 +2312,7 @@ int moho::cfunc_UnitGetProductionPerSecondEnergyL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
-  lua_pushnumber(rawState, unit->GetAttributes().productionPerSecondEnergy);
+  lua_pushnumber(rawState, std::as_const(*unit).GetAttributes().productionPerSecondEnergy);
   return 1;
 }
 
@@ -2359,7 +2365,7 @@ int moho::cfunc_UnitGetProductionPerSecondMassL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
-  lua_pushnumber(rawState, unit->GetAttributes().productionPerSecondMass);
+  lua_pushnumber(rawState, std::as_const(*unit).GetAttributes().productionPerSecondMass);
   return 1;
 }
 
@@ -2851,7 +2857,7 @@ int moho::cfunc_UnitIsCapturableL(
   const LuaPlus::LuaObject unitObject(LuaPlus::LuaStackObject(state, 1));
   Unit* const unit = SCR_FromLua_Unit(unitObject);
 
-  lua_pushboolean(rawState, unit->GetAttributes().mCapturable ? 1 : 0);
+  lua_pushboolean(rawState, std::as_const(*unit).GetAttributes().mCapturable ? 1 : 0);
   (void)lua_gettop(rawState);
   return 1;
 }

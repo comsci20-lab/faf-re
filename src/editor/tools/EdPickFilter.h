@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/tools/EdMarkers.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * What the Select tool's click, hover and box may pick, by kind. The view still draws what is filtered out; it just
@@ -29,4 +31,4 @@ namespace faf::editor
       return markers && pathNodes && units && props && decals;
     }
   };
-} // namespace faf::editor
+} // namespace scfa::editor

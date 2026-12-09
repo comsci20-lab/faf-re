@@ -3,7 +3,7 @@ usage: python jobs.py <queue> [--exe perf]   queue: mem | nuke | feat | soak | c
 import argparse, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 import perf_parse as pp
-LOGS = os.environ.get('FAF_LOGS', 'C:/ProgramData/FAForever/logs')
+LOGS = os.environ.get('SCFA_LOGS', 'C:/ProgramData/FAForever/logs')
 import feat_report as fr
 
 S = S = os.environ.get('PERF_AUDIT_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')).replace(chr(92), '/')
@@ -62,7 +62,7 @@ if __name__ == '__main__':
         for cfg in ('off', 'default', 'user'):
             for exe in ('perfbase', 'perf'):
                 pref = 'off_base' if (cfg == 'off' and exe == 'perfbase') else cfg
-                run(exe, 'd3d12', 'mem_%s' % cfg, 'lake', 'steps_mem.lua', prefs=pref, mem=1, env='FAF_GAL_MEMORY_LOG=2', hold=8, interval=500,
+                run(exe, 'd3d12', 'mem_%s' % cfg, 'lake', 'steps_mem.lua', prefs=pref, mem=1, env='SCFA_GAL_MEMORY_LOG=2', hold=8, interval=500,
                     con='sc_FrameTimeClamp=0' if cfg != 'off' else '')
     elif a.queue == 'cmp':   # frames of a paused game with lights on, for a byte comparison of two builds: --exe names the label of the build under the name perf.exe
         for scene, ex in (('nuke', ['-Tx', '150', '-Tz', '150', '-PauseAt', '42', '-Start', '14']), ('battle', ['-Tx', '73.5', '-Ty', '23', '-Tz', '388.5', '-PauseAt', '24', '-Start', '14'])):
@@ -77,13 +77,13 @@ if __name__ == '__main__':
                 import shutil
                 shutil.rmtree(d, ignore_errors=True)
                 os.makedirs(d, exist_ok=True)
-                run('perf', api, 'cmp_%s_%s' % (a.exe, scene), scene, steps, prefs='default', env='FAF_GAL_DUMP_DIR=%s;FAF_GAL_DUMP_SECONDS=1' % d, extra=ex)
-    elif a.queue == 'partdiag':   # which part of the patched particle.fx costs while every particle feature is off (diagnostic build): FAF_PARTICLE_PATCH_DIAG bits
+                run('perf', api, 'cmp_%s_%s' % (a.exe, scene), scene, steps, prefs='default', env='SCFA_GAL_DUMP_DIR=%s;SCFA_GAL_DUMP_SECONDS=1' % d, extra=ex)
+    elif a.queue == 'partdiag':   # which part of the patched particle.fx costs while every particle feature is off (diagnostic build): SCFA_PARTICLE_PATCH_DIAG bits
         import parity
         pres = "wide = { 70, 0.95, 0, 0, 0 }, strat = { 420, 1.25, 0, 0, 0 }"
         for rep in range(2):
-            for lab, exe, env, xa in (('base', 'perfbase', '', None), ('d0', 'perf', '', None), ('d1', 'perf', 'FAF_PARTICLE_PATCH_DIAG=1', None), ('d2', 'perf', 'FAF_PARTICLE_PATCH_DIAG=2', None),
-                                      ('d4', 'perf', 'FAF_PARTICLE_PATCH_DIAG=4', None), ('d7', 'perf', 'FAF_PARTICLE_PATCH_DIAG=7', None), ('unp', 'perf', '', ['/noparticlelowres'])):
+            for lab, exe, env, xa in (('base', 'perfbase', '', None), ('d0', 'perf', '', None), ('d1', 'perf', 'SCFA_PARTICLE_PATCH_DIAG=1', None), ('d2', 'perf', 'SCFA_PARTICLE_PATCH_DIAG=2', None),
+                                      ('d4', 'perf', 'SCFA_PARTICLE_PATCH_DIAG=4', None), ('d7', 'perf', 'SCFA_PARTICLE_PATCH_DIAG=7', None), ('unp', 'perf', '', ['/noparticlelowres'])):
                 cmds = parity.OFF_BASE if exe == 'perfbase' else parity.OFF_OURS
                 steps = 'steps_partdiag_%s.lua' % lab
                 parity.write_steps(HERE + '/' + steps, pres, 'wide', 'strat', cmds, 10)
@@ -119,11 +119,11 @@ if __name__ == '__main__':
         run('perfbase', 'd3d11', 'chk_warm1', 'lake', 'steps_mem.lua', prefs='default', hold=3, interval=500, cachedir=cd, cacheclear=0, timeout=900, con='sc_FrameTimeClamp=0')
         run('perfbase', 'd3d11', 'chk_warm2', 'lake', 'steps_mem.lua', prefs='default', hold=3, interval=500, cachedir=cd, cacheclear=0, timeout=900, con='sc_FrameTimeClamp=0')
     elif a.queue == 'mbfinal':   # the settled memory of the default configuration with the final exe (compare with membisect 'ours')
-        run(a.exe, 'd3d12', 'mb_final', 'lake', 'steps_mem.lua', prefs='default', mem=1, env='FAF_GAL_MEMORY_LOG=2', hold=8, interval=500, con='sc_FrameTimeClamp=0')
+        run(a.exe, 'd3d12', 'mb_final', 'lake', 'steps_mem.lua', prefs='default', mem=1, env='SCFA_GAL_MEMORY_LOG=2', hold=8, interval=500, con='sc_FrameTimeClamp=0')
     elif a.queue == 'umb':   # where the video memory of the user's profile goes: the profile with one group of its options at the default (mk_prefs_umb.py makes the prefs)
         for lab in ('all', 'nolights', 'noshadow', 'noao', 'nosoft', 'nosharp', 'less3'):
             PREFS['u_' + lab] = 'Game_perf_u_%s.prefs' % lab if lab != 'all' else PREFS['user']
-            run(a.exe, 'd3d12', 'umb2_%s' % lab, 'lake', 'steps_mem.lua', prefs='u_' + lab, mem=1, env='FAF_GAL_MEMORY_LOG=2', hold=8, interval=500, con='sc_FrameTimeClamp=0')
+            run(a.exe, 'd3d12', 'umb2_%s' % lab, 'lake', 'steps_mem.lua', prefs='u_' + lab, mem=1, env='SCFA_GAL_MEMORY_LOG=2', hold=8, interval=500, con='sc_FrameTimeClamp=0')
     elif a.queue == 'vram':   # one session, features switched on one after the other, the process's GPU and private memory read after each (2 s samples)
         import gen_steps_cmds as g
         for api in ('d3d12', 'vulkan'):
@@ -169,7 +169,7 @@ if __name__ == '__main__':
                 ('perf', 'sim0', 'ren_WaterSim=0', None), ('perf', 'water0', 'ren_WaterSim=0;ren_WaterQuality=0;ren_WaterSSR=0;ren_WaterAbsorb=0;ren_WaterBanks=0;ren_River=0;ren_TerrainWaterLevels=0;ren_ShoreTessCoeff=0', ['/noparticlelowres']),
                 ('perf', 'lowres0', 'ren_ParticleLowRes=0;ren_SoftParticles=0', None), ('perf', 'aa0', 'ren_Fxaa=0;ren_Sharpen=0;ren_Grade=0;ren_AmbientOcclusion=0', None)]
         for exe, lab, con, xa in runs:
-            env = 'FAF_GAL_MEMORY_LOG=2' + (';FAF_NO_RENDER_ADDITIONS=1' if lab == 'noadd' else '')
+            env = 'SCFA_GAL_MEMORY_LOG=2' + (';SCFA_NO_RENDER_ADDITIONS=1' if lab == 'noadd' else '')
             run(exe, 'd3d12', 'mb_%s' % lab, 'lake', 'steps_mem.lua', prefs='default', mem=1, env=env, hold=8, interval=500, con=('sc_FrameTimeClamp=0;' + con).rstrip(';'), xargs=xa)
     elif a.queue == 'soak':   # 4-minute battle, ren_Info every 15 s, memory samples every 2 s; ultra twice for the leak comparison
         plan = [('perf', 'd3d12', 'ultra', 'default', 'u1'), ('perf', 'd3d12', 'ultra', 'default', 'u2'), ('perf', 'd3d12', 'user', 'user', 'user'), ('perfbase', 'd3d12', 'base', 'default', 'base'),
@@ -177,7 +177,7 @@ if __name__ == '__main__':
         for exe, api, cfg, prefs, label in plan:
             steps = 'steps_soak_%s_%s.lua' % (cfg, api)
             print(subprocess.run(['python', HERE + '/gen_soak.py', api, cfg, HERE + '/' + steps, '16'], capture_output=True, text=True).stdout.strip(), flush=True)
-            run(exe, api, 'soak_%s' % label, 'soakbattle', steps, prefs=prefs, mem=1, env='FAF_GAL_MEMORY_LOG=15', hold=15, interval=60, timeout=900, con='sc_FrameTimeClamp=0')
+            run(exe, api, 'soak_%s' % label, 'soakbattle', steps, prefs=prefs, mem=1, env='SCFA_GAL_MEMORY_LOG=15', hold=15, interval=60, timeout=900, con='sc_FrameTimeClamp=0')
     elif a.queue == 'feat':
         for api in a.apis.split(','):
             for scene in a.scenes.split(','):

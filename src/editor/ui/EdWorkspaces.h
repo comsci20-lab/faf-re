@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <map>
@@ -5,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * A workspace (design §4): a set of panels in a dock layout of its own, for one kind of work. Each keeps its own
@@ -78,4 +80,4 @@ namespace faf::editor
    * (`Panels.<key>=<ids>`) and written there; the shell keeps the active workspace's current.
    */
   [[nodiscard]] std::map<std::string, std::vector<std::string>>& ShownPanels();
-} // namespace faf::editor
+} // namespace scfa::editor

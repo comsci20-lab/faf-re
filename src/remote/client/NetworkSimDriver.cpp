@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/NetworkSimDriver.h"
 #include "remote/FocusAndCameras.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -19,9 +21,10 @@
 #include "moho/lua/SCR_String.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/resource/CSimResources.h"
+#include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SSTIArmyConstantData.h"
 #include "moho/sim/SSTIArmyVariableData.h"
@@ -29,6 +32,7 @@
 #include "moho/sim/SimDriver.h"
 #include "remote/ArmyRecords.h"
 #include "moho/net/IClientMgrUIInterface.h"
+#include "moho/ui/IUIManager.h"
 #include "remote/SeatRoster.h"
 #include "remote/client/ServerConnect.h"
 #include "remote/net/Datagram.h"
@@ -38,7 +42,7 @@
 
 // Engine addition, server mode: see NetworkSimDriver.h.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   namespace
   {
@@ -131,6 +135,20 @@ namespace faf::remote::client
       };
     }
 
+    /** Issue #529: whether a held entity is an air unit (its blueprint's motion type), for the made-up beats' stats. */
+    [[nodiscard]] std::function<bool(std::uint32_t)> AirLookup(
+      const CSyncRebuilder& rebuilder
+    )
+    {
+      return [&rebuilder](const std::uint32_t id) {
+        CSyncRebuilder::SHeldView held;
+        if (!rebuilder.FindHeld(id, false, held) || !held.isUnit || held.blueprint == nullptr) {
+          return false;
+        }
+        return static_cast<const moho::RUnitBlueprint*>(held.blueprint)->Physics.MotionType == moho::RULEUMT_Air;
+      };
+    }
+
     /** A packet's entity updates as transforms, in its order. */
     [[nodiscard]] std::vector<SSynthUpdate> UpdatesOf(
       const moho::SSyncData& packet
@@ -156,7 +174,7 @@ namespace faf::remote::client
       LuaPlus::LuaObject table;
       table.AssignNewTable(&state, 0, 0u);
       // As the server writes its tables (ServerMain's MakeLaunchInfo): into a message, then its payload.
-      moho::CMessage message(moho::ELobbyMsg::LOBMSG_DirectScriptData);
+      moho::CMessage message(moho::EMatchLobbyMsg::LOBMSG_DirectScriptData);
       {
         moho::CMessageStream stream(message, moho::CMessageStream::Access::kReadWrite);
         (void)table.ToByteStream(stream);
@@ -356,7 +374,8 @@ namespace faf::remote::client
       "server driver %s: view buffer %s, target %d beats (floor %d, most %d; raised %llu, lowered %llu), views late "
       "95%% %.0f ms, median %.0f ms; %llu late views, %llu underruns: %llu made up, %llu stalled (%.2f s, longest "
       "%.2f s), %llu caught up, %llu outages; made-up beats moved %llu entities, %llu eased back (%llu added), made-up "
-      "positions %.3f off on average, %.3f at most (%llu compared)",
+      "positions %.3f off on average, %.3f at most (%llu compared); air units %.3f off on average, %.3f at most "
+      "(%llu compared)",
       when,
       !mInterp.Config().enabled ? "off" : (mInterp.Config().adaptive ? "adaptive" : "fixed"),
       static_cast<int>(mInterp.TargetDepth()),
@@ -379,10 +398,24 @@ namespace faf::remote::client
       static_cast<unsigned long long>(made.easedAdded),
       made.compared != 0u ? made.errorSum / static_cast<double>(made.compared) : 0.0,
       made.errorMost,
-      static_cast<unsigned long long>(made.compared)
+      static_cast<unsigned long long>(made.compared),
+      made.comparedAir != 0u ? made.errorSumAir / static_cast<double>(made.comparedAir) : 0.0,
+      made.errorMostAir,
+      static_cast<unsigned long long>(made.comparedAir)
     );
     if (mViews) {
       LogEffects(when, mViews->Effects().Total());
+      // Issue #529: entities shown jumping (a warp in the sim, drawn at once) and steps a screen would draw sliding.
+      const SRebuildStats& rebuild = mViews->Rebuilder().Stats();
+      gpg::Logf(
+        "server driver %s: %llu jumps shown at once (%llu on units); %llu steps over 8 units in one beat (longest "
+        "%.1f)",
+        when,
+        static_cast<unsigned long long>(rebuild.jumps),
+        static_cast<unsigned long long>(rebuild.unitJumps),
+        static_cast<unsigned long long>(rebuild.largeSteps),
+        rebuild.largestStep
+      );
     }
   }
 
@@ -449,7 +482,7 @@ namespace faf::remote::client
 
     const CSyncRebuilder& rebuilder = mViews->Rebuilder();
     const CBeatSynthesizer::Lookup lookup = HeldLookup(rebuilder);
-    mSynth.CompareWithReal(static_cast<std::int32_t>(view.beat), lookup);
+    mSynth.CompareWithReal(static_cast<std::int32_t>(view.beat), lookup, AirLookup(rebuilder));
     if (stamp.kind == EBeatKind::CatchUp) {
       mSynth.OnCatchUp(UpdatesOf(packet));
     } else if (mSynth.Shown() != 0u) {
@@ -779,6 +812,9 @@ namespace faf::remote::client
       }
       const std::int32_t shownAtSending = mSentAtShown.front();
       mSentAtShown.pop_front();
+      if (!mSentAtSend.empty()) {
+        mSentAtSend.pop_front();
+      }
       if (answer != 0u) {
         return; // refused or dropped: no beat
       }
@@ -997,6 +1033,7 @@ namespace faf::remote::client
     if (SendServerGameMessage(frame)) {
       ++mCommandsSent;
       mSentAtShown.push_back(mLastBeat < 0 ? 0 : mLastBeat); // answered in this order (CommandAnswer)
+      mSentAtSend.push_back(ServerSessionReliableSends());
     }
   }
 
@@ -1006,7 +1043,13 @@ namespace faf::remote::client
     return static_cast<moho::CmdId>((mLastBeat < 0 ? 0 : mLastBeat) + mIssueLead);
   }
 
-  void CNetworkSimDriver::DisconnectClients() {}
+  void CNetworkSimDriver::DisconnectClients()
+  {
+    // `SessionEndGame` (the score screen): a lockstep client closes its peers here. Issue #190: the server's silence
+    // stops being the other players' quiet time, so the Connectivity dialog doesn't open over the score screen.
+    mGameLeft = true;
+    mClientManager.SetServerQuietMs(0.0f);
+  }
 
   void CNetworkSimDriver::ShutDown()
   {
@@ -1026,8 +1069,48 @@ namespace faf::remote::client
   void CNetworkSimDriver::Dispatch()
   {
     std::vector<std::uint8_t> message;
+    // Issue #529: commands sent on a lost channel and not answered yet get no answer: they leave the pairing.
+    if (const std::uint32_t reconnects = ServerSessionReconnects(); reconnects != mReconnectsSeen) {
+      mReconnectsSeen = reconnects;
+      const std::uint64_t atLoss = ServerSessionReliableSendsAtLoss();
+      while (!mSentAtSend.empty() && mSentAtSend.front() <= atLoss) {
+        mSentAtSend.pop_front();
+        mSentAtShown.pop_front();
+      }
+    }
     while (TakeServerGameMessage(message)) {
       Take(message);
+    }
+    NoteServerQuiet();
+  }
+
+  void CNetworkSimDriver::NoteServerQuiet()
+  {
+    // Issue #190: the server's keepalives come every 250 ms on an idle link, so a second without a datagram is the
+    // server gone quiet; every other player then reports that as their quiet time, as lockstep peers do when they
+    // stop (FAF's Connectivity dialog opens past 5 s). Past 3 s the UI is told once, and again when the server is back:
+    // a player whose score the server sent (their game is over: a defeat with `DefeatedPlayerView = "disconnect"`, or
+    // the game's end) gets the score screen; one with no other player connected, whom that dialog wouldn't show, a
+    // message.
+    constexpr std::uint64_t kQuietUs = 1'000'000;
+    constexpr std::uint64_t kQuietToldUs = 3'000'000;
+    const std::uint64_t quietUs = mShutDown || mGameLeft ? 0u : ServerSessionQuietUs();
+    mClientManager.SetServerQuietMs(quietUs >= kQuietUs ? static_cast<float>(quietUs / 1000u) : 0.0f);
+    if (quietUs < kQuietUs) {
+      if (std::exchange(mServerQuietSaid, false) && !mGameLeft) {
+        gpg::Logf("Server session: the game server is heard from again.");
+        moho::UI_NoteServerGameQuiet(false);
+      }
+      return;
+    }
+    if (quietUs >= kQuietToldUs && !mServerQuietSaid) {
+      mServerQuietSaid = true;
+      gpg::Logf(
+        "Server session: nothing from the game server for %.1f s (%s).",
+        static_cast<double>(quietUs) / 1e6,
+        ServerSessionUp() ? "the link waits" : "the link is lost"
+      );
+      moho::UI_NoteServerGameQuiet(true);
     }
   }
 
@@ -1394,4 +1477,4 @@ namespace faf::remote::client
       rules, launch, sLaunch.playerName.c_str(), sLaunch.clientIndex, sLaunch.uid, sLaunch.source, heights
     );
   }
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

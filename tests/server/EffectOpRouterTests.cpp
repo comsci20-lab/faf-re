@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WP9.2): server/EffectOpRouter.h picks each view's effect ops: an effect goes
 // to a view only while its client holds the entity it is on (or sees the point it is at), a create waits until then or
 // is dropped when the effect ends first, an unattached beam goes with its first attachment, setters follow the effect,
@@ -20,12 +22,12 @@
 #include "server/EffectOpEncoder.h"
 #include "server/EffectOpRouter.h"
 
-using faf::remote::wire::CEffectLaneReader;
-using faf::remote::wire::SEffectLaneOp;
-using faf::server::CEffectOpEncoder;
-using faf::server::CEffectRoutes;
-using faf::server::CEffectViewRoute;
-using faf::server::SEffectBeat;
+using scfa::remote::wire::CEffectLaneReader;
+using scfa::remote::wire::SEffectLaneOp;
+using scfa::server::CEffectOpEncoder;
+using scfa::server::CEffectRoutes;
+using scfa::server::CEffectViewRoute;
+using scfa::server::SEffectBeat;
 using moho::EEffectOp;
 using Bytes = std::vector<std::uint8_t>;
 
@@ -715,16 +717,16 @@ TEST(
   const SEffectBeat beat = encoder.EndBeat();
 
   Bytes out{0xAAu};
-  ASSERT_TRUE(faf::server::AppendWithClientEntities(beat.ops, [](const std::int32_t entity) {
+  ASSERT_TRUE(scfa::server::AppendWithClientEntities(beat.ops, [](const std::int32_t entity) {
     return entity + 1000;
   }, out));
   EXPECT_EQ(out.front(), 0xAAu); // appended after what was there
 
   const auto readOps = [&beat](const std::span<const std::uint8_t> ops) {
-    faf::server::CEffectLaneNames names;
+    scfa::server::CEffectLaneNames names;
     Bytes lane;
     names.Begin();
-    for (const faf::server::SEffectBeatName& name : beat.names) {
+    for (const scfa::server::SEffectBeatName& name : beat.names) {
       names.Need(name);
     }
     names.Finish(ops, beat.opCount, lane);
@@ -758,7 +760,7 @@ TEST(
 
   Bytes cut;
   EXPECT_FALSE(
-    faf::server::AppendWithClientEntities(
+    scfa::server::AppendWithClientEntities(
       std::span<const std::uint8_t>(beat.ops).first(beat.ops.size() - 1u), [](const std::int32_t entity) {
     return entity;
   }, cut

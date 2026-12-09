@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdTipCheck.h"
 
 #include "gpg/core/utils/Logging.h"
@@ -7,7 +9,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdTipCheck::Start(
     const int framesToWait
@@ -106,4 +108,4 @@ namespace faf::editor
     }
     mState = State::Done;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

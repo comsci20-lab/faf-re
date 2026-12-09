@@ -1,17 +1,21 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: tests for how a player gets a channel on a game server (src/remote/net/Handshake.h,
 // GameLinks.h, UdpSocket.h; plan WP10.1, WP10.5). The handshake in memory, then both ends over real
 // sockets on the loopback address. Exit code = failures.
 //
-// Build: cmake --build --preset linux-clang-x64-release-plain --target faf_gamelink_tests
-// Run:   build/linux-clang-x64-release-plain/faf_gamelink_tests
+// Build: cmake --build --preset linux-clang-x64-release-plain --target scfa_gamelink_tests
+// Run:   build/linux-clang-x64-release-plain/scfa_gamelink_tests
 
 #include <utility>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -25,7 +29,7 @@
 #include "remote/net/NetChannel.h"
 #include "remote/net/UdpSocket.h"
 
-using namespace faf::remote::net;
+using namespace scfa::remote::net;
 
 namespace
 {
@@ -1079,7 +1083,7 @@ namespace
     const SEndpoint& listen
   )
   {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     (void)listen;
     GTEST_SKIP() << "the server answers from the address asked on POSIX only (it runs on Linux)";
 #else
@@ -1216,4 +1220,408 @@ TEST(
 )
 {
   AnswersFromTheAddressAsked(SEndpoint{});
+}
+
+namespace
+{
+  /**
+   * A home router in miniature, for issue #529's reconnect: the client talks to `front`; what it sends leaves by
+   * `back` for the server and the answers come back the same way. `Rebind` gives the home a new outward address (a
+   * router restart, a mobile handover): the old one drops what still comes to it. `cut` drops everything both ways.
+   */
+  struct SMiniNat
+  {
+    explicit SMiniNat(
+      const SEndpoint& serverAt
+    )
+      : server(serverAt)
+    {
+      Check(front.Open(kLoopbackAnyPort).has_value(), "the router's inside opens");
+      Rebind();
+    }
+
+    void Rebind()
+    {
+      auto next = std::make_unique<CUdpSocket>();
+      Check(next->Open(kLoopbackAnyPort).has_value(), "the router's outside opens");
+      if (back) {
+        old.push_back(std::move(back));
+      }
+      back = std::move(next);
+    }
+
+    void Pump()
+    {
+      std::array<std::uint8_t, 2048> buffer{};
+      SEndpoint from;
+      int size = 0;
+      while ((size = front.ReceiveFrom(buffer.data(), buffer.size(), from)) >= 0) {
+        client = from;
+        if (!cut) {
+          (void)back->SendTo(buffer.data(), static_cast<std::size_t>(size), server);
+        }
+      }
+      while ((size = back->ReceiveFrom(buffer.data(), buffer.size(), from)) >= 0) {
+        if (!cut && from == server && client.port != 0u) {
+          (void)front.SendTo(buffer.data(), static_cast<std::size_t>(size), client);
+        }
+      }
+      for (const auto& socket : old) {
+        while (socket->ReceiveFrom(buffer.data(), buffer.size(), from) >= 0) {}
+      }
+    }
+
+    SEndpoint server;
+    SEndpoint client{};
+    CUdpSocket front;
+    std::unique_ptr<CUdpSocket> back;
+    std::vector<std::unique_ptr<CUdpSocket>> old;
+    bool cut = false;
+  };
+
+  /** Runs the server, the router and the client until `done` or `limitUs` of their shared clock; true when done. */
+  template <class Done>
+  [[nodiscard]] bool RunThroughNat(
+    CServerLinks& server,
+    CEvents& events,
+    SMiniNat& nat,
+    CClientLink& client,
+    std::uint64_t& nowUs,
+    const std::uint64_t limitUs,
+    Done done
+  )
+  {
+    const std::uint64_t end = nowUs + limitUs;
+    while (nowUs < end) {
+      server.Pump(nowUs, events);
+      nat.Pump();
+      client.Pump(nowUs);
+      nat.Pump();
+      if (done()) {
+        return true;
+      }
+      server.Wait(1);
+      nowUs += 2000u;
+    }
+    return false;
+  }
+
+  void ReconnectsAfterALoss()
+  {
+    ChannelConfig quick;
+    quick.timeoutUs = 200'000u;
+    CServerLinks server(quick);
+    Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
+    server.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+
+    CClientLink one(1, MakeToken("one"), server.Local(), quick);
+    one.SetReconnectWindow(2'000'000u);
+    Check(one.Open().has_value(), "a client opens");
+    Check(
+      RunUntil(
+        server,
+        events,
+        {&one},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "joins"
+    );
+    const std::uint8_t before[] = {0x41u};
+    Check(one.SendReliable(before, sizeof(before)), "a message on the first channel");
+    // The server stops (a cut, from the client's side): the client's channel times out and it starts again at once.
+    for (int step = 0; step < 200 && one.Reconnects() == 0u; ++step) {
+      one.Pump(nowUs);
+      server.Wait(1);
+      nowUs += 2000u;
+    }
+    Check(one.Reconnects() == 1u && !one.LastReconnectForAddress(), "a lost channel starts a new session by itself");
+    Check(one.State() == CClientLink::EState::Connecting, "and is connecting, not lost");
+    Check(one.ReconnectingSinceUs() != 0u, "since the loss");
+    Check(one.SinceLastReceivedUs(nowUs) >= 200'000u, "the server stays quiet meanwhile (issue #190 counts across channels)");
+    const std::uint8_t held[] = {0x42u, 7u};
+    Check(one.SendReliable(held, sizeof(held)), "what is sent meanwhile is taken");
+    Check(one.ReliableSendsAtLoss() == 1u && one.ReliableSends() == 2u, "the sends are counted: one before the loss");
+    Check(
+      RunUntil(
+        server,
+        events,
+        {&one},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return !events.messages[1].empty() &&
+        events.messages[1].back() == std::vector<std::uint8_t>(held, held + sizeof(held));
+    }
+      ),
+      "and reaches the server once the new session is up"
+    );
+    Check(events.returns == 1, "the server sees the player come back");
+    Check(one.State() == CClientLink::EState::Connected && one.ReconnectingSinceUs() == 0u, "connected again");
+    Check(events.messages[1].back() == std::vector<std::uint8_t>(held, held + sizeof(held)), "the same message");
+  }
+
+  void GivesUpAfterTheWindow()
+  {
+    ChannelConfig quick;
+    quick.timeoutUs = 200'000u;
+    CServerLinks server(quick);
+    Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
+    server.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+
+    CClientLink one(1, MakeToken("one"), server.Local(), quick);
+    one.SetReconnectWindow(600'000u);
+    Check(one.Open().has_value(), "a client opens");
+    Check(
+      RunUntil(
+        server,
+        events,
+        {&one},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "joins"
+    );
+    // The server is gone for good: tries for the window, then lost, and stays lost.
+    for (int step = 0; step < 1000 && one.State() != CClientLink::EState::Lost; ++step) {
+      one.Pump(nowUs);
+      server.Wait(1);
+      nowUs += 2000u;
+    }
+    Check(one.State() == CClientLink::EState::Lost, "lost once the window passed");
+    const std::uint8_t late[] = {1u};
+    Check(!one.SendReliable(late, sizeof(late)), "and takes nothing more");
+    for (int step = 0; step < 100; ++step) {
+      one.Pump(nowUs);
+      nowUs += 2000u;
+    }
+    Check(one.State() == CClientLink::EState::Lost && one.Reconnects() == 1u, "no new try after it");
+  }
+
+  void ReconnectsAfterAnAddressChange()
+  {
+    CServerLinks server; // the usual 10 s timeout on both ends: the change is found well before it
+    Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
+    server.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+    SMiniNat nat(server.Local());
+
+    CClientLink one(1, MakeToken("one"), nat.front.Local());
+    one.SetReconnectWindow(60'000'000u);
+    Check(one.Open().has_value(), "a client opens");
+    Check(
+      RunThroughNat(
+        server,
+        events,
+        nat,
+        one,
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "joins through the router"
+    );
+    const SEndpoint before = events.from[1];
+    nat.Rebind();
+    const std::uint64_t changedAt = nowUs;
+    Check(
+      RunThroughNat(
+        server,
+        events,
+        nat,
+        one,
+        nowUs,
+        6'000'000u,
+        [&] {
+      return events.returns == 1;
+    }
+      ),
+      "the server sees the player come back from the new address"
+    );
+    Check(one.Reconnects() == 1u && one.LastReconnectForAddress(), "found by the server's answer, not the timeout");
+    Check(nowUs - changedAt < 4'000'000u, "within 2 s of silence, the grace and a handshake");
+    Check(!(events.from[1] == before), "from the new address");
+    Check(
+      RunThroughNat(
+        server,
+        events,
+        nat,
+        one,
+        nowUs,
+        1'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "connected again"
+    );
+  }
+
+  void ACutIsNoAddressChange()
+  {
+    CServerLinks server;
+    Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
+    server.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+    SMiniNat nat(server.Local());
+
+    CClientLink one(1, MakeToken("one"), nat.front.Local());
+    one.SetReconnectWindow(60'000'000u);
+    Check(one.Open().has_value(), "a client opens");
+    Check(
+      RunThroughNat(
+        server,
+        events,
+        nat,
+        one,
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "joins through the router"
+    );
+    // 3 s with nothing through either way, then the line is back: the same session goes on.
+    nat.cut = true;
+    (void)RunThroughNat(server, events, nat, one, nowUs, 3'000'000u, [] {
+      return false;
+    });
+    nat.cut = false;
+    (void)RunThroughNat(server, events, nat, one, nowUs, 3'000'000u, [] {
+      return false;
+    });
+    Check(one.Reconnects() == 0u, "a cut that ends is not taken for a new address");
+    Check(events.returns == 0 && one.State() == CClientLink::EState::Connected, "the session goes on");
+  }
+} // namespace
+
+TEST(
+  GameLinkReconnect,
+  ReconnectsAfterALoss
+)
+{
+  ReconnectsAfterALoss();
+}
+TEST(
+  GameLinkReconnect,
+  GivesUpAfterTheWindow
+)
+{
+  GivesUpAfterTheWindow();
+}
+TEST(
+  GameLinkReconnect,
+  ReconnectsAfterAnAddressChange
+)
+{
+  ReconnectsAfterAnAddressChange();
+}
+TEST(
+  GameLinkReconnect,
+  ACutIsNoAddressChange
+)
+{
+  ACutIsNoAddressChange();
+}
+
+namespace
+{
+  [[nodiscard]] std::uint64_t SteadyUs()
+  {
+    return static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()
+    );
+  }
+
+  void PumpsOnItsOwnThread()
+  {
+    // The server's clock runs up to twice as fast as the client thread's real one: its timeout leaves room for that.
+    ChannelConfig quick;
+    quick.timeoutUs = 1'500'000u;
+    CServerLinks server(quick);
+    Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
+    server.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+
+    CClientLink one(1, MakeToken("one"), server.Local());
+    Check(one.Open().has_value(), "a client opens");
+    one.StartPumpThread(SteadyUs, 200'000u);
+    // The caller never pumps: the thread connects, takes what comes and answers.
+    Check(
+      RunUntil(
+        server,
+        events,
+        {},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "connects with nobody else pumping"
+    );
+    const std::uint8_t hello[] = {9u, 8u, 7u};
+    Check(server.SendReliable(1, hello, sizeof(hello)), "the server sends");
+    std::vector<std::uint8_t> got;
+    Check(
+      RunUntil(
+        server,
+        events,
+        {},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.TakeReliable(got);
+    }
+      ),
+      "and the message is there to take"
+    );
+    Check(got == std::vector<std::uint8_t>(hello, hello + sizeof(hello)), "the same message");
+    // Longer than the channel's timeout with nobody pumping: the thread's keepalives hold the link.
+    (void)RunUntil(server, events, {}, nowUs, 2'500'000u, [] {
+      return false;
+    });
+    Check(events.lost[1] == 0 && one.State() == CClientLink::EState::Connected, "kept up by the thread alone");
+
+    // Once its owner has pumped and then stops for longer than the limit, the thread lets the link go quiet.
+    one.Pump(SteadyUs());
+    Check(
+      RunUntil(
+        server,
+        events,
+        {},
+        nowUs,
+        6'000'000u,
+        [&] {
+      return events.lost[1] == 1;
+    }
+      ),
+      "a silent owner past the limit: the server sees the player gone"
+    );
+    one.StopPumpThread();
+  }
+} // namespace
+
+TEST(
+  GameLinkReconnect,
+  PumpsOnItsOwnThread
+)
+{
+  PumpsOnItsOwnThread();
 }

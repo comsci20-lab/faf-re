@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -303,11 +305,11 @@ namespace moho
     return projection;
   }
 
-  FAF_LAYOUT_ASSERT(offsetof(GeomCamera3, solid1) == 0x1A0, "GeomCamera3::solid1 offset must be 0x1A0");
-  FAF_LAYOUT_ASSERT(offsetof(GeomCamera3, solid2) == 0x210, "GeomCamera3::solid2 offset must be 0x210");
-  FAF_LAYOUT_ASSERT(offsetof(GeomCamera3, lodScale) == 0x280, "GeomCamera3::lodScale offset must be 0x280");
-  FAF_LAYOUT_ASSERT(offsetof(GeomCamera3, viewport) == 0x284, "GeomCamera3::viewport offset must be 0x284");
-  FAF_LAYOUT_ASSERT(sizeof(GeomCamera3) == 0x2C8, "GeomCamera3 size must be 0x2C8");
+  SCFA_LAYOUT_ASSERT(offsetof(GeomCamera3, solid1) == 0x1A0, "GeomCamera3::solid1 offset must be 0x1A0");
+  SCFA_LAYOUT_ASSERT(offsetof(GeomCamera3, solid2) == 0x210, "GeomCamera3::solid2 offset must be 0x210");
+  SCFA_LAYOUT_ASSERT(offsetof(GeomCamera3, lodScale) == 0x280, "GeomCamera3::lodScale offset must be 0x280");
+  SCFA_LAYOUT_ASSERT(offsetof(GeomCamera3, viewport) == 0x284, "GeomCamera3::viewport offset must be 0x284");
+  SCFA_LAYOUT_ASSERT(sizeof(GeomCamera3) == 0x2C8, "GeomCamera3 size must be 0x2C8");
   /**
    * Address: 0x007E9A10 (FUN_007E9A10, sub_7E9A10)
    *

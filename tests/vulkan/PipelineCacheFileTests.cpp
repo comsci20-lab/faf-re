@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Vulkan pipeline cache file (gpg/gal/backends/vulkan/PipelineCacheVulkan.h): a saved cache is handed to the
 // driver only when its header names this device and driver, and temporary files a process left mid-write are removed
 // once they are old, never while another process may still be writing them.
@@ -23,7 +25,7 @@ namespace
     void SetUp() override
     {
       mFolder = std::filesystem::temp_directory_path() /
-        ("faf_vulkan_cache_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("scfa_vulkan_cache_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
       std::filesystem::create_directories(mFolder);
       gpg::gal::gPipelineDiskCache = true;
       mProperties.vendorID = 0x10DEU;

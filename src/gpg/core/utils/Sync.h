@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -26,9 +28,9 @@ namespace gpg::core
     constexpr uint8_t kKindMask = 0x01;
   } // namespace detail
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   // Some platforms (older macOS) miss pthread_mutex_timedlock; emulate if needed.
-#if FAFRE_PLATFORM_MACOS // older macOS has no pthread_mutex_timedlock
+#if SCFA_PLATFORM_MACOS // older macOS has no pthread_mutex_timedlock
 #define GPG_NO_PTHREAD_MUTEX_TIMEDLOCK 1
 #else
 #define GPG_NO_PTHREAD_MUTEX_TIMEDLOCK 0
@@ -107,7 +109,7 @@ namespace gpg::core
       lockMode_ = b;
     }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     /**
      * Initialize owned CRITICAL_SECTION.
      */
@@ -195,7 +197,7 @@ namespace gpg::core
      */
     void destroy() noexcept
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       if (!native_ || !owned()) {
         native_ = nullptr;
         set_owned(false);
@@ -237,7 +239,7 @@ namespace gpg::core
      */
     void lock() const noexcept
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       if (!native_)
         return;
       if (kind() == LockKind::kCriticalSection) {
@@ -257,7 +259,7 @@ namespace gpg::core
      */
     [[nodiscard]] bool try_lock() const noexcept
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       if (!native_)
         return false;
       if (kind() == LockKind::kCriticalSection) {
@@ -280,7 +282,7 @@ namespace gpg::core
       const std::chrono::duration<Rep, Period>& d
     ) noexcept
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       if (!native_)
         return false;
 
@@ -331,7 +333,7 @@ namespace gpg::core
      */
     void unlock() const noexcept
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       if (!native_)
         return;
       if (kind() == LockKind::kCriticalSection) {
@@ -348,9 +350,9 @@ namespace gpg::core
   };
 #pragma pack(pop)
 
-  FAF_LAYOUT_ASSERT(sizeof(Mutex) == 8, "Mutex must be 8 bytes on x86");
-#if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_64BIT
-  FAF_LAYOUT_ASSERT(sizeof(void*) == 8, "Audit layout for x64 sites.");
+  SCFA_LAYOUT_ASSERT(sizeof(Mutex) == 8, "Mutex must be 8 bytes on x86");
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
+  SCFA_LAYOUT_ASSERT(sizeof(void*) == 8, "Audit layout for x64 sites.");
 #endif
 
   /**
@@ -358,7 +360,7 @@ namespace gpg::core
    */
   struct SharedLock
   {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     SRWLOCK lock_ = SRWLOCK_INIT;
 
     void lock_shared() noexcept

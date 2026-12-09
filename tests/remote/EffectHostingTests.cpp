@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Plan WP9.3 (hosting): the sim's effect classes run in a manager with no sim (moho/effects/rendering/
 // CHostedEffectManager.h) over a host and follow targets (EffectHost.h), and the server-mode client's follow target
 // (remote/client/EffectHosting.h). No window, no GPU: emitters without textures, beams without a camera.
@@ -285,7 +287,7 @@ TEST(
   TheClientsTargetKeepsTheSimsHistoryAndTransforms
 )
 {
-  using faf::remote::client::CClientFollowTarget;
+  using scfa::remote::client::CClientFollowTarget;
   CClientFollowTarget target;
   CClientFollowTarget::SState state;
   state.current.pos_ = Wm3::Vec3f(1.0f, 0.0f, 0.0f);
@@ -331,7 +333,7 @@ TEST(
   AUnitsRootBoneIsHalfItsHeightOnThePendingTransform
 )
 {
-  using faf::remote::client::CClientFollowTarget;
+  using scfa::remote::client::CClientFollowTarget;
   CClientFollowTarget target;
   CClientFollowTarget::SState state;
   state.isUnit = true;
@@ -498,7 +500,7 @@ TEST(
   ACollisionBeamsLengthPutsItsBoneOneAtTheBeamsEnd
 )
 {
-  using faf::remote::client::CClientFollowTarget;
+  using scfa::remote::client::CClientFollowTarget;
   auto beamEntity = std::make_shared<CClientFollowTarget>();
   CClientFollowTarget::SState state; // no mesh, no unit: what a collision beam entity is on the client
   state.current.pos_ = Wm3::Vec3f(10.0f, 2.0f, 10.0f);
@@ -544,7 +546,7 @@ TEST(
   ABeamFromCreateParametersTakesItsColourAndUvFromTheLane
 )
 {
-  using faf::remote::wire::SEffectLaneOp;
+  using scfa::remote::wire::SEffectLaneOp;
   SEffectLaneOp op;
   op.op = moho::EEffectOp::CreateBeam;
   op.bone = -1;
@@ -553,7 +555,7 @@ TEST(
   op.values = {1, 2, 3, 4, 5, 6, 7, 0.5f, 2, 0.25f, 0.5f, 0.75f, 1.5f, 0.1f, 0.2f, 3.0f};
   const std::string texture = "/textures/particles/beam_white_01.dds";
   moho::SCreateBeamParams params;
-  ASSERT_TRUE(faf::remote::client::BeamParamsFromOp(op, &texture, params));
+  ASSERT_TRUE(scfa::remote::client::BeamParamsFromOp(op, &texture, params));
   EXPECT_FLOAT_EQ(params.mEnd.z, 6.0f);
   EXPECT_FLOAT_EQ(params.mWidth, 0.5f);
   EXPECT_FLOAT_EQ(params.mSpawnTransform.mOrientation[0], 0.25f);
@@ -576,12 +578,12 @@ TEST(
   // An older server's 9 floats: the parameters' defaults (white, no shift).
   op.values.resize(9);
   moho::SCreateBeamParams older;
-  ASSERT_TRUE(faf::remote::client::BeamParamsFromOp(op, nullptr, older));
+  ASSERT_TRUE(scfa::remote::client::BeamParamsFromOp(op, nullptr, older));
   EXPECT_FLOAT_EQ(older.mSpawnTransform.mOrientation[0], 1.0f);
   EXPECT_FLOAT_EQ(older.mSpawnTransform.mOrientation[3], 0.0f);
   EXPECT_FLOAT_EQ(older.mSpawnTransform.mPosition.x, 0.0f);
   op.values.resize(8);
-  EXPECT_FALSE(faf::remote::client::BeamParamsFromOp(op, nullptr, older));
+  EXPECT_FALSE(scfa::remote::client::BeamParamsFromOp(op, nullptr, older));
 }
 
 TEST(
@@ -602,22 +604,22 @@ TEST(
   sim.mBlendMode = 2;
   moho::SEffectOpArgs args{.effect = reinterpret_cast<const moho::IEffect*>(0x1000), .beam = &sim};
   std::vector<float> floats;
-  faf::server::FlattenEffectOpArgs(args, floats);
+  scfa::server::FlattenEffectOpArgs(args, floats);
   ASSERT_EQ(args.valueCount, 16u) << "start, end, lifetime, width, texture scale, colour, U and V shift, repeat rate";
 
-  faf::server::CEffectOpEncoder encoder;
+  scfa::server::CEffectOpEncoder encoder;
   encoder.Record(moho::EEffectOp::CreateBeam, args);
-  faf::server::CEffectLaneNames names;
+  scfa::server::CEffectLaneNames names;
   std::vector<std::uint8_t> lane;
   names.Write(encoder.EndBeat(), lane);
-  faf::remote::wire::CEffectLaneReader reader;
-  std::vector<faf::remote::wire::SEffectLaneOp> ops;
+  scfa::remote::wire::CEffectLaneReader reader;
+  std::vector<scfa::remote::wire::SEffectLaneOp> ops;
   ASSERT_TRUE(reader.Read(lane, ops));
   ASSERT_EQ(ops.size(), 1u);
   ASSERT_EQ(ops[0].values.size(), 16u);
 
   moho::SCreateBeamParams client;
-  ASSERT_TRUE(faf::remote::client::BeamParamsFromOp(ops[0], reader.Name(true, ops[0].texture), client));
+  ASSERT_TRUE(scfa::remote::client::BeamParamsFromOp(ops[0], reader.Name(true, ops[0].texture), client));
   EXPECT_EQ(client.mSpawnTransform.mOrientation, sim.mSpawnTransform.mOrientation);
   EXPECT_FLOAT_EQ(client.mSpawnTransform.mPosition.x, 0.5f);
   EXPECT_FLOAT_EQ(client.mSpawnTransform.mPosition.y, 0.25f);

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/NavRangeStop.h"
 #include "moho/sim/FafGameVersion.h"
 
@@ -20,7 +22,7 @@
 namespace moho
 {
   // Flow-field pathing is never on before a session says so (it is not a fix every game had).
-  std::uint32_t gFafSessionSimFixes = ~(1u << static_cast<std::uint32_t>(EFafSimFix::FlowFieldPathing));
+  std::uint32_t gScfaSessionSimFixes = ~(1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing));
 
   namespace
   {
@@ -118,7 +120,7 @@ namespace moho
       &sim_FixRivers
     );
 
-    struct SFafSimFixInfo
+    struct SScfaSimFixInfo
     {
       const char* mName;     ///< console variable
       int mFirstGameVersion; ///< first FAF game version whose exe carries the fix
@@ -133,7 +135,7 @@ namespace moho
     // players' checksum. A patch no release carries yet
     // gets kFafGameVersionUnreleased; when a release ships it, put that game version here and
     // raise kFafGameVersionLatest.
-    const std::array<SFafSimFixInfo, static_cast<std::size_t>(EFafSimFix::Count)> kFafSimFixes{{
+    const std::array<SScfaSimFixInfo, static_cast<std::size_t>(EScfaSimFix::Count)> kScfaSimFixes{{
       {"sim_FixAimLeadOncePerTick", 3836, &sim_FixAimLeadOncePerTick},
       {"sim_FixTargetPointCollisionCentre", 3836, &sim_FixTargetPointCollisionCentre},
       {"sim_FixProjectileImpactBelowZero", 3840, &sim_FixProjectileImpactBelowZero},
@@ -150,24 +152,24 @@ namespace moho
     int sReplayGameVersion = 0;
   } // namespace
 
-  bool FAF_FlowFieldTestSwitches() noexcept
+  bool SCFA_FlowFieldTestSwitches() noexcept
   {
     return sim_FixFlowFieldPathing >= 0;
   }
 
-  int FAF_GetSessionGameVersion() noexcept
+  int SCFA_GetSessionGameVersion() noexcept
   {
     return sSessionGameVersion;
   }
 
-  void FAF_SetReplayGameVersion(
+  void SCFA_SetReplayGameVersion(
     const int gameVersion
   ) noexcept
   {
     sReplayGameVersion = gameVersion;
   }
 
-  int FAF_ParseLuaVersionFile(
+  int SCFA_ParseLuaVersionFile(
     const std::string_view text
   ) noexcept
   {
@@ -199,7 +201,7 @@ namespace moho
     return 0;
   }
 
-  int FAF_GetGameDataVersion()
+  int SCFA_GetGameDataVersion()
   {
     fa::string diskPath{};
     if (CVirtualFileSystem* const vfs = DISK_GetVFS(); vfs != nullptr) {
@@ -209,7 +211,7 @@ namespace moho
       const gpg::MemBuffer<const char> text = DISK_MemoryMapFile(diskPath.c_str());
       if (text.mBegin != nullptr) {
         const int gameVersion =
-          FAF_ParseLuaVersionFile(std::string_view(text.mBegin, static_cast<std::size_t>(text.mEnd - text.mBegin)));
+          SCFA_ParseLuaVersionFile(std::string_view(text.mBegin, static_cast<std::size_t>(text.mEnd - text.mBegin)));
         if (gameVersion != 0) {
           return gameVersion;
         }
@@ -218,18 +220,18 @@ namespace moho
     return kFafGameVersionOldestSupported;
   }
 
-  bool FAF_FlowFieldWanted() noexcept
+  bool SCFA_FlowFieldWanted() noexcept
   {
-    return FAF_FlowFieldBuilt() && path_FlowField != 0;
+    return SCFA_FlowFieldBuilt() && path_FlowField != 0;
   }
 
-  bool FAF_LaunchHasFlowField(
+  bool SCFA_LaunchHasFlowField(
     const std::string_view scenarioInfoText
   ) noexcept
   {
     // The text is a Lua byte stream (`SCR_ToString`); its strings are stored as they are. Without the key's bytes
     // there is nothing to decode, so a game without the option never makes a Lua state here.
-    if (scenarioInfoText.find(kFafFlowFieldOption) == std::string_view::npos) {
+    if (scenarioInfoText.find(kScfaFlowFieldOption) == std::string_view::npos) {
       return false;
     }
     try {
@@ -243,14 +245,14 @@ namespace moho
       if (!options.IsTable()) {
         return false;
       }
-      const LuaPlus::LuaObject value = options[kFafFlowFieldOption];
+      const LuaPlus::LuaObject value = options[kScfaFlowFieldOption];
       return value.IsBoolean() && value.GetBoolean();
     } catch (...) {
       return false;
     }
   }
 
-  std::string_view FAF_SessionScenarioText(
+  std::string_view SCFA_SessionScenarioText(
     const SWldSessionInfo& sessionInfo
   ) noexcept
   {
@@ -261,7 +263,7 @@ namespace moho
     return std::string_view(launchInfo->mScenarioInfo.data(), launchInfo->mScenarioInfo.size());
   }
 
-  void FAF_BeginSession(
+  void SCFA_BeginSession(
     const bool isReplay,
     const std::string_view scenarioInfoText
   )
@@ -274,7 +276,7 @@ namespace moho
     } else if (isReplay && sReplayGameVersion != 0) {
       gameVersion = sReplayGameVersion;
     } else {
-      gameVersion = FAF_GetGameDataVersion();
+      gameVersion = SCFA_GetGameDataVersion();
       source = "game data";
     }
     sSessionGameVersion = gameVersion;
@@ -291,15 +293,15 @@ namespace moho
 
     std::uint32_t fixes = 0u;
     std::string forced;
-    const bool launchFlowField = FAF_LaunchHasFlowField(scenarioInfoText);
-    if (launchFlowField && !FAF_FlowFieldBuilt()) {
+    const bool launchFlowField = SCFA_LaunchHasFlowField(scenarioInfoText);
+    if (launchFlowField && !SCFA_FlowFieldBuilt()) {
       gpg::Warnf("This game plays with flow-field pathing, which this build doesn't have: it will desync.");
     }
-    for (std::size_t index = 0; index < kFafSimFixes.size(); ++index) {
-      const SFafSimFixInfo& fix = kFafSimFixes[index];
+    for (std::size_t index = 0; index < kScfaSimFixes.size(); ++index) {
+      const SScfaSimFixInfo& fix = kScfaSimFixes[index];
       bool active = gameVersion >= fix.mFirstGameVersion;
-      if (index == static_cast<std::size_t>(EFafSimFix::FlowFieldPathing)) {
-        active = launchFlowField && FAF_FlowFieldBuilt();
+      if (index == static_cast<std::size_t>(EScfaSimFix::FlowFieldPathing)) {
+        active = launchFlowField && SCFA_FlowFieldBuilt();
       }
       if (*fix.mSwitch >= 0) {
         active = *fix.mSwitch != 0;
@@ -307,14 +309,14 @@ namespace moho
         forced += fix.mName;
         forced += active ? "=1" : "=0";
       }
-      if (index == static_cast<std::size_t>(EFafSimFix::FlowFieldPathing) && !FAF_FlowFieldBuilt()) {
+      if (index == static_cast<std::size_t>(EScfaSimFix::FlowFieldPathing) && !SCFA_FlowFieldBuilt()) {
         active = false;
       }
       if (active) {
         fixes |= 1u << index;
       }
     }
-    gFafSessionSimFixes = fixes;
+    gScfaSessionSimFixes = fixes;
     // Engine addition (flow-field pathing): the crowd rules' records belong to one game.
     NAV_ResetSession();
 
@@ -328,7 +330,7 @@ namespace moho
     );
   }
 
-  int FAF_ParseReplayGameVersion(
+  int SCFA_ParseReplayGameVersion(
     std::string_view header
   ) noexcept
   {
@@ -349,5 +351,39 @@ namespace moho
       return 0;
     }
     return gameVersion;
+  }
+
+  bool SCFA_IsLiveReplayStream(
+    const std::string_view name
+  ) noexcept
+  {
+    constexpr std::string_view kScheme = "gpgnet://";
+    if (name.size() < kScheme.size()) {
+      return false;
+    }
+    for (std::size_t index = 0; index < kScheme.size(); ++index) {
+      char letter = name[index];
+      if (letter >= 'A' && letter <= 'Z') {
+        letter = static_cast<char>(letter - 'A' + 'a');
+      }
+      if (letter != kScheme[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  std::string SCFA_LiveStreamDataMismatch(
+    const int streamVersion,
+    const int dataVersion
+  )
+  {
+    if (streamVersion == dataVersion) {
+      return {};
+    }
+    return "This game is played on FAF game version " + std::to_string(streamVersion) +
+      ", and this game's data is version " + std::to_string(dataVersion) +
+      ": watching it here would go out of step at the first checksum. Watch it with game version " +
+      std::to_string(streamVersion) + ", or start with /noversioncheck to watch it anyway.";
   }
 } // namespace moho

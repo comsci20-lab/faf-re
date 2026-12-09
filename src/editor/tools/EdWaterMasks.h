@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
 #include <functional>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The water's three masks (CWldTerrainRes::GetWaterFoam / Flatness / DepthBias): a byte for every 2 x 2 units of the
@@ -68,4 +70,4 @@ namespace faf::editor
     int mode,
     float strength
   );
-} // namespace faf::editor
+} // namespace scfa::editor

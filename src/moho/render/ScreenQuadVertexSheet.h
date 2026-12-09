@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -20,7 +22,7 @@ namespace moho
     float v;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ScreenQuadVertex) == 0x18, "ScreenQuadVertex size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(ScreenQuadVertex) == 0x18, "ScreenQuadVertex size must be 0x18");
 
   // Vertex-format token and stream usage/frequency the screen quads are built
   // with, identical in Shadow::Init (0x007FE3E0) and Silhouette::Init

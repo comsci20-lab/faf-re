@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/containers/String.h"
 #include "moho/resource/RResId.h"
 #include "moho/sim/RRuleGameRules.h"
@@ -5,7 +7,7 @@
 
 // Engine addition, server mode (plan WP9.3): see `HasEffectBlueprint` in EffectLaneApplier.h.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   bool HasEffectBlueprint(
     moho::RRuleGameRules& rules,
@@ -28,4 +30,4 @@ namespace faf::remote::client
       return moho::RULE_FindEmitterBlueprintByName(&rules, name.c_str()) != nullptr;
     }
   }
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/doc/EdLighting.h"
@@ -5,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The looks the editor ships (FAF Studio's library of moods and biomes): a light for a time of day or weather, or a
@@ -34,4 +36,4 @@ namespace faf::editor
 
   /** `base` with the mood's light: sun, ambience, shadow, fog and bloom (specular stays the map's). */
   [[nodiscard]] LightingState MoodLighting(const LookMood& mood, const LightingState& base);
-} // namespace faf::editor
+} // namespace scfa::editor

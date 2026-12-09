@@ -1,10 +1,10 @@
 // Command server-scenario runs one dedicated-server scenario (plan WP16.4): a server game with remote seats played by
-// faf_server_probe and the rest by AIs, a timeline of seats leaving and coming back, then checks on what each part
+// scfa_server_probe and the rest by AIs, a timeline of seats leaving and coming back, then checks on what each part
 // reported and a headless playback of the server's replay. The server is Linux-only, so this runs on Linux, next to
-// a build of server, headless and faf_server_probe:
+// a build of server, headless and scfa_server_probe:
 //
 //	GOOS=linux go build -o server-scenario ./cmd/server-scenario
-//	server-scenario --build <dir with server, headless, faf_server_probe> --data <game data, as server --data>
+//	server-scenario --build <dir with server, headless, scfa_server_probe> --data <game data, as server --data>
 //	    --out <dir> [--sync-policy <file>] [--no-spy] [--no-view-audit] scenarios/server/server-1v1.yaml
 //
 // The server runs with --view-audit (srv_ViewAudit): it checks what it sends each player against the rules for that
@@ -45,7 +45,7 @@ type Scenario struct {
 	// Map is the scenario file the match plays; it needs a start spot for every seat and AI.
 	Map  string `yaml:"map"`
 	Seed int    `yaml:"seed"`
-	// Seats are the remote players, each a faf_server_probe of its own, in start-spot order before the AIs.
+	// Seats are the remote players, each a scfa_server_probe of its own, in start-spot order before the AIs.
 	Seats []Seat `yaml:"seats"`
 	AIs   []AI   `yaml:"ais"`
 	// Server: extra server flags, and when it stops (--stop-beat; 0 runs to the end of the game or the timeout).
@@ -63,7 +63,7 @@ type Scenario struct {
 type Seat struct {
 	UID  int      `yaml:"uid"`
 	Team int      `yaml:"team"`
-	Args []string `yaml:"args"` // extra faf_server_probe flags: orders, impairments (--latency-ms, --loss, ...)
+	Args []string `yaml:"args"` // extra scfa_server_probe flags: orders, impairments (--latency-ms, --loss, ...)
 	// Late seats start only with a "start" step.
 	Late bool `yaml:"late"`
 }
@@ -168,7 +168,7 @@ func matchFile(s *Scenario) string {
 }
 
 func main() {
-	build := flag.String("build", "", "folder with server, headless and faf_server_probe")
+	build := flag.String("build", "", "folder with server, headless and scfa_server_probe")
 	data := flag.String("data", "", "game data folder (server --data; headless uses <data>/faf/bin/init_replay.lua)")
 	outDir := flag.String("out", "", "output folder (made empty first)")
 	port := flag.Int("port", 27100, "the server's UDP port on 127.0.0.1")
@@ -252,7 +252,7 @@ func main() {
 			probeArgs = append(probeArgs, seat.Args...)
 		}
 		out := filepath.Join(*outDir, fmt.Sprintf("seat-%d.%d.out", seat.UID, n))
-		cmd, done, err := start(filepath.Join(*build, "faf_server_probe"), probeArgs, out)
+		cmd, done, err := start(filepath.Join(*build, "scfa_server_probe"), probeArgs, out)
 		if err != nil {
 			fail("seat %d: %v", seat.UID, err)
 			return

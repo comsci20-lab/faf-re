@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -9,20 +11,20 @@
 
 #include "moho/net/INetConnection.h"
 #include "moho/net/INetConnector.h"
-#include "remote/net/LobbySignals.h"
+#include "remote/net/RoomSignals.h"
 
 // Engine addition, server mode (plan WP2.12, WP2.13; design research/WP2.13-lobby-relay-design.md): the connector a
-// client's unchanged `CLobby` uses in a server game. Every connection it hands out is virtual: one per participant,
-// all carried by the client's one channel to the server as `ESeatMessage::Lobby` frames, the server relaying them
-// between participants with the sender written by itself (server/LobbyRelay.h). A participant's connection is at the
-// engine address `netlink::EngineAddressFor` gives its uid, which this connector maps back; the server names the
-// participants in its lobby signals (remote/net/LobbySignals.h), as FAF's lobby server does over GPGNet, and the
-// client's `CLobby` connects or accepts as it would through the ICE adapter. A frame from a participant this side has
-// no connection to yet waits as an incoming connection: `FindNextAddress` offers its engine address, `Accept` makes it.
-// Connection events are this side's own, as the UDP connection makes them: `ConnMade` first on every connection,
-// `ConnLostEof` on one whose participant the server says left, and on all once the channel is gone.
+// client's unchanged `CMatchLobby` uses in a server game. Every connection it hands out is virtual: one per
+// participant, all carried by the client's one channel to the server as `ESeatMessage::Lobby` frames, the server
+// relaying them between participants with the sender written by itself (server/RoomRelay.h). A participant's connection
+// is at the engine address `netlink::EngineAddressFor` gives its uid, which this connector maps back; the server names
+// the participants in its lobby signals (remote/net/RoomSignals.h), as FAF's lobby server does over launcher link, and
+// the client's `CMatchLobby` connects or accepts as it would through the ICE adapter. A frame from a participant this
+// side has no connection to yet waits as an incoming connection: `FindNextAddress` offers its engine address, `Accept`
+// makes it. Connection events are this side's own, as the UDP connection makes them: `ConnMade` first on every
+// connection, `ConnLostEof` on one whose participant the server says left, and on all once the channel is gone.
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** The client's channel to the server, as the relay connector sees it. Not owned. */
   class IRelayChannel
@@ -46,7 +48,7 @@ namespace faf::remote
    * it holds back every frame after it until it is taken, so a participant's first message never reaches this side's
    * lobby before the signal that tells the lobby about that participant.
    */
-  class CLobbyInbox
+  class CMatchLobbyInbox
   {
   public:
     /** A whole `Lobby` frame: kind, varint uid it is from, message. */
@@ -54,7 +56,7 @@ namespace faf::remote
     /** The next frame from a participant, unless a signal comes first. */
     [[nodiscard]] bool TakeLobbyFrame(std::vector<std::uint8_t>& frame);
     /** The next signal, if it comes first; a malformed one is dropped. */
-    [[nodiscard]] bool TakeSignal(net::SLobbySignal& signal);
+    [[nodiscard]] bool TakeSignal(net::SRoomSignal& signal);
     [[nodiscard]] std::uint64_t DroppedSignals() const noexcept
     {
       return mDropped;
@@ -118,4 +120,4 @@ namespace faf::remote
     bool mPulling = false;      // inside Pull: a Destroy waits for its end
     bool mDestroyAsked = false; // Destroy came while pulling
   };
-} // namespace faf::remote
+} // namespace scfa::remote

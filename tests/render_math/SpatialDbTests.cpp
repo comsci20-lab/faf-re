@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The client's spatial database (moho/mesh/SpatialDb.h): registration, bounds updates, typed and box
 // collects, checked against a brute-force list of the same entries. Owners are only stored and handed back,
 // so the test registers stand-in addresses.

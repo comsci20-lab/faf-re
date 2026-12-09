@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, server mode (docs/SWITCHES.md, "headless"): the entry point of
 // `headless`, a console program that plays one replay with no window, render device or
 // audio engine and reports whether every checksum the players recorded matches.
@@ -7,7 +9,7 @@
 // out every window, device, audio and UI step.
 
 #include <Windows.h>
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <objbase.h>
 #else
 #include <csignal>
@@ -42,7 +44,8 @@
 #include "headless/ReplayRunner.h"
 #include "moho/path/FlowField.h"
 #include "moho/animation/CAniActor.h"
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
+#include "remote/AnimationTracks.h"
 #include "remote/SyncRouting.h"
 #include "remote/ViewAudit.h"
 #endif
@@ -63,7 +66,7 @@ namespace
 
   std::string gLabel = "headless";
 
-#if defined(FAF_COVERAGE_PROFILE)
+#if defined(SCFA_COVERAGE_PROFILE)
   extern "C" int __llvm_profile_write_file(void);
 #endif
 
@@ -73,14 +76,14 @@ namespace
   {
     // Every output stream: stdout, stderr and the --disk-trace file.
     std::fflush(nullptr);
-#if defined(FAF_COVERAGE_PROFILE)
+#if defined(SCFA_COVERAGE_PROFILE)
     // A build with -fprofile-instr-generate writes its counters from an atexit
     // handler, which TerminateProcess skips.
     (void)__llvm_profile_write_file();
 #endif
     // The sim and loader threads are still running; nothing after the verdict is observed,
     // so the process ends here instead of tearing them down.
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     ::TerminateProcess(::GetCurrentProcess(), static_cast<UINT>(exitCode));
 #endif
     std::_Exit(exitCode);
@@ -91,11 +94,11 @@ namespace
   )
   {
     std::println("[{}] FATAL {}", gLabel, message != nullptr ? message : "engine Die()");
-    std::println("[{}] VERDICT ended=False mismatches={} crash=True", gLabel, faf::headless::ChecksumMismatchCount());
+    std::println("[{}] VERDICT ended=False mismatches={} crash=True", gLabel, scfa::headless::ChecksumMismatchCount());
     EndProcess(kExitCrash);
   }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   LONG WINAPI ReplayCrashFilter(
     EXCEPTION_POINTERS* const info
   )
@@ -107,7 +110,7 @@ namespace
       record != nullptr ? record->ExceptionCode : 0ul,
       record != nullptr ? record->ExceptionAddress : nullptr
     );
-    std::println("[{}] VERDICT ended=False mismatches={} crash=True", gLabel, faf::headless::ChecksumMismatchCount());
+    std::println("[{}] VERDICT ended=False mismatches={} crash=True", gLabel, scfa::headless::ChecksumMismatchCount());
     EndProcess(kExitCrash);
   }
 #else
@@ -125,7 +128,7 @@ namespace
     void* frames[64];
     platform::posix::BacktraceSymbolsFd(frames, platform::posix::Backtrace(frames, 64), 1);
     std::printf(
-      "[%s] VERDICT ended=False mismatches=%d crash=True\n", gLabel.c_str(), faf::headless::ChecksumMismatchCount()
+      "[%s] VERDICT ended=False mismatches=%d crash=True\n", gLabel.c_str(), scfa::headless::ChecksumMismatchCount()
     );
     EndProcess(kExitCrash);
   }
@@ -223,7 +226,9 @@ namespace
       "targets a server's view wouldn't have held\n  --pose-budget-kbps <n>    with --seats-listen or --view-bench: "
       "each view's pose lane within n KB/s, as the\n                            server's (plan WP8.2)\n  --pose-check  "
       "            with --seats-listen: each view's pose lane applied to a copy of its client's poses,\n               "
-      "             every unit it isn't owed compared with the server's (plan WP8.2)\n  --oracle-check            the "
+      "             every unit it isn't owed compared with the server's (plan WP8.2)\n  --pose-tracks <0|1>       "
+      "with --seats-listen or --view-bench: as the server's (plan WP8.5, default 1)\n  --pose-still-first <0|1>  "
+      "with --seats-listen or --view-bench: as the server's (plan WP8.5, default 1)\n  --oracle-check            the "
       "visibility oracle for the --focus army against what the sim publishes,\n                            every "
       "entity and beat (server-mode build)\n  --oracle-digests <file>  with --oracle-check: per beat, the oracle's "
       "answers for every army (unfocused)\n                            or for the focus army, one digest line each\n  "
@@ -288,7 +293,14 @@ namespace
       "driver issues this client's beats after this one\n  --rejoin-peers <list>     no replay: take seat "
       "--rejoin-source back in a running game from these peers,\n                            written "
       "address:port=source,...; needs the seat's key (/rejoinkeyfile)\n  --rejoin-port <n>         with "
-      "--rejoin-peers: this client's game port\n  --checksum-period <n>     sim_ChecksumPeriod for this run (default: "
+      "--rejoin-peers: this client's game port\n  --live-match <file>       no replay: play as --live-uid <id> in a "
+      "live lockstep game of this server\n"
+      "                            match file, linked to its other human players over native links; with\n"
+      "                            --live-signal-dir <dir> (shared ICE signalling), --live-bind <addr>,\n"
+      "                            --live-ice-servers <json>, --live-relay, --live-connect-seconds <s>,\n"
+      "                            --orders <schedule>, --order-log <csv>, --beat-log <csv>, --link-log <csv>,\n"
+      "                            --stop-beat <n> (issue #529, tools/netcompare)\n"
+      "  --checksum-period <n>     sim_ChecksumPeriod for this run (default: "
       "the game's, 50)\n  --lead <n>                beats the sim may run ahead (sim_ReplayLead, default 10)\n  --pace "
       "<ms>               one beat per this many ms, as a live game plays (100 is speed 0); time a late\n              "
       "              beat loses is not made up, and the run prints how much was lost\n  --timeout <minutes>       give "
@@ -325,7 +337,7 @@ int HEADLESS_Main(
 {
   (void)argc;
   (void)argv;
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   ::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
   ::SetUnhandledExceptionFilter(&ReplayCrashFilter);
 #else
@@ -341,12 +353,17 @@ int HEADLESS_Main(
 #endif
   gpg::SetDieHandler(&ReplayDieHandler);
 
-  faf::headless::SReplayOptions options{};
+  scfa::headless::SReplayOptions options{};
   bool bad = false;
   (void)ReadOption("--label", gLabel);
   options.label = gLabel;
   const bool liveRejoin = ReadOption("--rejoin-peers", options.rejoinPeers);
-  if ((!ReadOption("--replay", options.replayPath) && !liveRejoin) || !moho::CFG_GetArgOption("/init", 1, nullptr)) {
+  // Issue #529: one player of a live lockstep game (LiveLockstep.h).
+  const bool liveGame = ReadOption("--live-match", options.live.matchPath);
+  if (
+    (!ReadOption("--replay", options.replayPath) && !liveRejoin && !liveGame) ||
+    !moho::CFG_GetArgOption("/init", 1, nullptr)
+  ) {
     PrintUsage();
     return kExitBadInput;
   }
@@ -354,6 +371,25 @@ int HEADLESS_Main(
   (void)ReadIntOption("--rejoin-source", options.rejoinSource, bad);
   (void)ReadIntOption("--rejoin-port", options.rejoinPort, bad);
   (void)ReadIntOption("--rejoin-beat", options.rejoinBeat, bad);
+  if (liveGame) {
+    if (!scfa::headless::LIVE_Available()) {
+      std::println(stderr, "[{}] --live-match: this build has no live lockstep mode", gLabel);
+      return kExitBadInput;
+    }
+    bad = !ReadIntOption("--live-uid", options.live.uid, bad) || bad;
+    (void)ReadOption("--live-signal-dir", options.live.signalDir);
+    (void)ReadOption("--live-bind", options.live.bindAddress);
+    (void)ReadOption("--live-ice-servers", options.live.iceServersPath);
+    options.live.forceRelay = moho::CFG_GetArgOption("--live-relay", 0, nullptr);
+    if (std::string seconds; ReadOption("--live-connect-seconds", seconds)) {
+      options.live.connectSeconds = std::atof(seconds.c_str());
+    }
+    (void)ReadOption("--orders", options.live.ordersPath);
+    (void)ReadOption("--order-log", options.live.orderLogPath);
+    (void)ReadOption("--beat-log", options.live.beatLogPath);
+    (void)ReadOption("--link-log", options.live.linkLogPath);
+    (void)ReadIntOption("--stop-beat", options.live.stopBeat, bad);
+  }
   (void)ReadOption("--digests", options.digestPath);
   (void)ReadOption("--effect-ops", options.effectOpsPath);       // plan WP9.1
   (void)ReadOption("--effect-record", options.effectRecordPath); // plan WP9.1
@@ -399,7 +435,7 @@ int HEADLESS_Main(
   }
   options.keyframeKeep = moho::CFG_GetArgOption("--keyframe-keep", 0, nullptr);
   options.keyframePrepare = moho::CFG_GetArgOption("--keyframe-prepare", 0, nullptr);
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   // The replay viewer's preparer (moho/sim/ReplayTimeline.cpp) ends with the game that started it;
   // on Windows the game's job object does that.
   if (int parent = 0; ReadIntOption("--keyframe-parent", parent, bad)) {
@@ -424,6 +460,19 @@ int HEADLESS_Main(
   options.seats = moho::CFG_GetArgOption("--seats", 0, nullptr);
   (void)ReadOption("--seats-listen", options.seatsListen);
   (void)ReadIntOption("--pose-budget-kbps", options.poseBudgetKbps, bad);
+#if SCFA_SERVER_MODE
+  // The pose switches live in src/remote, which only a server-mode build compiles.
+  {
+    int poseTracks = 1;
+    if (ReadIntOption("--pose-tracks", poseTracks, bad)) {
+      scfa::remote::SetPoseTracksSwitch(poseTracks != 0); // plan WP8.5, as the server's
+    }
+    int poseStillFirst = 1;
+    if (ReadIntOption("--pose-still-first", poseStillFirst, bad)) {
+      scfa::remote::SetPoseStillFirstSwitch(poseStillFirst != 0); // plan WP8.5, as the server's
+    }
+  }
+#endif
   options.poseCheck = moho::CFG_GetArgOption("--pose-check", 0, nullptr);
   options.targetAudit = moho::CFG_GetArgOption("--target-audit", 0, nullptr);
   options.oracleCheck = moho::CFG_GetArgOption("--oracle-check", 0, nullptr);
@@ -550,8 +599,8 @@ int HEADLESS_Main(
     PrintUsage();
     return kExitBadInput;
   }
-#if !FAF_SERVER_MODE
-  // The wire format and the remote client (src/remote) are built only with FAF_SERVER_MODE.
+#if !SCFA_SERVER_MODE
+  // The wire format and the remote client (src/remote) are built only with SCFA_SERVER_MODE.
   if (
     !options.wireStatsPath.empty() || options.loopback || options.commandCheck || options.seats ||
     options.oracleCheck || options.changeSetCheck || !options.viewPacketsPath.empty() ||
@@ -559,7 +608,7 @@ int HEADLESS_Main(
   ) {
     std::println(
       "[{}] --wire-stats, --loopback, --command-check, --seats, --oracle-check, --changeset-check, --view-packets, "
-      "--view-frames and --view-bench need a server-mode build (FAF_SERVER_MODE, on unless built without it)",
+      "--view-frames and --view-bench need a server-mode build (SCFA_SERVER_MODE, on unless built without it)",
       gLabel
     );
     return kExitBadInput;
@@ -568,7 +617,7 @@ int HEADLESS_Main(
   // `--sync-policy <file>`: the Lua routing answers from a policy file (tools/sync-routing/policy_gen.py) instead of
   // the compiled table, so a generated policy runs through the spy without a rebuild.
   if (std::string policyPath; ReadOption("--sync-policy", policyPath)) {
-    if (auto used = faf::remote::UseSyncPolicyFile(policyPath); !used) {
+    if (auto used = scfa::remote::UseSyncPolicyFile(policyPath); !used) {
       std::printf("[%s] --sync-policy: %s\n", gLabel.c_str(), used.error().c_str());
       return kExitBadInput;
     }
@@ -576,13 +625,13 @@ int HEADLESS_Main(
       "[%s] sync policy %s: %zu keys, FAF game version %s\n",
       gLabel.c_str(),
       policyPath.c_str(),
-      faf::remote::SyncKeyRoutes().size(),
-      faf::remote::SyncPolicyGameVersionsText().c_str()
+      scfa::remote::SyncKeyRoutes().size(),
+      scfa::remote::SyncPolicyGameVersionsText().c_str()
     );
   }
   // `--view-audit` (plan WP6.9): `srv_ViewAudit 1`, as `/con srv_ViewAudit=1` sets it, for the views a run builds.
   if (moho::CFG_GetArgOption("--view-audit", 0, nullptr)) {
-    faf::remote::SetViewAuditSwitch(true);
+    scfa::remote::SetViewAuditSwitch(true);
   }
 #endif
   std::println("[{}] replay {}", gLabel, options.replayPath);
@@ -598,7 +647,7 @@ int HEADLESS_Main(
     }
     moho::DISK_SetAccessTrace(diskTrace);
   }
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   std::string pathSpellingPath;
   if (ReadOption("--path-spelling", pathSpellingPath)) {
     std::FILE* const pathSpelling = std::fopen(pathSpellingPath.c_str(), "w");
@@ -606,7 +655,7 @@ int HEADLESS_Main(
       std::printf("[%s] --path-spelling: cannot write %s\n", gLabel.c_str(), pathSpellingPath.c_str());
       return kExitBadInput;
     }
-    FAF_SetPathSpellingTrace(pathSpelling);
+    SCFA_SetPathSpellingTrace(pathSpelling);
   }
 #endif
 
@@ -625,7 +674,7 @@ int HEADLESS_Main(
 
   // `WIN_AppExecute` builds the window library's application object here; headless links only the
   // simulation and has no window shell.
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   (void)::CoInitialize(nullptr);
 #endif
   moho::PLAT_Init();
@@ -657,7 +706,7 @@ int HEADLESS_Main(
     // Plan WP2.10: the header against `BuildLaunchInfo`; plays nothing.
     std::string expectPath;
     (void)ReadOption("--launch-expect", expectPath);
-    const faf::headless::SLaunchCheckResult check = faf::headless::RunLaunchCheck(options.replayPath, expectPath);
+    const scfa::headless::SLaunchCheckResult check = scfa::headless::RunLaunchCheck(options.replayPath, expectPath);
     if (!check.ran) {
       std::println("[{}] LAUNCHCHECK error: {}", gLabel, check.error);
       std::fflush(stdout);
@@ -668,9 +717,9 @@ int HEADLESS_Main(
     EndProcess(check.differences == 0 ? 0 : 1);
   }
 
-  faf::headless::InstallChecksumWatch(gLabel);
-  const faf::headless::SReplayResult result =
-    seekPlan.empty() ? faf::headless::RunReplay(options) : faf::headless::RunSeekPlan(options, seekPlan);
+  scfa::headless::InstallChecksumWatch(gLabel);
+  const scfa::headless::SReplayResult result =
+    seekPlan.empty() ? scfa::headless::RunReplay(options) : scfa::headless::RunSeekPlan(options, seekPlan);
 
   const char* const label = gLabel.c_str();
   if (!result.error.empty()) {

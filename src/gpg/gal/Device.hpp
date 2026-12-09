@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 
 #include <cstdint>
 
@@ -690,7 +692,7 @@ namespace gpg::gal
     OutputContext outputContext_{}; // +0x04 the bound targets (`ClearTarget` / `GetContext`)
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(Device) == 0x24, "Device size must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(Device) == 0x24, "Device size must be 0x24");
 
   /**
    * FAF addition, not in the shipped binary.

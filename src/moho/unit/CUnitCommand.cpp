@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CUnitCommand.h"
 #include <utility>
 #include <algorithm>
@@ -124,7 +126,7 @@ namespace
     Unit* const unit = queue.mUnit;
     const RUnitBlueprint* blueprint = unit->GetBlueprint();
     const EntityCategorySet& armyBuildable = unit->ArmyRef->mVarDat.mCategoryFilterSet;
-    const EntityCategorySet& restrictions = unit->GetAttributes().restrictionCategory;
+    const EntityCategorySet& restrictions = std::as_const(*unit).GetAttributes().restrictionCategory;
 
     EntityCategorySet reachable = BuildableAfterBecoming(*blueprint, armyBuildable, restrictions);
 
@@ -164,7 +166,7 @@ namespace
 
     for (CUnitCommand* const command : unreachableCommands) {
       command->RemoveUnit(queue.mUnit, queue.mCommandVec);
-      queue.mNeedsRefresh = true;
+      queue.MarkNeedsRefresh();
     }
   }
 

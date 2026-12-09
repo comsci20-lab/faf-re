@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "netlink/Json.h"
 
 #include <charconv>
@@ -5,7 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   namespace
   {
@@ -545,4 +547,4 @@ namespace faf::netlink
     WriteValue(out, value);
     return out;
   }
-} // namespace faf::netlink
+} // namespace scfa::netlink

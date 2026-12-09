@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -5,7 +7,7 @@
 
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** What a card says under its picture: the title (bold), a detail line, and a third line (when, or where). */
   struct EdCardText
@@ -39,4 +41,4 @@ namespace faf::editor
 
   /** A card's height for a picture this tall (the three lines under it). */
   [[nodiscard]] float KindCardHeight(float pictureHeight);
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/graph/EdTextureGraph.h"
@@ -7,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** How a texture graph's image is written. */
   enum class DdsKind : std::uint8_t
@@ -46,4 +48,4 @@ namespace faf::editor
     }
     return bytes;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The start screen, "Home" (design §8 Files): EdShell's members that draw it, in the mockup's look (home.css).
 
 #include <algorithm>
@@ -27,7 +29,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -919,4 +921,4 @@ namespace faf::editor
     ImGui::EndChild();
     ImGui::TextDisabled("Enter: the FAF vault page with these words.");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF instrumentation, not in the shipped binary (see RenderProfiler.h).
 
 #include "RenderProfiler.h"
+#include "platform/EnvNames.h"
 #include "gpg/core/profiling/Profiler.h"
 
 #include <algorithm>
@@ -43,7 +46,7 @@ namespace gpg::gal
   {
     char text[16] = {};
     std::size_t length = 0;
-    if (::getenv_s(&length, text, sizeof(text), "FAF_GPU_PROFILE") != 0 || length == 0U) {
+    if (::getenv_s(&length, text, sizeof(text), SCFA_ENV("GPU_PROFILE")) != 0 || length == 0U) {
       return 0;
     }
     return std::max(0, std::atoi(text));
@@ -59,6 +62,17 @@ namespace gpg::gal
       }
     }
     if (mRegionCount == kMaxRegions) {
+      // A name past the limit shares the last slot, so its numbers mix with that region's: said once.
+      static bool sWarned = false;
+      if (!sWarned) {
+        sWarned = true;
+        gpg::Warnf(
+          "SCFA_GPU_PROFILE: more than %u regions; '%s' is added to '%s'",
+          kMaxRegions,
+          name,
+          mRegions[kMaxRegions - 1U].name
+        );
+      }
       return kMaxRegions - 1U;
     }
     mRegions[mRegionCount].name = name;
@@ -75,6 +89,17 @@ namespace gpg::gal
       }
     }
     if (mCounterCount == kMaxCounters) {
+      // As for regions: a name past the limit adds to the last counter, said once.
+      static bool sWarned = false;
+      if (!sWarned) {
+        sWarned = true;
+        gpg::Warnf(
+          "SCFA_GPU_PROFILE: more than %u counters; '%s' is added to '%s'",
+          kMaxCounters,
+          name,
+          mCounters[kMaxCounters - 1U].name
+        );
+      }
       return kMaxCounters - 1U;
     }
     mCounters[mCounterCount].name = name;
@@ -169,7 +194,8 @@ namespace gpg::gal
     static const bool sEnabled = [] {
       char text[8] = {};
       std::size_t length = 0;
-      return ::getenv_s(&length, text, sizeof(text), "FAF_GPU_PROFILE_PIXELS") == 0 && length != 0U && text[0] == '1';
+      return ::getenv_s(&length, text, sizeof(text), SCFA_ENV("GPU_PROFILE_PIXELS")) == 0 && length != 0U &&
+        text[0] == '1';
     }();
     return sEnabled;
   }
@@ -186,7 +212,7 @@ namespace gpg::gal
     const DrawStatistics& frame
   ) noexcept
   {
-    FAF_PROFILE_FRAME_DEFAULT();
+    SCFA_PROFILE_FRAME_DEFAULT();
     const std::int64_t now = NowTicks();
     ++mSummary.frames;
     mSummary.lastFrame = frame;

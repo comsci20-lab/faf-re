@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 #include <assert.h>
 #include <cstddef>
 #include <cstdint>
@@ -160,12 +162,12 @@ namespace moho
      *   moho/animation/IAniManipulator.cpp (RULE ONE), removed 2026-09-22.)
      * Address: 0x007C0CA0 (FUN_007C0CA0 -- the `TDatListItem<SPeer, void>`
      *   emission, reached by `jmp` from the funclets that destroy
-     *   `CLobby::peers` if `CLobby::CLobby` throws (0x00BB43F2) or `~CLobby`
-     *   unwinds (0x00BAFF75). Inlined on the normal path in `~CLobby` at
+     *   `CMatchLobby::peers` if `CMatchLobby::CMatchLobby` throws (0x00BB43F2) or `~CMatchLobby`
+     *   unwinds (0x00BAFF75). Inlined on the normal path in `~CMatchLobby` at
      *   0x007C1293, as the member destructor after `mSocket`'s, and in
      *   `SPeer::~SPeer` at 0x007C13AE, after `SPeer`'s own members, which is
      *   what places it on this base. Formerly `UnlinkPeerListHead` in
-     *   moho/net/CLobby.cpp, written into the ctor and dtor bodies (RULE ONE),
+     *   moho/net/MatchLobby.cpp, written into the ctor and dtor bodies (RULE ONE),
      *   removed 2026-09-28.)
      * Address: 0x00484B00 (FUN_00484B00 -- `CNetTCPConnector::mPartials`';
      *   formerly `ResetPartialListHead`, called from the destructor body.)

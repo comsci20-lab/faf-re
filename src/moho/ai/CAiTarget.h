@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -239,12 +241,12 @@ namespace moho
     bool targetIsMobile = false;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CAiTarget, targetType) == 0x00, "CAiTarget::targetType offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CAiTarget, targetEntity) == 0x04, "CAiTarget::targetEntity offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CAiTarget, position) == 0x0C, "CAiTarget::position offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CAiTarget, targetPoint) == 0x18, "CAiTarget::targetPoint offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(CAiTarget, targetIsMobile) == 0x1C, "CAiTarget::targetIsMobile offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(sizeof(CAiTarget) == 0x20, "CAiTarget size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiTarget, targetType) == 0x00, "CAiTarget::targetType offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiTarget, targetEntity) == 0x04, "CAiTarget::targetEntity offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiTarget, position) == 0x0C, "CAiTarget::position offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiTarget, targetPoint) == 0x18, "CAiTarget::targetPoint offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiTarget, targetIsMobile) == 0x1C, "CAiTarget::targetIsMobile offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(CAiTarget) == 0x20, "CAiTarget size must be 0x20");
 
   /**
    * Address: 0x005E2DE0 (FUN_005E2DE0)

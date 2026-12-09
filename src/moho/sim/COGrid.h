@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -41,17 +43,17 @@ namespace moho
     Wm3::Vec3f position;         // +0x10
     float distanceFromLineStart; // +0x1C
   };
-  FAF_LAYOUT_ASSERT(sizeof(EntityLineCollision) == 0x20, "EntityLineCollision size must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(EntityLineCollision, entity) == 0x00, "EntityLineCollision::entity offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(EntityLineCollision) == 0x20, "EntityLineCollision size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(EntityLineCollision, entity) == 0x00, "EntityLineCollision::entity offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityLineCollision, direction) == 0x04,
     "EntityLineCollision::direction offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityLineCollision, position) == 0x10,
     "EntityLineCollision::position offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityLineCollision, distanceFromLineStart) == 0x1C,
     "EntityLineCollision::distanceFromLineStart offset must be 0x1C"
   );
@@ -85,7 +87,7 @@ namespace moho
     EntityCollisionCellNode* mFreeNodeHead;          // +0x1C
     std::int32_t mFreeNodeCount;                     // +0x20
     fa::vector<EntityCollisionCellNode*> mAllBlocks; // +0x24
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     /**
      * Engine addition, 64-bit builds only (x64 and Apple silicon; x86 keeps the binary's layout): one bit per bucket
      * for each family (units, props, entities and projectiles, in `SelectBucketArray`'s order), set while the bucket
@@ -191,24 +193,24 @@ namespace moho
     );
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EntityOccupationManager) == 0x34, "EntityOccupationManager size must be 0x34");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(EntityOccupationManager) == 0x34, "EntityOccupationManager size must be 0x34");
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityOccupationManager, mLastIndex) == 0x08,
     "EntityOccupationManager::mLastIndex offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityOccupationManager, mGridWidthShift) == 0x0C,
     "EntityOccupationManager::mGridWidthShift offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityOccupationManager, mFreeNodeHead) == 0x1C,
     "EntityOccupationManager::mFreeNodeHead offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityOccupationManager, mFreeNodeCount) == 0x20,
     "EntityOccupationManager::mFreeNodeCount offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityOccupationManager, mAllBlocks) == 0x24,
     "EntityOccupationManager::mAllBlocks offset must be 0x24"
   );
@@ -399,14 +401,14 @@ namespace moho
     [[nodiscard]] static bool UnitIsBlocked(const SOCellPos& cellPos, COGrid& grid, Unit* unit, int mode);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(COGrid, mEntityOccupationManager) == 0x04,
     "COGrid::mEntityOccupationManager offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(COGrid, terrainOccupation) == 0x38, "COGrid::terrainOccupation offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(COGrid, waterOccupation) == 0x48, "COGrid::waterOccupation offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(COGrid, mOccupation) == 0x58, "COGrid::mOccupation offset must be 0x58");
-  FAF_LAYOUT_ASSERT(sizeof(COGrid) == 0x68, "COGrid size must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(COGrid, terrainOccupation) == 0x38, "COGrid::terrainOccupation offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(COGrid, waterOccupation) == 0x48, "COGrid::waterOccupation offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(COGrid, mOccupation) == 0x58, "COGrid::mOccupation offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(sizeof(COGrid) == 0x68, "COGrid size must be 0x68");
 
   /**
    * Address: 0x004FCB40 (FUN_004FCB40, Moho::func_Rect2fToInt16)
@@ -556,5 +558,5 @@ namespace moho
    */
   void register_COGridTypeInfo();
 
-  FAF_LAYOUT_ASSERT(sizeof(COGridTypeInfo) == 0x64, "COGridTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(COGridTypeInfo) == 0x64, "COGridTypeInfo size must be 0x64");
 } // namespace moho

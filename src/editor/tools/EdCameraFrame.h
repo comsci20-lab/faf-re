@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -12,7 +14,7 @@
  * goes from 65 degrees at zoom 5 to 60 degrees at the camera's largest zoom over the log of the zoom (the engine's
  * cam_NearFOV, cam_NearZoom and cam_FarFOV defaults).
  */
-namespace faf::editor
+namespace scfa::editor
 {
   using CameraVec = std::array<float, 3>;
 
@@ -65,4 +67,4 @@ namespace faf::editor
   /** Where the four corner rays meet the ground; one that meets nothing is laid far out at the eye's height. */
   [[nodiscard]] std::array<CameraHit, 4>
   CameraCorners(const CameraFrustum& frustum, const CameraGround& ground, float maxDistance, int steps);
-} // namespace faf::editor
+} // namespace scfa::editor

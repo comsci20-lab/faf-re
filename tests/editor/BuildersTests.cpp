@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Platoon builders read from and written to an army's PlatoonBuilders text.
 
 #include "editor/tools/EdBuilders.h"
 
 #include <gtest/gtest.h>
 
-namespace faf::editor
+namespace scfa::editor
 {
   TEST(
     Builders,
@@ -44,4 +46,4 @@ namespace faf::editor
     EXPECT_TRUE(none);
     EXPECT_TRUE(none->empty());
   }
-} // namespace faf::editor
+} // namespace scfa::editor

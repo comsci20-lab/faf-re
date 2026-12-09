@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.5, WPL.6): the type_info objects of client
 // classes the simulation names but never instantiates, for the Linux build.
 //
@@ -10,12 +12,12 @@
 // (name, ==, hash). No object of these classes exists in the Linux programs, so nothing
 // dynamic_casts through them.
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 
-// FAF_CLIENT_TYPEINFO(mangled name): typeinfo `_ZTI<name>` and its name string `_ZTS<name>`, weak so
+// SCFA_CLIENT_TYPEINFO(mangled name): typeinfo `_ZTI<name>` and its name string `_ZTS<name>`, weak so
 // a client build that has the real ones keeps those.
-#if FAFRE_PLATFORM_MACOS // Mach-O: C symbols carry a leading '_', weak definitions instead of COMDAT groups
-#define FAF_CLIENT_TYPEINFO(NAME)                                                                                      \
+#if SCFA_PLATFORM_MACOS // Mach-O: C symbols carry a leading '_', weak definitions instead of COMDAT groups
+#define SCFA_CLIENT_TYPEINFO(NAME)                                                                                     \
   asm(".section __TEXT,__const\n"                                                                                      \
       ".globl __ZTS" NAME "\n"                                                                                         \
       ".weak_definition __ZTS" NAME "\n"                                                                               \
@@ -30,7 +32,7 @@
       ".quad __ZTS" NAME "\n"                                                                                          \
       ".text\n");
 #else
-#define FAF_CLIENT_TYPEINFO(NAME)                                                                                      \
+#define SCFA_CLIENT_TYPEINFO(NAME)                                                                                     \
   asm(".section .rodata._ZTS" NAME ",\"aG\",@progbits,_ZTS" NAME ",comdat\n"                                           \
       ".weak _ZTS" NAME "\n"                                                                                           \
       "_ZTS" NAME ":\n"                                                                                                \
@@ -44,7 +46,7 @@
       ".text\n");
 #endif
 
-FAF_CLIENT_TYPEINFO(
+SCFA_CLIENT_TYPEINFO(
   "N4moho8UserUnitE"
 )
 

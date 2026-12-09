@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -94,20 +96,20 @@ namespace moho
     fa::vector<int> reservedBones;    // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SAiReservedTransportBone) == 0x20, "SAiReservedTransportBone size must be 0x20");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SAiReservedTransportBone) == 0x20, "SAiReservedTransportBone size must be 0x20");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, transportBoneIndex) == 0x00,
     "SAiReservedTransportBone::transportBoneIndex offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, attachBoneIndex) == 0x04,
     "SAiReservedTransportBone::attachBoneIndex offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, reservedUnit) == 0x08,
     "SAiReservedTransportBone::reservedUnit offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAiReservedTransportBone, reservedBones) == 0x10,
     "SAiReservedTransportBone::reservedBones offset must be 0x10"
   );

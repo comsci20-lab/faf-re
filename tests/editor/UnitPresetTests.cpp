@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's units files (src/editor/doc/EdUnitPreset.cpp): FAForeverMapEditor's `.scunits`, read and written.
 
 #include "editor/doc/EdUnitPreset.h"
@@ -8,7 +10,7 @@
 
 namespace
 {
-  using faf::editor::SaveUnit;
+  using scfa::editor::SaveUnit;
 
   // As FAFME's ExportUnits writes it (JsonUtility, pretty): a factory turned a quarter (Orientation y = pi/2: Unity's
   // y is -90 degrees, w = cos(-45), y = sin(-45)) and a tank.
@@ -61,7 +63,7 @@ namespace
   {
     std::vector<SaveUnit> units;
     float centre[3];
-    auto read = faf::editor::UnitsFromScunits(kFafme, units, centre);
+    auto read = scfa::editor::UnitsFromScunits(kFafme, units, centre);
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(units.size(), 2u);
     EXPECT_EQ(units[0].type, "ueb0101");
@@ -82,12 +84,12 @@ namespace
   {
     std::vector<SaveUnit> units;
     float centre[3];
-    auto read = faf::editor::UnitsFromScunits(kFafme, units, centre);
+    auto read = scfa::editor::UnitsFromScunits(kFafme, units, centre);
     ASSERT_TRUE(read) << read.error();
     units[1].orders = "it's \"quoted\"";
     std::vector<SaveUnit> again;
     float centreAgain[3];
-    read = faf::editor::UnitsFromScunits(faf::editor::UnitsToScunits(units), again, centreAgain);
+    read = scfa::editor::UnitsFromScunits(scfa::editor::UnitsToScunits(units), again, centreAgain);
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(again.size(), units.size());
     for (std::size_t i = 0; i < units.size(); ++i) {
@@ -100,7 +102,7 @@ namespace
       }
     }
     EXPECT_NEAR(centreAgain[0], 260.0f, 1e-3f);
-    EXPECT_FALSE(faf::editor::UnitsFromScunits("{ \"Markers\": [] }", again, centreAgain));
+    EXPECT_FALSE(scfa::editor::UnitsFromScunits("{ \"Markers\": [] }", again, centreAgain));
   }
 
   TEST(
@@ -110,12 +112,12 @@ namespace
   {
     std::vector<SaveUnit> units;
     float centre[3];
-    auto read = faf::editor::UnitsFromScunits(kFafme, units, centre);
+    auto read = scfa::editor::UnitsFromScunits(kFafme, units, centre);
     ASSERT_TRUE(read) << read.error();
     // On a 1024 map they fit and stay.
-    EXPECT_FALSE(faf::editor::FitUnitsOnMap(units, centre, 1024.0f, 1024.0f));
+    EXPECT_FALSE(scfa::editor::FitUnitsOnMap(units, centre, 1024.0f, 1024.0f));
     // On a 256 map the factory (250, 300) is off: both move by the same offset, their centre to the map's.
-    ASSERT_TRUE(faf::editor::FitUnitsOnMap(units, centre, 256.0f, 256.0f));
+    ASSERT_TRUE(scfa::editor::FitUnitsOnMap(units, centre, 256.0f, 256.0f));
     EXPECT_FLOAT_EQ(units[0].position[0], 250.0f - 132.0f);
     EXPECT_FLOAT_EQ(units[0].position[2], 300.0f - 182.0f);
     EXPECT_FLOAT_EQ(units[1].position[0] - units[0].position[0], 20.0f);

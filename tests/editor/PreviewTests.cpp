@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdNewMap.h"
 #include "editor/doc/EdPreview.h"
 
@@ -5,7 +7,7 @@
 
 #include <cstring>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -89,4 +91,4 @@ namespace faf::editor
     std::memcpy(&corner, made.data() + 26 + 128, 4);
     EXPECT_EQ(corner, 0xFF000000u) << "the top left is outside a wide map's band";
   }
-} // namespace faf::editor
+} // namespace scfa::editor

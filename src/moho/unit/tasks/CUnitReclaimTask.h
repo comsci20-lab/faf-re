@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -23,6 +27,10 @@ namespace moho
   class CUnitReclaimTask : public CCommandTask, public Listener<ECommandEvent>
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitReclaimTask
+    ) // engine addition (sim_TypePools): its own dense pool
+
     static gpg::RType* sType;
 
     /**
@@ -99,16 +107,22 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
 
   public:
+    SCFA_PACKED_PLACE(WeakPtr<Entity> mTargetEntity); // +0x44
+    SCFA_PACKED_PLACE(bool mTargetHasNoMotor);        // +0x4C
+    SCFA_PACKED_PLACE(std::uint8_t mPad4D[0x03]);     // +0x4D
+    SCFA_PACKED_PLACE(Wm3::Vector3f mTargetPosition); // +0x50
+    SCFA_PACKED_PLACE(float mReclaimRate);            // +0x64
+    SCFA_PACKED_PLACE(SEconValue mReclaimPerSecond);  // +0x68
     CUnitCommand* mCommand;         // +0x40
-    WeakPtr<Entity> mTargetEntity;  // +0x44
-    bool mTargetHasNoMotor;         // +0x4C
-    std::uint8_t mPad4D[0x03];      // +0x4D
-    Wm3::Vector3f mTargetPosition;  // +0x50
+    SCFA_RETAIL_PLACE(WeakPtr<Entity> mTargetEntity); // +0x44
+    SCFA_RETAIL_PLACE(bool mTargetHasNoMotor);        // +0x4C
+    SCFA_RETAIL_PLACE(std::uint8_t mPad4D[0x03]);     // +0x4D
+    SCFA_RETAIL_PLACE(Wm3::Vector3f mTargetPosition); // +0x50
     bool mHasStarted;               // +0x5C
     std::uint8_t mPad5D[0x03];      // +0x5D
     CEconRequest* mConsumptionData; // +0x60
-    float mReclaimRate;             // +0x64
-    SEconValue mReclaimPerSecond;   // +0x68
+    SCFA_RETAIL_PLACE(float mReclaimRate);           // +0x64
+    SCFA_RETAIL_PLACE(SEconValue mReclaimPerSecond); // +0x68
 
   private:
     /**
@@ -121,33 +135,33 @@ namespace moho
     void SetReclaimScriptActive(bool active);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitReclaimTask) == 0x70, "CUnitReclaimTask size must be 0x70");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitReclaimTask, mCommand) == 0x40, "CUnitReclaimTask::mCommand offset must be 0x40");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitReclaimTask) == 0x70, "CUnitReclaimTask size must be 0x70");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitReclaimTask, mCommand) == 0x40, "CUnitReclaimTask::mCommand offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitReclaimTask, mTargetEntity) == 0x44,
     "CUnitReclaimTask::mTargetEntity offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitReclaimTask, mTargetHasNoMotor) == 0x4C,
     "CUnitReclaimTask::mTargetHasNoMotor offset must be 0x4C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitReclaimTask, mTargetPosition) == 0x50,
     "CUnitReclaimTask::mTargetPosition offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitReclaimTask, mHasStarted) == 0x5C,
     "CUnitReclaimTask::mHasStarted offset must be 0x5C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitReclaimTask, mConsumptionData) == 0x60,
     "CUnitReclaimTask::mConsumptionData offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitReclaimTask, mReclaimRate) == 0x64,
     "CUnitReclaimTask::mReclaimRate offset must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitReclaimTask, mReclaimPerSecond) == 0x68,
     "CUnitReclaimTask::mReclaimPerSecond offset must be 0x68"
   );

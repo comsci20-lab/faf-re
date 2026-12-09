@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <stdexcept>
@@ -282,8 +284,8 @@ namespace gpg
       return mBegin[ind];
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(MemBuffer<char>) == 0x10, "MemBuffer<char> size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(MemBuffer<const char>) == 0x10, "MemBuffer<const char> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(MemBuffer<char>) == 0x10, "MemBuffer<char> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(MemBuffer<const char>) == 0x10, "MemBuffer<const char> size must be 0x10");
 
   class MemBufferStream : public Stream
   {
@@ -420,7 +422,7 @@ namespace gpg
     MemBuffer<char> mInput{};
     MemBuffer<const char> mOutput{};
   };
-  FAF_LAYOUT_ASSERT(sizeof(MemBufferStream) == 0x3C, "MemBufferStream size must be 0x3C");
+  SCFA_LAYOUT_ASSERT(sizeof(MemBufferStream) == 0x3C, "MemBufferStream size must be 0x3C");
 
   /**
    * Address: 0x0094E320

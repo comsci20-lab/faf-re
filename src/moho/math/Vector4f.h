@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "Angle.h"
@@ -13,7 +15,7 @@
 // kernels below run: the same IEEE multiplies and adds in the same order per lane, so the same
 // bits, which the compiler vectorizes itself.
 #ifndef MOHO_USE_SSE2
-#if FAFRE_ARCH_X86 || FAFRE_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64
 #define MOHO_USE_SSE2 1
 #else
 #define MOHO_USE_SSE2 0
@@ -155,7 +157,7 @@ namespace moho
 #endif
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(Vector4f) == 0x10, "Vector4f size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(Vector4f) == 0x10, "Vector4f size must be 0x10");
   static_assert(alignof(Vector4f) == 0x4, "Vector4f alignment must be 4");
 
   /**

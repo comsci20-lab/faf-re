@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/ViewJobs.h"
 
 #include <utility>
@@ -6,7 +8,7 @@
 
 // Engine addition, server mode: see ViewJobs.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   CViewJobs::CViewJobs(
     const unsigned int threads
@@ -78,4 +80,4 @@ namespace faf::remote
       }
     }
   }
-} // namespace faf::remote
+} // namespace scfa::remote

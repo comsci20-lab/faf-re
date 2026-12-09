@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -144,16 +146,19 @@ namespace moho
   };
 
   // 0x64 in the binary, plus the engine's mHeading.
-  FAF_LAYOUT_ASSERT(sizeof(ScriptedDecal) == 0x68, "ScriptedDecal size must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(ScriptedDecal, mDecal) == 0x34, "ScriptedDecal::mDecal offset must be 0x34");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ScriptedDecal) == 0x68, "ScriptedDecal size must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(ScriptedDecal, mDecal) == 0x34, "ScriptedDecal::mDecal offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ScriptedDecal, mDynamicTexture) == 0x3C,
     "ScriptedDecal::mDynamicTexture offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(ScriptedDecal, mDecalManager) == 0x44, "ScriptedDecal::mDecalManager offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(ScriptedDecal, mWorldCamera) == 0x48, "ScriptedDecal::mWorldCamera offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(ScriptedDecal, mScale) == 0x4C, "ScriptedDecal::mScale offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(ScriptedDecal, mDecalManager) == 0x44,
+    "ScriptedDecal::mDecalManager offset must be 0x44"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(ScriptedDecal, mWorldCamera) == 0x48, "ScriptedDecal::mWorldCamera offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(ScriptedDecal, mScale) == 0x4C, "ScriptedDecal::mScale offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ScriptedDecal, mWorldPosition) == 0x58,
     "ScriptedDecal::mWorldPosition offset must be 0x58"
   );

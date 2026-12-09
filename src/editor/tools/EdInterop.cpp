@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdInterop.h"
 #include "editor/doc/EdJsonTree.h"
 
@@ -8,7 +10,7 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace faf::editor
+namespace scfa::editor
 {
   HeightImage OrientHeights(
     const HeightImage& image,
@@ -548,4 +550,4 @@ namespace faf::editor
     mSince = -1.0;
     return true;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

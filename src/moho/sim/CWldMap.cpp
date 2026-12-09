@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CWldMap.h"
 #include "legacy/math/X87Math.h"
 #include <cstdio>
@@ -55,18 +57,18 @@ namespace
     std::uint32_t mMagic;   // +0x00
     std::uint32_t mVersion; // +0x04
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SWorldMapFileHeader, mVersion) == 0x04,
     "SWorldMapFileHeader::mVersion offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SWorldMapFileHeader) == 0x08, "SWorldMapFileHeader size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SWorldMapFileHeader) == 0x08, "SWorldMapFileHeader size must be 0x08");
 
   struct TerrainNormalEncodeBlock
   {
     std::uint8_t mNormalX[16]{};
     std::uint8_t mNormalZ[16]{};
   };
-  FAF_LAYOUT_ASSERT(sizeof(TerrainNormalEncodeBlock) == 0x20, "TerrainNormalEncodeBlock size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(TerrainNormalEncodeBlock) == 0x20, "TerrainNormalEncodeBlock size must be 0x20");
 
   /**
    * Address: 0x00891620 (FUN_00891620, sub_891620)

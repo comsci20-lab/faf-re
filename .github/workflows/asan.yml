@@ -1,7 +1,7 @@
 name: AddressSanitizer
 
-# The Linux tests built with AddressSanitizer (the linux-clang-x64-asan preset, FAF_ASAN in
-# cmake/FafPosix.cmake): every out-of-bounds access, use after free or double free a test reaches
+# The Linux tests built with AddressSanitizer (the linux-clang-x64-asan preset, SCFA_ASAN in
+# cmake/ScfaPosix.cmake): every out-of-bounds access, use after free or double free a test reaches
 # stops it with a report naming the access, where the block was allocated and where it was freed.
 # The x64 small-block pool is off in this build by itself (src/gpg/core/utils/Global.cpp), so ASan
 # sees every block. Leak reports are off: the engine keeps some objects for the whole run on purpose.
@@ -49,13 +49,13 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/FafDependencies.cmake') }}
-      - run: cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;googletest;zstd;monocypher" -P cmake/FafDependencies.cmake
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
+      - run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;googletest;zstd;monocypher" -P cmake/ScfaDependencies.cmake
       - run: cmake --preset linux-clang-x64-asan
-      # The default build, every GoogleTest program (faf_tests, cmake/FafTests.cmake) and headless.
-      - run: cmake --build build/linux-clang-x64-asan --target all faf_tests headless
+      # The default build, every GoogleTest program (scfa_tests, cmake/ScfaTests.cmake) and headless.
+      - run: cmake --build build/linux-clang-x64-asan --target all scfa_tests headless
       - name: ctest with AddressSanitizer
         env:
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=0:print_summary=1
-          FAF_SMALLPOOL: "0"
+          SCFA_SMALLPOOL: "0"
         run: ctest --test-dir build/linux-clang-x64-asan --output-on-failure -j 4 --timeout 1800

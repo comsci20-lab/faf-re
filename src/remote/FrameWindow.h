@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -16,7 +18,7 @@
 // and decodes each new one against the frame its header names; a whole frame drops the older ones
 // only when its id restarts, as acknowledgements arrive late and can name a frame before it.
 
-namespace faf::remote
+namespace scfa::remote
 {
   inline constexpr std::size_t kMaxFrames = 32;
 
@@ -74,4 +76,4 @@ namespace faf::remote
   private:
     std::deque<wire::SViewFrame> mFrames; // decoded, oldest first
   };
-} // namespace faf::remote
+} // namespace scfa::remote

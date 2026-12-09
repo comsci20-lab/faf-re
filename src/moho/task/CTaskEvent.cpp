@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CTaskEvent.h"
 
 #include <cstddef>
@@ -402,7 +404,7 @@ const gpg::RIndexed* RWeakPtrType<STaskEventLinkage>::IsPointer() const
  */
 void RWeakPtrType<STaskEventLinkage>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(moho::WeakPtr<moho::STaskEventLinkage>) == 0x08,
     "moho::WeakPtr<moho::STaskEventLinkage> is 0x08 bytes on x86"
   );

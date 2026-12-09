@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -47,15 +49,15 @@ namespace gpg
   class MemBuffer;
 } // namespace gpg
 
-#ifndef FAF_ENFORCE_STRICT_LAYOUT_ASSERTS
-#define FAF_ENFORCE_STRICT_LAYOUT_ASSERTS 0
+#ifndef SCFA_ENFORCE_STRICT_LAYOUT_ASSERTS
+#define SCFA_ENFORCE_STRICT_LAYOUT_ASSERTS 0
 #endif
 
-#ifndef FAF_RUNTIME_LAYOUT_ASSERT
-#if FAF_ENFORCE_STRICT_LAYOUT_ASSERTS
-#define FAF_RUNTIME_LAYOUT_ASSERT(...) static_assert(__VA_ARGS__)
+#ifndef SCFA_RUNTIME_LAYOUT_ASSERT
+#if SCFA_ENFORCE_STRICT_LAYOUT_ASSERTS
+#define SCFA_RUNTIME_LAYOUT_ASSERT(...) static_assert(__VA_ARGS__)
 #else
-#define FAF_RUNTIME_LAYOUT_ASSERT(...)
+#define SCFA_RUNTIME_LAYOUT_ASSERT(...)
 #endif
 #endif
 namespace moho
@@ -183,7 +185,7 @@ namespace moho
      */
     virtual void DestroyGameInterface() = 0;
   };
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(IWldUIProvider) == 0x4, "moho::IWldUIProvider size must be 0x4");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(IWldUIProvider) == 0x4, "moho::IWldUIProvider size must be 0x4");
 
   /**
    * Lua-backed world UI provider that delegates lifecycle hooks into script.
@@ -310,13 +312,13 @@ namespace moho
     /// first/last/end at +4/+8/+0xC of the object.
     fa::vector<std::shared_ptr<PrefetchData>> mPrefetchData; // +0x38
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CLuaWldUIProvider, mPrefetchData) == 0x38,
     "CLuaWldUIProvider::mPrefetchData offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CLuaWldUIProvider) == 0x48, "CLuaWldUIProvider size must be 0x48");
+  SCFA_LAYOUT_ASSERT(sizeof(CLuaWldUIProvider) == 0x48, "CLuaWldUIProvider size must be 0x48");
 
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(EUIState) == 0x4, "moho::EUIState size must be 0x4");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(EUIState) == 0x4, "moho::EUIState size must be 0x4");
 
   /**
    * Address: 0x010A645F (?cam_Free@Moho@@3_NA)
@@ -482,7 +484,7 @@ namespace moho
 
   extern IWldUIProvider* sWldUIProvider;
 
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiEventType) == 0x4, "moho::EMauiEventType size must be 0x4");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiEventType) == 0x4, "moho::EMauiEventType size must be 0x4");
 
   enum EMauiEventModifier : std::uint32_t
   {
@@ -494,13 +496,13 @@ namespace moho
     MEM_Middle = 0x00000020u,
     MEM_Right = 0x00000040u,
   };
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiEventModifier) == 0x4, "moho::EMauiEventModifier size must be 0x4");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiEventModifier) == 0x4, "moho::EMauiEventModifier size must be 0x4");
 
   enum EMauiScrollAxis : std::int32_t;
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiScrollAxis) == 0x4, "moho::EMauiScrollAxis size must be 0x4");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiScrollAxis) == 0x4, "moho::EMauiScrollAxis size must be 0x4");
 
   enum EMauiKeyCode : std::int32_t;
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiKeyCode) == 0x4, "moho::EMauiKeyCode size must be 0x4");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(EMauiKeyCode) == 0x4, "moho::EMauiKeyCode size must be 0x4");
 
   struct SMauiScrollValues
   {
@@ -509,20 +511,20 @@ namespace moho
     float mMinVisible = 0.0f;
     float mMaxVisible = 0.0f;
   };
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(SMauiScrollValues) == 0x10, "moho::SMauiScrollValues size must be 0x10");
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(SMauiScrollValues) == 0x10, "moho::SMauiScrollValues size must be 0x10");
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiScrollValues, mMinRange) == 0x0,
     "SMauiScrollValues::mMinRange offset must be 0x0"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiScrollValues, mMaxRange) == 0x4,
     "SMauiScrollValues::mMaxRange offset must be 0x4"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiScrollValues, mMinVisible) == 0x8,
     "SMauiScrollValues::mMinVisible offset must be 0x8"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiScrollValues, mMaxVisible) == 0xC,
     "SMauiScrollValues::mMaxVisible offset must be 0xC"
   );
@@ -532,7 +534,7 @@ namespace moho
     float x = 0.0f;
     float y = 0.0f;
   };
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(SMauiMousePos) == 0x8, "moho::SMauiMousePos size must be 0x8");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(SMauiMousePos) == 0x8, "moho::SMauiMousePos size must be 0x8");
 
   struct SMauiEventData
   {
@@ -545,29 +547,35 @@ namespace moho
     EMauiEventModifier mModifiers = MEM_None; // +0x1C
     CScriptObject* mSource = nullptr;         // +0x20
   };
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiEventData, mEventType) == 0x0,
     "SMauiEventData::mEventType offset must be 0x0"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(offsetof(SMauiEventData, mMousePos) == 0x4, "SMauiEventData::mMousePos offset must be 0x4");
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
+    offsetof(SMauiEventData, mMousePos) == 0x4,
+    "SMauiEventData::mMousePos offset must be 0x4"
+  );
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiEventData, mWheelRotation) == 0xC,
     "SMauiEventData::mWheelRotation offset must be 0xC"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiEventData, mWheelData) == 0x10,
     "SMauiEventData::mWheelData offset must be 0x10"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(offsetof(SMauiEventData, mKeyCode) == 0x14, "SMauiEventData::mKeyCode offset must be 0x14");
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
+    offsetof(SMauiEventData, mKeyCode) == 0x14,
+    "SMauiEventData::mKeyCode offset must be 0x14"
+  );
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiEventData, mRawKeyCode) == 0x18,
     "SMauiEventData::mRawKeyCode offset must be 0x18"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SMauiEventData, mModifiers) == 0x1C,
     "SMauiEventData::mModifiers offset must be 0x1C"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(offsetof(SMauiEventData, mSource) == 0x20, "SMauiEventData::mSource offset must be 0x20");
+  SCFA_RUNTIME_LAYOUT_ASSERT(offsetof(SMauiEventData, mSource) == 0x20, "SMauiEventData::mSource offset must be 0x20");
 
   /**
    * Base of every MAUI pointer-drag handler.
@@ -715,7 +723,7 @@ namespace moho
      */
     virtual void OnCurrentDraggerReplaced();
   };
-  FAF_LAYOUT_ASSERT(sizeof(IMauiDragger) == 0x8, "moho::IMauiDragger size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(IMauiDragger) == 0x8, "moho::IMauiDragger size must be 0x8");
 
   /**
    * The dragger `Dragger()` hands back to script, and the only dragger whose
@@ -814,7 +822,7 @@ namespace moho
 
   // +0x00 CScriptObject (0x34), +0x34 IMauiDragger sub-object (vptr +0x34,
   // WeakObject::weakLinkHead_ +0x38) = 0x3C complete-object size.
-  FAF_LAYOUT_ASSERT(sizeof(CMauiLuaDragger) == 0x3C, "moho::CMauiLuaDragger size must be 0x3C");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiLuaDragger) == 0x3C, "moho::CMauiLuaDragger size must be 0x3C");
 
   /**
    * The world view's build-placement preview (`CUIWorldView::mBuildDrag`,
@@ -938,40 +946,40 @@ namespace moho
     /// queued ghosts were last rebuilt for.
     std::uint16_t mQueuedGhostStamp = 0xFFFFU; // +0x5E
   };
-  FAF_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mSession) == 0x00, "CBuildDragPreview::mSession offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mSession) == 0x00, "CBuildDragPreview::mSession offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuildDragPreview, mActiveBuildMesh) == 0x04,
     "CBuildDragPreview::mActiveBuildMesh offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mMeshes) == 0x08, "CBuildDragPreview::mMeshes offset must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mMeshes) == 0x08, "CBuildDragPreview::mMeshes offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuildDragPreview, mBlueprints) == 0x18,
     "CBuildDragPreview::mBlueprints offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuildDragPreview, mPreviewPositions) == 0x28,
     "CBuildDragPreview::mPreviewPositions offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuildDragPreview, mUnitPlaceMaterial) == 0x34,
     "CBuildDragPreview::mUnitPlaceMaterial offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mDecal) == 0x3C, "CBuildDragPreview::mDecal offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mDecal) == 0x3C, "CBuildDragPreview::mDecal offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuildDragPreview, mActiveCommandMode) == 0x40,
     "CBuildDragPreview::mActiveCommandMode offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mStart) == 0x44, "CBuildDragPreview::mStart offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mEnd) == 0x50, "CBuildDragPreview::mEnd offset must be 0x50");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mStart) == 0x44, "CBuildDragPreview::mStart offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(CBuildDragPreview, mEnd) == 0x50, "CBuildDragPreview::mEnd offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuildDragPreview, mPreviewInvalid) == 0x5C,
     "CBuildDragPreview::mPreviewInvalid offset must be 0x5C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuildDragPreview, mQueuedGhostsHidden) == 0x5D,
     "CBuildDragPreview::mQueuedGhostsHidden offset must be 0x5D"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CBuildDragPreview) == 0x60, "CBuildDragPreview size must be 0x60");
+  SCFA_LAYOUT_ASSERT(sizeof(CBuildDragPreview) == 0x60, "CBuildDragPreview size must be 0x60");
 
   /**
    * Drag-build dragger: the one MAUI installs while the player sweeps out a
@@ -1080,21 +1088,21 @@ namespace moho
     Wm3::Vector3f mEnd{};                  // +0x20
   };
 
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(UIBuildDragger, mWldSession) == 0x8,
     "moho::UIBuildDragger::mWldSession offset must be 0x8"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(UIBuildDragger, mWldView) == 0xC,
     "moho::UIBuildDragger::mWldView offset must be 0xC"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(offsetof(UIBuildDragger, mCam) == 0x10, "moho::UIBuildDragger::mCam offset must be 0x10");
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(offsetof(UIBuildDragger, mCam) == 0x10, "moho::UIBuildDragger::mCam offset must be 0x10");
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(UIBuildDragger, mStart) == 0x14,
     "moho::UIBuildDragger::mStart offset must be 0x14"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(offsetof(UIBuildDragger, mEnd) == 0x20, "moho::UIBuildDragger::mEnd offset must be 0x20");
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(UIBuildDragger) == 0x2C, "moho::UIBuildDragger size must be 0x2C");
+  SCFA_RUNTIME_LAYOUT_ASSERT(offsetof(UIBuildDragger, mEnd) == 0x20, "moho::UIBuildDragger::mEnd offset must be 0x20");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(UIBuildDragger) == 0x2C, "moho::UIBuildDragger size must be 0x2C");
 
   /**
    * The dragger MAUI installs while the player drags an existing command's
@@ -1230,10 +1238,13 @@ namespace moho
     std::shared_ptr<UICommandGraph> mGraph; // +0x14
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(UICommandDragger, mCam) == 0xC, "UICommandDragger::mCam offset must be 0xC");
-  FAF_LAYOUT_ASSERT(offsetof(UICommandDragger, mCommandId) == 0x10, "UICommandDragger::mCommandId offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(UICommandDragger, mGraph) == 0x14, "UICommandDragger::mGraph offset must be 0x14");
-  FAF_LAYOUT_ASSERT(sizeof(UICommandDragger) == 0x1C, "UICommandDragger size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(UICommandDragger, mCam) == 0xC, "UICommandDragger::mCam offset must be 0xC");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(UICommandDragger, mCommandId) == 0x10,
+    "UICommandDragger::mCommandId offset must be 0x10"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(UICommandDragger, mGraph) == 0x14, "UICommandDragger::mGraph offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(UICommandDragger) == 0x1C, "UICommandDragger size must be 0x1C");
 
   class CMauiFrame;
 
@@ -1287,11 +1298,11 @@ namespace moho
 
   // The retail base was the 2.4.2 window library's wxEvtHandler (constructor 0x00979750), 0x28 bytes; ShellEvtHandler
   // keeps that size in the retail-layout build (platform/shell/event.h).
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(ShellEvtHandler) == 0x28,
     "ShellEvtHandler size must be 0x28 (the retail event handler base)"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CUIKeyHandler) == 0x28, "moho::CUIKeyHandler size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(CUIKeyHandler) == 0x28, "moho::CUIKeyHandler size must be 0x28");
 
   /**
    * Turns the wx mouse and keyboard events of one input window into
@@ -1370,9 +1381,12 @@ namespace moho
     DECLARE_EVENT_TABLE()
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEventMapper, mWindow) == 0x28, "moho::CMauiEventMapper::mWindow offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEventMapper, mFrame) == 0x2C, "moho::CMauiEventMapper::mFrame offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(sizeof(CMauiEventMapper) == 0x30, "moho::CMauiEventMapper size must be 0x30");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CMauiEventMapper, mWindow) == 0x28,
+    "moho::CMauiEventMapper::mWindow offset must be 0x28"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiEventMapper, mFrame) == 0x2C, "moho::CMauiEventMapper::mFrame offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiEventMapper) == 0x30, "moho::CMauiEventMapper size must be 0x30");
 
   /**
    * Address: 0x010C1B48 (data segment global, 256 * 28 bytes = 0x1C00)
@@ -1652,7 +1666,7 @@ namespace moho
     static void SetValue(CScriptLazyVar_float* value, float next) noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CScriptLazyVar_float) == 0x14, "moho::CScriptLazyVar_float size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(CScriptLazyVar_float) == 0x14, "moho::CScriptLazyVar_float size must be 0x14");
 
   class CMauiCursor : public CScriptObject
   {
@@ -1747,18 +1761,21 @@ namespace moho
     std::int32_t mDefaultHotspotY; // +0x54
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiCursor) == 0x58, "moho::CMauiCursor size must be 0x58");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiCursor, mTexture) == 0x34, "CMauiCursor::mTexture offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiCursor, mDefaultTexture) == 0x3C, "CMauiCursor::mDefaultTexture offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiCursor, mNeedsUpdate) == 0x44, "CMauiCursor::mNeedsUpdate offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiCursor, mIsShowing) == 0x45, "CMauiCursor::mIsShowing offset must be 0x45");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiCursor, mHotspotX) == 0x48, "CMauiCursor::mHotspotX offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiCursor, mHotspotY) == 0x4C, "CMauiCursor::mHotspotY offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiCursor) == 0x58, "moho::CMauiCursor size must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiCursor, mTexture) == 0x34, "CMauiCursor::mTexture offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CMauiCursor, mDefaultTexture) == 0x3C,
+    "CMauiCursor::mDefaultTexture offset must be 0x3C"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiCursor, mNeedsUpdate) == 0x44, "CMauiCursor::mNeedsUpdate offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiCursor, mIsShowing) == 0x45, "CMauiCursor::mIsShowing offset must be 0x45");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiCursor, mHotspotX) == 0x48, "CMauiCursor::mHotspotX offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiCursor, mHotspotY) == 0x4C, "CMauiCursor::mHotspotY offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiCursor, mDefaultHotspotX) == 0x50,
     "CMauiCursor::mDefaultHotspotX offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiCursor, mDefaultHotspotY) == 0x54,
     "CMauiCursor::mDefaultHotspotY offset must be 0x54"
   );
@@ -2191,38 +2208,38 @@ namespace moho
     fa::string mDebugName;                       // +0x100
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiControl) == 0x11C, "moho::CMauiControl size must be 0x11C");
-  FAF_LAYOUT_ASSERT(sizeof(TDatListItem<CMauiControl, void>) == 0x8, "CMauiControl's list-node base must be 0x8");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mParent) == 0x3C, "CMauiControl::mParent offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mChildrenList) == 0x40, "CMauiControl::mChildrenList offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mLeftLV) == 0x48, "CMauiControl::mLeftLV offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mRightLV) == 0x5C, "CMauiControl::mRightLV offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mTopLV) == 0x70, "CMauiControl::mTopLV offset must be 0x70");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mBottomLV) == 0x84, "CMauiControl::mBottomLV offset must be 0x84");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mWidthLV) == 0x98, "CMauiControl::mWidthLV offset must be 0x98");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mHeightLV) == 0xAC, "CMauiControl::mHeightLV offset must be 0xAC");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mDepthLV) == 0xC0, "CMauiControl::mDepthLV offset must be 0xC0");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mDepth) == 0xD4, "CMauiControl::mDepth offset must be 0xD4");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiControl) == 0x11C, "moho::CMauiControl size must be 0x11C");
+  SCFA_LAYOUT_ASSERT(sizeof(TDatListItem<CMauiControl, void>) == 0x8, "CMauiControl's list-node base must be 0x8");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mParent) == 0x3C, "CMauiControl::mParent offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mChildrenList) == 0x40, "CMauiControl::mChildrenList offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mLeftLV) == 0x48, "CMauiControl::mLeftLV offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mRightLV) == 0x5C, "CMauiControl::mRightLV offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mTopLV) == 0x70, "CMauiControl::mTopLV offset must be 0x70");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mBottomLV) == 0x84, "CMauiControl::mBottomLV offset must be 0x84");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mWidthLV) == 0x98, "CMauiControl::mWidthLV offset must be 0x98");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mHeightLV) == 0xAC, "CMauiControl::mHeightLV offset must be 0xAC");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mDepthLV) == 0xC0, "CMauiControl::mDepthLV offset must be 0xC0");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mDepth) == 0xD4, "CMauiControl::mDepth offset must be 0xD4");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiControl, mRenderedChildren) == 0xD8,
     "CMauiControl::mRenderedChildren offset must be 0xD8"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mInvalidated) == 0xE8, "CMauiControl::mInvalidated offset must be 0xE8");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mInvalidated) == 0xE8, "CMauiControl::mInvalidated offset must be 0xE8");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiControl, mDisableHitTest) == 0xE9,
     "CMauiControl::mDisableHitTest offset must be 0xE9"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mIsHidden) == 0xEA, "CMauiControl::mIsHidden offset must be 0xEA");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mIsHidden) == 0xEA, "CMauiControl::mIsHidden offset must be 0xEA");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiControl, mNeedsFrameUpdate) == 0xEB,
     "CMauiControl::mNeedsFrameUpdate offset must be 0xEB"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mInvisible) == 0xEC, "CMauiControl::mInvisible offset must be 0xEC");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mAlpha) == 0xF0, "CMauiControl::mAlpha offset must be 0xF0");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mVertexAlpha) == 0xF4, "CMauiControl::mVertexAlpha offset must be 0xF4");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mRenderPass) == 0xF8, "CMauiControl::mRenderPass offset must be 0xF8");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mRootFrame) == 0xFC, "CMauiControl::mRootFrame offset must be 0xFC");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiControl, mDebugName) == 0x100, "CMauiControl::mDebugName offset must be 0x100");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mInvisible) == 0xEC, "CMauiControl::mInvisible offset must be 0xEC");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mAlpha) == 0xF0, "CMauiControl::mAlpha offset must be 0xF0");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mVertexAlpha) == 0xF4, "CMauiControl::mVertexAlpha offset must be 0xF4");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mRenderPass) == 0xF8, "CMauiControl::mRenderPass offset must be 0xF8");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mRootFrame) == 0xFC, "CMauiControl::mRootFrame offset must be 0xFC");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiControl, mDebugName) == 0x100, "CMauiControl::mDebugName offset must be 0x100");
 
   /**
    * The text-entry control. Its second base is the dragger a click posts: RTTI
@@ -2564,13 +2581,16 @@ namespace moho
     std::int32_t mMaxChars = 0;                  // +0x194
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiEdit) == 0x198, "moho::CMauiEdit size must be 0x198");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEdit, mFont) == 0x124, "CMauiEdit::mFont offset must be 0x124");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEdit, mText) == 0x140, "CMauiEdit::mText offset must be 0x140");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEdit, mBackgroundColor) == 0x130, "CMauiEdit::mBackgroundColor offset must be 0x130");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEdit, mCaretColor) == 0x164, "CMauiEdit::mCaretColor offset must be 0x164");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEdit, mMaxChars) == 0x194, "CMauiEdit::mMaxChars offset must be 0x194");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiEdit, mMaxChars) == 0x194, "CMauiEdit::mMaxChars offset must be 0x194");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiEdit) == 0x198, "moho::CMauiEdit size must be 0x198");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiEdit, mFont) == 0x124, "CMauiEdit::mFont offset must be 0x124");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiEdit, mText) == 0x140, "CMauiEdit::mText offset must be 0x140");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CMauiEdit, mBackgroundColor) == 0x130,
+    "CMauiEdit::mBackgroundColor offset must be 0x130"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiEdit, mCaretColor) == 0x164, "CMauiEdit::mCaretColor offset must be 0x164");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiEdit, mMaxChars) == 0x194, "CMauiEdit::mMaxChars offset must be 0x194");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiEdit, mMaxChars) == 0x194, "CMauiEdit::mMaxChars offset must be 0x194");
 
   class CMauiFrame : public CMauiControl
   {
@@ -2738,13 +2758,13 @@ namespace moho
     std::int32_t mTargetHead = -1;                      // +0x130
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiFrame) == 0x134, "CMauiFrame size must be 0x134");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiFrame, mSelfWeak) == 0x11c, "CMauiFrame::mSelfWeak offset must be 0x11c");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiFrame) == 0x134, "CMauiFrame size must be 0x134");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiFrame, mSelfWeak) == 0x11c, "CMauiFrame::mSelfWeak offset must be 0x11c");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiFrame, mDeletedControlList) == 0x124,
     "CMauiFrame::mDeletedControlList offset must be 0x124"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CMauiFrame, mTargetHead) == 0x130, "CMauiFrame::mTargetHead offset must be 0x130");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiFrame, mTargetHead) == 0x130, "CMauiFrame::mTargetHead offset must be 0x130");
 
   class CMauiBitmap : public CMauiControl
   {
@@ -2958,19 +2978,22 @@ namespace moho
     fa::vector<std::int32_t> mFrames; // +0x17C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiBitmap) == 0x18C, "CMauiBitmap size must be 0x18C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiBitmap) == 0x18C, "CMauiBitmap size must be 0x18C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiBitmap, mTextureBatches) == 0x11C,
     "CMauiBitmap::mTextureBatches offset must be 0x11C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CMauiBitmap, mBitmapWidthLV) == 0x12C, "CMauiBitmap::mBitmapWidthLV offset must be 0x12C");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiBitmap, mHitMask) == 0x164, "CMauiBitmap::mHitMask offset must be 0x164");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CMauiBitmap, mBitmapWidthLV) == 0x12C,
+    "CMauiBitmap::mBitmapWidthLV offset must be 0x12C"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiBitmap, mHitMask) == 0x164, "CMauiBitmap::mHitMask offset must be 0x164");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiBitmap, mFrameDurationSeconds) == 0x16C,
     "CMauiBitmap::mFrameDurationSeconds offset must be 0x16C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CMauiBitmap, mCurrentFrame) == 0x174, "CMauiBitmap::mCurrentFrame offset must be 0x174");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiBitmap, mFrames) == 0x17C, "CMauiBitmap::mFrames offset must be 0x17C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiBitmap, mCurrentFrame) == 0x174, "CMauiBitmap::mCurrentFrame offset must be 0x174");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiBitmap, mFrames) == 0x17C, "CMauiBitmap::mFrames offset must be 0x17C");
 
   class CMauiGroup : public CMauiControl
   {
@@ -3040,8 +3063,8 @@ namespace moho
     std::uint32_t mColor = 0;  // +0x00
     fa::vector<float> mValues; // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(SHistogramColumn) == 0x14, "SHistogramColumn size must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(SHistogramColumn, mValues) == 0x04, "SHistogramColumn::mValues offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(SHistogramColumn) == 0x14, "SHistogramColumn size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SHistogramColumn, mValues) == 0x04, "SHistogramColumn::mValues offset must be 0x04");
 
   class CMauiHistogram : public CMauiControl
   {
@@ -3123,9 +3146,12 @@ namespace moho
     fa::vector<SHistogramColumn> mColumns; // +0x124
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiHistogram) == 0x134, "CMauiHistogram size must be 0x134");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiHistogram, mXIncrement) == 0x11c, "CMauiHistogram::mXIncrement offset must be 0x11c");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiHistogram, mColumns) == 0x124, "CMauiHistogram::mColumns offset must be 0x124");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiHistogram) == 0x134, "CMauiHistogram size must be 0x134");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CMauiHistogram, mXIncrement) == 0x11c,
+    "CMauiHistogram::mXIncrement offset must be 0x11c"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiHistogram, mColumns) == 0x124, "CMauiHistogram::mColumns offset must be 0x124");
 
   class CMauiItemList : public CMauiControl
   {
@@ -3344,14 +3370,14 @@ namespace moho
     std::int32_t mScrollPosition = 0;            // +0x154
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiItemList) == 0x158, "CMauiItemList size must be 0x158");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiItemList) == 0x158, "CMauiItemList size must be 0x158");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiItemList, mScrollPosition) == 0x154,
     "CMauiItemList::mScrollPosition offset must be 0x154"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CMauiItemList, mFont) == 0x11c, "CMauiItemList::mFont offset must be 0x11c");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiItemList, mItems) == 0x138, "CMauiItemList::mItems offset must be 0x138");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiItemList, mFont) == 0x11c, "CMauiItemList::mFont offset must be 0x11c");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiItemList, mItems) == 0x138, "CMauiItemList::mItems offset must be 0x138");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiItemList, mScrollPosition) == 0x154,
     "CMauiItemList::mScrollPosition offset must be 0x154"
   );
@@ -3475,12 +3501,12 @@ namespace moho
     std::uint32_t mThumbnailColor = 0; // +0x13C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiMesh) == 0x140, "CMauiMesh size must be 0x140");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMesh, mThumbnailSheet) == 0x11C, "CMauiMesh::mThumbnailSheet offset must be 0x11C");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMesh, mThumbnailDirty) == 0x124, "CMauiMesh::mThumbnailDirty offset must be 0x124");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMesh, mMeshBlueprint) == 0x128, "CMauiMesh::mMeshBlueprint offset must be 0x128");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMesh, mOrientation) == 0x12C, "CMauiMesh::mOrientation offset must be 0x12C");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMesh, mThumbnailColor) == 0x13C, "CMauiMesh::mThumbnailColor offset must be 0x13C");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiMesh) == 0x140, "CMauiMesh size must be 0x140");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMesh, mThumbnailSheet) == 0x11C, "CMauiMesh::mThumbnailSheet offset must be 0x11C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMesh, mThumbnailDirty) == 0x124, "CMauiMesh::mThumbnailDirty offset must be 0x124");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMesh, mMeshBlueprint) == 0x128, "CMauiMesh::mMeshBlueprint offset must be 0x128");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMesh, mOrientation) == 0x12C, "CMauiMesh::mOrientation offset must be 0x12C");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMesh, mThumbnailColor) == 0x13C, "CMauiMesh::mThumbnailColor offset must be 0x13C");
 
   class CMauiMovie : public CMauiControl
   {
@@ -3640,11 +3666,11 @@ namespace moho
     CScriptLazyVar_float mMovieHeightLV{}; // +0x154
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiMovie) == 0x168, "moho::CMauiMovie size must be 0x168");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMovie, mMovie) == 0x11c, "CMauiMovie::mMovie offset must be 0x11c");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMovie, mSubtitleCache) == 0x124, "CMauiMovie::mSubtitleCache offset must be 0x124");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMovie, mMovieWidthLV) == 0x140, "CMauiMovie::mMovieWidthLV offset must be 0x140");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiMovie, mMovieHeightLV) == 0x154, "CMauiMovie::mMovieHeightLV offset must be 0x154");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiMovie) == 0x168, "moho::CMauiMovie size must be 0x168");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMovie, mMovie) == 0x11c, "CMauiMovie::mMovie offset must be 0x11c");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMovie, mSubtitleCache) == 0x124, "CMauiMovie::mSubtitleCache offset must be 0x124");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMovie, mMovieWidthLV) == 0x140, "CMauiMovie::mMovieWidthLV offset must be 0x140");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiMovie, mMovieHeightLV) == 0x154, "CMauiMovie::mMovieHeightLV offset must be 0x154");
 
   class CMauiScrollbar : public CMauiControl, public IMauiDragger
   {
@@ -3782,13 +3808,13 @@ namespace moho
   // 0x007A0503 replaces it with the scrollbar's own thunk vtable - so the
   // sub-object runs 0x11C..0x124, and the control's own state follows it up
   // to the 0x158 the binary allocates.
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiScrollbar, mScrollable) == 0x124,
     "moho::CMauiScrollbar must place IMauiDragger at 0x11C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CMauiScrollbar) == 0x158, "moho::CMauiScrollbar size must be 0x158");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiScrollbar, mThumbTop) == 0x12c, "CMauiScrollbar::mThumbTop offset must be 0x12c");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiScrollbar, mAxis) == 0x154, "CMauiScrollbar::mAxis offset must be 0x154");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiScrollbar) == 0x158, "moho::CMauiScrollbar size must be 0x158");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiScrollbar, mThumbTop) == 0x12c, "CMauiScrollbar::mThumbTop offset must be 0x12c");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiScrollbar, mAxis) == 0x154, "CMauiScrollbar::mAxis offset must be 0x154");
 
   class CMauiText : public CMauiControl
   {
@@ -3896,10 +3922,10 @@ namespace moho
     CScriptLazyVar_float mFontExternalLeadingLV{}; // +0x180
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiText) == 0x194, "CMauiText size must be 0x194");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiText, mFont) == 0x11c, "CMauiText::mFont offset must be 0x11c");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiText, mColor) == 0x13c, "CMauiText::mColor offset must be 0x13c");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiText, mTextAdvanceLV) == 0x144, "CMauiText::mTextAdvanceLV offset must be 0x144");
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiText) == 0x194, "CMauiText size must be 0x194");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiText, mFont) == 0x11c, "CMauiText::mFont offset must be 0x11c");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiText, mColor) == 0x13c, "CMauiText::mColor offset must be 0x13c");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiText, mTextAdvanceLV) == 0x144, "CMauiText::mTextAdvanceLV offset must be 0x144");
 
   class CMauiBorder : public CMauiControl
   {
@@ -4003,10 +4029,10 @@ namespace moho
     CScriptLazyVar_float mBorderHeightLV;         // +0x160
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMauiBorder) == 0x174, "CMauiBorder size must be 0x174");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiBorder, mTex1) == 0x11c, "CMauiBorder::mTex1 offset must be 0x11c");
-  FAF_LAYOUT_ASSERT(offsetof(CMauiBorder, mTexLR) == 0x144, "CMauiBorder::mTexLR offset must be 0x144");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CMauiBorder) == 0x174, "CMauiBorder size must be 0x174");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiBorder, mTex1) == 0x11c, "CMauiBorder::mTex1 offset must be 0x11c");
+  SCFA_LAYOUT_ASSERT(offsetof(CMauiBorder, mTexLR) == 0x144, "CMauiBorder::mTexLR offset must be 0x144");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CMauiBorder, mBorderHeightLV) == 0x160,
     "CMauiBorder::mBorderHeightLV offset must be 0x160"
   );
@@ -4116,11 +4142,11 @@ namespace moho
     std::shared_ptr<ID3DTextureSheet> mTexture; // +0x11C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUIMapPreview) == 0x124, "moho::CUIMapPreview size must be 0x124");
-  FAF_LAYOUT_ASSERT(offsetof(CUIMapPreview, mTexture) == 0x11c, "CUIMapPreview::mTexture offset must be 0x11c");
+  SCFA_LAYOUT_ASSERT(sizeof(CUIMapPreview) == 0x124, "moho::CUIMapPreview size must be 0x124");
+  SCFA_LAYOUT_ASSERT(offsetof(CUIMapPreview, mTexture) == 0x11c, "CUIMapPreview::mTexture offset must be 0x11c");
 
-  FAF_LAYOUT_ASSERT(sizeof(fa::vector<CMauiControl*>) == 0x10, "fa::vector must be 0x10");
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(fa::string) == 0x1C, "fa::string size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(fa::vector<CMauiControl*>) == 0x10, "fa::vector must be 0x10");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(fa::string) == 0x1C, "fa::string size must be 0x1C");
 
   /**
    * Address: 0x0085ABD0 (FUN_0085ABD0, Moho::DrawUnitSkirt)
@@ -4499,63 +4525,69 @@ namespace moho
     bool mGlobalCameraCommands = false;           // +0x2A6
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mCamera) == 0x120, "CUIWorldView::mCamera offset must be 0x120");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mCamera) == 0x120, "CUIWorldView::mCamera offset must be 0x120");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mCachedViewLeft) == 0x124,
     "CUIWorldView::mCachedViewLeft offset must be 0x124"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mOrthographic) == 0x134, "CUIWorldView::mOrthographic offset must be 0x134");
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mIsMiniMap) == 0x135, "CUIWorldView::mIsMiniMap offset must be 0x135");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CUIWorldView, mOrthographic) == 0x134,
+    "CUIWorldView::mOrthographic offset must be 0x134"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mIsMiniMap) == 0x135, "CUIWorldView::mIsMiniMap offset must be 0x135");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mEnableResourceRendering) == 0x136,
     "CUIWorldView::mEnableResourceRendering offset must be 0x136"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mInputLocks) == 0x138, "CUIWorldView::mInputLocks offset must be 0x138");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mInputLocks) == 0x138, "CUIWorldView::mInputLocks offset must be 0x138");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mWorldViewDepth) == 0x13C,
     "CUIWorldView::mWorldViewDepth offset must be 0x13C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mState) == 0x140, "CUIWorldView::mState offset must be 0x140");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mState) == 0x140, "CUIWorldView::mState offset must be 0x140");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mLastRightButtonEvent) == 0x144,
     "CUIWorldView::mLastRightButtonEvent offset must be 0x144"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mLeftMouseCommand) == 0x148,
     "CUIWorldView::mLeftMouseCommand offset must be 0x148"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mCommandData) == 0x1A8, "CUIWorldView::mCommandData offset must be 0x1A8");
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mWldSession) == 0x208, "CUIWorldView::mWldSession offset must be 0x208");
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mComGraph) == 0x20C, "CUIWorldView::mComGraph offset must be 0x20C");
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mBuildDrag) == 0x214, "CUIWorldView::mBuildDrag offset must be 0x214");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mCommandData) == 0x1A8, "CUIWorldView::mCommandData offset must be 0x1A8");
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mWldSession) == 0x208, "CUIWorldView::mWldSession offset must be 0x208");
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mComGraph) == 0x20C, "CUIWorldView::mComGraph offset must be 0x20C");
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mBuildDrag) == 0x214, "CUIWorldView::mBuildDrag offset must be 0x214");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mConvertToPatrolCursor) == 0x274,
     "CUIWorldView::mConvertToPatrolCursor offset must be 0x274"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mCursorInside) == 0x275, "CUIWorldView::mCursorInside offset must be 0x275");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CUIWorldView, mCursorInside) == 0x275,
+    "CUIWorldView::mCursorInside offset must be 0x275"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mCameraRotationActive) == 0x276,
     "CUIWorldView::mCameraRotationActive offset must be 0x276"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mLastCursorScreenPos) == 0x278,
     "CUIWorldView::mLastCursorScreenPos offset must be 0x278"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUIWorldView, mCameraTrack) == 0x280, "CUIWorldView::mCameraTrack offset must be 0x280");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUIWorldView, mCameraTrack) == 0x280, "CUIWorldView::mCameraTrack offset must be 0x280");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mSelectionDragger) == 0x29C,
     "CUIWorldView::mSelectionDragger offset must be 0x29C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mHighlightEnabled) == 0x2A4,
     "CUIWorldView::mHighlightEnabled offset must be 0x2A4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUIWorldView, mGlobalCameraCommands) == 0x2A6,
     "CUIWorldView::mGlobalCameraCommands offset must be 0x2A6"
   );
-  FAF_LAYOUT_ASSERT(sizeof(std::unique_ptr<CameraImpl>) == 0x4, "CUIWorldView::mCamera must be one pointer");
-  FAF_LAYOUT_ASSERT(sizeof(CUIWorldView) == 0x2A8, "CUIWorldView size must be 0x2A8");
+  SCFA_LAYOUT_ASSERT(sizeof(std::unique_ptr<CameraImpl>) == 0x4, "CUIWorldView::mCamera must be one pointer");
+  SCFA_LAYOUT_ASSERT(sizeof(CUIWorldView) == 0x2A8, "CUIWorldView size must be 0x2A8");
 
   /// The control that owns keyboard focus. A weak link, so a control that is
   /// destroyed while focused simply drops out of it.
@@ -4579,9 +4611,9 @@ namespace moho
    */
   [[nodiscard]] bool MAUI_KeyIsDown(EMauiKeyCode keyCode);
 
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(std::weak_ptr<CMauiFrame>) == 0x8, "boost::weak_ptr<CMauiFrame> size must be 0x8");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(std::weak_ptr<CMauiFrame>) == 0x8, "boost::weak_ptr<CMauiFrame> size must be 0x8");
 
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(fa::vector<fa::string>) == 0x10, "fa::vector<fa::string> size must be 0x10");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(fa::vector<fa::string>) == 0x10, "fa::vector<fa::string> size must be 0x10");
 
   /**
    * Address: 0x0083CD30 (FUN_0083CD30, Moho::MAUI_StartMainScript)
@@ -9357,6 +9389,15 @@ namespace moho
   int cfunc_CUIWorldMeshGetInterpolatedScrollL(LuaPlus::LuaState* state);
 
   /**
+   * Address: 0x0086F090 (FUN_0086F090)
+   *
+   * What it does:
+   * Publishes the cursor's engine stats (`Camera_Cursor_*`, `Camera_FocusDistance`, `Minimap_*`) for the
+   * world view's camera. `CUIWorldView::UpdateSelection` calls it with the cursor it resolved.
+   */
+  void UIWorldViewUpdateCursorEngineStats(CUIWorldView* worldView, const Wm3::Vec3f& cursorWorldPosition);
+
+  /**
    * Address: 0x00872830 (FUN_00872830, cfunc_CUIWorldViewGetScreenPos)
    *
    * What it does:
@@ -9622,15 +9663,15 @@ namespace moho
     std::int32_t count;         // +0x1C
     fa::vector<CmdId> commands; // +0x20
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(FactoryQueueDisplayItem, count) == 0x1C,
     "FactoryQueueDisplayItem::count offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(FactoryQueueDisplayItem, commands) == 0x20,
     "FactoryQueueDisplayItem::commands offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(sizeof(FactoryQueueDisplayItem) == 0x30, "FactoryQueueDisplayItem size must be 0x30");
+  SCFA_LAYOUT_ASSERT(sizeof(FactoryQueueDisplayItem) == 0x30, "FactoryQueueDisplayItem size must be 0x30");
 
   using FactoryQueueDisplaySnapshot = fa::vector<FactoryQueueDisplayItem>;
 
@@ -9755,7 +9796,7 @@ namespace moho
    * never writes `eax` on its fall-through path) and `data` taken by const
    * reference. The RTTI's `gpg::StrArg` is the *class*-typed original (see
    * `gpg/core/utils/Logging.h`'s `LogScopeEntry` note and
-   * `CGpgNetInterface.cpp`'s `MakeConnectThreadLaunchCallback`): this SDK's
+   * `CLauncherLink.cpp`'s `MakeConnectThreadLaunchCallback`): this SDK's
    * `gpg::StrArg` is currently the simplified `= const char*` alias with no
    * implicit conversion from `fa::string`, so this parameter is kept as
    * `const fa::string&` -- matching that same already-documented,

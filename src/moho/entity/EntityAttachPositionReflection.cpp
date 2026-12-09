@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/entity/Entity.h"
 
 #include <cstddef>
@@ -54,7 +56,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SEntAttachInfoTypeInfo) == 0x64, "SEntAttachInfoTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SEntAttachInfoTypeInfo) == 0x64, "SEntAttachInfoTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E27694
@@ -90,7 +92,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(PositionHistoryTypeInfo) == 0x64, "PositionHistoryTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(PositionHistoryTypeInfo) == 0x64, "PositionHistoryTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E2759C
@@ -130,7 +132,7 @@ namespace moho
     static void AddBase_CTaskVariant1(gpg::RType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EntityTypeInfo) == 0x64, "EntityTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityTypeInfo) == 0x64, "EntityTypeInfo size must be 0x64");
 
   /**
    * `gpg::SerSaveConstructHelper<Entity>`, vtable 0x00E276D4.
@@ -175,12 +177,12 @@ namespace
     float scale;             // +0x18
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ScaledDirectionLane) == 0x1C, "ScaledDirectionLane size must be 0x1C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ScaledDirectionLane) == 0x1C, "ScaledDirectionLane size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ScaledDirectionLane, direction) == 0x0C,
     "ScaledDirectionLane::direction offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(ScaledDirectionLane, scale) == 0x18, "ScaledDirectionLane::scale offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(ScaledDirectionLane, scale) == 0x18, "ScaledDirectionLane::scale offset must be 0x18");
 
   struct ByteLaneFlagAt18
   {
@@ -188,14 +190,14 @@ namespace
     std::uint8_t flagValue; // +0x18
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(ByteLaneFlagAt18, flagValue) == 0x18, "ByteLaneFlagAt18::flagValue offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(ByteLaneFlagAt18, flagValue) == 0x18, "ByteLaneFlagAt18::flagValue offset must be 0x18");
 
   struct PackedHistoryIndexWord
   {
     std::uint32_t packedWord;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(PackedHistoryIndexWord, packedWord) == 0x00,
     "PackedHistoryIndexWord::packedWord offset must be 0x00"
   );

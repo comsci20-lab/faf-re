@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/path/FlowField.h"
 
 #include <algorithm>
@@ -76,7 +78,7 @@ namespace moho
 
   EFlowFieldMode FLOW_Mode() noexcept
   {
-    if (FAF_FlowFieldTestSwitches() && path_FlowFieldMode == 0) {
+    if (SCFA_FlowFieldTestSwitches() && path_FlowFieldMode == 0) {
       return EFlowFieldMode::None;
     }
     return EFlowFieldMode::Exact;
@@ -385,7 +387,7 @@ namespace moho
 
   int CFlowFieldCache::MinGroup() noexcept
   {
-    if (!FAF_FlowFieldTestSwitches()) {
+    if (!SCFA_FlowFieldTestSwitches()) {
       return 3;
     }
     return path_FlowFieldMinGroup < 1 ? 1 : path_FlowFieldMinGroup;

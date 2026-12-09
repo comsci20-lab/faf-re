@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -264,6 +267,13 @@ namespace moho
     // preceding base that ends with one).
 
     // 0x50: dispatch owner used to issue refuel/reclaim/attack/repair sub-tasks.
+    SCFA_PACKED_PLACE(SNavGoal mGoal);
+    SCFA_PACKED_PLACE(bool mMoving);
+    SCFA_PACKED_PLACE(bool mNavStalled);
+    SCFA_PACKED_PLACE(bool mInFormation);
+    SCFA_PACKED_PLACE(std::uint8_t mPad83);
+    SCFA_PACKED_PLACE(Wm3::Box3f mSearchBox);
+    SCFA_PACKED_PLACE(std::int32_t mTickCounter);
     IAiCommandDispatchImpl* mDispatch;
 
     // 0x54: the patrol command this task is bound to - the queue-head command at
@@ -275,21 +285,21 @@ namespace moho
     IFormationInstance* mFormationInstance;
 
     // 0x5C: navigator goal rectangle payload (copied from ctor goal argument).
-    SNavGoal mGoal;
+    SCFA_RETAIL_PLACE(SNavGoal mGoal);
 
     // 0x80: task has an active navigator move in flight.
-    bool mMoving;
+    SCFA_RETAIL_PLACE(bool mMoving);
     // 0x81: navigator reported a stall on the current move.
-    bool mNavStalled;
+    SCFA_RETAIL_PLACE(bool mNavStalled);
     // 0x82: task is operating in formation-follow mode.
-    bool mInFormation;
-    std::uint8_t mPad83;
+    SCFA_RETAIL_PLACE(bool mInFormation);
+    SCFA_RETAIL_PLACE(std::uint8_t mPad83);
 
     // 0x84: world-space search box used for the patrol reclaim/attack query.
-    Wm3::Box3f mSearchBox;
+    SCFA_RETAIL_PLACE(Wm3::Box3f mSearchBox);
 
     // 0xC0: per-tick counter (incremented every tick; patrol-arrival gate uses > 3).
-    std::int32_t mTickCounter;
+    SCFA_RETAIL_PLACE(std::int32_t mTickCounter);
     std::uint8_t mPadC4[4];
 
     // 0xC8: per-army entity-membership node (`v29`): an intrusive
@@ -300,27 +310,33 @@ namespace moho
     EntitySetTemplate<Entity> mMembership;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitPatrolTask) == 0xF0, "CUnitPatrolTask size must be 0xF0");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mDispatch) == 0x50, "CUnitPatrolTask::mDispatch offset must be 0x50");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitPatrolTask) == 0xF0, "CUnitPatrolTask size must be 0xF0");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mDispatch) == 0x50, "CUnitPatrolTask::mDispatch offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitPatrolTask, mBoundCommand) == 0x54,
     "CUnitPatrolTask::mBoundCommand offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitPatrolTask, mFormationInstance) == 0x58,
     "CUnitPatrolTask::mFormationInstance offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mGoal) == 0x5C, "CUnitPatrolTask::mGoal offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mMoving) == 0x80, "CUnitPatrolTask::mMoving offset must be 0x80");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mNavStalled) == 0x81, "CUnitPatrolTask::mNavStalled offset must be 0x81");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mGoal) == 0x5C, "CUnitPatrolTask::mGoal offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mMoving) == 0x80, "CUnitPatrolTask::mMoving offset must be 0x80");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CUnitPatrolTask, mNavStalled) == 0x81,
+    "CUnitPatrolTask::mNavStalled offset must be 0x81"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitPatrolTask, mInFormation) == 0x82,
     "CUnitPatrolTask::mInFormation offset must be 0x82"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mSearchBox) == 0x84, "CUnitPatrolTask::mSearchBox offset must be 0x84");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mSearchBox) == 0x84, "CUnitPatrolTask::mSearchBox offset must be 0x84");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitPatrolTask, mTickCounter) == 0xC0,
     "CUnitPatrolTask::mTickCounter offset must be 0xC0"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitPatrolTask, mMembership) == 0xC8, "CUnitPatrolTask::mMembership offset must be 0xC8");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CUnitPatrolTask, mMembership) == 0xC8,
+    "CUnitPatrolTask::mMembership offset must be 0xC8"
+  );
 } // namespace moho

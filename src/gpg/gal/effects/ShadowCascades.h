@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary.
@@ -9,11 +11,11 @@
 // The game's mesh.fx and terrain.fx compute the shadow coordinate of the whole-view map in the vertex
 // shader and read it in the pixel shader. The light projection is orthographic, so a finer tile's
 // coordinate is a scale and offset of that one: the effect layer gives the samplers that read the shadow
-// map for lighting a type of their own (`faf_shadow_sampler`) whose tex2D picks the finest tile that holds
+// map for lighting a type of their own (`scfa_shadow_sampler`) whose tex2D picks the finest tile that holds
 // the point and moves the coordinate into it. The game's shader text stays as it is.
 //
 // The tiles and their mapping reach every such effect through one injected parameter,
-// `faf_ShadowCascades`, which the backends fill before each pass from `gShadowCascades`. All zeros (the
+// `scfa_ShadowCascades`, which the backends fill before each pass from `gShadowCascades`. All zeros (the
 // value before the shadow renderer writes it) reads as one map at the original coordinates.
 
 #include <atomic>
@@ -28,7 +30,7 @@ namespace gpg::gal::effects
   inline constexpr std::uint32_t kShadowCascadeCount = 4U;
 
   /**
-   * float4s in `faf_ShadowCascades`:
+   * float4s in `scfa_ShadowCascades`:
    * [0] (tiles in use, 0 for none; unused; the atlas coordinate of a texel that stays lit),
    * then per tile, finest first: [1 + 2k] the part of the whole-view map's coordinates the tile answers
    * for (min u, min v, max u, max v), and [2 + 2k] the move into the atlas (scale u, scale v, offset u,
@@ -37,7 +39,7 @@ namespace gpg::gal::effects
    */
   inline constexpr std::uint32_t kShadowCascadeVectors = 1U + (2U * kShadowCascadeCount);
 
-  inline constexpr std::string_view kShadowCascadeParameter = "faf_ShadowCascades";
+  inline constexpr std::string_view kShadowCascadeParameter = "scfa_ShadowCascades";
 
   struct ShadowCascadeConstants
   {

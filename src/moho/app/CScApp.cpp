@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CScApp.h"
 #include "moho/sim/ReplayTimeline.h"
 #include "gpg/core/profiling/Profiler.h"
@@ -25,7 +27,7 @@
 #include "gpg/gal/Device.hpp"
 #include "gpg/gal/DeviceContext.hpp"
 #include "gpg/gal/Error.hpp"
-#if FAFRE_PLATFORM_WINDOWS // the Direct3D 12 backend: Windows only (issue #255)
+#if SCFA_PLATFORM_WINDOWS // the Direct3D 12 backend: Windows only (issue #255)
 #include "gpg/gal/backends/d3d12/DeviceD3D12.h"
 #endif
 #include "moho/audio/AudioEngine.h"
@@ -46,7 +48,7 @@
 #include "moho/misc/TimeBar.h"
 #include "moho/misc/CDiskWatch.h"
 #include "moho/net/CRejoinFeed.h"
-#include "moho/net/CGpgNetInterface.h"
+#include "moho/net/LauncherLink.h"
 #include "moho/net/Common.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/app/OnlineLauncher.h"
@@ -65,10 +67,10 @@
 #include "moho/ui/IUIManager.h"
 #include "moho/ui/UiWorldShapes.h"
 #include "platform/Window.h"
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include "remote/client/OracleGolden.h"
 #include "remote/client/ServerConnect.h"
-#include "moho/app/ServerLobbyUi.h"
+#include "moho/app/ServerRoomUi.h"
 #endif
 
 namespace gpg
@@ -510,7 +512,7 @@ namespace
    */
   void StartCommandLineSessionEarly()
   {
-#if !FAF_SERVER_MODE
+#if !SCFA_SERVER_MODE
     if (moho::CFG_GetArgOption("/noearlysession", 0, nullptr)) {
       wld_EarlyCommandLineSession = false;
     }
@@ -567,7 +569,7 @@ namespace
         u_short port = 0;
         if (moho::NET_GetAddrInfo(args[0].c_str(), 0, true, address, port) && port != 0) {
           try {
-            moho::GPGNET_Attach(address, port);
+            moho::LAUNCHLINK_Attach(address, port);
           } catch (const std::exception& exception) {
             gpg::Warnf("REJOIN: can't reach the launcher: %s", exception.what());
           }
@@ -652,7 +654,7 @@ namespace
    * Part of InitializeSessionFromCommandLine (0x008CE3D0), `/gpgnet <host:port>`: attach to the FAF client and start
    * its lobby UI. Every path ends startup handling; the caller returns after it.
    */
-  void StartGpgNetFromCommandLine(
+  void StartLauncherLinkFromCommandLine(
     fa::vector<fa::string>& args
   )
   {
@@ -670,7 +672,7 @@ namespace
     }
 
     try {
-      moho::GPGNET_Attach(address, port);
+      moho::LAUNCHLINK_Attach(address, port);
     } catch (const std::exception& exception) {
       const fa::string message =
         gpg::STR_Printf("Unable to connect to gpgnet endpoint \"%s\":\n%s", endpoint.c_str(), exception.what());
@@ -739,26 +741,26 @@ namespace
 
     RunCommandLinePrologue();
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     // Engine addition, server mode: `/oraclegolden <file>`, the visibility oracle's golden test
     // (remote/client/OracleGolden.h), for whatever session starts below.
-    (void)faf::remote::client::InstallOracleGoldenFromCommandLine();
+    (void)scfa::remote::client::InstallOracleGoldenFromCommandLine();
 
     // Engine addition, server mode: `/connectserver` takes over startup. Without it, every
     // path below runs as before.
-    // The server's lobby signals make the lobby, as GPGNet's commands would (lobby Lua unchanged).
-    switch (faf::remote::StartServerSessionFromCommandLine(&moho::SERVERLOBBY_Start)) {
-    case faf::remote::EServerSessionStart::NotRequested:
+    // The server's lobby signals make the lobby, as launcher link's commands would (lobby Lua unchanged).
+    switch (scfa::remote::StartServerSessionFromCommandLine(&moho::SERVERROOM_Start)) {
+    case scfa::remote::EServerSessionStart::NotRequested:
       break;
-    case faf::remote::EServerSessionStart::Started:
+    case scfa::remote::EServerSessionStart::Started:
       // Plan WP12.2: a launcher that started the game with /gpgnet too keeps it as its channel (states, results);
-      // its lobby and link commands are ignored (ServerLobbyUi.h).
+      // its lobby and link commands are ignored (ServerRoomUi.h).
       if (moho::CFG_GetArgOption("/gpgnet", 1, &args) && !args.empty()) {
         u_long address = 0;
         u_short port = 0;
         if (moho::NET_GetAddrInfo(args[0].c_str(), 0, true, address, port) && port != 0) {
           try {
-            moho::GPGNET_Attach(address, port);
+            moho::LAUNCHLINK_Attach(address, port);
           } catch (const std::exception& exception) {
             gpg::Warnf("Server session: can't reach the launcher: %s", exception.what());
           }
@@ -767,7 +769,7 @@ namespace
         }
       }
       return;
-    case faf::remote::EServerSessionStart::Failed:
+    case scfa::remote::EServerSessionStart::Failed:
       if (gShellApp != nullptr) {
         gShellApp->ExitMainLoop();
       }
@@ -830,7 +832,7 @@ namespace
     }
 
     if (moho::CFG_GetArgOption("/gpgnet", 1, &args) && !args.empty()) {
-      StartGpgNetFromCommandLine(args);
+      StartLauncherLinkFromCommandLine(args);
       return;
     }
 
@@ -1038,7 +1040,7 @@ namespace
     HWND const windowHandle
   )
   {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     // Windows' fullscreen-presentation shared memory; nothing reads it elsewhere (issue #255).
     (void)windowHandle;
 #else
@@ -1070,7 +1072,7 @@ namespace
     HWND const windowHandle
   )
   {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     // No window system menu, and the Lua debugger is a window-library window (issue #260).
     (void)windowHandle;
     return FALSE;
@@ -1286,7 +1288,7 @@ namespace
   // Engine addition, debugging aid: tags the frame sampler's stack dump (FrameSampler.h).
   moho::TConVar<int> gTConVar_dbg_FrameSamplerPhase(
     "dbg_FrameSamplerPhase",
-    "With FAF_FRAME_SAMPLER and FAF_FRAME_SAMPLER_DUMP set: samples taken while this is not 0 are counted by whole "
+    "With SCFA_FRAME_SAMPLER and SCFA_FRAME_SAMPLER_DUMP set: samples taken while this is not 0 are counted by whole "
     "call "
     "stack and written to <dump>.<phase>.folded when it changes.",
     &gpg::diag::dbg_FrameSamplerPhase
@@ -1495,7 +1497,7 @@ namespace
 
 void CScApp::Main()
 {
-  FAF_PROFILE_ZONE_NAMED("AppFrame");
+  SCFA_PROFILE_ZONE_NAMED("AppFrame");
   moho::CTimeBarSection appFrameSection("AppFrame");
   PublishAllocatorHeapStats();
   UpdateAddressSpaceMonitor();
@@ -1536,7 +1538,7 @@ void CScApp::Main()
     curTime.Reset();
   }
 
-  gpg::diag::FrameSamplerMark(); // debugging aid, off unless FAF_FRAME_SAMPLER is set
+  gpg::diag::FrameSamplerMark(); // debugging aid, off unless SCFA_FRAME_SAMPLER is set
   // Engine addition (wld_FrameClock): the clock may follow real time, in network sessions only with
   // wld_FrameClockNetwork. With wld_FrameClockOpening it then drops the session's opening frames (its
   // long first frame of play) from the window once its first tick is on screen; the median ignores
@@ -1602,7 +1604,7 @@ void CScApp::Main()
     moho::CAM_GetManager()->Frame(simDeltaSeconds, frameSeconds);
   }
   if (moho::sUserStage != nullptr) {
-    FAF_PROFILE_ZONE_NAMED("UserStage");
+    SCFA_PROFILE_ZONE_NAMED("UserStage");
     moho::sUserStage->UserFrame();
   }
   ::ADXM_ExecMain();
@@ -1665,7 +1667,7 @@ void CScApp::Main()
  *
  * What it does:
  * App shutdown teardown, in the binary's order: restores the screensaver
- * setting, tears down the world session, GPGNet and the UI, finalizes the
+ * setting, tears down the world session, launcher link and the UI, finalizes the
  * session loader (vtable slot 6), destroys the movie manager, shuts D3D down
  * and drops the main-window and viewport pointers, shuts sound down, destroys
  * the Lua debug window, saves the preferences, destroys both frames and
@@ -1685,8 +1687,8 @@ void CScApp::Destroy()
   moho::REN_SaveGlyphCache(true);          // engine addition (ren_GlyphCache)
   moho::SCR_FlushUiScriptChunkCache(true); // engine addition (res_UiScriptChunkCache)
   moho::WLD_Teardown();
-  moho::ONLINE_Shutdown(); // engine addition (in-game launcher), before GPGNet goes
-  moho::GPGNET_Shutdown();
+  moho::ONLINE_Shutdown(); // engine addition (in-game launcher), before launcher link goes
+  moho::LAUNCHLINK_Shutdown();
   moho::UI_Exit();
   moho::GetWldSessionLoader()->Finalize();
   moho::DestroyMovieManagerSingleton();
@@ -1755,7 +1757,7 @@ namespace
    *
    * A command-line switch wins (/D3D10 as shipped; /d3d9, /d3d11, /d3d12,
    * /vulkan), then the `graphics_api` option (the Video tab's Graphics API
-   * entry, from data/fafengine). An explicit renderer is tried alone, with
+   * entry, from data/scfa). An explicit renderer is tried alone, with
    * Direct3D 9 after it. `auto` - the default, and what an unset or unknown
    * value means - takes the newest renderer that starts: Direct3D 12, then
    * Vulkan, then Direct3D 11, then Direct3D 9 (the 32-bit build: Direct3D 11
@@ -1771,8 +1773,8 @@ namespace
       return moho::gAppRenderers;
     }
     const auto explicitApi = [](const DeviceApi api) {
-#if FAFRE_PLATFORM_POSIX
-      // Vulkan is the POSIX clients' only renderer (cmake/FafPosixClient.cmake): no Direct3D 9 to fall back to.
+#if SCFA_PLATFORM_POSIX
+      // Vulkan is the POSIX clients' only renderer (cmake/ScfaPosixClient.cmake): no Direct3D 9 to fall back to.
       return std::vector<DeviceApi>{api};
 #else
       return (api == DeviceApi::Direct3D9) ? std::vector<DeviceApi>{api}
@@ -1812,10 +1814,10 @@ namespace
         return explicitApi(api);
       }
     }
-#if FAFRE_PLATFORM_POSIX
-    // The Linux and macOS clients build the Vulkan renderer alone (cmake/FafPosixClient.cmake).
+#if SCFA_PLATFORM_POSIX
+    // The Linux and macOS clients build the Vulkan renderer alone (cmake/ScfaPosixClient.cmake).
     return {DeviceApi::Vulkan};
-#elif FAFRE_ARCH_X86
+#elif SCFA_ARCH_X86
     // The 32-bit build starts Direct3D 11 first: Direct3D 12 there faults the
     // GPU (an SM MMU fault, "device hung") on NVIDIA's 32-bit driver after
     // minutes of play, which the x64 build of the same code does not. It
@@ -1844,7 +1846,7 @@ namespace
     if (moho::CFG_GetArgOption("/nodeviceearly", 0, nullptr)) {
       ren_PrepareDeviceEarly = false;
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     if (ren_PrepareDeviceEarly && RendererAttemptOrder(false).front() == gpg::gal::DeviceApi::Direct3D12) {
       gpg::gal::D3D12_PrepareDeviceEarly();
     }

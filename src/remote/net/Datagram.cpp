@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/net/Datagram.h"
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   namespace
   {
@@ -180,4 +182,4 @@ namespace faf::remote::net
     mPos += size;
     return at;
   }
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

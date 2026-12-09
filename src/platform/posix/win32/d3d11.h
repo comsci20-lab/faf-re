@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (issue #255): the part of <d3d11.h> the Linux client uses. The Vulkan backend
@@ -5,7 +7,7 @@
 // tables of D3D11_INPUT_ELEMENT_DESC; Linux has no Direct3D 11 itself. Fields have the Windows
 // types and order; the formats are DXGI's (DirectX-Headers' <dxgiformat.h>).
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/d3d11.h is for builds without the Windows SDK"
 #endif
 

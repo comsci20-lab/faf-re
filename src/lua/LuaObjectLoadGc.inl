@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: chunk loading and the collector (lundump, lgc).
 
 /**
@@ -183,7 +185,7 @@ void LuaLoadProtoUpvalueNames(
 
   for (int index = 0; index < count; ++index) {
     proto->upvalues[index] = LuaLoadTString(loadState);
-    faf_lua51_gc_barrier_f(
+    scfa_lua51_gc_barrier_f(
       loadState->state,
       valtogco(proto),
       valtogco(proto->upvalues[index])
@@ -234,7 +236,7 @@ void LuaLoadProtoConstantsAndNestedProtos(
       TString* const stringValue = LuaLoadTString(loadState);
       constantLane.tt = static_cast<int>(stringValue->tt);
       constantLane.value.p = stringValue;
-      faf_lua51_gc_barrier_f(
+      scfa_lua51_gc_barrier_f(
         loadState->state,
         valtogco(proto),
         valtogco(stringValue)
@@ -256,7 +258,7 @@ void LuaLoadProtoConstantsAndNestedProtos(
 
   for (int index = 0; index < childCount; ++index) {
     proto->p[index] = LuaLoadProtoObject(loadState, proto->source);
-    faf_lua51_gc_barrier_f(
+    scfa_lua51_gc_barrier_f(
       loadState->state,
       valtogco(proto),
       valtogco(proto->p[index])
@@ -310,7 +312,7 @@ extern "C" void reallymarkobject(
 )
 {
   if (moho::lua_IncrementalGC && moho::lua_incremental::IsUiState(st->g)) {
-    faf_lua51_gc_mark_object(st->g, object);
+    scfa_lua51_gc_mark_object(st->g, object);
     return;
   }
   GCObject* current = object;

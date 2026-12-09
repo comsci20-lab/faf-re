@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -255,6 +258,7 @@ namespace moho
     void ResumeFerryRoute();
 
   public:
+    SCFA_PACKED_PLACE(WeakPtr<Unit> mBeacon); // 0x58
     IAiCommandDispatchImpl* mDispatch; // 0x30
     std::int32_t mCommandIndex;        // 0x34
     // 0x38: set only by the (parentTask, targetUnit) constructor when the
@@ -271,23 +275,23 @@ namespace moho
     // (asm: dword loads `[this+48h]` at 0x0060EBFB / 0x0060F421-0x0060F456).
     WeakPtr<Unit> mRouteUnit; // 0x48
     WeakPtr<Unit> mFerryUnit; // 0x50
-    WeakPtr<Unit> mBeacon;    // 0x58
+    SCFA_RETAIL_PLACE(WeakPtr<Unit> mBeacon); // 0x58
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitFerryTask) == 0x60, "CUnitFerryTask size must be 0x60");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mDispatch) == 0x30, "CUnitFerryTask::mDispatch offset must be 0x30");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitFerryTask) == 0x60, "CUnitFerryTask size must be 0x60");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mDispatch) == 0x30, "CUnitFerryTask::mDispatch offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitFerryTask, mCommandIndex) == 0x34,
     "CUnitFerryTask::mCommandIndex offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitFerryTask, mFollowsExistingRoute) == 0x38,
     "CUnitFerryTask::mFollowsExistingRoute offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mPos) == 0x3C, "CUnitFerryTask::mPos offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mRouteUnit) == 0x48, "CUnitFerryTask::mRouteUnit offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mFerryUnit) == 0x50, "CUnitFerryTask::mFerryUnit offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mBeacon) == 0x58, "CUnitFerryTask::mBeacon offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mPos) == 0x3C, "CUnitFerryTask::mPos offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mRouteUnit) == 0x48, "CUnitFerryTask::mRouteUnit offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mFerryUnit) == 0x50, "CUnitFerryTask::mFerryUnit offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFerryTask, mBeacon) == 0x58, "CUnitFerryTask::mBeacon offset must be 0x58");
 } // namespace moho
 
 namespace gpg

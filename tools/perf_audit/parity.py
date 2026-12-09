@@ -3,7 +3,7 @@ usage: python parity.py [--apis d3d12,d3d11,vulkan] [--scenes lake,battle,river]
 import argparse, json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 import perf_parse as pp
-LOGS = os.environ.get('FAF_LOGS', 'C:/ProgramData/FAForever/logs')
+LOGS = os.environ.get('SCFA_LOGS', 'C:/ProgramData/FAForever/logs')
 
 S = S = os.environ.get('PERF_AUDIT_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')).replace(chr(92), '/')
 HERE = os.path.dirname(os.path.abspath(__file__)).replace(chr(92), '/')

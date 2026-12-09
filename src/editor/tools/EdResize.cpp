@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdResize.h"
 
 #include "editor/doc/EdSaveFile.h"
@@ -10,7 +12,7 @@
 #include <regex>
 #include <set>
 
-namespace faf::editor
+namespace scfa::editor
 {
   ResizeGeometry MakeResizeGeometry(
     const ResizeOptions& o
@@ -264,4 +266,4 @@ namespace faf::editor
     return m.prefix().str() + m[1].str() + std::to_string(width) + ", " + std::to_string(depth) + m[2].str() +
       m.suffix().str();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

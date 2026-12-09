@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <type_traits>
@@ -93,7 +95,7 @@ namespace moho
    */
   fa::string* SearchStringArrayFor(fa::string* begin, fa::string* end, const fa::string* value);
 
-  FAF_LAYOUT_ASSERT(sizeof(IResources) == 0x4, "IResources size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(IResources) == 0x4, "IResources size must be 0x4");
   static_assert(std::is_polymorphic<IResources>::value, "IResources must remain polymorphic");
   static_assert(std::is_abstract<IResources>::value, "IResources must remain abstract");
 } // namespace moho

@@ -1,6 +1,6 @@
 import re,sys
 import os
-P=os.environ.get("FAF_PREFS_DIR", os.path.expandvars("%LOCALAPPDATA%/Gas Powered Games/Supreme Commander Forged Alliance")).replace(chr(92), "/")+"/"
+P=os.environ.get("SCFA_PREFS_DIR", os.path.expandvars("%LOCALAPPDATA%/Gas Powered Games/Supreme Commander Forged Alliance")).replace(chr(92), "/")+"/"
 src=open(P+"Game_tsuser.prefs",errors='replace').read()
 def patch(text, changes):
     i=text.find("graphics_api = 'd3d12'")

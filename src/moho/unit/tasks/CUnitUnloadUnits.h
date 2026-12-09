@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -102,32 +105,33 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
 
   public:
+    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> mLoadedUnits); // 0x58
     SNavGoal mUnloadGoal;                        // 0x30
     bool mIsStagingPlatform;                     // 0x54
     bool mHasEligibleLoadedUnits;                // 0x55
     std::uint8_t mPad56_57[2];                   // 0x56
-    EntitySetTemplate<Unit> mLoadedUnits;        // 0x58
+    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> mLoadedUnits); // 0x58
     WeakPtr<CUnitCommand> mOwnerCommandLinkLane; // 0x80
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitUnloadUnits) == 0x88, "CUnitUnloadUnits size must be 0x88");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitUnloadUnits) == 0x88, "CUnitUnloadUnits size must be 0x88");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mUnloadGoal) == 0x30,
     "CUnitUnloadUnits::mUnloadGoal offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mIsStagingPlatform) == 0x54,
     "CUnitUnloadUnits::mIsStagingPlatform offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mHasEligibleLoadedUnits) == 0x55,
     "CUnitUnloadUnits::mHasEligibleLoadedUnits offset must be 0x55"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mLoadedUnits) == 0x58,
     "CUnitUnloadUnits::mLoadedUnits offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitUnloadUnits, mOwnerCommandLinkLane) == 0x80,
     "CUnitUnloadUnits::mOwnerCommandLinkLane offset must be 0x80"
   );

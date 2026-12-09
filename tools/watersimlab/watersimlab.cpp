@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Headless lab of the water simulation (docs/WATER_SIMULATION.md, "Water lab").
 //
 // It runs the REAL compute shader of the game (the HLSL raw string of src/moho/terrain/water/WaterSimulation.cpp is
@@ -274,8 +276,8 @@ int RunGate()
   return ok ? 0 : 1;
 }
 
-// ---- caustic web: evaluates FafCausticWeb of the water shader patch on a grid at a few times (writes caustic_<n>.bin,
-// raw float32, size x size) ----
+// ---- caustic web: evaluates ScfaCausticWeb of the water shader patch on a grid at a few times (writes
+// caustic_<n>.bin, raw float32, size x size) ----
 int RunCaustic(
   const Args& args
 )
@@ -297,7 +299,7 @@ RWStructuredBuffer<float> Out : register(u0);
 void CausticCS(uint3 id : SV_DispatchThreadID)
 {
     float2 xz = a.xy + (float2)id.xy * a.z;
-    Out[id.y * 256 + id.x] = FafCausticWeb(xz, a.w);
+    Out[id.y * 256 + id.x] = ScfaCausticWeb(xz, a.w);
 }
 )HLSL";
   ComPtr<ID3D11Device> device;
@@ -746,7 +748,7 @@ void LookCS(uint3 id : SV_DispatchThreadID)
     float3 color;
     if (here.w > 0.5)
     {
-        color = float3(0.33, 0.35, 0.24) * (0.8 + 0.4 * FafNoise2(xz * 0.8));   // land
+        color = float3(0.33, 0.35, 0.24) * (0.8 + 0.4 * ScfaNoise2(xz * 0.8));   // land
     }
     else
     {
@@ -757,10 +759,10 @@ void LookCS(uint3 id : SV_DispatchThreadID)
         float3 N = normalize(float3(-hx * 5.0 / e, 1.0, -hz * 5.0 / e));
         float sun = saturate(dot(N, normalize(float3(0.4, 0.8, 0.3))));
         color = float3(0.04, 0.20, 0.42) * (0.55 + 0.9 * sun);
-        // the foam: four taps on the diagonals a bit more than a cell out, as FafWaterFoam does in the game
+        // the foam: four taps on the diagonals a bit more than a cell out, as ScfaWaterFoam does in the game
         float o = 0.45;
         float foam = 0.25 * (Sample(xz + float2(o, o)).z + Sample(xz + float2(-o, o)).z + Sample(xz + float2(o, -o)).z + Sample(xz + float2(-o, -o)).z);
-        float amount = FafFoamAmount(foam, xz, lB.x);
+        float amount = ScfaFoamAmount(foam, xz, lB.x);
         float3 foamColor = float3(0.95, 0.98, 1.0) * (0.8 + 0.2 * sun);
         color = lerp(color, foamColor, amount * 0.92);
     }

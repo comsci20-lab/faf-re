@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The FAF Studio features of the editor's second round that read and write asset files: the Lua table reader, the unit
 // wizard on Studio's donor data, the skinned SCM writer, the unit animation reader and the mesh terrain checks.
 
@@ -17,7 +19,7 @@
 #include <map>
 #include <set>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -74,7 +76,7 @@ C = [[long text]]
   )
   {
     UnitWizardData data;
-    const auto loaded = LoadUnitWizardData(ReadFile(FAF_UNITWIZ_DATA), data);
+    const auto loaded = LoadUnitWizardData(ReadFile(SCFA_UNITWIZ_DATA), data);
     ASSERT_TRUE(loaded) << loaded.error();
     const std::string id = SuggestUnitId("bot", "UEF", [](const std::string& i) {
       return i == "zel0001";
@@ -342,4 +344,4 @@ C = [[long text]]
     EXPECT_NE(all.find("material 2 '' is not used"), std::string::npos) << all;
     EXPECT_NE(all.find("texture 'rock_a.dds'"), std::string::npos) << all;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

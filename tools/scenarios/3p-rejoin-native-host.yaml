@@ -2,14 +2,14 @@ name: 3p-rejoin-native-host
 description: >
   3p-rejoin-native with the host crashing. A host got no JoinGame, only the server's ConnectToPeer for
   each player, and its return must not make a lobby: a host's Idle would turn a live game back into a
-  lobby on the server. FAF_TEST_BIND: see 2p-contract-bridge.yaml. Run with -advertise and -turn-ip
+  lobby on the server. SCFA_TEST_BIND: see 2p-contract-bridge.yaml. Run with -advertise and -turn-ip
   set to that address. Uses mpemu-rejoin-orders. Do not click into the game windows.
 timeout: 20m
 
 mode: contract
 contract:
   adapter: native
-  nativeBind: '%FAF_TEST_BIND%'
+  nativeBind: '%SCFA_TEST_BIND%'
 lobby: auto
 map: faf_re_lockstep
 gameOptions:

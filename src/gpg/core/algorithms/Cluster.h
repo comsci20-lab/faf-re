@@ -1,5 +1,5 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a skeleton for reverse-engineering; adjust as needed.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -69,7 +69,7 @@ namespace gpg::HaStar
   {
     std::uint16_t mRows[9];
   };
-  FAF_LAYOUT_ASSERT(sizeof(OccupationData) == 0x12, "OccupationData size must be 0x12");
+  SCFA_LAYOUT_ASSERT(sizeof(OccupationData) == 0x12, "OccupationData size must be 0x12");
 
   class Cluster
   {
@@ -94,7 +94,7 @@ namespace gpg::HaStar
        */
       [[nodiscard]] static std::int8_t CostTo(const Node& from, const Node& to, float cost);
     };
-    FAF_LAYOUT_ASSERT(sizeof(Node) == 0x02, "Cluster::Node size must be 0x02");
+    SCFA_LAYOUT_ASSERT(sizeof(Node) == 0x02, "Cluster::Node size must be 0x02");
 
     /**
      * Cluster edge bucket: one quantized `QuantizeEdgeCost` bucket value
@@ -106,7 +106,7 @@ namespace gpg::HaStar
     {
       std::int8_t cost;
     };
-    FAF_LAYOUT_ASSERT(sizeof(Edge) == 0x01, "Cluster::Edge size must be 0x01");
+    SCFA_LAYOUT_ASSERT(sizeof(Edge) == 0x01, "Cluster::Edge size must be 0x01");
 
     /**
      * Number of edges between `n` nodes, `n(n-1)/2`. The name is the
@@ -166,8 +166,8 @@ namespace gpg::HaStar
         return reinterpret_cast<const Edge*>(mNodes + mNodeCount);
       }
     };
-    FAF_LAYOUT_ASSERT(offsetof(Data, mNodeCount) == 0x0C, "Cluster::Data::mNodeCount offset must be 0x0C");
-    FAF_LAYOUT_ASSERT(offsetof(Data, mNodes) == 0x0D, "Cluster::Data::mNodes offset must be 0x0D");
+    SCFA_LAYOUT_ASSERT(offsetof(Data, mNodeCount) == 0x0C, "Cluster::Data::mNodeCount offset must be 0x0C");
+    SCFA_LAYOUT_ASSERT(offsetof(Data, mNodes) == 0x0D, "Cluster::Data::mNodes offset must be 0x0D");
 
     /**
      * Address: 0x00F32C60 (?sDefaultConstructData@Cluster@HaStar@gpg@@0UData@123@B)
@@ -571,20 +571,20 @@ namespace gpg::HaStar
     gpg::Rect2i mArea;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ICache) == 0x04, "ICache size must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(Cluster) == 0x04, "Cluster size must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(SubclusterData) == 0x44, "SubclusterData size must be 0x44");
-  FAF_LAYOUT_ASSERT(sizeof(Subcluster) == 0x0C, "Subcluster size must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(IOccupationSource) == 0x04, "IOccupationSource size must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(ClusterCache) == 0x08, "ClusterCache size must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(ClusterMap) == 0xA0, "ClusterMap size must be 0xA0");
+  SCFA_LAYOUT_ASSERT(sizeof(ICache) == 0x04, "ICache size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(Cluster) == 0x04, "Cluster size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(SubclusterData) == 0x44, "SubclusterData size must be 0x44");
+  SCFA_LAYOUT_ASSERT(sizeof(Subcluster) == 0x0C, "Subcluster size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(IOccupationSource) == 0x04, "IOccupationSource size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(ClusterCache) == 0x08, "ClusterCache size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(ClusterMap) == 0xA0, "ClusterMap size must be 0xA0");
 
-  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mCache) == 0x10, "ClusterMap::mCache offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mLevels) == 0x18, "ClusterMap::mLevels offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mCheckLevels) == 0x48, "ClusterMap::mCheckLevels offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mIsDone) == 0x88, "ClusterMap::mIsDone offset must be 0x88");
-  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mProgress) == 0x8C, "ClusterMap::mProgress offset must be 0x8C");
-  FAF_LAYOUT_ASSERT(offsetof(ClusterMap, mArea) == 0x90, "ClusterMap::mArea offset must be 0x90");
+  SCFA_LAYOUT_ASSERT(offsetof(ClusterMap, mCache) == 0x10, "ClusterMap::mCache offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(ClusterMap, mLevels) == 0x18, "ClusterMap::mLevels offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(ClusterMap, mCheckLevels) == 0x48, "ClusterMap::mCheckLevels offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(ClusterMap, mIsDone) == 0x88, "ClusterMap::mIsDone offset must be 0x88");
+  SCFA_LAYOUT_ASSERT(offsetof(ClusterMap, mProgress) == 0x8C, "ClusterMap::mProgress offset must be 0x8C");
+  SCFA_LAYOUT_ASSERT(offsetof(ClusterMap, mArea) == 0x90, "ClusterMap::mArea offset must be 0x90");
   // Engine addition: the helpers the path search calls on every edge are defined here, inline, so the path
   // queue's search loop doesn't pay a call into this file for each one (same code as before).
 

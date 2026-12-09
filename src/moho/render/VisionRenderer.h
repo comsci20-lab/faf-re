@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -73,19 +75,22 @@ namespace moho
     CRenFrame mFrame;                                         // +0x30
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(VisionRenderer, mIndexCount) == 0x04, "VisionRenderer::mIndexCount offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(VisionRenderer, mVertexCount) == 0x08, "VisionRenderer::mVertexCount offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(VisionRenderer, mGeometry) == 0x0C, "VisionRenderer::mGeometry offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(VisionRenderer, mIndexCount) == 0x04, "VisionRenderer::mIndexCount offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(VisionRenderer, mVertexCount) == 0x08,
+    "VisionRenderer::mVertexCount offset must be 0x08"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(VisionRenderer, mGeometry) == 0x0C, "VisionRenderer::mGeometry offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(VisionRenderer, mInstanceRingCursor) == 0x24,
     "VisionRenderer::mInstanceRingCursor offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(VisionRenderer, mVertexBuffer2) == 0x28,
     "VisionRenderer::mVertexBuffer2 offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(offsetof(VisionRenderer, mFrame) == 0x30, "VisionRenderer::mFrame offset must be 0x30");
-  FAF_LAYOUT_ASSERT(sizeof(VisionRenderer) == 0x78, "VisionRenderer size must be 0x78");
+  SCFA_LAYOUT_ASSERT(offsetof(VisionRenderer, mFrame) == 0x30, "VisionRenderer::mFrame offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(sizeof(VisionRenderer) == 0x78, "VisionRenderer size must be 0x78");
 
   /**
    * Address: 0x007D0460 (FUN_007D0460, func_GetVisionEffect)

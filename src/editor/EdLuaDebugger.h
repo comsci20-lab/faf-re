@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <condition_variable>
@@ -10,7 +12,7 @@
 struct lua_State;
 struct lua_Debug;
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** How the debugger goes on from a pause: to the next breakpoint, the next line, the next line here or above, out. */
   enum class EdStepMode
@@ -100,4 +102,4 @@ namespace faf::editor
     bool mReleased = false;
     bool mHooked = false;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

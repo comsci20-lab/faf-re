@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (issue #232), not in the binary: per-address in-process
@@ -5,7 +7,7 @@
 // address in a connector's table goes to that address's transport instead of
 // the socket, and a transport hands the datagrams it receives to the same
 // receive path as if they had come from that address over the socket.
-// CLobby, CNetUDPConnection and the packet format stay as they are.
+// CMatchLobby, CNetUDPConnection and the packet format stay as they are.
 //
 // The table lives beside the connector, not in it: CNetUDPConnector keeps the
 // binary's layout (sizeof 0x18090). With no transport registered anywhere the
@@ -35,7 +37,7 @@ namespace moho
     // so connections to it carry their stream on a net channel instead of the shipped DATA packets. Both ends answer
     // the same from the same facts. `keys` receives the channel's keys and `keyed` whether there are any.
     [[nodiscard]] virtual bool OffersGameChannel(
-      faf::remote::net::ChannelKeys& /*keys*/,
+      scfa::remote::net::ChannelKeys& /*keys*/,
       bool& keyed
     ) const
     {
@@ -79,7 +81,7 @@ namespace moho
     const CNetUDPConnector* connector,
     std::uint32_t addrHost,
     std::uint16_t portHost,
-    faf::remote::net::ChannelKeys& keys,
+    scfa::remote::net::ChannelKeys& keys,
     bool& keyed
   );
 

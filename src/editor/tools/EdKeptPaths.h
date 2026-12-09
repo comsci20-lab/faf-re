@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Paths as lasting spline objects (FAF Studio's paths.lua, TERRAIN_GEN_DESIGN.md stage T4). A path is a Catmull-Rom or
@@ -19,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   enum class KeptPathMode : std::uint8_t
   {
@@ -321,4 +323,4 @@ namespace faf::editor
   /** The file text (`<map>_paths.editor`, JSON) and back. */
   [[nodiscard]] std::string KeptPathsText(const KeptPathSet& set);
   [[nodiscard]] std::expected<KeptPathSet, std::string> ReadKeptPaths(const std::string& text);
-} // namespace faf::editor
+} // namespace scfa::editor

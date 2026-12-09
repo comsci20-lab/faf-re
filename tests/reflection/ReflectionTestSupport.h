@@ -1,4 +1,6 @@
-// Shared helpers for faf_reflection_tests: expected archive bytes built by hand from the documented binary format,
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Shared helpers for scfa_reflection_tests: expected archive bytes built by hand from the documented binary format,
 // and a fixture that runs a body on a write archive (retail file archive, keyframe fast archive or text archive) and
 // on a read archive over given bytes. Files go to a temporary folder the fixture removes.
 //
@@ -22,7 +24,7 @@ namespace gpg
   class WriteArchive;
 } // namespace gpg
 
-namespace faf_reflection_tests
+namespace scfa_reflection_tests
 {
   /** Expected archive bytes, built by hand from the documented format. */
   class Bytes
@@ -139,4 +141,4 @@ namespace faf_reflection_tests
     std::filesystem::path mFolder;
     int mCount = 0;
   };
-} // namespace faf_reflection_tests
+} // namespace scfa_reflection_tests

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg::core::FastVector, FastVectorInline, FastVectorN and the legacy:: helpers
 // (src/gpg/core/containers/FastVector.h) against std::vector.
 
@@ -16,9 +18,9 @@
 
 namespace
 {
-  using faf_container_tests::Tracked;
-  using faf_container_tests::TrackedCopyRelocated;
-  using faf_container_tests::Values;
+  using scfa_container_tests::Tracked;
+  using scfa_container_tests::TrackedCopyRelocated;
+  using scfa_container_tests::Values;
   using gpg::core::FastVector;
   using gpg::core::FastVectorInline;
   using gpg::core::FastVectorN;
@@ -499,7 +501,7 @@ TEST(
 }
 
 // The storage hooks exist on 64-bit builds only (FastVector.h), where SimBlockLane accounts for them.
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
 TEST(
   GpgFastVector,
   UIntStorageHooksSeeEveryBlock

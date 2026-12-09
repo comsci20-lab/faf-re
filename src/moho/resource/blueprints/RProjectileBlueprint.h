@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -47,9 +50,10 @@ namespace moho
    */
   struct RProjectileBlueprintEconomy
   {
+    SCFA_PACKED_PLACE(float BuildTime{10.0f}); // +0x08
     float BuildCostEnergy{0.0f}; // +0x00
     float BuildCostMass{0.0f};   // +0x04
-    float BuildTime{10.0f};      // +0x08
+    SCFA_RETAIL_PLACE(float BuildTime{10.0f}); // +0x08
   };
 
   /**
@@ -147,10 +151,11 @@ namespace moho
       gpg::SerSaveConstructArgsResult& result
     );
 
+    SCFA_PACKED_PLACE(RProjectileBlueprintPhysics Physics); // +0x01DC
     fa::string DevStatus;                // +0x017C
     RProjectileBlueprintDisplay Display; // +0x0198
     RProjectileBlueprintEconomy Economy; // +0x01D0
-    RProjectileBlueprintPhysics Physics; // +0x01DC
+    SCFA_RETAIL_PLACE(RProjectileBlueprintPhysics Physics); // +0x01DC
     static gpg::RType* sType;
 
     /**
@@ -234,240 +239,240 @@ namespace moho
     const RProjectileBlueprint* blueprint
   );
 
-  FAF_LAYOUT_ASSERT(sizeof(RProjectileBlueprintDisplay) == 0x38, "RProjectileBlueprintDisplay size must be 0x38");
-  FAF_LAYOUT_ASSERT(sizeof(RProjectileBlueprintEconomy) == 0x0C, "RProjectileBlueprintEconomy size must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(RProjectileBlueprintPhysics) == 0x8C, "RProjectileBlueprintPhysics size must be 0x8C");
+  SCFA_LAYOUT_ASSERT(sizeof(RProjectileBlueprintDisplay) == 0x38, "RProjectileBlueprintDisplay size must be 0x38");
+  SCFA_LAYOUT_ASSERT(sizeof(RProjectileBlueprintEconomy) == 0x0C, "RProjectileBlueprintEconomy size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(RProjectileBlueprintPhysics) == 0x8C, "RProjectileBlueprintPhysics size must be 0x8C");
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, MeshBlueprint) == 0x00,
     "RProjectileBlueprintDisplay::MeshBlueprint offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, UniformScale) == 0x1C,
     "RProjectileBlueprintDisplay::UniformScale offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, MeshScaleRange) == 0x20,
     "RProjectileBlueprintDisplay::MeshScaleRange offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, MeshScaleVelocity) == 0x24,
     "RProjectileBlueprintDisplay::MeshScaleVelocity offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, MeshScaleVelocityRange) == 0x28,
     "RProjectileBlueprintDisplay::MeshScaleVelocityRange offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, CameraFollowsProjectile) == 0x2C,
     "RProjectileBlueprintDisplay::CameraFollowsProjectile offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, CameraFollowTimeout) == 0x30,
     "RProjectileBlueprintDisplay::CameraFollowTimeout offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintDisplay, StrategicIconSize) == 0x34,
     "RProjectileBlueprintDisplay::StrategicIconSize offset must be 0x34"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintEconomy, BuildCostEnergy) == 0x00,
     "RProjectileBlueprintEconomy::BuildCostEnergy offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintEconomy, BuildCostMass) == 0x04,
     "RProjectileBlueprintEconomy::BuildCostMass offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintEconomy, BuildTime) == 0x08,
     "RProjectileBlueprintEconomy::BuildTime offset must be 0x08"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, CollideSurface) == 0x00,
     "RProjectileBlueprintPhysics::CollideSurface offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, CollideEntity) == 0x01,
     "RProjectileBlueprintPhysics::CollideEntity offset must be 0x01"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, TrackTarget) == 0x02,
     "RProjectileBlueprintPhysics::TrackTarget offset must be 0x02"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, VelocityAlign) == 0x03,
     "RProjectileBlueprintPhysics::VelocityAlign offset must be 0x03"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, StayUpright) == 0x04,
     "RProjectileBlueprintPhysics::StayUpright offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, LeadTarget) == 0x05,
     "RProjectileBlueprintPhysics::LeadTarget offset must be 0x05"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, StayUnderwater) == 0x06,
     "RProjectileBlueprintPhysics::StayUnderwater offset must be 0x06"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, UseGravity) == 0x07,
     "RProjectileBlueprintPhysics::UseGravity offset must be 0x07"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DetonateAboveHeight) == 0x08,
     "RProjectileBlueprintPhysics::DetonateAboveHeight offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DetonateBelowHeight) == 0x0C,
     "RProjectileBlueprintPhysics::DetonateBelowHeight offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, TurnRate) == 0x10,
     "RProjectileBlueprintPhysics::TurnRate offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, TurnRateRange) == 0x14,
     "RProjectileBlueprintPhysics::TurnRateRange offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, Lifetime) == 0x18,
     "RProjectileBlueprintPhysics::Lifetime offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, LifetimeRange) == 0x1C,
     "RProjectileBlueprintPhysics::LifetimeRange offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, InitialSpeed) == 0x20,
     "RProjectileBlueprintPhysics::InitialSpeed offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, InitialSpeedRange) == 0x24,
     "RProjectileBlueprintPhysics::InitialSpeedRange offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, MaxSpeed) == 0x28,
     "RProjectileBlueprintPhysics::MaxSpeed offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, MaxSpeedRange) == 0x2C,
     "RProjectileBlueprintPhysics::MaxSpeedRange offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, Acceleration) == 0x30,
     "RProjectileBlueprintPhysics::Acceleration offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, AccelerationRange) == 0x34,
     "RProjectileBlueprintPhysics::AccelerationRange offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, PositionX) == 0x38,
     "RProjectileBlueprintPhysics::PositionX offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, PositionY) == 0x3C,
     "RProjectileBlueprintPhysics::PositionY offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, PositionZ) == 0x40,
     "RProjectileBlueprintPhysics::PositionZ offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, PositionXRange) == 0x44,
     "RProjectileBlueprintPhysics::PositionXRange offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, PositionYRange) == 0x48,
     "RProjectileBlueprintPhysics::PositionYRange offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, PositionZRange) == 0x4C,
     "RProjectileBlueprintPhysics::PositionZRange offset must be 0x4C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DirectionX) == 0x50,
     "RProjectileBlueprintPhysics::DirectionX offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DirectionY) == 0x54,
     "RProjectileBlueprintPhysics::DirectionY offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DirectionZ) == 0x58,
     "RProjectileBlueprintPhysics::DirectionZ offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DirectionXRange) == 0x5C,
     "RProjectileBlueprintPhysics::DirectionXRange offset must be 0x5C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DirectionYRange) == 0x60,
     "RProjectileBlueprintPhysics::DirectionYRange offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DirectionZRange) == 0x64,
     "RProjectileBlueprintPhysics::DirectionZRange offset must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, RotationalVelocity) == 0x68,
     "RProjectileBlueprintPhysics::RotationalVelocity offset must be 0x68"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, RotationalVelocityRange) == 0x6C,
     "RProjectileBlueprintPhysics::RotationalVelocityRange offset must be 0x6C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, MaxZigZag) == 0x70,
     "RProjectileBlueprintPhysics::MaxZigZag offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, ZigZagFrequency) == 0x74,
     "RProjectileBlueprintPhysics::ZigZagFrequency offset must be 0x74"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, DestroyOnWater) == 0x78,
     "RProjectileBlueprintPhysics::DestroyOnWater offset must be 0x78"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, MinBounceCount) == 0x7C,
     "RProjectileBlueprintPhysics::MinBounceCount offset must be 0x7C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, MaxBounceCount) == 0x80,
     "RProjectileBlueprintPhysics::MaxBounceCount offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, BounceVelDamp) == 0x84,
     "RProjectileBlueprintPhysics::BounceVelDamp offset must be 0x84"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, RealisticOrdinance) == 0x88,
     "RProjectileBlueprintPhysics::RealisticOrdinance offset must be 0x88"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprintPhysics, StraightDownOrdinance) == 0x89,
     "RProjectileBlueprintPhysics::StraightDownOrdinance offset must be 0x89"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprint, DevStatus) == 0x17C,
     "RProjectileBlueprint::DevStatus offset must be 0x17C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprint, Display) == 0x198,
     "RProjectileBlueprint::Display offset must be 0x198"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprint, Economy) == 0x1D0,
     "RProjectileBlueprint::Economy offset must be 0x1D0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RProjectileBlueprint, Physics) == 0x1DC,
     "RProjectileBlueprint::Physics offset must be 0x1DC"
   );
-  FAF_LAYOUT_ASSERT(sizeof(RProjectileBlueprint) == 0x268, "RProjectileBlueprint size must be 0x268");
+  SCFA_LAYOUT_ASSERT(sizeof(RProjectileBlueprint) == 0x268, "RProjectileBlueprint size must be 0x268");
 } // namespace moho

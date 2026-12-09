@@ -26,8 +26,8 @@ game:
 
 players:
   - { uid: 1, name: Retail, faction: uef, args: ['/title', 'mp3-w8-retail'] }
-  - { uid: 2, name: FafRe-x86, faction: aeon, exe: '%ProgramData%\FAForever\bin\main_clang.exe', args: ['/simworkers', '8', '/title', 'mp3-w8-x86'] }
-  - { uid: 3, name: FafRe-x64, faction: cybran, exe: '%ProgramData%\FAForever\bin_x64\main_x64_clang.exe', args: ['/simworkers', '8', '/title', 'mp3-w8-x64'] }
+  - { uid: 2, name: Scfa-x86, faction: aeon, exe: '%ProgramData%\FAForever\bin\main_clang.exe', args: ['/simworkers', '8', '/title', 'mp3-w8-x86'] }
+  - { uid: 3, name: Scfa-x64, faction: cybran, exe: '%ProgramData%\FAForever\bin_x64\main_x64_clang.exe', args: ['/simworkers', '8', '/title', 'mp3-w8-x64'] }
 
 steps:
   - start: all

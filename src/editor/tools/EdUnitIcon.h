@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -5,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The box of a render's drawn pixels (alpha above 0), inclusive; `empty` when nothing was drawn. */
   struct IconBox
@@ -95,4 +97,4 @@ namespace faf::editor
   /** A unit id's faction by its letters (uel / uea / ues / ueb: UEF, ua*: Aeon, ur*: Cybran, xs*: Seraphim); "" none.
    */
   [[nodiscard]] std::string IconFactionOf(const std::string& id);
-} // namespace faf::editor
+} // namespace scfa::editor

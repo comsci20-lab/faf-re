@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The streams that move bytes somewhere: PipeStream (in memory, between threads), FileStream (a file under a
 // temporary folder) and ZLibOutputFilterStream (raw deflate/inflate into a pipe). Compressed bytes are checked
 // by inflating them with zlib itself, and the inflate side is fed what zlib's own deflate produced.
@@ -21,7 +23,7 @@
 namespace
 {
   using namespace std::string_view_literals;
-  using faf_core_tests::PatternBytes;
+  using scfa_core_tests::PatternBytes;
 
   /** Reads until a read comes back short; with a blocking stream that is the end of a closed stream. */
   std::string ReadUntilShort(
@@ -257,7 +259,7 @@ namespace
     WriteThroughTheBufferAndDirect
   )
   {
-    const faf_core_tests::TempDir folder;
+    const scfa_core_tests::TempDir folder;
     const std::string path = folder.File("out.bin");
     const std::string bytes = PatternBytes(4000u, 21u);
     {
@@ -271,7 +273,7 @@ namespace
       ASSERT_EQ(offset, bytes.size());
       EXPECT_TRUE(file.Close(gpg::Stream::ModeSend));
     }
-    EXPECT_EQ(faf_core_tests::ReadWholeFile(path), bytes);
+    EXPECT_EQ(scfa_core_tests::ReadWholeFile(path), bytes);
   }
 
   TEST(
@@ -279,13 +281,13 @@ namespace
     DestructorFlushesPendingBytes
   )
   {
-    const faf_core_tests::TempDir folder;
+    const scfa_core_tests::TempDir folder;
     const std::string path = folder.File("pending.txt");
     {
       gpg::FileStream file(path.c_str(), gpg::Stream::ModeSend, kCreateAlways, 4096);
       file.Write("only in the buffer", 18u);
     }
-    EXPECT_EQ(faf_core_tests::ReadWholeFile(path), "only in the buffer");
+    EXPECT_EQ(scfa_core_tests::ReadWholeFile(path), "only in the buffer");
   }
 
   TEST(
@@ -293,10 +295,10 @@ namespace
     ReadSeekAndTell
   )
   {
-    const faf_core_tests::TempDir folder;
+    const scfa_core_tests::TempDir folder;
     const std::string path = folder.File("in.bin");
     const std::string bytes = PatternBytes(1000u, 22u);
-    faf_core_tests::WriteWholeFile(path, bytes);
+    scfa_core_tests::WriteWholeFile(path, bytes);
 
     gpg::FileStream file(path.c_str(), gpg::Stream::ModeReceive, kOpenExisting, 64);
     std::string piece(200u, '\0');
@@ -328,7 +330,7 @@ namespace
     ReadAndWriteOneFile
   )
   {
-    const faf_core_tests::TempDir folder;
+    const scfa_core_tests::TempDir folder;
     const std::string path = folder.File("both.txt");
     {
       gpg::FileStream file(path.c_str(), gpg::Stream::ModeBoth, kCreateAlways, 32);
@@ -344,7 +346,7 @@ namespace
       EXPECT_EQ(file.GetByte(), 'h');
       file.Write("J", 1u);
     }
-    EXPECT_EQ(faf_core_tests::ReadWholeFile(path), "hJllo world!");
+    EXPECT_EQ(scfa_core_tests::ReadWholeFile(path), "hJllo world!");
   }
 
   TEST(
@@ -352,7 +354,7 @@ namespace
     MissingFileThrowsIOErrorWithTheSystemCode
   )
   {
-    const faf_core_tests::TempDir folder;
+    const scfa_core_tests::TempDir folder;
     const std::string path = folder.File("missing.bin");
     try {
       gpg::FileStream file(path.c_str(), gpg::Stream::ModeReceive, kOpenExisting, 64);
@@ -368,7 +370,7 @@ namespace
     WrongDirectionThrows
   )
   {
-    const faf_core_tests::TempDir folder;
+    const scfa_core_tests::TempDir folder;
     const std::string path = folder.File("dir.bin");
     {
       gpg::FileStream out(path.c_str(), gpg::Stream::ModeSend, kCreateAlways, 64);

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/CDecalHandle.h"
 
 #include <Windows.h>
@@ -192,4 +194,13 @@ namespace moho
   {
     return CDecalHandleList::owner_from_member<CDecalHandle, CDecalHandleListNode, &CDecalHandle::mListNode>(node);
   }
+
+#if SCFA_ARCH_64BIT
+  CDecalHandle* CDecalHandle::FromActiveNode(
+    CDecalActiveNode* const node
+  ) noexcept
+  {
+    return CDecalActiveNode::owner_from_member_node<CDecalHandle, &CDecalHandle::mActiveNode>(node);
+  }
+#endif
 } // namespace moho

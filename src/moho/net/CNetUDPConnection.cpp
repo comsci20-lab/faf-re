@@ -1,17 +1,24 @@
-﻿// ReSharper disable CppTooWideScope
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// ReSharper disable CppTooWideScope
 #include "CNetUDPConnection.h"
 #include <utility>
 #include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <exception>
+#include <limits>
+#include <mutex>
+#include <random>
+#include <unordered_map>
 #include <vector>
 
-#include "CLobby.h"
+#include "MatchLobby.h"
 #include "CNetUDPConnector.h"
 #include "EClientMsg.h"
-#include "ELobbyMsg.h"
+#include "MatchLobbyMsg.h"
 #include "gpg/core/containers/String.h"
 #include "gpg/core/streams/ZLibOutputFilterStream.h"
 #include "gpg/core/utils/Global.h"
@@ -43,6 +50,31 @@ namespace
   };
   std::vector<const CNetUDPConnection*> gReadyAwaitingDeparture;
   std::vector<SReadyCarrier> gReadyCarriers;
+
+  // Engine addition, issue #529 (net_DuplicateGapMs): per connection, the DATA packets whose copy is due (oldest
+  // first) and when it last resent one. Every use but the destructor's holds the connector lock; the destructor may
+  // run on another thread, hence the table's own lock.
+  struct SDuplicates
+  {
+    struct SDue
+    {
+      std::int64_t mAtUs;
+      std::uint16_t mSequenceNumber;
+    };
+    std::deque<SDue> mDue;
+    std::int64_t mLastResendUs = std::numeric_limits<std::int64_t>::min() / 2;
+  };
+  struct SDuplicateTable
+  {
+    std::mutex mLock;
+    // Found and erased by connection, never walked: its order reaches nothing (and only send timing, never the sim).
+    std::unordered_map<const CNetUDPConnection*, SDuplicates> mByConnection;
+  };
+  SDuplicateTable& Duplicates()
+  {
+    static SDuplicateTable* const table = new SDuplicateTable(); // used by connector threads until they end
+    return *table;
+  }
 } // namespace
 
 /**
@@ -306,6 +338,16 @@ CNetUDPConnection::CNetUDPConnection(
   // Init small scratch buffers
   std::memset(mNonceA, 0, sizeof(mNonceA));
   std::memset(mNonceB, 0, sizeof(mNonceB));
+  // Engine addition (net_LateConnectGuard, issue #529): a nonce of our own, so the peer's late CONNECT can be told
+  // from a new one (ProcessConnect). A shipped peer only echoes it back in its ANSWER. Only the handshake reads these
+  // bytes; they never reach the sim.
+  if (net_LateConnectGuard != 0) {
+    std::random_device random;
+    for (std::size_t i = 0; i < sizeof(mNonceA); i += sizeof(std::uint32_t)) {
+      const std::uint32_t word = random();
+      std::memcpy(mNonceA + i, &word, sizeof(word));
+    }
+  }
   mReserved494 = 0;
   mHandshakeTime = 0;
   mNextSerialNumber = 1;
@@ -412,6 +454,11 @@ CNetUDPConnection::~CNetUDPConnection()
   );
 
   NET_ForgetGameChannel(this); // engine addition (net_GameChannel)
+  {
+    SDuplicateTable& t = Duplicates(); // engine addition (net_DuplicateGapMs)
+    const std::scoped_lock lock(t.mLock);
+    t.mByConnection.erase(this);
+  }
 
   constexpr int poolCap = 0x14u;
 
@@ -469,7 +516,7 @@ void CNetUDPConnection::CreateFilterStream()
 {
   mState = kNetStateEstablishing;
 
-  CMessage msg(ELobbyMsg::LOBMSG_ConnMade);
+  CMessage msg(EMatchLobbyMsg::LOBMSG_ConnMade);
   mInputBuffer.Write(msg.mBuff.Data(), msg.mBuff.Size());
 
   // Engine addition (net_GameChannel): from here on the stream may travel on the game channel.
@@ -510,6 +557,31 @@ bool CNetUDPConnection::ProcessConnect(
     if (net_DebugLevel) {
       gpg::Logf(
         "CNetUDPConnection<%u,%s>::ProcessConnect(): ignoring obsolete CONNECT",
+        mConnector->GetLocalPort(),
+        ToString().c_str()
+      );
+    }
+    return true;
+  }
+
+  // Engine addition (net_LateConnectGuard, issue #529): a connection that is up and gets a newer CONNECT with the
+  // nonce it already shook hands with sees a copy the peer sent while it was still connecting, overtaken on the way
+  // by the DATA the peer sent once our ANSWER arrived. The peer is up too; the shipped code below would end this
+  // connection, and while the map loads nothing accepts the pending one the connector then makes for the peer.
+  if (
+    net_LateConnectGuard != 0 && (mState == kNetStateEstablishing || mState == kNetStateTimedOut) &&
+    std::any_of(
+      std::begin(mNonceB),
+      std::end(mNonceB),
+      [](const char c) {
+    return c != 0;
+  }
+    ) &&
+    std::memcmp(pConnect.senderNonce, mNonceB, sizeof(mNonceB)) == 0
+  ) {
+    if (net_DebugLevel) {
+      gpg::Logf(
+        "CNetUDPConnection<%u,%s>::ProcessConnect(): ignoring late CONNECT of this session",
         mConnector->GetLocalPort(),
         ToString().c_str()
       );
@@ -1216,6 +1288,8 @@ int CNetUDPConnection::SendData()
       // Engine addition (net_GameChannel): the stream goes on the game channel.
       return GameChannelSendData(curTime);
     } else {
+      // Engine addition, issue #529 (net_DuplicateGapMs): the copies that are due, before anything else.
+      (void)SendDueDuplicates(curTime);
       SNetPacket* packet = nullptr;
       if (!mUnAckedPayloads.empty() && curTime >= mUnAckedPayloads.ListGetNext()->mSentTime) {
         packet = mUnAckedPayloads.ListGetNext();
@@ -1262,6 +1336,8 @@ int CNetUDPConnection::SendData()
       ) {
         since = ChooseTimeout(since, TimeSince(mSendBy.mTime));
       }
+      // net_DuplicateGapMs: asked again here, as the packet just sent may have queued a copy.
+      since = ChooseTimeout(since, SendDueDuplicates(mConnector->GetTime()));
       return since;
     }
   }
@@ -1563,6 +1639,19 @@ void CNetUDPConnection::SendPacket(
     gNetTraffic.resends.fetch_add(1, std::memory_order_relaxed);
   }
 
+  // Engine addition, issue #529 (net_DuplicateGapMs): a new DATA packet's copy is due a gap later while this
+  // connection has resent something lately; a resend marks the connection as lossy.
+  if (packet->header.mType == PT_Data && packet->header.mPayloadLength != 0 && net_DuplicateGapMs > 0) {
+    SDuplicateTable& t = Duplicates();
+    const std::scoped_lock lock(t.mLock);
+    SDuplicates& d = t.mByConnection[this];
+    if (packet->mResendCount != 0) {
+      d.mLastResendUs = nowUs;
+    } else if (net_DuplicateLossySeconds <= 0 || nowUs - d.mLastResendUs < 1'000'000LL * net_DuplicateLossySeconds) {
+      d.mDue.push_back(SDuplicates::SDue{nowUs + 1000LL * net_DuplicateGapMs, packet->header.mSequenceNumber});
+    }
+  }
+
   if (packet->header.mType == PT_Data) {
     // 0x00488E62..0x00488E6D: the delay uses the count before this send
     // (call 0x00488170, then `add [ebx+10h], 1`), so the first resend waits
@@ -1617,6 +1706,82 @@ void CNetUDPConnection::SendPacket(
   if (packet->header.mType == PT_KeepAlive) {
     mKeepAliveFreqUs = 2'000'000; // 2s
   }
+}
+
+/**
+ * Engine addition, issue #529 (net_DuplicateGapMs).
+ *
+ * What it does:
+ * Sends a copy of an unacked DATA packet: its first send's serial, answering nothing (`mInResponseTo` 0), so the peer
+ * takes no ping sample from it (`UpdatePingInfoFromPacket` skips a packet that answers nothing). The peer's receive
+ * path (`ProcessData`, 0x00486DB0) acks and adopts every DATA packet before it drops a repeat, so a copy that comes
+ * after the peer's answer to the first send makes it answer that serial once more, late; with copies on, our ping takes
+ * only the first answer to each serial. A copy with a serial of its own and the response owed now (a resend's header)
+ * gave both sides answers that skip the peer's ack delay: in the loopback test the ping went from 24 to 4 ms, and the
+ * resend timers follow the ping. The packet keeps its resend deadline, count and place in the unacked list.
+ */
+void CNetUDPConnection::SendDuplicate(
+  SNetPacket* packet,
+  const std::int64_t nowUs
+)
+{
+  packet->header.mInResponseTo = 0; // a later resend writes its own header (SendPacket)
+
+  sockaddr_in to{};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(mPort);
+  to.sin_addr.s_addr = htonl(mAddr);
+  const auto payloadLen = static_cast<int>(packet->GetPayloadSize());
+  const auto payload = static_cast<const char*>(packet->GetPayload());
+  if (
+    !NET_PeerTransportsActive() ||
+    !NET_SendThroughPeerTransport(mConnector, mAddr, mPort, payload, static_cast<std::size_t>(payloadLen))
+  ) {
+    platform::net::SendTo(mConnector->socket_, payload, payloadLen, to);
+  }
+  mConnector->LogPacket(0, nowUs, mAddr, mPort, payload, payloadLen);
+  mConnector->mSendStampBuffer.Add(0, nowUs, payloadLen);
+  gNetTraffic.packets.fetch_add(1, std::memory_order_relaxed);
+  gNetTraffic.bytes.fetch_add(payloadLen, std::memory_order_relaxed);
+  gNetTraffic.duplicates.fetch_add(1, std::memory_order_relaxed);
+}
+
+int CNetUDPConnection::SendDueDuplicates(
+  const std::int64_t nowUs
+)
+{
+  std::vector<std::uint16_t> due;
+  int wakeMs = -1;
+  {
+    SDuplicateTable& t = Duplicates();
+    const std::scoped_lock lock(t.mLock);
+    const auto it = t.mByConnection.find(this);
+    if (it == t.mByConnection.end()) {
+      return -1;
+    }
+    std::deque<SDuplicates::SDue>& queue = it->second.mDue;
+    while (!queue.empty() && queue.front().mAtUs <= nowUs) {
+      due.push_back(queue.front().mSequenceNumber);
+      queue.pop_front();
+    }
+    if (!queue.empty()) {
+      wakeMs = static_cast<int>(std::max<std::int64_t>(0, (queue.front().mAtUs - nowUs + 999) / 1000));
+    }
+  }
+  if (!due.empty()) {
+    using PacketNode = TDatListItem<SNetPacket, void>;
+    PacketNode* const end = static_cast<PacketNode*>(&mUnAckedPayloads);
+    for (const std::uint16_t sequence : due) {
+      for (PacketNode* node = end->mNext; node != end; node = node->mNext) {
+        auto* const p = static_cast<SNetPacket*>(node);
+        if (p->header.mSequenceNumber == sequence) {
+          SendDuplicate(p, nowUs); // an acked packet left the list: nothing to copy
+          break;
+        }
+      }
+    }
+  }
+  return wakeMs;
 }
 
 /**
@@ -1686,21 +1851,21 @@ void CNetUDPConnection::DispatchFromInput()
   }
 
   while (mMessage.Read(&mInputBuffer)) {
-    const ELobbyMsg streamMsg = mMessage.GetType();
+    const EMatchLobbyMsg streamMsg = mMessage.GetType();
     const auto msgType = std::to_underlying(streamMsg);
 
     // Types 200..209 are connection events this side makes up; no peer sends
     // them. The only genuine one in the stream is the ConnMade that
     // `CreateFilterStream` writes ahead of the peer's first byte.
-    if (msgType >= MSGTYPE_LobbyBase && msgType < MSGTYPE_LobbyEnd) {
-      if (streamMsg != ELobbyMsg::LOBMSG_ConnMade || mDispatchedConnMade) {
+    if (msgType >= MSGTYPE_MatchLobbyBase && msgType < MSGTYPE_MatchLobbyEnd) {
+      if (streamMsg != EMatchLobbyMsg::LOBMSG_ConnMade || mDispatchedConnMade) {
         mMessage.mBuff.Clear();
         mMessage.mPos = 0;
         continue;
       }
       mDispatchedConnMade = true;
     }
-    if (streamMsg != ELobbyMsg::LOBMSG_ConnMade) {
+    if (streamMsg != EMatchLobbyMsg::LOBMSG_ConnMade) {
       const size_t len = mMessage.mBuff.Size();
       mTotalBytesDispatched += len;
       mTotalBytesDispatchedMD5.Update(&mMessage.mBuff[0], len);
@@ -1761,7 +1926,7 @@ void CNetUDPConnection::DispatchFromInput()
     mMessage.mBuff.Clear();
     mMessage.mPos = 0;
     mDispatchedEndOfInput = true;
-    CMessage lost{ELobbyMsg::LOBMSG_ConnLostErrored};
+    CMessage lost{EMatchLobbyMsg::LOBMSG_ConnLostErrored};
     Dispatch(&lost);
     return;
   }
@@ -1769,7 +1934,9 @@ void CNetUDPConnection::DispatchFromInput()
   if (!mInputBuffer.CanRead() && mInputBuffer.VirtAtEnd()) {
     mDispatchedEndOfInput = true;
     // 0x00487971: the notice lives on the stack; nothing keeps it.
-    CMessage lost{mState == kNetStateErrored ? ELobbyMsg::LOBMSG_ConnLostErrored : ELobbyMsg::LOBMSG_ConnLostEof};
+    CMessage lost{
+      mState == kNetStateErrored ? EMatchLobbyMsg::LOBMSG_ConnLostErrored : EMatchLobbyMsg::LOBMSG_ConnLostEof
+    };
     Dispatch(&lost);
   }
 }
@@ -1915,6 +2082,13 @@ void CNetUDPConnection::UpdatePingInfoFromPacket(
 
     // Reset keep-alive cadence to 2s (microseconds)
     mKeepAliveFreqUs = 2'000'000;
+
+    // Engine addition, issue #529 (net_DuplicateGapMs): with copies on, a serial is timed by its first answer only. A
+    // copy reaching the peer after its answer makes it answer that serial once more, late (SendDuplicate). The mark
+    // can't match a later serial at this slot: those are src plus a multiple of 128.
+    if (net_DuplicateGapMs > 0) {
+      mTimings[index].mSource = static_cast<uint16_t>(src + 0x40);
+    }
   }
 }
 

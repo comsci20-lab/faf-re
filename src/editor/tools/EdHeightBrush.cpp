@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdHeightBrush.h"
 
 #include "editor/terrain/EdErosion.h"
@@ -7,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -960,7 +962,7 @@ namespace faf::editor
       }
     }
 
-    namespace erosion = faf::editor::field::erosion;
+    namespace erosion = scfa::editor::field::erosion;
 
     // The erosion brushes' settings (FAF Studio's erosionbrush.lua Values). Studio puts down a dab every so often
     // along a stroke; here a step lasts a frame, so a dab's rounds of droplets and its deposit follow the step's time
@@ -1506,4 +1508,4 @@ namespace faf::editor
     }
     return rects;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/Broadcaster.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "moho/ai/IAiNavigatorTypeInfo.h"
@@ -75,7 +77,7 @@ void IAiNavigatorTypeInfo::Init()
 {
   // 0x005A31F3 stores the literal 0x0C: `sizeof(IAiNavigator)` without the
   // `mPad0C` slot (see IAiNavigator.h).
-  FAF_LAYOUT_ASSERT(offsetof(moho::IAiNavigator, mPad0C) == 0x0C, "IAiNavigator registers 0x0C bytes on x86");
+  SCFA_LAYOUT_ASSERT(offsetof(moho::IAiNavigator, mPad0C) == 0x0C, "IAiNavigator registers 0x0C bytes on x86");
   size_ = offsetof(moho::IAiNavigator, mPad0C);
   gpg::RType::Init();
   AddBase_Broadcaster_EAiNavigatorEvent(this);

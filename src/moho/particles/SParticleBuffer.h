@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -37,11 +39,11 @@ namespace moho
     fa::vector<SWorldLight> mLights;       // +0x30, FAF addition: Lua lights of this tick (visual only)
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SParticleBuffer, mParticles) == 0x00, "SParticleBuffer::mParticles offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SParticleBuffer, mTrails) == 0x10, "SParticleBuffer::mTrails offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SParticleBuffer, mBeams) == 0x20, "SParticleBuffer::mBeams offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(SParticleBuffer, mLights) == 0x30, "SParticleBuffer::mLights offset must be 0x30");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SParticleBuffer, mParticles) == 0x00, "SParticleBuffer::mParticles offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SParticleBuffer, mTrails) == 0x10, "SParticleBuffer::mTrails offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SParticleBuffer, mBeams) == 0x20, "SParticleBuffer::mBeams offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(SParticleBuffer, mLights) == 0x30, "SParticleBuffer::mLights offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(
     sizeof(SParticleBuffer) == 0x40,
     "SParticleBuffer size must be 0x40 (0x30 in the shipped binary plus the light lane)"
   );

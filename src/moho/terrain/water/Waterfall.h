@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -16,7 +18,7 @@ namespace moho
 // Render only: it reads the map's rivers (`CWaterBodies`) and the game clock, and writes particles, beams and wave
 // simulation sources of the renderer. It creates no effect, no entity and no simulation state, and uses its own random
 // numbers. A map without rivers (or with `sim_FixRivers` off, where no river exists) emits nothing. Nothing is emitted
-// while the game is paused. Off with `FAF_NO_RENDER_ADDITIONS=1`.
+// while the game is paused. Off with `SCFA_NO_RENDER_ADDITIONS=1`.
 namespace moho::water::falls
 {
   // 0 off, 1 low, 2 normal (the default), 3 high: the range, the budgets and the density (WaterfallPlan.h `QualityOf`).

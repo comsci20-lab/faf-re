@@ -1,13 +1,13 @@
 # headless, the console replay runner (docs/SWITCHES.md, "headless"). Paths are relative
 # to src/.
 #
-# FAF_HEADLESS_SOURCES: its own sources only; the simulation comes from faf_sim
-# (src/CMakeLists.txt, cmake/FafPosix.cmake). Every Windows build has headless; FAF_SERVER_MODE adds the
+# SCFA_HEADLESS_SOURCES: its own sources only; the simulation comes from scfa_sim
+# (src/CMakeLists.txt, cmake/ScfaPosix.cmake). Every Windows build has headless; SCFA_SERVER_MODE adds the
 # wire format and the remote client (src/remote), which --wire-stats, --loopback,
-# --command-check and --oracle-check use. Without it the build leaves out FAF_HEADLESS_SERVER_SOURCES and
-# those switches (#if FAF_SERVER_MODE in the rest). The Linux build is always server mode.
+# --command-check and --oracle-check use. Without it the build leaves out SCFA_HEADLESS_SERVER_SOURCES and
+# those switches (#if SCFA_SERVER_MODE in the rest). The Linux build is always server mode.
 
-set(FAF_HEADLESS_SOURCES
+set(SCFA_HEADLESS_SOURCES
   headless/BotObservation.cpp
   headless/ReplayBoneStats.cpp
   headless/ReplayChangeSetCheck.cpp
@@ -30,6 +30,7 @@ set(FAF_HEADLESS_SOURCES
   headless/ReplayViewFrameStats.cpp
   headless/HeadlessEntry.cpp
   headless/HeadlessMain.cpp
+  headless/LiveLockstep.cpp
   headless/ReplayRunner.cpp
   headless/ReplaySyncWriters.cpp
   headless/ReplayWireStats.cpp
@@ -40,7 +41,7 @@ set(FAF_HEADLESS_SOURCES
   server/EffectOpRouter.cpp
 )
 
-set(FAF_HEADLESS_SERVER_SOURCES
+set(SCFA_HEADLESS_SERVER_SOURCES
   headless/ReplayChangeSetCheck.cpp
   headless/ReplayCommandCheck.cpp
   headless/ReplayInboundCheck.cpp

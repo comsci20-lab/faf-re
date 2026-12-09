@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 
+#include "moho/effects/rendering/EffectSteps.h"
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -79,6 +82,8 @@ namespace moho
       }
       effect->ListLinkBefore(&mActiveEffects);
     }
+    // sim_EffectSteps: the records are made again from the loaded list on the next tick.
+    CEffectSteps::Drop(this);
   }
 
   /**
@@ -96,6 +101,9 @@ namespace moho
       return;
     }
 
+    if (CEffectSteps* const steps = CEffectSteps::Of(this); steps != nullptr) {
+      steps->TouchAll(); // sim_EffectSteps: the effects hold their newest values before they are written
+    }
     for (moho::IEffect* const effect : mActiveEffects.owners()) {
       WriteOwnedIEffectPointer(archive, effect, gpg::RRef{});
     }

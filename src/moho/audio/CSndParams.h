@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -78,13 +80,13 @@ namespace moho
     CSndParams* mParams;     // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(HSndEntityLoop, weakLinkHead_) == 0x00,
     "HSndEntityLoop's weak chain head must be at 0x00"
   );
-  FAF_LAYOUT_ASSERT(offsetof(HSndEntityLoop, mLoopIndex) == 0x04, "HSndEntityLoop::mLoopIndex offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(HSndEntityLoop, mParams) == 0x08, "HSndEntityLoop::mParams offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(HSndEntityLoop) == 0x0C, "HSndEntityLoop size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(HSndEntityLoop, mLoopIndex) == 0x04, "HSndEntityLoop::mLoopIndex offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(HSndEntityLoop, mParams) == 0x08, "HSndEntityLoop::mParams offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(HSndEntityLoop) == 0x0C, "HSndEntityLoop size must be 0x0C");
 
   /**
    * Parsed bank/cue playback descriptor used by user-side audio playback.
@@ -188,15 +190,18 @@ namespace moho
     mutable std::weak_ptr<AudioEngine> mEngine;   // +0x48
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mBank) == 0x00, "CSndParams::mBank offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mCue) == 0x1C, "CSndParams::mCue offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mLodCutoff) == 0x38, "CSndParams::mLodCutoff offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mRpcLoopVariable) == 0x3C, "CSndParams::mRpcLoopVariable offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mResolvePolicy) == 0x40, "CSndParams::mResolvePolicy offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mBankId) == 0x44, "CSndParams::mBankId offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mCueId) == 0x46, "CSndParams::mCueId offset must be 0x46");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParams, mEngine) == 0x48, "CSndParams::mEngine offset must be 0x48");
-  FAF_LAYOUT_ASSERT(sizeof(CSndParams) == 0x50, "CSndParams size must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParams, mBank) == 0x00, "CSndParams::mBank offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParams, mCue) == 0x1C, "CSndParams::mCue offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParams, mLodCutoff) == 0x38, "CSndParams::mLodCutoff offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CSndParams, mRpcLoopVariable) == 0x3C,
+    "CSndParams::mRpcLoopVariable offset must be 0x3C"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParams, mResolvePolicy) == 0x40, "CSndParams::mResolvePolicy offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParams, mBankId) == 0x44, "CSndParams::mBankId offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParams, mCueId) == 0x46, "CSndParams::mCueId offset must be 0x46");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParams, mEngine) == 0x48, "CSndParams::mEngine offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(sizeof(CSndParams) == 0x50, "CSndParams size must be 0x50");
 
   /**
    * Address: 0x004E4A80 (FUN_004E4A80, func_NewCSndParams)
@@ -208,7 +213,7 @@ namespace moho
   LuaPlus::LuaObject*
   func_NewCSndParams(LuaPlus::LuaState* state, LuaPlus::LuaObject* outObject, CSndParams** paramsSlot);
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   /**
    * Engine addition, server mode: the process's interned params for these names, as
    * `Sound{Cue, Bank, LodCutoff}` (and `RPCSound`, with the RPC loop variable) make them. A

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 namespace gpg::gal
@@ -27,5 +29,5 @@ namespace gpg::gal
     virtual ~Class();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(Class) == 0x4, "Class size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(Class) == 0x4, "Class size must be 0x4");
 } // namespace gpg::gal

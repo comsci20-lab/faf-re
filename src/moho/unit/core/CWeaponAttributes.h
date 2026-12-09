@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -126,51 +128,51 @@ namespace moho
     [[nodiscard]] float GetDamage() const;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mBlueprint) == 0x00,
     "CWeaponAttributes::mBlueprint offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mFiringTolerance) == 0x04,
     "CWeaponAttributes::mFiringTolerance offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mRateOfFire) == 0x08,
     "CWeaponAttributes::mRateOfFire offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMinRadius) == 0x0C,
     "CWeaponAttributes::mMinRadius offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMaxRadius) == 0x10,
     "CWeaponAttributes::mMaxRadius offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMinRadiusSq) == 0x14,
     "CWeaponAttributes::mMinRadiusSq offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMaxRadiusSq) == 0x18,
     "CWeaponAttributes::mMaxRadiusSq offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mMaxHeightDiff) == 0x1C,
     "CWeaponAttributes::mMaxHeightDiff offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWeaponAttributes, mType) == 0x20, "CWeaponAttributes::mType offset must be 0x20");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWeaponAttributes, mType) == 0x20, "CWeaponAttributes::mType offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mDamageRadius) == 0x3C,
     "CWeaponAttributes::mDamageRadius offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWeaponAttributes, mDamage) == 0x40, "CWeaponAttributes::mDamage offset must be 0x40");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWeaponAttributes, mDamage) == 0x40, "CWeaponAttributes::mDamage offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mUnknown_0044) == 0x44,
     "CWeaponAttributes::mUnknown_0044 offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWeaponAttributes, mUnknown_0048) == 0x48,
     "CWeaponAttributes::mUnknown_0048 offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CWeaponAttributes) == 0x4C, "CWeaponAttributes size must be 0x4C");
+  SCFA_LAYOUT_ASSERT(sizeof(CWeaponAttributes) == 0x4C, "CWeaponAttributes size must be 0x4C");
 } // namespace moho

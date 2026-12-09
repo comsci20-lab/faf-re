@@ -5,19 +5,19 @@ What is in this package
   main_x64.exe              the engine
   main_x64.pdb              debug symbols; optional, but crash reports are much more useful with them
   dxcompiler.dll, dxil.dll  shader compiler for Direct3D 12 and Vulkan
-  fafengine\lua\...         the engine's own Lua hook files; must sit in a folder named fafengine
-                            next to the exe (the engine mounts it at /fafengine)
-  faf-re-lua.nx2            fixes to FAF's interface Lua that FAF hasn't released yet; the engine
+  scfa\lua\...         the engine's own Lua hook files; must sit in a folder named scfa
+                            next to the exe (the engine mounts it at /scfa)
+  scfa-lua.nx2              fixes to FAF's interface Lua that FAF hasn't released yet; the engine
                             uses each file only while FAF's own file is the one it was made for
 
 Install
   1. Unzip this package into C:\ProgramData\FAForever\bin_x64 (create the folder; it must
-     be next to FAF's bin folder), keeping the fafengine folder as is. Nothing needs copying:
+     be next to FAF's bin folder), keeping the scfa folder as is. Nothing needs copying:
      an /init file that is not in bin_x64 (init_faf.lua, init_coop.lua, ...) is read from bin,
      and the fonts come from Forged Alliance's own folder.
 
 Run, from C:\ProgramData\FAForever\bin_x64:
   main_x64.exe /init init_faf.lua /nobugreport /log C:\ProgramData\FAForever\logs\main_x64.log
 
-Crash reports are written next to the exe as faf_crash_<date>.txt; please attach them
+Crash reports are written next to the exe as scfa_crash_<date>.txt; please attach them
 together with the log file from /log.

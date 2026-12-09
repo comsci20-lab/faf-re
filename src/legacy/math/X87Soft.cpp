@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (#262): the x87 routines of legacy/math/X87Routines.h in software, bit for bit
 // what the x87 unit stores (the model is in X87Soft.h). Written from the instruction sequences of
 // legacy/math/X87Math64.S: each routine below is that block, instruction by instruction, with the
@@ -2062,7 +2064,7 @@ namespace fa::x87
   } // namespace testing
 } // namespace fa::x87
 
-#if FAF_SOFT_X87
+#if SCFA_SOFT_X87
 // The routines' C names, for legacy/math/X87Math.cpp (legacy/math/X87Routines.h).
 extern "C" float __cdecl msvc8_x87_sinf(
   const float x

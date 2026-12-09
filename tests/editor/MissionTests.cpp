@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdMission.h"
 
 #include <gtest/gtest.h>
@@ -6,7 +8,7 @@
 #include <cmath>
 #include <limits>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -518,9 +520,9 @@ namespace faf::editor
     LiveStateLineIsRead
   )
   {
-    faf::editor::MissionLive live;
+    scfa::editor::MissionLive live;
     ASSERT_TRUE(
-      faf::editor::ParseMissionLive(
+      scfa::editor::ParseMissionLive(
         "tick 312|stage 2|var BaseDown=true|var Count=4|obj Destroy the base=active|obj Survive=done", live
       )
     );
@@ -534,14 +536,14 @@ namespace faf::editor
     EXPECT_EQ(live.objectives[0].title, "Destroy the base");
     EXPECT_EQ(live.objectives[0].state, "active");
     EXPECT_EQ(live.objectives[1].state, "done");
-    EXPECT_FALSE(faf::editor::ParseMissionLive("nothing here", live));
+    EXPECT_FALSE(scfa::editor::ParseMissionLive("nothing here", live));
     std::string command;
-    ASSERT_TRUE(faf::editor::MissionSetVariable("BaseDown", false, command));
+    ASSERT_TRUE(scfa::editor::MissionSetVariable("BaseDown", false, command));
     EXPECT_NE(command.find("m.V.BaseDown = false"), std::string::npos) << command;
-    EXPECT_FALSE(faf::editor::MissionSetVariable("a b", true, command));
-    EXPECT_FALSE(faf::editor::MissionSetVariable("9lives", true, command));
-    EXPECT_FALSE(faf::editor::MissionSetVariable("x'] = os", true, command));
-    EXPECT_NE(faf::editor::MissionLiveQuery().find("EDMISSION live "), std::string::npos);
+    EXPECT_FALSE(scfa::editor::MissionSetVariable("a b", true, command));
+    EXPECT_FALSE(scfa::editor::MissionSetVariable("9lives", true, command));
+    EXPECT_FALSE(scfa::editor::MissionSetVariable("x'] = os", true, command));
+    EXPECT_NE(scfa::editor::MissionLiveQuery().find("EDMISSION live "), std::string::npos);
   }
 
-} // namespace faf::editor
+} // namespace scfa::editor

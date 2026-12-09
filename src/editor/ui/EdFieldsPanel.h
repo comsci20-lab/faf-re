@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/terrain/EdFieldCore.h"
@@ -9,7 +11,7 @@
 #include <vector>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Terrain > Fields (FAF Studio's Fields panel, "advanced"): the field library op by op on the map's heights. Pick an
@@ -137,4 +139,4 @@ namespace faf::editor
     std::vector<std::string> mAreas;
     void DrawQuickGen();
   };
-} // namespace faf::editor
+} // namespace scfa::editor

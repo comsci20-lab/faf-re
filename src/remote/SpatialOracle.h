@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -30,7 +32,7 @@ namespace moho
   class Sim;
 } // namespace moho
 
-namespace faf::remote
+namespace scfa::remote
 {
   /**
    * The reference for WPR.54: the id (`Entity::id_`) of every entity `CanViewSee` admits for
@@ -77,4 +79,4 @@ namespace faf::remote
     std::vector<moho::Entity*> mGridFree; // some view admits it without a grid test: tested for every view
     std::vector<SCellIndex> mCellIndices; // one per distinct vision-grid size among the armies
   };
-} // namespace faf::remote
+} // namespace scfa::remote

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // StratumMaskExtent (src/moho/terrain/StratumMaskSize.h): the size of a stratum mask sheet from the size it was saved
 // with, half the map and the map's size in cells. The same rules are static_asserts in the header; this runs them with
 // the variables the game passes.

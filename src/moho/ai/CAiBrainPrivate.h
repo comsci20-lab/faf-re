@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/ai: helpers the pieces of the former CAiBrain.cpp share.
@@ -69,7 +71,7 @@
 #include "moho/sim/SimDebugCommandRegistrations.h"
 #include "moho/sim/STIMap.h"
 #include "moho/math/Vector3f.h"
-#include "moho/math/Wm3Segment3FafExtras.h"
+#include "moho/math/Wm3Segment3ScfaExtras.h"
 #include "platform/Platform.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/CUnitCommandQueue.h"
@@ -130,7 +132,7 @@ namespace
     std::int32_t mNextColumn = 0;      // +0x00 next cell to record
     fa::vector<int> mOccupancyWords{}; // +0x04 one bit per column
   };
-  FAF_LAYOUT_ASSERT(sizeof(SAttackVectorGridRow) == 0x14, "SAttackVectorGridRow size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(SAttackVectorGridRow) == 0x14, "SAttackVectorGridRow size must be 0x14");
 
   /**
    * Address: 0x0057CAF0 (FUN_0057CAF0, sub_57CAF0)
@@ -373,7 +375,7 @@ namespace
      */
     void Init() override
     {
-      FAF_LAYOUT_ASSERT(
+      SCFA_LAYOUT_ASSERT(
         sizeof(moho::SBuildStructurePositionMap) == 0x0C, "moho::SBuildStructurePositionMap is 0x0C bytes on x86"
       );
       size_ = sizeof(moho::SBuildStructurePositionMap);
@@ -383,7 +385,7 @@ namespace
     }
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(BuildReserveMapTypeInfo) == 0x64, "BuildReserveMapTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(BuildReserveMapTypeInfo) == 0x64, "BuildReserveMapTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BF6380 (FUN_00BF6380, atexit destructor of the BuildReserveMapTypeInfo object)

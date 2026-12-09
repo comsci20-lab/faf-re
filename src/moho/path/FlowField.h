@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -20,7 +22,7 @@ namespace moho
   class IPathTraveler;
 
   /**
-   * Engine addition, not in the binary (experimental, `EFafSimFix::FlowFieldPathing`): flow-field pathing.
+   * Engine addition, not in the binary (experimental, `EScfaSimFix::FlowFieldPathing`): flow-field pathing.
    *
    * Units given one move order all search to the same goal. The original path queue runs one A* per unit, and each
    * of them pays again for the part of the search near the goal and on the cluster graph between. A flow field is

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdAssetCatalog.h"
 
 #include "editor/tools/EdDecals.h"
@@ -11,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -107,7 +109,7 @@ namespace faf::editor
     PicturesReadBackFromTheCache
   )
   {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_editor_thumb_tests";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_editor_thumb_tests";
     const std::filesystem::path a = ThumbCacheFile(folder, "/env/evergreen/props/trees/pine06_prop.bp");
     EXPECT_EQ(a, ThumbCacheFile(folder, "/env/evergreen/props/trees/pine06_prop.bp"));
     EXPECT_NE(a, ThumbCacheFile(folder, "/env/evergreen/props/trees/pine07_prop.bp"));
@@ -134,12 +136,12 @@ namespace faf::editor
   )
   {
     EXPECT_EQ(
-      faf::editor::EffectPictureTexture(
+      scfa::editor::EffectPictureTexture(
         "TrailEmitterBlueprint {\n    RepeatTexture = true,\n    TextureName = "
         "'/textures/particles/beam_white_01.dds',\n}"
       ),
       "/textures/particles/beam_white_01.dds"
     );
-    EXPECT_EQ(faf::editor::EffectPictureTexture("SomethingBlueprint { Lifetime = 1 }"), "");
+    EXPECT_EQ(scfa::editor::EffectPictureTexture("SomethingBlueprint { Lifetime = 1 }"), "");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

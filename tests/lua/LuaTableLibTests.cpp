@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The table library: the eight 5.0 functions (registration array 0x00D47418) and the four FAF
 // adds through its hot-patched opener (0x0128C1DE, rows at 0x0129366C): getsize, empty, unpack,
 // clone. Lengths follow 5.0's luaL_getn (0x0090E090): the `n` field, then the weak sizes table,
@@ -10,9 +12,9 @@
 
 namespace
 {
-  using faf_lua_tests::Contains;
+  using scfa_lua_tests::Contains;
 
-  class LuaTableLib : public faf_lua_tests::LuaFixture
+  class LuaTableLib : public scfa_lua_tests::LuaFixture
   {};
 
   TEST_F(

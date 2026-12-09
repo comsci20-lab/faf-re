@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.9): the floating-point environment of every
 // POSIX thread is the one the Windows x64 build's threads run with (WPL.8: x87 control word
 // 0x027F, MXCSR 0x1F80 on every thread of headless at beat 1).
@@ -9,7 +11,7 @@
 //                    denormals-are-zero. The Linux default, set anyway so nothing inherited
 //                    can leave FTZ/DAZ on.
 //   The main thread gets it before any static initialiser (constructor priority 100); every
-//   other thread at its start, through `-Wl,--wrap=pthread_create` (cmake/FafPosix.cmake):
+//   other thread at its start, through `-Wl,--wrap=pthread_create` (cmake/ScfaPosix.cmake):
 //   the legacy threads, std::thread and the sim worker pool all start threads there.
 //
 // ARM64:
@@ -22,7 +24,7 @@
 //                    either); the main thread is set here, and every simulation thread loads it
 //                    again in platform::SetX87PrecisionControl.
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 
 #include "platform/posix/FpEnvPosix.h"
 
@@ -38,7 +40,7 @@ namespace platform::posix
 {
   void SetSimFloatingPointEnvironment() noexcept
   {
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
     const std::uint16_t controlWord = kSimX87ControlWord;
     asm volatile("fldcw %0" : : "m"(controlWord));
     platform::WriteMxcsr(kSimMxcsr);
@@ -50,7 +52,7 @@ namespace platform::posix
   FloatingPointState ReadFloatingPointEnvironment() noexcept
   {
     FloatingPointState state{};
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
     std::uint16_t controlWord = 0;
     asm volatile("fnstcw %0" : "=m"(controlWord));
     state.x87ControlWord = controlWord;
@@ -73,7 +75,7 @@ namespace
 #pragma clang diagnostic pop
 } // namespace
 
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
 namespace
 {
   struct ThreadStart
@@ -114,16 +116,16 @@ extern "C" int __wrap_pthread_create(
   }
   return result;
 }
-#endif // FAFRE_ARCH_X64
+#endif // SCFA_ARCH_X64
 
-#if FAFRE_PLATFORM_MACOS || FAFRE_PLATFORM_ANDROID // small default stacks (PosixCompat.h redirects here)
+#if SCFA_PLATFORM_MACOS || SCFA_PLATFORM_ANDROID // small default stacks (PosixCompat.h redirects here)
 #undef pthread_create
 extern "C" int pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 
 /// pthread_create with Linux's 8 MB stack for a thread started without attributes (std::thread,
 /// the legacy threads); attributes a caller passes are its own choice and go through unchanged.
 /// On Android x86_64 the call below is the --wrap above, which sets the thread's x87 and SSE state.
-extern "C" int faf_pthread_create(
+extern "C" int scfa_pthread_create(
   pthread_t* const thread,
   const pthread_attr_t* const attributes,
   void* (*const routine)(void*),
@@ -144,4 +146,4 @@ extern "C" int faf_pthread_create(
 }
 #endif
 
-#endif // !FAFRE_PLATFORM_WINDOWS
+#endif // !SCFA_PLATFORM_WINDOWS

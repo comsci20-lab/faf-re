@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -16,6 +18,7 @@ namespace gpg
 
 namespace moho
 {
+  class CEffectSteps;
   /**
    * Engine addition (plan WPR.35): whether effects only run out their lifetime. A program that
    * draws nothing turns this on before any effect exists: emitters build no curves and spawn no
@@ -179,6 +182,9 @@ namespace moho
      */
     [[nodiscard]] bool TickParallel();
 
+    /// Engine addition (sim_EffectSteps, 64-bit): Tick over the dense step records (EffectSteps.h).
+    void TickSteps(CEffectSteps& steps);
+
     /**
      * Address: 0x0066B570 (FUN_0066B570, Moho::CEffectManagerImpl::PurgeDestroyedEffects)
      *
@@ -259,16 +265,16 @@ namespace moho
     TDatList<IEffect, void> mDestroyedEffects; // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CEffectManagerImpl, mSim) == 0x04, "CEffectManagerImpl::mSim offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectManagerImpl, mSim) == 0x04, "CEffectManagerImpl::mSim offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectManagerImpl, mActiveEffects) == 0x08,
     "CEffectManagerImpl::mActiveEffects offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectManagerImpl, mDestroyedEffects) == 0x10,
     "CEffectManagerImpl::mDestroyedEffects offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CEffectManagerImpl) == 0x18, "CEffectManagerImpl size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CEffectManagerImpl) == 0x18, "CEffectManagerImpl size must be 0x18");
 
   struct SParticleBuffer;
 

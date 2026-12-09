@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 
 #include <cstddef>
 #include <cstdint>
@@ -120,7 +122,7 @@ namespace moho
     uint32_t payloadSizeBytes{0}; // packet/message payload size in bytes
     uint32_t reserved1{0};        // carried in records; semantics unresolved
   };
-  FAF_LAYOUT_ASSERT(sizeof(SSendStamp) == 0x18, "SSendStamp size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(SSendStamp) == 0x18, "SSendStamp size must be 0x18");
 
   struct SSendStampWindow
   {
@@ -227,14 +229,14 @@ namespace moho
      */
     uint32_t EmplaceAndAdvance(const SSendStamp& stamp) noexcept;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SSendStampBuffer) == 0x18008, "SSendStampBuffer size must be 0x18008");
+  SCFA_LAYOUT_ASSERT(sizeof(SSendStampBuffer) == 0x18008, "SSendStampBuffer size must be 0x18008");
 
   struct SBandwidthUsageSample
   {
     float outboundBytesPerSec{0.0f};
     float inboundBytesPerSec{0.0f};
   };
-  FAF_LAYOUT_ASSERT(sizeof(SBandwidthUsageSample) == 0x8, "SBandwidthUsageSample size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(SBandwidthUsageSample) == 0x8, "SBandwidthUsageSample size must be 0x8");
 
   struct SBandwidthUsageSeries
   {
@@ -299,13 +301,13 @@ namespace moho
   );
 
   /**
-   * Shared GPGNet socket decode lane:
+   * Shared launcher link socket decode lane:
    * Reads one uint32 length followed by exact payload bytes.
    */
   [[nodiscard]] fa::string NET_ReadLengthPrefixedArgPayload(gpg::BinaryReader& reader);
 
   /**
-   * Shared GPGNet socket decode lane:
+   * Shared launcher link socket decode lane:
    * Decodes one wire argument (num/string/data) from stream payload.
    */
   [[nodiscard]] SNetCommandArg NET_DecodeSocketArg(gpg::BinaryReader& reader);
@@ -364,7 +366,7 @@ namespace moho
   bool NET_GetAddrInfo(const char* str, u_short defaultPort, bool isTcp, u_long& address, u_short& port);
 
   /**
-   * Engine addition (a test hook, unset for players): FAF_NET_LOCAL_ADDRESS=a.b.c.d puts the lobby's UDP connector and
+   * Engine addition (a test hook, unset for players): SCFA_NET_LOCAL_ADDRESS=a.b.c.d puts the lobby's UDP connector and
    * the LAN discovery sockets on that one address instead of every address, for a test machine that drops UDP to and
    * from sockets bound to every address. In network byte order; 0 (every address) when unset or not an address.
    */

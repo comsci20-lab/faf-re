@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issue #525): what the updater decides from a version, a download address and release.json
 // (moho/app/UpdateRules.h). 2026.11.016 went out as "2026.11.016-51b37d2-dirty", and such a build never updates itself.
 
@@ -13,13 +15,13 @@ namespace
   const std::string kSha(64, 'A');
   const std::string kShaLower(64, 'a');
 
-  faf::online::JsonNode Json(
+  scfa::online::JsonNode Json(
     const std::string& text
   )
   {
-    const auto node = faf::online::ParseJson(text);
+    const auto node = scfa::online::ParseJson(text);
     EXPECT_TRUE(node.has_value()) << text;
-    return node ? *node : faf::online::JsonNode{};
+    return node ? *node : scfa::online::JsonNode{};
   }
 } // namespace
 

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/font/MsdfFontRegistry.h"
 
 #include <algorithm>
@@ -16,7 +18,7 @@
 #include <string>
 #include <thread>
 #include <vector>
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 #include <cerrno>
 #include <csignal>
 #endif
@@ -207,7 +209,7 @@ namespace moho
       const unsigned long processId
     )
     {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
       // The Linux client (issue #255): signal 0 only checks the process exists (EPERM: it does,
       // under another user).
       return ::kill(static_cast<pid_t>(processId), 0) == 0 || errno == EPERM;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // CTextureScroller::Tick on a real entity: in-place rotation advances motion-derived scroll by
 // how far the tread contact points moved, and every no-motion case keeps the prior pair.
 #include <cmath>

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "LuaObject.h"
 #include "legacy/math/X87Math.h"
 #include <Windows.h>
@@ -61,7 +63,7 @@
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/console/CConCommand.h"
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "platform/posix/NativePath.h"
 
 #include <sys/stat.h>
@@ -180,7 +182,7 @@ namespace
     }
   } // namespace sweep_boundaries
 
-  /// FAF_LUAGC_TIMING: charges the time since the previous call to a named sub-phase of the collection.
+  /// SCFA_LUAGC_TIMING: charges the time since the previous call to a named sub-phase of the collection.
   class GcDetailLaps
   {
   public:
@@ -223,13 +225,13 @@ namespace
   {
     return static_cast<Table*>(globalState->_defaultmetatypes[LUA_TUSERDATA].value.p);
   }
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(global_State, _defaultmetatypes) + LUA_TUSERDATA * sizeof(LuaPlus::TObject) +
         offsetof(LuaPlus::TObject, value) ==
       0x118,
     "default userdata metatable must live at global_State+0x118"
   );
-  FAF_LAYOUT_ASSERT(offsetof(global_State, rootudata) == 0x14, "global_State::rootudata must be at +0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(global_State, rootudata) == 0x14, "global_State::rootudata must be at +0x14");
 
   /**
    * The metatable every fresh table starts with - the same array one slot
@@ -245,13 +247,13 @@ namespace
   {
     return static_cast<Table*>(globalState->_defaultmetatypes[LUA_TTABLE].value.p);
   }
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(global_State, _defaultmetatypes) + LUA_TTABLE * sizeof(LuaPlus::TObject) +
         offsetof(LuaPlus::TObject, value) ==
       0x100,
     "default table metatable must live at global_State+0x100"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(global_State, allocationTrackingEnabled) == 0x150,
     "global_State::allocationTrackingEnabled must be at +0x150"
   );
@@ -261,7 +263,7 @@ namespace
   // where each one cites the instruction it was read from. They used to be
   // asserted here as 0x0D/0x14/0x18/0x24, which matched the struct as written
   // rather than the binary.
-  FAF_LAYOUT_ASSERT(sizeof(Node) == 0x14, "Node size must be 0x14 (x86)");
+  SCFA_LAYOUT_ASSERT(sizeof(Node) == 0x14, "Node size must be 0x14 (x86)");
 #endif
 
   [[nodiscard]] constexpr std::uint32_t LuaHashMask(
@@ -404,7 +406,7 @@ static void luaC_checkGC(
       return; // UI_ProcessIdleGC owns this state's pacing
     }
     if (globalState->nblocks >= globalState->GCthreshold && globalState->gcTraversalLockDepth == 0) {
-      faf_lua51_gc_step(state); // Lua 5.1.5 lgc.c: luaC_checkGC()/luaC_step()
+      scfa_lua51_gc_step(state); // Lua 5.1.5 lgc.c: luaC_checkGC()/luaC_step()
     }
     return;
   }
@@ -508,7 +510,7 @@ static void close_state(
   luaM_freearray<TObject>(state, state->stack, static_cast<lu_mem>(state->stacksize));
 
   if (globalState != nullptr) {
-    // x64 port test mode (plan 4.1a), not in the binary: FAF_LUAGC_LOG.
+    // x64 port test mode (plan 4.1a), not in the binary: SCFA_LUAGC_LOG.
     lua::GcEventLogUnregisterState(globalState);
     luaM_freelem<global_State>(&allocatorState, globalState);
   }
@@ -556,7 +558,7 @@ void lua_setglobaluserdata(
 {
   state->l_G->globalUserData = static_cast<moho::Sim*>(globalUserData);
   if (globalUserData != nullptr && moho::lua_IncrementalGC) {
-    faf_lua51_gc_abandon(state->l_G);
+    scfa_lua51_gc_abandon(state->l_G);
   }
 }
 

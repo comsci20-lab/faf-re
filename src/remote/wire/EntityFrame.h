@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -21,7 +23,7 @@
 // the frame it shows and the next one (`ComputeFrameDelta`), so a mistake in applying one
 // update is corrected by the next.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   /**
    * One item of a unit's stats tree (`Stats<StatItem>`, what `UserUnit::GetStat` reads: veterancy,
@@ -182,6 +184,19 @@ namespace faf::remote::wire
      */
     bool farPosition = false;
     std::array<float, 3> farValue{};
+    /**
+     * Issue #529: the sim's beat did not start where the entity stood at its last update: it was moved without a step
+     * of motion (`Entity::Warp`, 0x00679210, advances its coordinates twice, so its last transform is the new spot;
+     * build effects warp their beam ends, and a UEF build drone is warped and then given a speed in the same tick).
+     * Lockstep draws the beat from the sim's last transform, so it never slides across the jump; the client does the
+     * same instead of sliding from the old spot. `jumpStart` is that last position when it is not the current one
+     * (the drone's warp point), sent only with a position in the quantiser's range. Travels with a changed position
+     * only and is not part of the record's state: `operator==`, `ChangedFields` and the hashes leave it out, and a
+     * change without the position reads it as false.
+     */
+    bool jumped = false;
+    bool jumpStarts = false;
+    QuantizedPosition jumpStart{};
     /**
      * Dead reckoning (WP7.5, WP7.8): motion since `anchorBeat` in 2^-velocityFractionBits
      * quantiser steps per beat, and on the vertical axis alone an acceleration in the same
@@ -500,4 +515,4 @@ namespace faf::remote::wire
    */
   [[nodiscard]] bool
   DecodeFrame(BitReader& reader, const SViewFrame* baseline, const SFrameCodec& codec, SViewFrame& out);
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdFafApi.h"
 
 #include <sstream>
@@ -21,7 +23,7 @@
 #include <cstdarg>
 #include <cstdio>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -455,7 +457,7 @@ namespace faf::editor
         // A boundary the zip doesn't hold (practically always the first).
         std::string boundary = "----FafEditorUpload7d3b";
         for (int n = 0; bytes.contains(boundary); ++n) {
-          boundary = "----FafEditorUpload" + std::to_string(n) + "x9q";
+          boundary = "----ScfaEditorUpload" + std::to_string(n) + "x9q";
         }
         for (int attempt = 0; attempt < 2; ++attempt) {
           platform::http::Call call;
@@ -711,4 +713,4 @@ namespace faf::editor
     }
     return {};
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,4 +1,6 @@
-﻿#include "moho/render/d3d/CD3DEffectTechnique.h"
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#include "moho/render/d3d/CD3DEffectTechnique.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -62,7 +64,7 @@ namespace moho
     "ren_TerrainTessellation",
     "Direct3D 12 and Vulkan: split the terrain into fine triangles near the camera and sink them where the ground "
     "texture is darker than its surroundings, so cracks and gaps between rocks get real depth "
-    "(fafengine/effects/terrain_tess.fx). Read when the terrain effect loads: set it at startup "
+    "(scfa/effects/terrain_tess.fx). Read when the terrain effect loads: set it at startup "
     "(/con) or restart for a change to apply. Off by default.",
     &ren_TerrainTessellation
   );
@@ -71,7 +73,7 @@ namespace moho
 
   TConVar<bool> gTConVar_ren_WaterDetail(
     "ren_WaterDetail",
-    "Direct3D 12 and Vulkan, high graphics fidelity: draw the water with fafengine/effects/water_hd.fx (swell along "
+    "Direct3D 12 and Vulkan, high graphics fidelity: draw the water with scfa/effects/water_hd.fx (swell along "
     "the wind, a sun path that widens with distance, sun sparkles, colour by depth, a soft waterline and foam lapping "
     "at the shore) instead of FAF's water. Live. On by default; 0 draws FAF's water.",
     &ren_WaterDetail
@@ -888,8 +890,8 @@ technique EditorMeshFill
     /**
      * Engine addition (ren_TerrainTessellation).
      *
-     * The tessellated terrain techniques, `fafengine/effects/terrain_tess.fx` next to the
-     * executable (data/fafengine in the repository), appended to FAF's `terrain.fx` on Direct3D 12
+     * The tessellated terrain techniques, `scfa/effects/terrain_tess.fx` next to the
+     * executable (data/scfa in the repository), appended to FAF's `terrain.fx` on Direct3D 12
      * and Vulkan, the renderers with hull and domain shaders. Empty on any other renderer or when
      * the file is missing.
      */
@@ -906,9 +908,9 @@ technique EditorMeshFill
         return {};
       }
       fa::string mountedPath{};
-      (void)waitHandleSet->mHandle->FindFile(&mountedPath, "/fafengine/effects/terrain_tess.fx", nullptr);
+      (void)waitHandleSet->mHandle->FindFile(&mountedPath, "/scfa/effects/terrain_tess.fx", nullptr);
       if (mountedPath.empty()) {
-        gpg::Logf("terrain: /fafengine/effects/terrain_tess.fx not found; no terrain tessellation");
+        gpg::Logf("terrain: /scfa/effects/terrain_tess.fx not found; no terrain tessellation");
         return {};
       }
       return DISK_MemoryMapFile(mountedPath.c_str());
@@ -917,8 +919,8 @@ technique EditorMeshFill
     /**
      * Engine addition (ren_WaterDetail).
      *
-     * The detailed water technique, `fafengine/effects/water_hd.fx` next to the executable
-     * (data/fafengine in the repository), appended to FAF's `water2.fx` on Direct3D 12 and Vulkan.
+     * The detailed water technique, `scfa/effects/water_hd.fx` next to the executable
+     * (data/scfa in the repository), appended to FAF's `water2.fx` on Direct3D 12 and Vulkan.
      * Empty on any other renderer or when the file is missing.
      */
     [[nodiscard]] gpg::MemBuffer<const char> WaterDetailSource(
@@ -934,9 +936,9 @@ technique EditorMeshFill
         return {};
       }
       fa::string mountedPath{};
-      (void)waitHandleSet->mHandle->FindFile(&mountedPath, "/fafengine/effects/water_hd.fx", nullptr);
+      (void)waitHandleSet->mHandle->FindFile(&mountedPath, "/scfa/effects/water_hd.fx", nullptr);
       if (mountedPath.empty()) {
-        gpg::Logf("water: /fafengine/effects/water_hd.fx not found; no detailed water");
+        gpg::Logf("water: /scfa/effects/water_hd.fx not found; no detailed water");
         return {};
       }
       return DISK_MemoryMapFile(mountedPath.c_str());
@@ -1395,7 +1397,7 @@ technique EditorMeshFill
       // Engine addition (TerrainWaterLevelPatch.h): terrain.fx computes the tint under the water per pixel on a map
       // with water bodies. It is the first patch of the chain (the shadow filter and the light patch continue from its
       // text, which keeps all their anchors), independent of both; the cache name carries a tag.
-      // FAF_NO_RENDER_ADDITIONS=1 leaves the effect alone.
+      // SCFA_NO_RENDER_ADDITIONS=1 leaves the effect alone.
       std::string terrainLevelVariant;
       // Engine addition (ren_PropsGgx, PropsMaterialPatch.h, #512): mesh.fx's NormalMappedPS (props, trees) takes the
       // sun's GGX lobe. Also the first patch of its chain (the light patch continues from its text); a tag of its own.
@@ -1546,8 +1548,8 @@ technique EditorMeshFill
       // techniques and the soft-particle pixel shaders on the Direct3D 10 dialect backends, while the soft particles or
       // the large-particle quality are on (particlelowres::PatchWanted; the live switch builds it again when that
       // changes). With both off, with a viewport too small for the low-resolution path, with /noparticlelowres or
-      // FAF_NO_RENDER_ADDITIONS=1 the effect is the file's own; if the patched effect does not build, the original does
-      // (below).
+      // SCFA_NO_RENDER_ADDITIONS=1 the effect is the file's own; if the patched effect does not build, the original
+      // does (below).
       bool patchedParticles = false;
       const gpg::MemBuffer<char> unpatchedBuffer = mergedBuffer;
       if (

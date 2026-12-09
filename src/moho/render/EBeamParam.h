@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -40,5 +42,5 @@ namespace moho
     BEAM_LASTPARAM = 21,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EBeamParam) == 0x4, "EBeamParam size must be 4 bytes");
+  SCFA_LAYOUT_ASSERT(sizeof(EBeamParam) == 0x4, "EBeamParam size must be 4 bytes");
 } // namespace moho

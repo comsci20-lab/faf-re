@@ -1,6 +1,6 @@
 """Build the lookup tables the sampling profiler needs, from the repo's own indexes.
 
-Writes into <out_dir> (default: %TEMP%/faf_perf):
+Writes into <out_dir> (default: %TEMP%/scfa_perf):
   symmap.json     sorted [start_ea, end_ea, token, anchor_symbol, anchor_location] per IDA function
   symnames.json   same order: [token, best_name, location] (anchor symbol, else a meaningful IDA name)
   callsites.txt   every `call` line of the disassembly export (exact return addresses for stack walks)
@@ -21,7 +21,7 @@ SOURCE_INDEX = REPO / "decomp" / "recovery" / "_source_index.sqlite"
 
 
 def main():
-    out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get("TEMP", "."), "faf_perf"))
+    out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get("TEMP", "."), "scfa_perf"))
     out.mkdir(parents=True, exist_ok=True)
 
     cg = sqlite3.connect(str(CALLGRAPH))

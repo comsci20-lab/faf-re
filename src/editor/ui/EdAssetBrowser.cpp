@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdAssetBrowser.h"
 
 #include "editor/doc/EdMapFile.h"
@@ -22,7 +24,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -335,7 +337,7 @@ namespace faf::editor
             ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)
           ) {
             const std::size_t index = found[static_cast<std::size_t>(row)];
-            ImGui::SetDragDropPayload("FAF_ASSET", &index, sizeof(index));
+            ImGui::SetDragDropPayload("SCFA_ASSET", &index, sizeof(index));
             ImGui::TextUnformatted(e.name.c_str());
             ImGui::TextDisabled("Let go over the map to place it");
             mDragging = true;
@@ -426,7 +428,7 @@ namespace faf::editor
             ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)
           ) {
             const std::size_t index = found[at];
-            ImGui::SetDragDropPayload("FAF_ASSET", &index, sizeof(index));
+            ImGui::SetDragDropPayload("SCFA_ASSET", &index, sizeof(index));
             ImGui::TextUnformatted(e.name.c_str());
             ImGui::TextDisabled("Let go over the map to place it");
             mDragging = true;
@@ -465,4 +467,4 @@ namespace faf::editor
       mDropAsked = true;
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

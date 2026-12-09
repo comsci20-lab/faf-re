@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/d3d/ShaderVar.h"
 
 #include <cstddef>
@@ -7,7 +9,7 @@
 #include "gpg/gal/Effect.hpp"
 #include "gpg/gal/EffectVariable.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/TextureD3D9.hpp"
 #endif
 #include "moho/misc/ID3DDeviceResources.h"

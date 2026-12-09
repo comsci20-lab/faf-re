@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -145,50 +148,63 @@ namespace moho
     static gpg::RType* StaticGetClass();
 
   public:
+    SCFA_PACKED_PLACE(gpg::fastvector_n<float, 26> mParams);                      // +0x48
+    SCFA_PACKED_PLACE(gpg::fastvector_n<CParticleTexture*, 2> mParticleTextures); // +0xC0
+    SCFA_PACKED_PLACE(gpg::fastvector_n<fa::string, 2> mStrings);                 // +0xD8
+    SCFA_PACKED_PLACE(SEntAttachInfo mEntityInfo);                                // +0x120
+    SCFA_PACKED_PLACE(std::uint8_t mNewAttachment);                               // +0x14C
+    SCFA_PACKED_PLACE(std::uint8_t mPad14D[0x03]);                                // +0x14D
+    SCFA_PACKED_PLACE(VMatrix4 mMatrix);                                          // +0x150
     std::uint32_t mUnknown44;                                  // +0x44
-    gpg::fastvector_n<float, 26> mParams;                      // +0x48
-    gpg::fastvector_n<CParticleTexture*, 2> mParticleTextures; // +0xC0
-    gpg::fastvector_n<fa::string, 2> mStrings;                 // +0xD8
-    SEntAttachInfo mEntityInfo;                                // +0x120
-    std::uint8_t mNewAttachment;                               // +0x14C
-    std::uint8_t mPad14D[0x03];                                // +0x14D
-    VMatrix4 mMatrix;                                          // +0x150
+    SCFA_RETAIL_PLACE(gpg::fastvector_n<float, 26> mParams);   // +0x48
+    SCFA_RETAIL_PLACE(gpg::fastvector_n<CParticleTexture*, 2> mParticleTextures); // +0xC0
+    SCFA_RETAIL_PLACE(gpg::fastvector_n<fa::string, 2> mStrings);                 // +0xD8
+    SCFA_RETAIL_PLACE(SEntAttachInfo mEntityInfo);                                // +0x120
+    SCFA_RETAIL_PLACE(std::uint8_t mNewAttachment);                               // +0x14C
+    SCFA_RETAIL_PLACE(std::uint8_t mPad14D[0x03]);                                // +0x14D
+    SCFA_RETAIL_PLACE(VMatrix4 mMatrix);                                          // +0x150
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mUnknown44) == 0x44, "CEffectImpl::mUnknown44 offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams) == 0x48, "CEffectImpl::mParams offset must be 0x48");
-  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl::mParams) == 0x78, "CEffectImpl::mParams size must be 0x78");
-  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl::mParticleTextures) == 0x18, "CEffectImpl::mParticleTextures size must be 0x18");
-  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl::mStrings) == 0x48, "CEffectImpl::mStrings size must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams.start_) == 0x48, "CEffectImpl::mParams.start_ offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams.end_) == 0x4C, "CEffectImpl::mParams.end_ offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectImpl, mUnknown44) == 0x44, "CEffectImpl::mUnknown44 offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams) == 0x48, "CEffectImpl::mParams offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(sizeof(CEffectImpl::mParams) == 0x78, "CEffectImpl::mParams size must be 0x78");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(CEffectImpl::mParticleTextures) == 0x18,
+    "CEffectImpl::mParticleTextures size must be 0x18"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(CEffectImpl::mStrings) == 0x48, "CEffectImpl::mStrings size must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams.start_) == 0x48, "CEffectImpl::mParams.start_ offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectImpl, mParams.end_) == 0x4C, "CEffectImpl::mParams.end_ offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParams.capacity_) == 0x50,
     "CEffectImpl::mParams.capacity_ offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParams.originalVec_) == 0x54,
     "CEffectImpl::mParams.originalVec_ offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParams.inlineVec_) == 0x58,
     "CEffectImpl::mParams.inlineVec_ offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParticleTextures) == 0xC0,
     "CEffectImpl::mParticleTextures offset must be 0xC0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mParticleTextures.inlineVec_) == 0xD0,
     "CEffectImpl::mParticleTextures.inlineVec_ offset must be 0xD0"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mStrings) == 0xD8, "CEffectImpl::mStrings offset must be 0xD8");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectImpl, mStrings) == 0xD8, "CEffectImpl::mStrings offset must be 0xD8");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEffectImpl, mStrings.inlineVec_) == 0xE8,
     "CEffectImpl::mStrings.inlineVec_ offset must be 0xE8"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mEntityInfo) == 0x120, "CEffectImpl::mEntityInfo offset must be 0x120");
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mNewAttachment) == 0x14C, "CEffectImpl::mNewAttachment offset must be 0x14C");
-  FAF_LAYOUT_ASSERT(offsetof(CEffectImpl, mMatrix) == 0x150, "CEffectImpl::mMatrix offset must be 0x150");
-  FAF_LAYOUT_ASSERT(sizeof(CEffectImpl) == 0x190, "CEffectImpl size must be 0x190");
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectImpl, mEntityInfo) == 0x120, "CEffectImpl::mEntityInfo offset must be 0x120");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CEffectImpl, mNewAttachment) == 0x14C,
+    "CEffectImpl::mNewAttachment offset must be 0x14C"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CEffectImpl, mMatrix) == 0x150, "CEffectImpl::mMatrix offset must be 0x150");
+  SCFA_LAYOUT_ASSERT(sizeof(CEffectImpl) == 0x190, "CEffectImpl size must be 0x190");
 } // namespace moho

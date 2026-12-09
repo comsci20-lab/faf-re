@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The panels' lists fill what their panel has left (src/editor/ui/EdLayout.h FillHeightFor): the room less what
 // follows, never under the minimum.
 
@@ -5,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::FillHeightFor;
+using scfa::editor::FillHeightFor;
 
 namespace
 {

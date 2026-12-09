@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/RangeRenderer.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -73,6 +76,12 @@ namespace
   bool sRingTemplateHeightsKnown = false;
 
   /**
+   * Engine addition (`ren_GpuRanges`): how many ring templates `RangeRenderer::Init` has written
+   * (`RangeRenderer::TemplateGeneration`).
+   */
+  std::atomic<std::uint64_t> sRangeTemplateGeneration{0U};
+
+  /**
    * Address: 0x007EC320 (FUN_007EC320, func_GetRangeEffect)
    *
    * What it does:
@@ -94,8 +103,8 @@ namespace
     RangeExtractionPayloadVector* edgePayloads;
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(RangeRingGeometryBuildState) == 0x10, "RangeRingGeometryBuildState size must be 0x10");
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(RangeRingGeometryBuildState) == 0x10, "RangeRingGeometryBuildState size must be 0x10");
 #endif
 
   /**
@@ -2208,6 +2217,12 @@ namespace moho
 
       mGeometry.mIndexBuffer->Unlock();
     }
+    sRangeTemplateGeneration.fetch_add(1U, std::memory_order_release); // engine addition, see TemplateGeneration
+  }
+
+  std::uint64_t RangeRenderer::TemplateGeneration() noexcept
+  {
+    return sRangeTemplateGeneration.load(std::memory_order_acquire);
   }
 
   /**

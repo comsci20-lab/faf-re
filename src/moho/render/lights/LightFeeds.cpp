@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/WldSessionInfo.h"
+#include "platform/EnvNames.h"
 #include "moho/render/DynamicLights.h"
 #include "moho/render/lights/LightFeeds.h"
 #include "moho/render/RenderFeatures.h"
@@ -273,10 +276,10 @@ namespace moho::lights
 
     if (ren_DynLightsLog > 0 && ++gLogCounter >= ren_DynLightsLog) {
       gLogCounter = 0;
-      // FAF_DYNLIGHT_DUMP=1 (diagnostics): one line per light of the frame, for tools that group the lights by place
+      // SCFA_DYNLIGHT_DUMP=1 (diagnostics): one line per light of the frame, for tools that group the lights by place
       // (tests/featab)
       static const bool dumpAll = [] {
-        const char* const value = std::getenv("FAF_DYNLIGHT_DUMP");
+        const char* const value = std::getenv(SCFA_ENV("DYNLIGHT_DUMP"));
         return value != nullptr && value[0] != '\0' && value[0] != '0';
       }();
       if (dumpAll) {

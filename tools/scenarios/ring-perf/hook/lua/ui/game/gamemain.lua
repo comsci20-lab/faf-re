@@ -1,5 +1,5 @@
 -- UI half of the range-ring render cost test (tools/scenarios/1p-ringperf-main.yaml). Run with
--- FAF_GPU_PROFILE=<frames> in the environment, so the log carries each render pass's CPU and GPU
+-- SCFA_GPU_PROFILE=<frames> in the environment, so the log carries each render pass's CPU and GPU
 -- time. Turns the Build Range overlay on, points the camera at the 2000 engineers and holds six
 -- phases, each logged as "RINGPERF phase <name>": no, half and all of them selected (with the
 -- selected-unit rings on), each with range_StencilFlush 1 and 0.

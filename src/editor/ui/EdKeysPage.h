@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 
 #include "editor/ui/EdKeymap.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdCommands;
 
@@ -24,4 +26,4 @@ namespace faf::editor
    * all does every row. True when keys changed this frame (the caller writes keys.ini).
    */
   bool DrawKeysPage(EdCommands& commands, const EdKeyDefaults& defaults);
-} // namespace faf::editor
+} // namespace scfa::editor

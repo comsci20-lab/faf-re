@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (macOS milestone, #269): platform/posix/SystemPosix.h on Linux and on macOS.
 
 #include "platform/posix/SystemPosix.h"
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 
 #include <algorithm>
 #include <climits>
@@ -18,13 +20,13 @@
 #include <sched.h>
 #include <unistd.h>
 
-#if FAFRE_PLATFORM_LINUX // /proc, malloc_usable_size, sched_*affinity, gettid, prctl
+#if SCFA_PLATFORM_LINUX // /proc, malloc_usable_size, sched_*affinity, gettid, prctl
 #include <malloc.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 
 extern "C" char __executable_start; // the GNU linkers' symbol for the image's first byte
-#elif FAFRE_PLATFORM_MACOS          // Mach, the dyld and malloc zone APIs, getmntinfo, kqueue
+#elif SCFA_PLATFORM_MACOS           // Mach, the dyld and malloc zone APIs, getmntinfo, kqueue
 #include <crt_externs.h>
 #include <sys/event.h>
 #include <mach-o/dyld.h>
@@ -39,7 +41,7 @@ extern "C" char __executable_start; // the GNU linkers' symbol for the image's f
 
 namespace platform::posix
 {
-#if FAFRE_PLATFORM_LINUX // the /proc file system and the Linux scheduler calls
+#if SCFA_PLATFORM_LINUX // the /proc file system and the Linux scheduler calls
   namespace
   {
     /// A CPU list file ("0-3,8-11") as a mask.
@@ -162,8 +164,13 @@ namespace platform::posix
   std::uint64_t OnlineCpuMask() noexcept
   {
     // Every online CPU, as Windows reports it, so a process given fewer can tell. A process cannot run outside
-    // its set, so that set is what remains when the file can't be read.
-    return ReadCpuListFile("/sys/devices/system/cpu/online") | ProcessMask();
+    // its set, so that set is what remains when the file can't be read. The file is read at the first call only:
+    // the sim's worker pool asks for the masks at every dispatch (SimWorkerPool.cpp, ClampWorkerCount), and each
+    // call opened and parsed it. A CPU that goes offline or comes online later is not seen; the pool counts the
+    // process's set alone, and this mask's readers look at it as the process starts (LockAssignedProcessCpus, and
+    // FAF's init_faf.lua through Lua's GetProcessAffinityMask).
+    static const std::uint64_t online = ReadCpuListFile("/sys/devices/system/cpu/online");
+    return online | ProcessMask();
   }
 
   bool SetProcessCpuMask(
@@ -324,7 +331,7 @@ namespace platform::posix
       ::_exit(0); // the parent ended before the signal was armed
     }
   }
-#elif FAFRE_PLATFORM_MACOS // Mach threads and VM regions, dyld, the malloc zone, BSD mount table
+#elif SCFA_PLATFORM_MACOS // Mach threads and VM regions, dyld, the malloc zone, BSD mount table
   namespace
   {
     /// A mask of the first `count` CPUs.
@@ -549,4 +556,4 @@ namespace platform::posix
 #endif
 } // namespace platform::posix
 
-#endif // FAFRE_PLATFORM_POSIX
+#endif // SCFA_PLATFORM_POSIX

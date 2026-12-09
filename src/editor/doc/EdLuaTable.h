@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Lua table literals read as data, never run (FAF Studio's generated tables, blueprints): `Name = { key = value,
@@ -10,10 +12,10 @@
 #include <expected>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The top-level assignments of `text` as an object (name -> value) in `out`; the error otherwise. */
   [[nodiscard]] std::expected<void, std::string> ParseLuaAssignments(const std::string& text, JsonTree& out);
   /** One value (`{ ... }`, a string, a number ...) at the start of `text`. */
   [[nodiscard]] std::expected<JsonTree, std::string> ParseLuaValue(const std::string& text);
-} // namespace faf::editor
+} // namespace scfa::editor

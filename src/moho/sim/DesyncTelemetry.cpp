@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/DesyncTelemetry.h"
 
 #include <algorithm>
@@ -16,7 +18,7 @@
 #include <thread>
 #include <vector>
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
 #include <winhttp.h>
 #else
@@ -39,7 +41,7 @@ namespace moho
 {
   namespace
   {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     constexpr const char kDefaultScheme[] = "https://";
 #else
     constexpr const char kDefaultScheme[] = "http://"; // no TLS library in the Linux build
@@ -62,7 +64,7 @@ namespace moho
 
   TConVar<fa::string> gTConVar_telemetry_Endpoint(
     "telemetry_Endpoint",
-    "OpenTelemetry collector base URL for telemetry_Enabled (/v1/logs is appended); default the faf-re desync server.",
+    "OpenTelemetry collector base URL for telemetry_Enabled (/v1/logs is appended); default the scfa-re desync server.",
     &telemetry_Endpoint
   );
 
@@ -80,7 +82,7 @@ namespace moho
 
   TConVar<fa::string> gTConVar_telemetry_DumpEndpoint(
     "telemetry_DumpEndpoint",
-    "URL the desync dump is POSTed to as .tar.gz; default the faf-re desync server. "
+    "URL the desync dump is POSTed to as .tar.gz; default the scfa-re desync server. "
     "The dump holds player names and the sync log. Empty uploads nothing.",
     &telemetry_DumpEndpoint
   );
@@ -98,9 +100,11 @@ namespace moho
     /// An outbox body that is a file to upload, not a JSON record (those start with `{`).
     constexpr const char kFilePrefix[] = "file:";
     constexpr std::size_t kMaxOutboxRecords = 32;
-    /// One outbox per process (`faf_telemetry_outbox_<pid>.txt`), so two games logging to one
+    /// One outbox per process (`scfa_telemetry_outbox_<pid>.txt`), so two games logging to one
     /// folder don't overwrite each other's; a starting sender takes over every other one there.
-    constexpr const char kOutboxPrefix[] = "faf_telemetry_outbox_";
+    constexpr const char kOutboxPrefix[] = "scfa_telemetry_outbox_";
+    /// What a build before 2026-12-08 named its outbox: still read, so no record is lost across the update.
+    constexpr const char kOldOutboxPrefix[] = "faf_telemetry_outbox_";
 
     struct SOutboxEntry
     {
@@ -170,7 +174,7 @@ namespace moho
       int mTimeoutMs = kTimeoutMs;
     };
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     /// WinHTTP, loaded at the first post: the import table stays as it is, so the headless exe's
     /// allowed-DLL check (cmake/HeadlessImports.cmake) still holds.
     struct SWinHttp
@@ -405,7 +409,10 @@ namespace moho
       std::error_code error;
       for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
         const std::string name = it->path().filename().string();
-        if (name.compare(0, sizeof(kOutboxPrefix) - 1u, kOutboxPrefix) == 0) {
+        if (
+          name.compare(0, sizeof(kOutboxPrefix) - 1u, kOutboxPrefix) == 0 ||
+          name.compare(0, sizeof(kOldOutboxPrefix) - 1u, kOldOutboxPrefix) == 0
+        ) {
           files.push_back(it->path());
         }
       }
@@ -419,12 +426,15 @@ namespace moho
       const unsigned long self
     )
     {
-      const unsigned long pid =
-        std::strtoul(file.filename().string().c_str() + sizeof(kOutboxPrefix) - 1u, nullptr, 10);
+      const std::string name = file.filename().string();
+      const std::size_t prefix = name.compare(0, sizeof(kOldOutboxPrefix) - 1u, kOldOutboxPrefix) == 0
+        ? sizeof(kOldOutboxPrefix) - 1u
+        : sizeof(kOutboxPrefix) - 1u;
+      const unsigned long pid = std::strtoul(name.c_str() + prefix, nullptr, 10);
       if (pid == 0u || pid == self) {
         return false;
       }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       const HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
       if (process == nullptr) {
         return false;
@@ -449,7 +459,7 @@ namespace moho
       const std::string arch = gpg::diag::BuildArch();
       resource.Add("host.arch", std::string(arch == "x86" ? "x86" : "amd64"));
       resource.Add("faf.arch", arch);
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       resource.Add("os.type", std::string("windows"));
 #else
       resource.Add("os.type", std::string("linux"));
@@ -521,7 +531,7 @@ namespace moho
 
       void Run()
       {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
         const unsigned long pid = ::GetCurrentProcessId();
 #else
         const unsigned long pid = static_cast<unsigned long>(::getpid());

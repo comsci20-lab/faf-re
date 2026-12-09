@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 
 #include "gpg/core/reflection/Reflection.h"
@@ -58,36 +61,39 @@ namespace moho
      */
     explicit CProjectileAttributes(RProjectileBlueprint* blueprint) noexcept;
 
-    RProjectileBlueprint* mBlueprint; // +0x00
+    SCFA_PACKED_PLACE(RProjectileBlueprint* mBlueprint); // +0x00
+    SCFA_PACKED_PLACE(float mDetonateAboveHeight);       // +0x0C
+    SCFA_PACKED_PLACE(float mDetonateBelowHeight);       // +0x10
+    SCFA_RETAIL_PLACE(RProjectileBlueprint* mBlueprint); // +0x00
     float mMaxZigZag;                 // +0x04
     float mZigZagFrequency;           // +0x08
-    float mDetonateAboveHeight;       // +0x0C
-    float mDetonateBelowHeight;       // +0x10
+    SCFA_RETAIL_PLACE(float mDetonateAboveHeight); // +0x0C
+    SCFA_RETAIL_PLACE(float mDetonateBelowHeight); // +0x10
 
     static gpg::RType* sType;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mBlueprint) == 0x00,
     "CProjectileAttributes::mBlueprint offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mMaxZigZag) == 0x04,
     "CProjectileAttributes::mMaxZigZag offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mZigZagFrequency) == 0x08,
     "CProjectileAttributes::mZigZagFrequency offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mDetonateAboveHeight) == 0x0C,
     "CProjectileAttributes::mDetonateAboveHeight offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CProjectileAttributes, mDetonateBelowHeight) == 0x10,
     "CProjectileAttributes::mDetonateBelowHeight offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CProjectileAttributes) == 0x14, "CProjectileAttributes size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(CProjectileAttributes) == 0x14, "CProjectileAttributes size must be 0x14");
 
   class CProjectileAttributesTypeInfo final : public gpg::RType
   {
@@ -116,7 +122,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CProjectileAttributesTypeInfo) == 0x64, "CProjectileAttributesTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CProjectileAttributesTypeInfo) == 0x64, "CProjectileAttributesTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD6390 (FUN_00BD6390, register_CProjectileAttributesTypeInfo)

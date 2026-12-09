@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/misc/StartupHelpers.h"
+#include "platform/EnvNames.h"
 #include "moho/lua/CScrLuaInitForm.h"
 
 #include "legacy/containers/AutoPtr.h"
@@ -41,8 +44,10 @@
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
-#include "moho/misc/FafLuaOverrides.h"
+#include "moho/misc/GameFilesUpdate.h"
+#include "moho/misc/ScfaLuaOverrides.h"
 #include "moho/misc/FileWaitHandleSet.h"
+#include "moho/misc/CDiskWatch.h"
 #include "moho/sim/CVFSImpl.h"
 #include "moho/misc/XFileError.h"
 #include "moho/misc/LaunchInfoBase.h"
@@ -64,6 +69,7 @@ namespace
   /// Engine addition: the mount table the file system was last built from (DISK_MountDirectoryNow builds
   /// it again with more), and the file systems it replaced, kept for threads still reading through them.
   fa::vector<moho::SVFSMountPoint> gMountedPoints;
+  std::size_t gStartupMountCount = 0; // gMountedPoints from the data-path script; the rest came later
   std::vector<moho::CVirtualFileSystem*> gRetiredFileSystems;
   bool gMountTableKnown = false;
   std::filesystem::path gDataPathScriptFile;
@@ -721,8 +727,8 @@ namespace
   /**
    * FAF addition, not in the shipped binary: the engine's own Lua.
    *
-   * `fafengine` next to the executable (data/fafengine in the repository) is
-   * mounted at /fafengine and registered as a hook directory, so each script
+   * `scfa` next to the executable (data/scfa in the repository) is
+   * mounted at /scfa and registered as a hook directory, so each script
    * in it is appended to the gamedata script of the same path - today
    * lua/options/options.lua, which adds the Graphics API option. The engine
    * does this itself rather than through the init file because the init
@@ -741,7 +747,7 @@ namespace
 
   /**
    * Engine addition: builds the file system over `mountPoints` and puts in the FAF UI Lua that
-   * faf-re ships (faf-re-lua.nx2 next to the executable, moho/misc/FafLuaOverrides.h).
+   * scfa-re ships (scfa-lua.nx2 next to the executable, moho/misc/ScfaLuaOverrides.h).
    */
   [[nodiscard]] moho::CVirtualFileSystem* CreateEngineFileSystem(
     const fa::vector<moho::SVFSMountPoint>& mountPoints,
@@ -751,28 +757,31 @@ namespace
     // VFS_Create makes a CVFSImpl (0x00467F90).
     auto* const vfs = static_cast<moho::CVFSImpl*>(moho::VFS_Create(mountPoints, launchDirectory));
     if (const std::filesystem::path executableDirectory = EngineExecutableDirectory(); !executableDirectory.empty()) {
-      moho::FAFLUA_Apply(*vfs, executableDirectory);
+      moho::SCFALUA_Apply(*vfs, executableDirectory);
     }
     return vfs;
   }
 
   void AppendEngineHookFolder(
-    fa::vector<moho::SVFSMountPoint>& mountPoints
+    fa::vector<moho::SVFSMountPoint>& mountPoints,
+    const bool registerHook
   )
   {
     const std::filesystem::path executableDirectory = EngineExecutableDirectory();
     if (executableDirectory.empty()) {
       return;
     }
-    const std::filesystem::path folder = executableDirectory / L"fafengine";
+    const std::filesystem::path folder = executableDirectory / L"scfa";
     std::error_code error;
     if (!std::filesystem::is_directory(folder, error)) {
       return;
     }
     const fa::string folderUtf8 = gpg::STR_WideToUtf8(folder.wstring().c_str());
-    mountPoints.push_back(moho::SVFSMountPoint(folderUtf8.c_str(), "/fafengine"));
-    moho::SCR_AddHookDirectory("/fafengine");
-    gpg::Logf("engine hooks: %s mounted at /fafengine", folderUtf8.c_str());
+    mountPoints.push_back(moho::SVFSMountPoint(folderUtf8.c_str(), "/scfa"));
+    if (registerHook) {
+      moho::SCR_AddHookDirectory("/scfa");
+      gpg::Logf("engine hooks: %s mounted at /scfa", folderUtf8.c_str());
+    }
   }
 
   /**
@@ -1182,18 +1191,101 @@ namespace
     }
   }
 
+  /**
+   * Runs the data-path script (init_faf.lua and the like) on a Lua state of its own and collects what it defines:
+   * the allowed protocols and the mount table, with the engine's own hook folder appended. False when the script
+   * fails. DISK_SetupDataAndSearchPaths at start-up and DISK_RemountGameData (the launcher's game-file update
+   * without a restart) both build the file system from it. `registerHooks`: the script's hook folders and the
+   * engine's are registered (SCR_AddHookDirectory appends, so only once, at start-up; the same script names the same
+   * folders again).
+   */
+  [[nodiscard]] bool RunDataPathScript(
+    const std::filesystem::path& absoluteLaunchDirectory,
+    const std::filesystem::path& absoluteScriptPath,
+    std::vector<std::wstring>& allowedProtocols,
+    fa::vector<moho::SVFSMountPoint>& mountPoints,
+    const bool registerHooks
+  )
+  {
+    // The binary builds its own state for this on the stack, initialises it, and
+    // destroys it before returning - 0x00459ED4 takes the address of a local and
+    // calls Init on it, and both exits at 0x0045A074 and 0x0045A12F destroy it.
+    // Reaching for the UI manager's state instead was wrong twice over: nothing
+    // has created it this early in startup, so it came back null and none of the
+    // script's globals were ever read.
+    LuaPlus::LuaState localStartupState{LuaPlus::LuaState::LIB_OSIO};
+    lua::NameLuaVm(localStartupState.m_state, "Startup"); // diagnostics label only
+    LuaPlus::LuaState* const startupState = &localStartupState;
+    if (startupState->m_state == nullptr) {
+      return false;
+    }
+
+    {
+      patch_InitLuaState(startupState, LuaPlus::LuaState::LIB_OSIO);
+
+      // Expose the "unsafe" bindings - the ones that reach the filesystem and
+      // the shell - to this state before the script runs. The binary walks the
+      // set inline at 0x00459EF0-0x00459F16, calling each form's Run and
+      // stamping mRegistered on the way, which is what RunInits does.
+      //
+      // init_faf.lua calls SHGetFolderPath at line 602 to find the shader cache;
+      // without this walk that global is nil, the script dies there, and the
+      // mount table it had not yet built stayed empty - so the VFS came up with
+      // nothing in it and the FX store found no /effects/*.fx.
+      UnsafeLuaInitSet().RunInits(startupState);
+
+      // Publish the two globals the data-path script reads. Both are set on the
+      // globals table straight after patch_InitLuaState and before the script
+      // runs: "LaunchDir" at 0x00459F4C and "InitFileDir" at 0x00459FD4, each
+      // going through GetGlobals().SetString. The value in both cases is a path
+      // rendered to a string - the launch directory for the first, and the
+      // directory holding the script for the second, which 0x00459F93 takes with
+      // a branch_path off the resolved script path.
+      //
+      // Without them SupComDataPath.lua's `dofile(InitFileDir .. '\\init_faf.lua')`
+      // concatenated a nil and the script never ran.
+      const std::string launchDirectoryText = absoluteLaunchDirectory.string();
+      const std::string initFileDirectoryText = absoluteScriptPath.parent_path().string();
+      LuaPlus::LuaObject startupGlobals = startupState->GetGlobals();
+      startupGlobals.SetString("LaunchDir", launchDirectoryText.c_str());
+      startupGlobals.SetString("InitFileDir", initFileDirectoryText.c_str());
+
+      // Run the data-path script before reading anything out of it. Without this
+      // its globals were never defined, so the protocol list below came back
+      // empty too and the mount table was never there to read.
+      //
+      // The environment argument is null: 0x00459E39 zeroes EBP and 0x0045A047
+      // pushes it as `env`, so the script runs against the globals rather than a
+      // private fenv - which is exactly why the three collectors below can read
+      // what it defined. Passing a default-constructed LuaObject instead made
+      // SCR_LuaDoFile take the `if (env)` branch and PushStack threw
+      // LuaAssertion("state->m_rootState == m_state") on the unbound object.
+      const fa::string scriptPathUtf8(absoluteScriptPath.string().c_str());
+      if (!moho::SCR_LuaDoFile(startupState, scriptPathUtf8.c_str(), nullptr)) {
+        return false;
+      }
+
+      allowedProtocols = CollectAllowedProtocolsFromLua(startupState);
+      mountPoints = CollectMountPointsFromLua(startupState);
+      if (registerHooks) {
+        ApplyHookDirectoriesFromLua(startupState);
+      }
+      AppendEngineHookFolder(mountPoints, registerHooks);
+    }
+    return true;
+  }
 } // namespace
 
 namespace moho
 {
   /// See the declaration (#247): one lock for every thread that touches the preferences state.
-  /// FAF_PREFS_NOLOCK=1 (test only, tests/prefs) gives each thread a lock of its own, so the
+  /// SCFA_PREFS_NOLOCK=1 (test only, tests/prefs) gives each thread a lock of its own, so the
   /// threads no longer exclude each other and the race the lock prevents comes back.
   std::recursive_mutex& USER_PreferencesLock()
   {
     static const bool sPerThread = [] {
       char value[4] = {};
-      return ::GetEnvironmentVariableA("FAF_PREFS_NOLOCK", value, sizeof(value)) == 1u && value[0] == '1';
+      return ::GetEnvironmentVariableA(SCFA_ENV("PREFS_NOLOCK"), value, sizeof(value)) == 1u && value[0] == '1';
     }();
     if (sPerThread) {
       thread_local std::recursive_mutex tLock;
@@ -1663,7 +1755,7 @@ namespace moho
     return &mState;
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(CUserPrefs) == 0x84, "CUserPrefs size must be 0x84");
+  SCFA_LAYOUT_ASSERT(sizeof(CUserPrefs) == 0x84, "CUserPrefs size must be 0x84");
 } // namespace moho
 
 // Engine addition (dedicated-server plan WPL.4): set by the client before main
@@ -2082,6 +2174,20 @@ namespace
     return args;
   }
 
+#if defined(SCFA_EXTERNAL_LAUNCH_LINK) && SCFA_EXTERNAL_LAUNCH_LINK
+  constexpr bool kExternalLaunchLink = true;
+#else
+  constexpr bool kExternalLaunchLink = false;
+#endif
+
+  /** The switch that links the game to a launcher process; answered only by the in-game launcher's match. */
+  bool IsLauncherLinkOption(
+    const gpg::StrArg option
+  )
+  {
+    return gpg::STR_CompareNoCase(option, "/gpgnet") == 0;
+  }
+
   /** CFG_GetArgOption's search in the launcher match's switches: the same matching as on the command line. */
   bool FindLaunchArgOption(
     const gpg::StrArg option,
@@ -2131,6 +2237,11 @@ bool moho::CFG_HasLaunchArgs()
   return !LaunchArgs().empty();
 }
 
+bool moho::CFG_AcceptsExternalLaunchLink()
+{
+  return kExternalLaunchLink;
+}
+
 bool moho::CFG_GetArgOption(
   const gpg::StrArg option,
   const std::uint32_t requiredArgCount,
@@ -2145,6 +2256,13 @@ bool moho::CFG_GetArgOption(
   // first. Empty otherwise, so the loop below is the whole search, as in the binary.
   if (FindLaunchArgOption(option, requiredArgCount, outArgs)) {
     return true;
+  }
+
+  // Engine addition: the game is started only from inside itself. The link to a launcher process comes from the
+  // in-game launcher's match switches above, never from the real command line, so no outside program can start it
+  // and drive its lobby. Test builds (build.ps1 -Name) keep the command-line link for the multiplayer test rigs.
+  if (!kExternalLaunchLink && IsLauncherLinkOption(option)) {
+    return false;
   }
 
   for (int index = 1; index < __argc; ++index) {
@@ -2396,10 +2514,13 @@ namespace
     std::uint32_t mOffset = 0;         // +0x20
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mToken) == 0x00, "PathComponentCursor::mToken offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mPath) == 0x1C, "PathComponentCursor::mPath offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mOffset) == 0x20, "PathComponentCursor::mOffset offset must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(PathComponentCursor) == 0x24, "PathComponentCursor size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(PathComponentCursor, mToken) == 0x00, "PathComponentCursor::mToken offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(PathComponentCursor, mPath) == 0x1C, "PathComponentCursor::mPath offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(PathComponentCursor, mOffset) == 0x20,
+    "PathComponentCursor::mOffset offset must be 0x20"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(PathComponentCursor) == 0x24, "PathComponentCursor size must be 0x24");
 
   [[nodiscard]] bool IsSlashToken(
     const char ch
@@ -3324,7 +3445,7 @@ fa::string moho::FILE_Dir(
   if (filename == nullptr || filename[0] == '\0') {
     ThrowStartupFileError("Moho::FILE_Dir", "Null argument.");
   }
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   // Engine addition: a system path here starts with '/' and has no drive. The check below (0x00410D10) would refuse
   // every one, InternalSaveGame's save path among them, and the end of this function would put the current drive,
   // which POSIX does not have (_getdrive() is 0), before it. The Linux client, issue #255.
@@ -3866,71 +3987,20 @@ bool moho::DISK_SetupDataAndSearchPaths(
     absoluteScriptPath = fallbackScriptPath;
   }
 
+  // Engine addition (standalone install): FAF game files the launcher downloaded last time go into place now,
+  // before the script mounts them (moho/misc/GameFilesUpdate.h).
+  if (
+    const std::string applied = GAMEFILES_ApplyStaged(absoluteScriptPath, GameFilesApplyWait::GameBefore);
+    !applied.empty()
+  ) {
+    gpg::Logf("%s", applied.c_str());
+  }
+
   std::vector<std::wstring> allowedProtocols;
   fa::vector<moho::SVFSMountPoint> mountPoints;
 
-  // The binary builds its own state for this on the stack, initialises it, and
-  // destroys it before returning - 0x00459ED4 takes the address of a local and
-  // calls Init on it, and both exits at 0x0045A074 and 0x0045A12F destroy it.
-  // Reaching for the UI manager's state instead was wrong twice over: nothing
-  // has created it this early in startup, so it came back null and none of the
-  // script's globals were ever read.
-  LuaPlus::LuaState localStartupState{LuaPlus::LuaState::LIB_OSIO};
-  lua::NameLuaVm(localStartupState.m_state, "Startup"); // diagnostics label only
-  LuaPlus::LuaState* const startupState = &localStartupState;
-  if (startupState->m_state == nullptr) {
+  if (!RunDataPathScript(absoluteLaunchDirectory, absoluteScriptPath, allowedProtocols, mountPoints, true)) {
     return false;
-  }
-
-  {
-    patch_InitLuaState(startupState, LuaPlus::LuaState::LIB_OSIO);
-
-    // Expose the "unsafe" bindings - the ones that reach the filesystem and
-    // the shell - to this state before the script runs. The binary walks the
-    // set inline at 0x00459EF0-0x00459F16, calling each form's Run and
-    // stamping mRegistered on the way, which is what RunInits does.
-    //
-    // init_faf.lua calls SHGetFolderPath at line 602 to find the shader cache;
-    // without this walk that global is nil, the script dies there, and the
-    // mount table it had not yet built stayed empty - so the VFS came up with
-    // nothing in it and the FX store found no /effects/*.fx.
-    UnsafeLuaInitSet().RunInits(startupState);
-
-    // Publish the two globals the data-path script reads. Both are set on the
-    // globals table straight after patch_InitLuaState and before the script
-    // runs: "LaunchDir" at 0x00459F4C and "InitFileDir" at 0x00459FD4, each
-    // going through GetGlobals().SetString. The value in both cases is a path
-    // rendered to a string - the launch directory for the first, and the
-    // directory holding the script for the second, which 0x00459F93 takes with
-    // a branch_path off the resolved script path.
-    //
-    // Without them SupComDataPath.lua's `dofile(InitFileDir .. '\\init_faf.lua')`
-    // concatenated a nil and the script never ran.
-    const std::string launchDirectoryText = absoluteLaunchDirectory.string();
-    const std::string initFileDirectoryText = absoluteScriptPath.parent_path().string();
-    LuaPlus::LuaObject startupGlobals = startupState->GetGlobals();
-    startupGlobals.SetString("LaunchDir", launchDirectoryText.c_str());
-    startupGlobals.SetString("InitFileDir", initFileDirectoryText.c_str());
-
-    // Run the data-path script before reading anything out of it. Without this
-    // its globals were never defined, so the protocol list below came back
-    // empty too and the mount table was never there to read.
-    //
-    // The environment argument is null: 0x00459E39 zeroes EBP and 0x0045A047
-    // pushes it as `env`, so the script runs against the globals rather than a
-    // private fenv - which is exactly why the three collectors below can read
-    // what it defined. Passing a default-constructed LuaObject instead made
-    // SCR_LuaDoFile take the `if (env)` branch and PushStack threw
-    // LuaAssertion("state->m_rootState == m_state") on the unbound object.
-    const fa::string scriptPathUtf8(absoluteScriptPath.string().c_str());
-    if (!moho::SCR_LuaDoFile(startupState, scriptPathUtf8.c_str(), nullptr)) {
-      return false;
-    }
-
-    allowedProtocols = CollectAllowedProtocolsFromLua(startupState);
-    mountPoints = CollectMountPointsFromLua(startupState);
-    ApplyHookDirectoriesFromLua(startupState);
-    AppendEngineHookFolder(mountPoints);
   }
 
   {
@@ -3939,6 +4009,7 @@ bool moho::DISK_SetupDataAndSearchPaths(
     gDataPathScriptFile = absoluteScriptPath;
     gAllowedProtocols = std::move(allowedProtocols);
     gMountedPoints = mountPoints;
+    gStartupMountCount = mountPoints.size();
     gMountTableKnown = true;
   }
 
@@ -3954,6 +4025,84 @@ bool moho::DISK_SetupDataAndSearchPaths(
   }
 
   return true;
+}
+
+namespace
+{
+  /**
+   * Installs a file system built over `mountPoints` and retires the one before it, not destroyed: another thread may
+   * still read through it. An archive whose file was replaced on disk since it was mounted is opened anew by the new
+   * file system (MountZipFile); what was read from it loads again, as for a file changed on disk: resources, effects,
+   * textures and Lua modules by their disk-watch hooks. Returns how many archive entries changed. Main thread.
+   */
+  std::size_t InstallFileSystem(
+    const fa::vector<moho::SVFSMountPoint>& mountPoints,
+    const std::filesystem::path& launchDirectory
+  )
+  {
+    moho::CVirtualFileSystem* const previous =
+      moho::DISK_ExchangeVFS(CreateEngineFileSystem(mountPoints, launchDirectory));
+    if (previous != nullptr) {
+      std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+      gRetiredFileSystems.push_back(previous);
+    }
+    const fa::vector<fa::string> changed = moho::DISK_TakeReplacedArchiveEntries();
+    moho::DISK_NotifyChanged(changed);
+    return changed.size();
+  }
+} // namespace
+
+std::string moho::DISK_RemountGameData()
+{
+  std::filesystem::path script;
+  std::filesystem::path launchDirectory;
+  std::size_t lateMounts = 0;
+  fa::vector<moho::SVFSMountPoint> late;
+  {
+    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+    if (!gMountTableKnown) {
+      return "the game data was never mounted";
+    }
+    script = gDataPathScriptFile;
+    launchDirectory = gLaunchDirectory;
+    // Folders mounted after start-up (DISK_MountDirectoriesNow) stay mounted.
+    lateMounts = gMountedPoints.size() > gStartupMountCount ? gMountedPoints.size() - gStartupMountCount : 0;
+    for (std::size_t i = gMountedPoints.size() - lateMounts; i < gMountedPoints.size(); ++i) {
+      late.push_back(gMountedPoints[i]);
+    }
+  }
+
+  // The staged files go into place over the mounted ones: a mounted archive is open with FILE_SHARE_DELETE, so it can
+  // be renamed aside while this file system still reads it. A file another program holds refuses the whole update.
+  const std::string applied = GAMEFILES_ApplyStaged(script, GameFilesApplyWait::None);
+  if (!applied.empty()) {
+    gpg::Logf("%s", applied.c_str());
+  }
+  const moho::GameFilesApply& result = GAMEFILES_LastApply();
+  if (!result.ok) {
+    return applied.empty() ? std::string("nothing was staged") : applied;
+  }
+
+  std::vector<std::wstring> allowedProtocols;
+  fa::vector<moho::SVFSMountPoint> mountPoints;
+  if (!RunDataPathScript(launchDirectory, script, allowedProtocols, mountPoints, false)) {
+    // The files are in place; the next start mounts them.
+    return "the data-path script failed after the update; the next start mounts the new files";
+  }
+  const std::size_t startupCount = mountPoints.size();
+  for (const moho::SVFSMountPoint& point : late) {
+    mountPoints.push_back(point);
+  }
+  {
+    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
+    gAllowedProtocols = std::move(allowedProtocols);
+    gMountedPoints = mountPoints;
+    gStartupMountCount = startupCount;
+  }
+  // A new file system over the same table: the replaced archives are opened anew, the rest kept.
+  const std::size_t changed = InstallFileSystem(mountPoints, launchDirectory);
+  gpg::Logf("DISK: game data mounted again: %zu changed archive entries reloaded", changed);
+  return {};
 }
 
 bool moho::DISK_MountDirectoryNow(
@@ -3982,12 +4131,8 @@ bool moho::DISK_MountDirectoriesNow(
     mountPoints = gMountedPoints;
     launchDirectory = gLaunchDirectory;
   }
-  moho::CVirtualFileSystem* const previous =
-    moho::DISK_ExchangeVFS(CreateEngineFileSystem(mountPoints, launchDirectory));
-  if (previous != nullptr) {
-    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
-    gRetiredFileSystems.push_back(previous);
-  }
+  // An archive FAF's client replaced meanwhile is read anew here too, and what came from it loads again.
+  (void)InstallFileSystem(mountPoints, launchDirectory);
   return true;
 }
 
@@ -4028,12 +4173,7 @@ int moho::DISK_UnmountNow(
     mountPoints = gMountedPoints;
     launchDirectory = gLaunchDirectory;
   }
-  moho::CVirtualFileSystem* const previous =
-    moho::DISK_ExchangeVFS(CreateEngineFileSystem(mountPoints, launchDirectory));
-  if (previous != nullptr) {
-    std::lock_guard<std::mutex> lock(gDiskPathStateLock);
-    gRetiredFileSystems.push_back(previous);
-  }
+  (void)InstallFileSystem(mountPoints, launchDirectory);
   return removed;
 }
 
@@ -4067,7 +4207,7 @@ namespace
 {
   // The separator USER_LoadPreferences joins its path with: the binary's backslash on Windows; '/'
   // elsewhere, where a backslash is part of a file name (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   constexpr wchar_t kPreferencePathSeparator = L'\\';
 #else
   constexpr wchar_t kPreferencePathSeparator = L'/';

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdViewState.h"
 
 #include <cctype>
@@ -6,7 +8,7 @@
 #include <cstdlib>
 #include <sstream>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::string WriteViewState(
     const ViewState& s
@@ -134,4 +136,4 @@ namespace faf::editor
     (void)std::snprintf(tail, sizeof(tail), "-%08x.txt", hash);
     return (name.empty() ? std::string("map") : name) + tail;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

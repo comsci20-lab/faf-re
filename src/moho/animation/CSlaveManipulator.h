@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -59,6 +61,31 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
+    /// Engine addition (sim_PoseSteadySkip): `mPoseWriteKind` codes of this type.
+    static constexpr std::uint8_t kPoseWriteNone = 0u;
+    static constexpr std::uint8_t kPoseWriteTurn = 1u;
+
+    /**
+     * Engine addition (sim_PoseSteadySkip), not in the binary: what this tick's update would write into the pose
+     * (a code above), and in `outSteady` whether it would leave this manipulator as it is. Reads the source bone
+     * from the actor's current pose, which the update reads as the prior pose after the swap. Writes nothing.
+     */
+    [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
+
+  private:
+    /// The rotation and signal one update step leaves; `mValid` false where the update returns before any write.
+    struct SSlaveStep
+    {
+      Wm3::Quaternionf mRotation;
+      bool mSignal;
+      bool mValid;
+    };
+
+    /// Engine refactor: the step of `ManipulatorUpdate` (0x00646140) without its stores, the source bone read
+    /// from `sourcePose`.
+    [[nodiscard]] SSlaveStep NextSlaveStep(CAniPose* sourcePose) const;
+
+  public:
     /**
      * Address: 0x00646C40 (FUN_00646C40, gpg::SerSaveLoadHelper<Moho::CSlaveManipulator>::Deserialize thunk target)
      *
@@ -84,16 +111,16 @@ namespace moho
     float mMaxRate = -1.0f;              // +0x94
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSlaveManipulator, mSourceBoneIndex) == 0x80,
     "CSlaveManipulator::mSourceBoneIndex offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSlaveManipulator, mCurrentRotation) == 0x84,
     "CSlaveManipulator::mCurrentRotation offset must be 0x84"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CSlaveManipulator, mMaxRate) == 0x94, "CSlaveManipulator::mMaxRate offset must be 0x94");
-  FAF_LAYOUT_ASSERT(sizeof(CSlaveManipulator) == 0x98, "CSlaveManipulator size must be 0x98");
+  SCFA_LAYOUT_ASSERT(offsetof(CSlaveManipulator, mMaxRate) == 0x94, "CSlaveManipulator::mMaxRate offset must be 0x94");
+  SCFA_LAYOUT_ASSERT(sizeof(CSlaveManipulator) == 0x98, "CSlaveManipulator size must be 0x98");
 
   /**
    * VFTABLE: 0x00E22D48
@@ -222,7 +249,7 @@ namespace moho
     static CSlaveManipulatorTypeInfo* ConfigureDtorCallbacks(CSlaveManipulatorTypeInfo* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CSlaveManipulatorTypeInfo) == 0x64, "CSlaveManipulatorTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CSlaveManipulatorTypeInfo) == 0x64, "CSlaveManipulatorTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E22D60
@@ -255,7 +282,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CSlaveManipulator>) == 0x8,
     "CScrLuaMetatableFactory<CSlaveManipulator> size must be 0x8"
   );

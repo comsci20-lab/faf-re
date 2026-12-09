@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -110,14 +112,14 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CRandomStream, twister) == 0x0000, "CRandomStream::twister offset must be 0x0000");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CRandomStream, twister) == 0x0000, "CRandomStream::twister offset must be 0x0000");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CRandomStream, marsagliaPair) == 0x09C4,
     "CRandomStream::marsagliaPair offset must be 0x09C4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CRandomStream, hasMarsagliaPair) == 0x09C8,
     "CRandomStream::hasMarsagliaPair offset must be 0x09C8"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
+  SCFA_LAYOUT_ASSERT(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include "platform/PlatformDefines.h"
 
@@ -50,7 +52,7 @@ namespace moho
 
     /// Blocks start on a cache line in 64-bit builds, so an object's lines are the ones its layout says. x86 keeps
     /// the blocks side by side.
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     static constexpr std::size_t kBlockAlignment = 64u;
     static constexpr std::size_t kChunkSlack = kBlockAlignment;
 #else

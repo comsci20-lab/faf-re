@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: tests for the net channel (src/remote/net; plan WP10.2, WP10.3, WP10.6,
 // WP10.8; issues #141, #142, #145, #147). Two channels talk over a simulated link with
 // latency, jitter, loss, duplication, reordering and partitions, all from one seeded random
 // stream, so every run is the same. Exit code = failures.
 //
-// Build: cmake --build --preset clang-x64-release --target faf_netchannel_tests
-// Run:   build\clang-x64-release\tests\remote\faf_netchannel_tests.exe
+// Build: cmake --build --preset clang-x64-release --target scfa_netchannel_tests
+// Run:   build\clang-x64-release\tests\remote\scfa_netchannel_tests.exe
 
 #include <print>
 #include <utility>
@@ -28,7 +30,7 @@
 #include "remote/net/ReliableStream.h"
 #include "remote/net/StyleProof.h"
 
-using namespace faf::remote::net;
+using namespace scfa::remote::net;
 
 namespace
 {
@@ -78,6 +80,8 @@ namespace
     double duplicate = 0.0;
     /** [begin, end) times when everything is dropped both ways. */
     std::vector<std::pair<std::uint64_t, std::uint64_t>> partitions;
+    /** A to B only: an uplink that sends this many bytes a ms, one datagram after another; 0: no limit. */
+    double uplinkBytesPerMs = 0.0;
   };
 
   /** Two channels, A and B, joined by the simulated link, stepped 1 ms at a time. */
@@ -90,6 +94,7 @@ namespace
     std::uint64_t now = 0;
     std::multimap<std::uint64_t, std::pair<bool, Bytes>> inFlight; // time -> (to B?, datagram)
     std::uint64_t carried = 0;
+    std::uint64_t uplinkFreeAt = 0; // when A's uplink has sent everything queued so far
     std::vector<ReceiveResult> resultsAtB;
 
     Pair(
@@ -119,13 +124,19 @@ namespace
     {
       for (Bytes& d : datagrams) {
         carried += d.size();
+        std::uint64_t departure = now;
+        if (toB && link.uplinkBytesPerMs > 0.0) {
+          uplinkFreeAt = std::max(uplinkFreeAt, now) +
+            static_cast<std::uint64_t>(static_cast<double>(d.size()) * 1000.0 / link.uplinkBytesPerMs);
+          departure = uplinkFreeAt;
+        }
         if (Partitioned(now) || Unit(rng) < link.loss) {
           continue;
         }
         const int copies = Unit(rng) < link.duplicate ? 2 : 1;
         for (int i = 0; i < copies; ++i) {
           const std::uint64_t jitter = link.jitterUs ? rng() % (link.jitterUs + 1) : 0;
-          inFlight.emplace(now + link.latencyUs + jitter, std::make_pair(toB, d));
+          inFlight.emplace(departure + link.latencyUs + jitter, std::make_pair(toB, d));
         }
       }
       datagrams.clear();
@@ -1504,4 +1515,258 @@ TEST(
 )
 {
   TestFuzz();
+}
+
+namespace
+{
+  // Issue #529: a reordered burst raises the reordering allowance; later losses on a path that no longer reorders bring
+  // it back to its start (ChannelConfig::reorderPersist), and with reorderPersist 0 it stays raised.
+  ChannelStats ReorderThenLose(
+    const std::uint32_t persist
+  )
+  {
+    ChannelConfig config;
+    config.reorderPersist = persist;
+    LinkConfig link;
+    link.latencyUs = 20'000;
+    link.jitterUs = 30'000;
+    Pair pair(config, link, 77);
+    // A jittery phase: bursts of messages, reordered by up to 30 ms each.
+    std::mt19937_64 sizes(5);
+    for (int burst = 0; burst < 20; ++burst) {
+      for (int i = 0; i < 12; ++i) {
+        const Bytes message = RandomBytes(sizes, 900);
+        EXPECT_TRUE(pair.a.SendReliable(message.data(), message.size()));
+      }
+      for (int ms = 0; ms < 100; ++ms) {
+        pair.Step();
+        Bytes drop;
+        while (pair.b.TakeReliable(drop)) {}
+      }
+    }
+    const std::uint32_t raised = pair.a.Stats().reorderThreshold;
+    EXPECT_GT(raised, config.lossThreshold) << "the jittery bursts raise the allowance";
+    // Then a path that loses but keeps order.
+    pair.link.jitterUs = 0;
+    pair.link.loss = 0.1;
+    for (int burst = 0; burst < 60; ++burst) {
+      for (int i = 0; i < 12; ++i) {
+        const Bytes message = RandomBytes(sizes, 900);
+        EXPECT_TRUE(pair.a.SendReliable(message.data(), message.size()));
+      }
+      for (int ms = 0; ms < 100; ++ms) {
+        pair.Step();
+        Bytes drop;
+        while (pair.b.TakeReliable(drop)) {}
+      }
+    }
+    return pair.a.Stats();
+  }
+} // namespace
+
+TEST(
+  Existing_NetChannel,
+  ReorderAllowanceComesBack
+)
+{
+  const ChannelStats reset = ReorderThenLose(16);
+  EXPECT_GE(reset.reorderResets, 1u);
+  EXPECT_EQ(reset.reorderThreshold, ChannelConfig{}.lossThreshold);
+  EXPECT_EQ(reset.reorderTimeEighths, 9u);
+  const ChannelStats kept = ReorderThenLose(0);
+  EXPECT_EQ(kept.reorderResets, 0u);
+  EXPECT_GT(kept.reorderThreshold, ChannelConfig{}.lossThreshold);
+}
+
+namespace
+{
+  // Issue #529 (ChannelConfig::timeoutFromProgress): after a clean second, A hands over a 45,000-byte order on a
+  // 256 kbit/s uplink (32 bytes a ms), which takes about 1.4 s to leave, while acknowledgements of what already left
+  // keep coming. Returns A's stats, when the whole order had arrived at B (ms after it was handed over), and the bytes
+  // A put on its uplink from then on (what anything sent after the order waits behind).
+  struct UplinkRun
+  {
+    std::uint64_t doneMs = 0;
+    std::uint64_t uplinkBytes = 0;
+    ChannelStats stats;
+  };
+
+  UplinkRun OrderOnSlowUplink(
+    const bool fromProgress
+  )
+  {
+    ChannelConfig config;
+    config.timeoutFromProgress = fromProgress;
+    LinkConfig link;
+    link.latencyUs = 40'000;
+    link.uplinkBytesPerMs = 32.0;
+    Pair pair(config, link, 47);
+    Bytes drop;
+    for (int ms = 0; ms < 1000; ++ms) {
+      if (ms % 100 == 0) {
+        const Bytes ping = {1, 2, 3};
+        EXPECT_TRUE(pair.a.SendReliable(ping.data(), ping.size()));
+        EXPECT_TRUE(pair.b.SendReliable(ping.data(), ping.size()));
+      }
+      pair.Step();
+      while (pair.a.TakeReliable(drop)) {}
+      while (pair.b.TakeReliable(drop)) {}
+    }
+    constexpr std::size_t kPieces = 50;
+    const std::uint64_t start = pair.now;
+    const std::uint64_t carriedBefore = pair.carried;
+    for (std::size_t i = 0; i < kPieces; ++i) {
+      const Bytes piece(900, static_cast<std::uint8_t>(i));
+      EXPECT_TRUE(pair.a.SendReliable(piece.data(), piece.size()));
+    }
+    std::size_t arrived = 0;
+    UplinkRun run;
+    for (int ms = 0; ms < 20000 && run.doneMs == 0; ++ms) {
+      pair.Step();
+      while (pair.b.TakeReliable(drop)) {
+        if (drop.size() == 900 && ++arrived == kPieces) {
+          run.doneMs = (pair.now - start) / 1000;
+        }
+      }
+      while (pair.a.TakeReliable(drop)) {}
+    }
+    run.stats = pair.a.Stats();
+    run.uplinkBytes = pair.carried - carriedBefore;
+    return run;
+  }
+} // namespace
+
+TEST(
+  Existing_NetChannel,
+  TimeoutFromProgressKeepsAQueuedOrder
+)
+{
+  const UplinkRun before = OrderOnSlowUplink(false);
+  const UplinkRun after = OrderOnSlowUplink(true);
+  ASSERT_GT(before.doneMs, 0u);
+  ASSERT_GT(after.doneMs, 0u);
+  // The link loses nothing: every loss the channel counts is a datagram still in the uplink's queue.
+  EXPECT_GT(before.stats.datagramsLost, 10u) << "without it, the queued datagrams time out and go again";
+  // With it, only the first timeout's one datagram, before any acknowledgement of the order could come back.
+  EXPECT_LE(after.stats.datagramsLost, 1u);
+  EXPECT_LE(after.stats.reliableBytesResent, kMaxDatagramSize);
+  // The uplink decides when the order is through either way; the resends only queue behind it, and everything sent
+  // after the order waits behind them.
+  EXPECT_LE(after.doneMs, before.doneMs);
+  EXPECT_LT(after.uplinkBytes + 50'000, before.uplinkBytes);
+}
+
+namespace
+{
+  // Issue #529 (ChannelConfig::timeoutCopyUs): a message is sent, the link is cut until a few ms after the first resend
+  // timeout, so the resend is lost in the cut too. With a timeout copy 20 ms after the resend the message arrives a
+  // gap later; without one it waits for the doubled timeout. Returns when it arrived at B (ms), and A's stats.
+  struct CopyRun
+  {
+    std::uint64_t arrivedMs = 0;
+    std::uint64_t firstTimeoutMs = 0;
+    ChannelStats stats;
+  };
+
+  CopyRun CutThroughFirstTimeout(
+    const std::uint64_t copyUs,
+    const std::uint64_t cutEndMs
+  )
+  {
+    ChannelConfig config;
+    config.timeoutCopyUs = copyUs;
+    LinkConfig link;
+    Pair pair(config, link, 31);
+    // A clean second so the round trip settles, with a message every 100 ms both ways.
+    Bytes drop;
+    for (int ms = 0; ms < 1000; ++ms) {
+      if (ms % 100 == 0) {
+        const Bytes ping = {1, 2, 3};
+        EXPECT_TRUE(pair.a.SendReliable(ping.data(), ping.size()));
+        EXPECT_TRUE(pair.b.SendReliable(ping.data(), ping.size()));
+      }
+      pair.Step();
+      while (pair.a.TakeReliable(drop)) {}
+      while (pair.b.TakeReliable(drop)) {}
+    }
+    pair.link.partitions.push_back({pair.now, cutEndMs * 1000});
+    const Bytes message = {9, 9, 9, 9};
+    EXPECT_TRUE(pair.a.SendReliable(message.data(), message.size()));
+    CopyRun run;
+    for (int ms = 0; ms < 3000 && run.arrivedMs == 0; ++ms) {
+      pair.Step();
+      if (run.firstTimeoutMs == 0 && pair.a.Stats().rtoTimeouts > 0) {
+        run.firstTimeoutMs = pair.now / 1000;
+      }
+      while (pair.b.TakeReliable(drop)) {
+        if (drop == message) {
+          run.arrivedMs = pair.now / 1000;
+        }
+      }
+      while (pair.a.TakeReliable(drop)) {}
+    }
+    run.stats = pair.a.Stats();
+    return run;
+  }
+} // namespace
+
+TEST(
+  Existing_NetChannel,
+  TimeoutCopyEscapesTheRunOfLosses
+)
+{
+  // Where the first timeout falls on this link, from a run without copies and a long cut.
+  const CopyRun probe = CutThroughFirstTimeout(0, 100'000);
+  ASSERT_GT(probe.firstTimeoutMs, 0u) << "the cut makes the resend timeout fire";
+  const std::uint64_t cutEnd = probe.firstTimeoutMs + 5;
+  const CopyRun plain = CutThroughFirstTimeout(0, cutEnd);
+  const CopyRun copied = CutThroughFirstTimeout(20'000, cutEnd);
+  std::println(
+    "timeout copies: first timeout at {} ms, cut until {} ms; arrived at {} ms without copies, {} ms with (copied {} "
+    "bytes)",
+    probe.firstTimeoutMs,
+    cutEnd,
+    plain.arrivedMs,
+    copied.arrivedMs,
+    copied.stats.reliableBytesCopied
+  );
+  ASSERT_GT(plain.arrivedMs, 0u);
+  ASSERT_GT(copied.arrivedMs, 0u);
+  EXPECT_EQ(plain.stats.reliableBytesCopied, 0u) << "no copies when they are off";
+  EXPECT_GT(copied.stats.reliableBytesCopied, 0u) << "the resend after the timeout was copied";
+  EXPECT_LE(copied.arrivedMs, cutEnd + 20 + 60) << "the copy, 20 ms after the resend, gets through";
+  EXPECT_GE(plain.arrivedMs, copied.arrivedMs + 50) << "without a copy the doubled timeout comes later";
+}
+
+TEST(
+  Existing_NetChannel,
+  TimeoutCopyNothingOnACleanLink
+)
+{
+  ChannelConfig config;
+  config.timeoutCopyUs = 20'000;
+  LinkConfig link;
+  link.loss = 0.05; // losses found by distance and time, no timeout: nothing to copy
+  Pair pair(config, link, 32);
+  std::mt19937_64 sizes(6);
+  Bytes drop;
+  for (int ms = 0; ms < 5000; ++ms) {
+    if (ms % 10 == 0) {
+      const Bytes message = RandomBytes(sizes, 200);
+      EXPECT_TRUE(pair.a.SendReliable(message.data(), message.size()));
+    }
+    pair.Step();
+    while (pair.b.TakeReliable(drop)) {}
+  }
+  const ChannelStats stats = pair.a.Stats();
+  std::println(
+    "timeout copies on 5 % loss: {} timeouts, {} bytes copied, {} resent",
+    stats.rtoTimeouts,
+    stats.reliableBytesCopied,
+    stats.reliableBytesResent
+  );
+  if (stats.rtoTimeouts == 0) {
+    EXPECT_EQ(stats.reliableBytesCopied, 0u) << "copies only follow a timeout";
+  }
+  EXPECT_LE(stats.reliableBytesCopied, stats.reliableBytesResent) << "a copy is at most each resend once more";
 }

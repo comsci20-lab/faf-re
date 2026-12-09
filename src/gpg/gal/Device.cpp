@@ -1,14 +1,16 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "Device.hpp"
 #include "DeviceContext.hpp"
 #include "Error.hpp"
 // d3d11.h pulls in d3d10_1.h, which refuses to follow d3d10.h: D3D11 first.
 // The Linux client renders with Vulkan only (issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d11/DeviceD3D11.h"
 #include "gpg/gal/backends/d3d12/DeviceD3D12.h"
 #endif
 #include "gpg/gal/backends/vulkan/DeviceVulkan.h"
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d10/DeviceD3D10.hpp"
 #include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
@@ -183,7 +185,7 @@ namespace gpg::gal
     DestroyInstance();
 
     switch (context->mDeviceType) {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     case DeviceApi::Direct3D9: {
       DeviceD3D9* const device = new DeviceD3D9();
       sDeviceD3D.reset(device);
@@ -224,7 +226,7 @@ namespace gpg::gal
       }
       break;
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     case DeviceApi::Direct3D12: {
       // FAF addition, not in the shipped binary: as Direct3D 11 above.
       DeviceD3D12* const device = new DeviceD3D12();
@@ -261,7 +263,7 @@ namespace gpg::gal
     }
 
     switch (device->GetDeviceContext()->mDeviceType) {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     case DeviceApi::Direct3D9:
       return static_cast<DeviceD3D9*>(device)->SupportsVertexTextureFormat(textureFormat);
     case DeviceApi::Direct3D10:

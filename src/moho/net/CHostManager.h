@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -51,8 +53,8 @@ namespace moho
     static void DestroyHeapNode(Host* host) noexcept;
   };
 
-#if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(Host) == 0x28, "Host size must be 0x28");
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(Host) == 0x28, "Host size must be 0x28");
 #endif
 
   struct CHostManager

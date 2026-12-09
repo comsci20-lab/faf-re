@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -174,18 +176,21 @@ namespace moho
     float mLastUpdate;                 // +0x60
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CFormation) == 0x64, "CFormation size must be 0x64");
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mParticipants) == 0x00, "CFormation::mParticipants offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mCurInstance) == 0x0C, "CFormation::mCurInstance offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mType) == 0x14, "CFormation::mType offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mBestFormation) == 0x3C, "CFormation::mBestFormation offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mTravelFormation) == 0x40, "CFormation::mTravelFormation offset must be 0x40");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CFormation) == 0x64, "CFormation size must be 0x64");
+  SCFA_LAYOUT_ASSERT(offsetof(CFormation, mParticipants) == 0x00, "CFormation::mParticipants offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CFormation, mCurInstance) == 0x0C, "CFormation::mCurInstance offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CFormation, mType) == 0x14, "CFormation::mType offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CFormation, mBestFormation) == 0x3C, "CFormation::mBestFormation offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CFormation, mTravelFormation) == 0x40,
+    "CFormation::mTravelFormation offset must be 0x40"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CFormation, mNumFormationScripts) == 0x44,
     "CFormation::mNumFormationScripts offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mDirection) == 0x48, "CFormation::mDirection offset must be 0x48");
-  FAF_LAYOUT_ASSERT(sizeof(Wm3::Quaternionf) == 0x10, "Wm3::Quaternionf size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mTimeLeft) == 0x5C, "CFormation::mTimeLeft offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(offsetof(CFormation, mLastUpdate) == 0x60, "CFormation::mLastUpdate offset must be 0x60");
+  SCFA_LAYOUT_ASSERT(offsetof(CFormation, mDirection) == 0x48, "CFormation::mDirection offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(sizeof(Wm3::Quaternionf) == 0x10, "Wm3::Quaternionf size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CFormation, mTimeLeft) == 0x5C, "CFormation::mTimeLeft offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(CFormation, mLastUpdate) == 0x60, "CFormation::mLastUpdate offset must be 0x60");
 } // namespace moho

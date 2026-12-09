@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/CWldSessionPrivate.h"
 #include <utility>
 #include "moho/unit/core/UserUnit.h"
@@ -900,14 +902,13 @@ namespace moho
   void UICommandGraph::CreateMeshes()
   {
     UpdatePreOrderBuildMeshes();
-    bool rebuilt = false;
-    if (mNeedsRebuild != 0u) {
-      mNeedsRebuild = 0u;
-      RebuildCommandQueueNodes();
-      RecomputeAllDrawNodeOrientations();
-      rebuilt = true;
-    }
 
+    // Engine change (server mode): the binary re-points after the rebuild, so an edge built just before can end at a
+    // node whose command was released or renumbered. Re-pointing first, and rebuilding when a helper changed, keeps
+    // every edge on a live helper. A released helper's link is already empty, so its node is skipped here, and the
+    // beat that released it marked the graph for a rebuild; the re-point catches a helper replaced or renumbered
+    // under the same id.
+    bool helperChanged = false;
     for (auto& entry : mMapAB0) {
       UICommandGraphDrawNode& drawNode = entry.second;
 
@@ -917,8 +918,22 @@ namespace moho
       // with no chain membership at all is left alone - it never had an owner
       // and the rebuild pass is what gives it one.
       if (drawNode.mHelperLink.HasValue()) {
+        UserCommandIssueHelper* const previous = drawNode.mHelperLink.GetObjectPtr();
         drawNode.mHelperLink.ResetFromObject(FindCommandIssueHelperInSession(mSession, drawNode.mCommandId));
+        helperChanged |= drawNode.mHelperLink.GetObjectPtr() != previous;
       }
+    }
+
+    bool rebuilt = false;
+    if (mNeedsRebuild != 0u || helperChanged) {
+      mNeedsRebuild = 0u;
+      RebuildCommandQueueNodes();
+      RecomputeAllDrawNodeOrientations();
+      rebuilt = true;
+    }
+
+    for (auto& entry : mMapAB0) {
+      UICommandGraphDrawNode& drawNode = entry.second;
 
       // First time this node resolves to a live command, seed its anchor from
       // the command's own history. `mWeight` becomes 1 because this table keys

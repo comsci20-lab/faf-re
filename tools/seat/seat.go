@@ -407,7 +407,7 @@ func (c Config) GameArgs(gpgPort int) []string {
 	if c.Server != nil {
 		args = append(args, c.Server.args(c.UID)...)
 	}
-	// faf-re sends desync telemetry to its public server by default; test games stay off it
+	// scfa-re sends desync telemetry to its public server by default; test games stay off it
 	// unless the scenario configures telemetry itself.
 	if !hasArg(c.Args, "/telemetry") {
 		args = append(args, "/notelemetry")

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CAniSkel.h"
 
 #include <cstring>
@@ -68,38 +70,38 @@ namespace
     std::uint8_t mUnknown64[8];    // +0x64
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SScmBoneRecord, mBasisRow0) == 0x00, "SScmBoneRecord::mBasisRow0 offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SScmBoneRecord, mBasisRow1) == 0x10, "SScmBoneRecord::mBasisRow1 offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SScmBoneRecord, mBasisRow2) == 0x20, "SScmBoneRecord::mBasisRow2 offset must be 0x20");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SScmBoneRecord, mBasisRow0) == 0x00, "SScmBoneRecord::mBasisRow0 offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SScmBoneRecord, mBasisRow1) == 0x10, "SScmBoneRecord::mBasisRow1 offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SScmBoneRecord, mBasisRow2) == 0x20, "SScmBoneRecord::mBasisRow2 offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SScmBoneRecord, mRestPositionX) == 0x30,
     "SScmBoneRecord::mRestPositionX offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SScmBoneRecord, mLocalPositionX) == 0x40,
     "SScmBoneRecord::mLocalPositionX offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SScmBoneRecord, mLocalPositionY) == 0x44,
     "SScmBoneRecord::mLocalPositionY offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SScmBoneRecord, mLocalPositionZ) == 0x48,
     "SScmBoneRecord::mLocalPositionZ offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SScmBoneRecord, mLocalRotationW) == 0x4C,
     "SScmBoneRecord::mLocalRotationW offset must be 0x4C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SScmBoneRecord, mLocalRotationZ) == 0x58,
     "SScmBoneRecord::mLocalRotationZ offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SScmBoneRecord, mParentBoneIndex) == 0x60,
     "SScmBoneRecord::mParentBoneIndex offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SScmBoneRecord) == 0x6C, "SScmBoneRecord size must be 0x6C");
+  SCFA_LAYOUT_ASSERT(sizeof(SScmBoneRecord) == 0x6C, "SScmBoneRecord size must be 0x6C");
 
   void DefaultAniSkelNoDelete(
     void*
@@ -236,7 +238,41 @@ namespace moho
     fa::sort(mBoneNameToIndex.begin(), mBoneNameToIndex.end(), BoneNameIndexLess);
 
     UpdateBoneBounds();
+#if SCFA_ARCH_64BIT
+    BuildSubtreeMasks();
+#endif
   }
+
+#if SCFA_ARCH_64BIT
+  void CAniSkel::BuildSubtreeMasks()
+  {
+    mSubtreeMasks = fa::vector<std::uint64_t>{};
+    const std::size_t boneCount = mBones.size();
+    if (boneCount == 0u || boneCount > 64u) {
+      return;
+    }
+
+    fa::vector<std::uint64_t> masks{};
+    masks.resize(boneCount, 0u);
+    const SAniSkelBone* const bones = mBones.begin();
+    for (std::size_t index = 0; index < boneCount; ++index) {
+      const std::int32_t parent = bones[index].mParentBoneIndex;
+      // A pose links a bone to its parent only when the index is in range (CAniPose's constructor and
+      // OverwritePose); the parent must also come first, as MarkBoneDirty's forward walk needs.
+      if (parent >= 0 && static_cast<std::size_t>(parent) < boneCount && static_cast<std::size_t>(parent) >= index) {
+        return;
+      }
+      masks[index] = std::uint64_t{1} << index;
+    }
+    for (std::size_t index = boneCount; index-- > 0u;) {
+      const std::int32_t parent = bones[index].mParentBoneIndex;
+      if (parent >= 0 && static_cast<std::size_t>(parent) < boneCount) {
+        masks[static_cast<std::size_t>(parent)] |= masks[index];
+      }
+    }
+    mSubtreeMasks = masks;
+  }
+#endif
 
   /**
    * Address: 0x0054A370 (FUN_0054A370, scalar deleting destructor thunk)

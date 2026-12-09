@@ -51,6 +51,9 @@ type manifest struct {
 	// or FAF's bin for --x86). They are kept in originalsName and put back by --uninstall.
 	Originals []string `json:"originals,omitempty"`
 	Shortcuts []string `json:"shortcuts,omitempty"`
+	// Extras are files setup added that no package holds (FAF's faf-uid, until the engine made its unique_id
+	// itself): kept by updates, removed by --uninstall.
+	Extras []string `json:"extras,omitempty"`
 }
 
 func readManifest(dir string) (*manifest, error) {
@@ -125,7 +128,7 @@ func install(s *system, o options, p *pkgSource) error {
 	}
 
 	m := &manifest{Version: p.tag, Installed: time.Now().UTC().Truncate(time.Second), Files: files,
-		Originals: old.Originals, Shortcuts: old.Shortcuts}
+		Originals: old.Originals, Shortcuts: old.Shortcuts, Extras: old.Extras}
 	// A replaced file setup didn't put there is someone else's: keep it for --uninstall.
 	originals := filepath.Join(s.installDir, originalsName)
 	for _, rel := range replaced {
@@ -148,22 +151,32 @@ func install(s *system, o options, p *pkgSource) error {
 		}
 	}
 	removeEmptyDirs(s.installDir, old.Files)
-	if !o.noShortcut {
-		links, err := createShortcuts(s)
+	// An update (the game's updater passes --no-shortcut) still remakes the shortcuts an earlier install made, as
+	// long as the player kept one: what they start, or their name, may have changed (faf-launch became scfa-launch
+	// on 2026-12-08). The ones the new set doesn't hold are removed.
+	refresh := o.noShortcut && anyExists(old.Shortcuts)
+	if !o.noShortcut || refresh {
+		links, err := makeShortcuts(s)
 		if err != nil {
 			fmt.Printf("  The shortcut could not be made: %v\n", err)
 		} else {
+			for _, l := range old.Shortcuts {
+				if !contains(links, l) {
+					os.Remove(l)
+				}
+			}
 			m.Shortcuts = links
 			for _, l := range links {
 				fmt.Printf("  Shortcut: %s\n", l)
 			}
 		}
 	}
+	m.Extras = dropRetiredUid(s.installDir, m.Extras)
 	if err := writeManifest(s.installDir, m); err != nil {
 		return err
 	}
 	fmt.Printf("\n%s is installed in %s.\n", p.tag, s.installDir)
-	afterInstall(s)
+	afterInstall(s, len(m.Shortcuts) > 0)
 	return nil
 }
 
@@ -389,6 +402,9 @@ func uninstall(s *system, o options) error {
 		os.Remove(originals)
 		fmt.Printf("Put back %d file(s) that were there before setup.\n", len(m.Originals))
 	}
+	for _, f := range m.Extras {
+		os.Remove(filepath.Join(s.installDir, filepath.FromSlash(f)))
+	}
 	removeEmptyDirs(s.installDir, m.Files)
 	for _, l := range m.Shortcuts {
 		os.Remove(l)
@@ -427,3 +443,16 @@ func contains(list []string, s string) bool {
 	}
 	return false
 }
+
+// anyExists reports whether at least one of the paths is there.
+func anyExists(paths []string) bool {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// makeShortcuts is createShortcuts; tests replace it.
+var makeShortcuts = createShortcuts

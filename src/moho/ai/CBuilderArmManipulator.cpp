@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/AniPoseBones.h"
 #include "moho/ai/CBuilderArmManipulator.h"
 #include "legacy/math/X87Math.h"
@@ -5,6 +7,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cmath>
+#include <cstring>
 #include <typeinfo>
 
 #include "gpg/core/containers/ReadArchive.h"
@@ -416,6 +419,30 @@ namespace moho
     const std::uint8_t trackingModeFlags
   )
   {
+    const STrackAxisStep stepped =
+      NextTrackingAxisStep(targetDirection, watchBone, angleCenter, angleHalfArc, maxSlew, trackingModeFlags);
+    if ((trackingModeFlags & kTrackingModeHeading) != 0u) {
+      mHeading = stepped.mNext;
+    } else {
+      mPitch = stepped.mNext;
+    }
+    return stepped.mResult;
+  }
+
+  /**
+   * 0x00636229..0x00636452 of `UpdateTrackingAxis` (0x00636220) without its store of the angle (+0x88 or +0x8C):
+   * the angle it stores and the bits it returns. Its own function (engine refactor) so that `EvaluatePoseStep`
+   * predicts the step with the same instructions.
+   */
+  CBuilderArmManipulator::STrackAxisStep CBuilderArmManipulator::NextTrackingAxisStep(
+    const Wm3::Vector3f& targetDirection,
+    const CAniPoseBone* const watchBone,
+    const float angleCenter,
+    const float angleHalfArc,
+    const float maxSlew,
+    const std::uint8_t trackingModeFlags
+  ) const
+  {
     // No null test on `watchBone` here: both call sites in `TrackAimDirection`
     // skip the call for a missing bone (0x00636022, 0x006360EB).
     Wm3::Vector3f transformedTarget = targetDirection;
@@ -434,7 +461,7 @@ namespace moho
     }
 
     float desiredAngle = 0.0f;
-    float* currentAngleLane = nullptr;
+    const float* currentAngleLane = nullptr;
     if ((trackingModeFlags & kTrackingModeHeading) != 0u) {
       currentAngleLane = &mHeading;
       desiredAngle = fa::atan2(transformedTarget.x, transformedTarget.z);
@@ -465,7 +492,6 @@ namespace moho
     // sum. That sum keeps the extended exponent, so it differs from this float
     // sum only when |step + current| > FLT_MAX.
     const float nextAngle = NormalizeAngleSignedRadians(step + currentAngle);
-    *currentAngleLane = nextAngle;
 
     std::uint8_t trackingResult = 0u;
     if ((trackingModeFlags & kTrackingModeHeading) != 0u) {
@@ -480,7 +506,7 @@ namespace moho
       }
     }
 
-    return trackingResult;
+    return STrackAxisStep{nextAngle, trackingResult};
   }
 
   /**
@@ -642,6 +668,81 @@ namespace moho
       isTracking = std::fabs(step) > kHeadingMotionEpsilon;
     }
     return isTracking == mTrackingScriptActive;
+  }
+
+  /**
+   * Engine addition (sim_PoseSteadySkip), not in the binary.
+   *
+   * Follows `ManipulatorUpdate`'s branches (0x00636590) without writing anything. Without a unit, its builder,
+   * or with the unit dead, the update returns before any write (0x006365A6..0x006365ED). With an aim target
+   * (0x00636626) the turn depends on the prior pose's reference bone and on the target: `kPoseWriteUnknown`.
+   * Without one it runs `TrackAimDirection` (0x00635FE0) toward world forward with a quarter of the slew
+   * (0x00636628..0x0063664E): the heading step and then the pitch step (`UpdateTrackingAxis`, 0x00636220, which in
+   * world space reads no bone, 0x00636229..0x00636232), each storing its angle and turning its watch bone by it,
+   * and OnStart/OnStopBuilderTracking when the heading's motion bit differs from mTrackingScriptActive; then the
+   * builder's on-target flag is cleared (0x00636671) and mTriggered is cleared (0x00636673).
+   *
+   * `outSteady`: both angles would be stored as they are, the motion bit equals mTrackingScriptActive (no script
+   * call), and the on-target flag and mTriggered are already clear. The bone writes come from the angles, which
+   * only the update, the constructors, the loader and SetHeadingPitch (which forgets them) write.
+   */
+  std::uint8_t CBuilderArmManipulator::EvaluatePoseStep(
+    bool& outSteady
+  ) const
+  {
+    outSteady = false;
+    const Unit* const unit = mGoalUnit.GetObjectPtr();
+    const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
+    if (unit == nullptr || unit->AiBuilder == nullptr || (jobInputs != nullptr ? jobInputs->mDead : unit->IsDead())) {
+      outSteady = true;
+      return kPoseWriteNone;
+    }
+
+    const Wm3::Vector3f aimTarget = jobInputs != nullptr ? Wm3::Vector3f::ZERO : unit->AiBuilder->BuilderGetAimTarget();
+    if (!(aimTarget == Wm3::Vector3f::ZERO)) {
+      return kPoseWriteUnknown;
+    }
+
+    const Wm3::Vector3f forward{0.0f, 0.0f, 1.0f};
+    auto* const self = const_cast<CBuilderArmManipulator*>(this);
+    std::uint8_t kind = kPoseWriteNone;
+    bool anglesSteady = true;
+    std::uint8_t trackingResult = 0u;
+    if (const CAniPoseBone* const headingBone = ResolveWatchBone(self, 0u); headingBone != nullptr) {
+      float headingSlew = mHeadingMaxSlew;
+      headingSlew *= kQuarterScale;
+      const STrackAxisStep stepped = NextTrackingAxisStep(
+        forward,
+        headingBone,
+        mHeadingCenter,
+        mHeadingHalfArc,
+        headingSlew,
+        static_cast<std::uint8_t>(kTrackingModeWorldSpace | kTrackingModeHeading)
+      );
+      trackingResult = stepped.mResult;
+      anglesSteady = std::memcmp(&stepped.mNext, &mHeading, sizeof(float)) == 0;
+      kind |= kPoseWriteHeading;
+    }
+    if (const CAniPoseBone* const pitchBone = ResolveWatchBone(self, 1u); pitchBone != nullptr) {
+      float pitchSlew = mPitchMaxSlew;
+      pitchSlew *= kQuarterScale;
+      const STrackAxisStep stepped = NextTrackingAxisStep(
+        forward,
+        pitchBone,
+        mPitchCenter,
+        mPitchHalfArc,
+        pitchSlew,
+        static_cast<std::uint8_t>(kTrackingModeWorldSpace | kTrackingModePitch)
+      );
+      trackingResult |= stepped.mResult;
+      anglesSteady = anglesSteady && std::memcmp(&stepped.mNext, &mPitch, sizeof(float)) == 0;
+      kind |= kPoseWritePitch;
+    }
+
+    const bool isTracking = (trackingResult & kTrackingResultHeadingMotion) != 0u;
+    outSteady =
+      anglesSteady && isTracking == mTrackingScriptActive && !unit->AiBuilder->BuilderGetOnTarget() && !mTriggered;
+    return kind;
   }
 } // namespace moho
 

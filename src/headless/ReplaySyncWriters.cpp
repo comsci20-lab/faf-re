@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplaySyncWriters.h"
 
 #include <atomic>
@@ -11,20 +13,20 @@
 
 #include "gpg/core/containers/String.h"
 #include "lua/LuaObject.h"
-#include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/sim/Sim.h"
+#include "moho/sim/SimEditorHook.h"
 
 // Engine addition, server mode: see ReplaySyncWriters.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
     std::mutex gLock;
     std::map<std::string, std::map<std::string, std::uint64_t>> gWrites; // key -> call site -> writes
     std::atomic<bool> gInstalled{false};
-    LuaPlus::LuaState* gSimState = nullptr; // set by the init form, in the sim thread
+    LuaPlus::LuaState* gSimState = nullptr; // set by InstallBeforeBeat, on the sim thread
     std::string gInstallError;
 
     // Runs once in the sim's Lua state. `rec(key, level)` is the C recorder; `level` is the
@@ -34,7 +36,7 @@ namespace faf::headless
     // of it plus a `__newindex`. Writes of nil (the engine clears `PausedBy` every beat) are not
     // counted.
     constexpr const char* kInstallScript = R"lua(
-local rec = __faf_sync_record
+local rec = __scfa_sync_record
 local setmetatable, getmetatable, rawset, type, unpack = setmetatable, getmetatable, rawset, type, unpack
 local defaultmt = getmetatable({})
 local watched = setmetatable({}, { __mode = "k" })
@@ -122,74 +124,46 @@ end
       return 0;
     }
 
-    void InstallHook(
-      lua_State* const state,
-      lua_Debug* const
+    /**
+     * Plan WPR.41: on the sim's thread at the start of each beat (`moho::gSimBeforeBeat`), once the sim's `Sync`
+     * table exists: the recorder goes into the sim's Lua state. An init form in the "Sim" set never ran: the sim's
+     * state is the rules' (RRuleGameRules.cpp), which runs the "Core" set only, so every run printed "hook never
+     * installed" (Linux and Windows, 2026-12-07). Writes made before the first beat (session setup) are not seen.
+     */
+    void InstallBeforeBeat(
+      moho::Sim& sim
     )
     {
-      // The hook fires on every call until `Sync` exists. Raw access only: the sim's globals
-      // table has an `__index` (lua/system/config.lua), whose call would re-enter this hook.
-      static thread_local bool inside = false;
-      if (gInstalled.load() || inside) {
+      if (gInstalled.load()) {
         return;
       }
-      inside = true;
-      struct SLeave
-      {
-        ~SLeave()
-        {
-          inside = false;
-        }
-      } leave;
-      lua_pushstring(state, "Sync");
-      lua_rawget(state, LUA_GLOBALSINDEX);
-      const bool ready = lua_type(state, -1) == LUA_TTABLE;
-      lua_pop(state, 1);
+      LuaPlus::LuaState* const state = sim.GetLuaState();
+      if (state == nullptr || state->m_state == nullptr) {
+        return;
+      }
+      lua_State* const lua = state->m_state;
+      // Raw access only: the sim's globals table has an `__index` (lua/system/config.lua).
+      lua_pushstring(lua, "Sync");
+      lua_rawget(lua, LUA_GLOBALSINDEX);
+      const bool ready = lua_type(lua, -1) == LUA_TTABLE;
+      lua_pop(lua, 1);
       if (!ready) {
         return; // SimSync.lua has not run yet
       }
-      if (!moho::SCR_LuaDoString(kInstallScript, gSimState)) {
+      gSimState = state;
+      lua_register(lua, "__scfa_sync_record", &RecordSyncWrite);
+      if (!moho::SCR_LuaDoString(kInstallScript, state)) {
         std::lock_guard<std::mutex> lock(gLock);
         gInstallError = "the install script failed (see the log)";
       }
       gInstalled.store(true);
-      (void)lua_sethook(state, nullptr, 0, 0);
     }
-  } // namespace
-
-  namespace
-  {
-    /** Runs on every new sim Lua state, in the sim thread, before the sim's scripts. */
-    class CSyncWritersInitForm final : public moho::CScrLuaInitForm
-    {
-    public:
-      explicit CSyncWritersInitForm(
-        moho::CScrLuaInitFormSet& set
-      )
-        : CScrLuaInitForm(set, "__faf_sync_record", "headless", "headless --sync-writers")
-      {}
-
-      void Run(
-        LuaPlus::LuaState* const state
-      ) override
-      {
-        gSimState = state;
-        lua_register(state->m_state, "__faf_sync_record", &RecordSyncWrite);
-        (void)lua_sethook(state->m_state, &InstallHook, LUA_MASKCALL, 0);
-      }
-    };
   } // namespace
 
   void CSyncWriters::Enable()
   {
-    static bool enabled = false;
-    if (enabled) {
-      return;
-    }
-    if (moho::CScrLuaInitFormSet* const set = moho::SCR_FindLuaInitFormSet("Sim"); set != nullptr) {
-      static CSyncWritersInitForm form(*set); // links itself into the set for the process's life
-      enabled = true;
-    }
+    // Headless only: the editor's live terrain is the only other user of the hook, and it is not in headless.
+    moho::gSimBeforeBeat.store(&InstallBeforeBeat, std::memory_order_release);
   }
 
   std::string CSyncWriters::Write(
@@ -222,4 +196,4 @@ end
     )
       .c_str();
   }
-} // namespace faf::headless
+} // namespace scfa::headless

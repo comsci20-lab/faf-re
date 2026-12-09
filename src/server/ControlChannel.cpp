@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/ControlChannel.h"
 
 #include <cstring>
@@ -6,7 +8,7 @@
 
 // Engine addition, dedicated server: see ControlChannel.h.
 
-namespace faf::server
+namespace scfa::server
 {
   namespace
   {
@@ -226,4 +228,4 @@ namespace faf::server
     mMessages.erase(mMessages.begin());
     return true;
   }
-} // namespace faf::server
+} // namespace scfa::server

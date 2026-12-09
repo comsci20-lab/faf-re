@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's Problems panel (src/editor/ui/EdProblems.cpp): the check's findings and the log's warnings in one
 // list, repeats of a log warning merged with a count, the filters, and the counts.
 
@@ -5,10 +7,10 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::CheckIssue;
-using faf::editor::CountProblems;
-using faf::editor::EdProblemSource;
-using faf::editor::ProblemRows;
+using scfa::editor::CheckIssue;
+using scfa::editor::CountProblems;
+using scfa::editor::EdProblemSource;
+using scfa::editor::ProblemRows;
 
 namespace
 {

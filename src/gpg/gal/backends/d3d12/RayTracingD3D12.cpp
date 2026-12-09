@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary.
 //
 // Engine addition (ren_RayTracedShadows, RayTracing.h): the Direct3D 12 side of the ray-traced scene. Needs

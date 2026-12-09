@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/misc/FileWaitHandleSet.h"
 
 #include "gpg/core/utils/Tss.h"
@@ -11,13 +13,19 @@
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <print>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
+#include <unordered_map>
 
 #include "gpg/core/streams/FileStream.h"
 #include "lua/LuaObject.h"
@@ -527,6 +535,139 @@ namespace
     return nullptr;
   }
 
+  // Engine addition (the launcher's game-file update without a restart): the file each mounted archive was opened
+  // from, by size and write time, so a mount of the same path after the file was replaced on disk opens the new one
+  // instead of handing back the old archive. Read and written under the wait-handle set's exclusive lock.
+  struct ArchiveStamp
+  {
+    std::uintmax_t size = 0;
+    std::filesystem::file_time_type time{};
+  };
+
+  // Only found and erased by key, never walked: the map's order reaches nothing (mounting is outside the sim).
+  // Never destroyed: the wait-handle set is made before it, so at exit its destructor (the VFS's mount points let
+  // their archives go, RemoveEntry) runs after a static map here would already be gone (issue #543).
+  std::unordered_map<const moho::SFileWaitHandle*, ArchiveStamp>& ArchiveStamps()
+  {
+    static auto* const stamps = new std::unordered_map<const moho::SFileWaitHandle*, ArchiveStamp>();
+    return *stamps;
+  }
+
+  [[nodiscard]]
+  std::optional<ArchiveStamp> StampOf(
+    const fa::string& canonicalPath
+  )
+  {
+    const std::filesystem::path path(gpg::STR_Utf8ToWide(canonicalPath.c_str()));
+    std::error_code error;
+    ArchiveStamp stamp;
+    stamp.size = std::filesystem::file_size(path, error);
+    if (error) {
+      return std::nullopt;
+    }
+    stamp.time = std::filesystem::last_write_time(path, error);
+    if (error) {
+      return std::nullopt;
+    }
+    return stamp;
+  }
+
+  /** Whether the file at the archive's path is no longer the one it was opened from (renamed aside, replaced). */
+  [[nodiscard]]
+  bool ReplacedOnDisk(
+    const moho::SFileWaitHandle* const handle,
+    const fa::string& canonicalPath
+  )
+  {
+    const auto known = ArchiveStamps().find(handle);
+    if (known == ArchiveStamps().end()) {
+      return false;
+    }
+    const std::optional<ArchiveStamp> now = StampOf(canonicalPath);
+    return now.has_value() && (now->size != known->second.size || now->time != known->second.time);
+  }
+
+  /**
+   * The mounted paths of entries that differ between archives replaced on disk and their new files (main thread).
+   * Never destroyed, like ArchiveStamps: a mount during exit must not find it gone.
+   */
+  fa::vector<fa::string>& ReplacedEntries()
+  {
+    static auto* const paths = new fa::vector<fa::string>();
+    return *paths;
+  }
+
+  /**
+   * Adds to ReplacedEntries every entry of `before` and `after` (the same archive path, the file replaced) whose
+   * sizes or time differ or that only one of them has. Zip entries keep no checksum here, so an entry rebuilt with
+   * the same bytes but a new time counts as changed: it loads again, which costs time, never correctness.
+   */
+  void NoteChangedEntries(
+    const moho::CZipFile& before,
+    const moho::CZipFile& after,
+    const fa::string& prefix
+  )
+  {
+    std::map<fa::string, std::tuple<std::uint32_t, std::uint32_t, std::uint16_t, std::uint16_t>> old;
+    for (const moho::SZipFileCachedEntry& cached : before.mEntries) {
+      if (const moho::CZipFileEntry* const e = cached.mEntry.get()) {
+        old.emplace(
+          gpg::STR_ToLower(e->mName.c_str()),
+          std::tuple{e->mCompressedSize, e->mUncompressedSize, e->mDosDate, e->mDosTime}
+        );
+      }
+    }
+    const auto note = [&prefix](const fa::string& lowered) {
+      if (lowered.empty() || lowered[lowered.size() - 1] == '/') {
+        return;
+      }
+      fa::string path = prefix + lowered;
+      for (std::size_t i = prefix.size(); i < path.size(); ++i) {
+        if (path[i] == '/') {
+          path[i] = '\\';
+        }
+      }
+      ReplacedEntries().push_back(path);
+    };
+    for (const moho::SZipFileCachedEntry& cached : after.mEntries) {
+      const moho::CZipFileEntry* const e = cached.mEntry.get();
+      if (e == nullptr) {
+        continue;
+      }
+      const fa::string lowered = gpg::STR_ToLower(e->mName.c_str());
+      const auto it = old.find(lowered);
+      if (
+        it == old.end() || it->second != std::tuple{e->mCompressedSize, e->mUncompressedSize, e->mDosDate, e->mDosTime}
+      ) {
+        note(lowered);
+      }
+      if (it != old.end()) {
+        old.erase(it);
+      }
+    }
+    for (const auto& gone : old) {
+      note(gone.first); // gone from the new file: whatever held it lets it go
+    }
+  }
+
+  /**
+   * Takes a replaced archive off the mounted-archive list and out of the mounted-file index, in one pass, so its
+   * path's entries can name the new archive. The handle lives on for whoever still holds it (a file system built
+   * before the update, a stream open on it) and goes as before when the last of them lets go; it has no entries
+   * left for `RemoveEntry` to erase then.
+   */
+  void RetireReplacedArchive(
+    moho::FWaitHandleSet& waitHandleSet,
+    moho::SFileWaitHandle* const handle
+  )
+  {
+    for (auto it = waitHandleSet.mZipEntries.begin(); it != waitHandleSet.mZipEntries.end();) {
+      it = it->second.mHandle == handle ? waitHandleSet.mZipEntries.erase(it) : std::next(it);
+    }
+    handle->ListUnlink();
+    ArchiveStamps().erase(handle);
+  }
+
   void LinkMountedZipHandle(
     moho::FWaitHandleSet& waitHandleSet,
     moho::SFileWaitHandle* const handle
@@ -560,7 +701,7 @@ namespace
     waitHandleSet.Lock();
     if (
       moho::SFileWaitHandle* const existingHandle = FindMountedZipHandleByCanonicalPath(waitHandleSet, canonicalPath);
-      existingHandle != nullptr
+      existingHandle != nullptr && !ReplacedOnDisk(existingHandle, canonicalPath)
     ) {
       AddWaitHandleReference(existingHandle);
       waitHandleSet.NotifyAll();
@@ -568,19 +709,29 @@ namespace
     }
     waitHandleSet.NotifyAll();
 
+    const std::optional<ArchiveStamp> stamp = StampOf(canonicalPath);
     std::unique_ptr<moho::CZipFile> mountedZip = std::make_unique<moho::CZipFile>(canonicalPath.c_str());
     if (mountedZip->mEntries.empty()) {
       return nullptr;
     }
 
     waitHandleSet.Lock();
-    if (
-      moho::SFileWaitHandle* const existingHandle = FindMountedZipHandleByCanonicalPath(waitHandleSet, canonicalPath);
-      existingHandle != nullptr
-    ) {
-      AddWaitHandleReference(existingHandle);
+    moho::SFileWaitHandle* const replaced = FindMountedZipHandleByCanonicalPath(waitHandleSet, canonicalPath);
+    if (replaced != nullptr && !ReplacedOnDisk(replaced, canonicalPath)) {
+      AddWaitHandleReference(replaced);
       waitHandleSet.NotifyAll();
-      return existingHandle;
+      return replaced;
+    }
+    if (replaced != nullptr) {
+      // The file at this path was replaced since it was mounted: its entries name the new archive from here on.
+      fa::string prefix = canonicalPath;
+      if (prefix.empty() || prefix[prefix.size() - 1] != '\\') {
+        (void)prefix.push_back('\\');
+      }
+      if (replaced->mZipFile != nullptr) {
+        NoteChangedEntries(*replaced->mZipFile, *mountedZip, prefix);
+      }
+      RetireReplacedArchive(waitHandleSet, replaced);
     }
 
     std::unique_ptr<moho::SFileWaitHandle> mountedHandle = std::make_unique<moho::SFileWaitHandle>();
@@ -630,6 +781,12 @@ namespace
     }
 
     LinkMountedZipHandle(waitHandleSet, mountedHandle.get());
+    // A handle at the address of one released before takes no stamp of the old file.
+    if (stamp.has_value()) {
+      ArchiveStamps()[mountedHandle.get()] = *stamp;
+    } else {
+      ArchiveStamps().erase(mountedHandle.get());
+    }
     waitHandleSet.NotifyAll();
     return mountedHandle.release();
   }
@@ -786,6 +943,19 @@ moho::SFileWaitHandle* moho::DISK_MountZipFile(
   }
 
   return MountZipFile(*sPFWaitHandleSet, sourcePath);
+}
+
+fa::vector<fa::string> moho::DISK_TakeReplacedArchiveEntries()
+{
+  fa::vector<fa::string> taken;
+  FILE_EnsureWaitHandleSet();
+  if (sPFWaitHandleSet == nullptr) {
+    return taken;
+  }
+  sPFWaitHandleSet->Lock();
+  std::swap(taken, ReplacedEntries());
+  sPFWaitHandleSet->NotifyAll();
+  return taken;
 }
 
 /**
@@ -1524,6 +1694,7 @@ void moho::FWaitHandleSet::RemoveEntry(
     }
     (void)mZipEntries.erase(entryToErase);
   }
+  ArchiveStamps().erase(handle);
 
   NotifyAll();
   delete handle;

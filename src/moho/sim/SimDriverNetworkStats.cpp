@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the network-statistics HUD of
 // CSimDriver::DrawNetworkStats (0x0073DFE0, ren_ShowNetworkStats), moved unchanged out of
 // SimDriver.cpp as CSimDriver::DrawNetworkStatsPanel: it draws with the render device's font

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The checks of the simulation per water of a map with water bodies that need no GPU: the shore fields per domain
 // against a brute-force reference, the fetch of small lakes, the window centre on several levels. The checks that run
 // the compute shader are in the water lab (tools/watersimlab.py domains, docs/WATER_SIMULATION.md). Pure C++, no engine

@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * A terrain layer's tile size from texel density (FAF Studio's texscale.lua). A texture R pixels wide over a tile of
@@ -28,4 +30,4 @@ namespace faf::editor
 
   /** The pixel width in a DDS file's header (bytes), 0 when it isn't one. */
   [[nodiscard]] int DdsWidth(const void* bytes, unsigned long long count);
-} // namespace faf::editor
+} // namespace scfa::editor

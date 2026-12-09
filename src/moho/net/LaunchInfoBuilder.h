@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +9,7 @@
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
 
-// Engine addition (plan WP2.7): the launch-info half of `CLobby::LaunchGame` (0x007C38C0),
+// Engine addition (plan WP2.7): the launch-info half of `CMatchLobby::LaunchGame` (0x007C38C0),
 // factored out so the lobby and a game server build a session's launch info, army order,
 // command sources and seed with one piece of code. Who the participants are, and how each is
 // given a client index and a command source, is the caller's (`ILaunchParticipants`): the
@@ -24,7 +26,7 @@ namespace moho
   class LaunchInfoNew;
   struct SSTICommandSource;
 
-  /** The bookkeeping `CLobby::AssignClientIndex` and `CLobby::AssignCommandSource` do on peers. */
+  /** The bookkeeping `CMatchLobby::AssignClientIndex` and `CMatchLobby::AssignCommandSource` do on peers. */
   class ILaunchParticipants
   {
   public:
@@ -69,8 +71,8 @@ namespace moho
   };
 
   /**
-   * Builds a session's launch info from a lobby game config (`CLobby.LaunchGame(gameConfig)`'s
-   * table) as `CLobby::LaunchGame` does: scenario info with the options, army order by slot,
+   * Builds a session's launch info from a lobby game config (`CMatchLobby.LaunchGame(gameConfig)`'s
+   * table) as `CMatchLobby::LaunchGame` does: scenario info with the options, army order by slot,
    * civilian armies, client indices and command sources in the order players then observers
    * are named, seed and cheats. `state` is the user Lua state. Throws `std::runtime_error`
    * when the local participant is not in the launch or there are too many participants (and
@@ -133,7 +135,7 @@ namespace moho
     fa::string mLocalName;
     std::vector<SLaunchClient> mRemotes;
   };
-  /** The game speed a launch asks for, as `CLobby::LaunchGame` reads `GameOptions.GameSpeed`. */
+  /** The game speed a launch asks for, as `CMatchLobby::LaunchGame` reads `GameOptions.GameSpeed`. */
   struct SLaunchSpeed
   {
     int speed = 0;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -116,16 +118,16 @@ namespace moho
     [[nodiscard]] RBeamBlueprint* IsBeam() override;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, Length) == 0x28, "RBeamBlueprint::Length offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, Lifetime) == 0x2C, "RBeamBlueprint::Lifetime offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, Thickness) == 0x30, "RBeamBlueprint::Thickness offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, UShift) == 0x34, "RBeamBlueprint::UShift offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, VShift) == 0x38, "RBeamBlueprint::VShift offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, TextureName) == 0x3C, "RBeamBlueprint::TextureName offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, StartColor) == 0x58, "RBeamBlueprint::StartColor offset must be 0x58");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, EndColor) == 0x68, "RBeamBlueprint::EndColor offset must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, LODCutoff) == 0x78, "RBeamBlueprint::LODCutoff offset must be 0x78");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, RepeatRate) == 0x7C, "RBeamBlueprint::RepeatRate offset must be 0x7C");
-  FAF_LAYOUT_ASSERT(offsetof(RBeamBlueprint, BlendMode) == 0x80, "RBeamBlueprint::BlendMode offset must be 0x80");
-  FAF_LAYOUT_ASSERT(sizeof(RBeamBlueprint) == 0x84, "RBeamBlueprint size must be 0x84");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, Length) == 0x28, "RBeamBlueprint::Length offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, Lifetime) == 0x2C, "RBeamBlueprint::Lifetime offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, Thickness) == 0x30, "RBeamBlueprint::Thickness offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, UShift) == 0x34, "RBeamBlueprint::UShift offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, VShift) == 0x38, "RBeamBlueprint::VShift offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, TextureName) == 0x3C, "RBeamBlueprint::TextureName offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, StartColor) == 0x58, "RBeamBlueprint::StartColor offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, EndColor) == 0x68, "RBeamBlueprint::EndColor offset must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, LODCutoff) == 0x78, "RBeamBlueprint::LODCutoff offset must be 0x78");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, RepeatRate) == 0x7C, "RBeamBlueprint::RepeatRate offset must be 0x7C");
+  SCFA_LAYOUT_ASSERT(offsetof(RBeamBlueprint, BlendMode) == 0x80, "RBeamBlueprint::BlendMode offset must be 0x80");
+  SCFA_LAYOUT_ASSERT(sizeof(RBeamBlueprint) == 0x84, "RBeamBlueprint size must be 0x84");
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/DisplayModel.h"
 
 #include <algorithm>
@@ -11,7 +13,7 @@
 
 // Engine addition, server mode: see DisplayModel.h.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   namespace
   {
@@ -78,6 +80,7 @@ namespace faf::remote::client
       switch (queued.stamp.kind) {
       case EBeatKind::Real:
         delays.push_back(now - queued.quickest);
+        run.shown.push_back(SBeatShown{queued.stamp.beat, now});
         break;
       case EBeatKind::CatchUp:
         ++run.catchUps;
@@ -226,4 +229,4 @@ namespace faf::remote::client
     );
     return text;
   }
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

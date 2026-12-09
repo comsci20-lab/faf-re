@@ -1,4 +1,4 @@
--- faf-re test: the unit zoo (tests/replay/README.md). The zoo init file mounts this folder at /zoo and names /zoo
+-- scfa-re test: the unit zoo (tests/replay/README.md). The zoo init file mounts this folder at /zoo and names /zoo
 -- a hook folder, so the engine appends this file to FAF's /lua/simInit.lua. On top of a recorded game it spawns
 -- every unit blueprint for the first two armies, wave by wave, lets them fight, then kills or destroys what is left,
 -- and after that drives the commands, economy and AI calls the waves don't reach. Everything is deterministic:

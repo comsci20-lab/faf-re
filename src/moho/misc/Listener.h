@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -73,7 +75,7 @@ namespace moho
     virtual void OnEvent(TEvent event) = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(Listener<std::int32_t>) == 0x0C, "Listener<T> size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(Listener<std::int32_t>) == 0x0C, "Listener<T> size must be 0x0C");
 
   using Listener_EFormationdStatus = Listener<EFormationdStatus>;
 } // namespace moho

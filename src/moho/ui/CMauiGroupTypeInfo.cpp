@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiGroupTypeInfo.h"
 
 #include <cstdlib>
@@ -83,7 +85,7 @@ const char* CMauiGroupTypeInfo::GetName() const
  */
 void CMauiGroupTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiGroup) == 0x11C, "moho::CMauiGroup is 0x11C bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiGroup) == 0x11C, "moho::CMauiGroup is 0x11C bytes on x86");
   size_ = sizeof(moho::CMauiGroup);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

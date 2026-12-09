@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The sixth comparison with FAF Studio (field target): the terrain graph's editing (names, bypass, copy and paste,
 // the history's restore).
 
@@ -13,7 +15,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   std::size_t ParamAt(
     const NodeType& type,

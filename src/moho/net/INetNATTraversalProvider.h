@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -28,7 +30,7 @@ namespace moho
      * Slot: 0
      *
      * Implementer evidence:
-     * - FA 0x007B9070 (Moho::CGpgNetInterface::Func1, mapped as `SetTraversalHandler`)
+     * - FA 0x007B9070 (Moho::CLauncherLink::Func1, mapped as `SetTraversalHandler`)
      * - MohoEngine 0x10381F80 (sub_10381F80)
      *
      * What it does:
@@ -41,11 +43,11 @@ namespace moho
      * Slot: 1
      *
      * Implementer evidence:
-     * - FA 0x007B9160 (Moho::CGpgNetInterface::ReceivePacket)
+     * - FA 0x007B9160 (Moho::CLauncherLink::ReceivePacket)
      * - MohoEngine 0x10382070 (sub_10382070)
      *
      * What it does:
-     * Forwards received NAT payload from connector layer into GPGNet command
+     * Forwards received NAT payload from connector layer into launcher link command
      * channel (`ProcessNatPacket`).
      */
     virtual void ReceivePacket(u_long address, u_short port, const char* dat, size_t size) = 0;
@@ -57,9 +59,9 @@ namespace moho
      * What it does:
      * Restores the interface vftable (0x00E3D740). Non-virtual: the vftable
      * holds only the two pure slots above. User-provided rather than
-     * `= default` because the binary keeps the vptr reset: `~CGpgNetInterface`
+     * `= default` because the binary keeps the vptr reset: `~CLauncherLink`
      * inlines it on the base subobject at +0x18 (0x007B69FC), and the
-     * out-of-line copy is reached only from CGpgNetInterface's ctor/dtor EH
+     * out-of-line copy is reached only from CLauncherLink's ctor/dtor EH
      * unwind funclets (`mov eax,[ebp+4]; add eax,18h; jmp 0x007B64F0` at
      * 0x00BB44C8, and 0x00BB008A). Unwind funclets only ever run
      * destructors, so this is not the constructor; the constructor is
@@ -68,5 +70,5 @@ namespace moho
     ~INetNATTraversalProvider() {}
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(INetNATTraversalProvider) == 0x4, "INetNATTraversalProvider size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(INetNATTraversalProvider) == 0x4, "INetNATTraversalProvider size must be 0x4");
 } // namespace moho

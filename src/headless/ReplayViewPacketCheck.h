@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -22,7 +24,7 @@
 // missing, extra and changed records (plan WPR.3's equivalence harness). `entriesEvery` keeps the
 // records of every Nth beat only, for long games with many armies.
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayViewPacketCheck final : public remote::CViewPackets
   {
@@ -60,4 +62,4 @@ namespace faf::headless
     std::uint64_t mBeats = 0;
     bool mRebuilt = false; // the lines are rebuilt packets (unfocused run)
   };
-} // namespace faf::headless
+} // namespace scfa::headless

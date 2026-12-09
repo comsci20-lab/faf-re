@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/CAiReconDBImpl.h"
 
 #include <unordered_map>
@@ -475,6 +477,15 @@ namespace moho
     &sim_ReconRefreshByBlip
   );
 
+  bool sim_ReconRefreshSkip = true;
+  TConVar<bool> gTConVar_sim_ReconRefreshSkip(
+    "sim_ReconRefreshSkip",
+    "64-bit: the by-blip recon refresh skips an army's record when the source unit's health, build fraction, mesh "
+    "and death are those the record already holds and nothing else wrote it (same records).",
+    &sim_ReconRefreshSkip
+  );
+  std::uint32_t gReconSkipGeneration = 1u;
+
   bool sim_ReconBlipHandleAssign = true;
   TConVar<bool> gTConVar_sim_ReconBlipHandleAssign(
     "sim_ReconBlipHandleAssign",
@@ -836,13 +847,15 @@ void CAiReconDBImpl::ReconTick(
   if (mSim->mEntityDB) {
     // 0x005C104C: `CUnitIterAllArmies(Sim*)` walks only the unit-family prefix
     // of `mAllUnits`, in id order; blips, projectiles and props never enter.
-    for (CUnitIterAllArmies iter(mSim); iter.mCur != nullptr; iter.Next()) {
-      Unit* const unit = iter.mCur;
+    // Engine change (sim_ReconUnitFlatWalk): the units come from EntityDB's flat id-ordered list instead of a walk of
+    // the tree, one node per unit; the walk stops at the first entry without a unit, as the tree walk's `mCur !=
+    // nullptr` does, and visits units added behind the current one, as the tree walk does.
+    const auto visitUnit = [&](Unit* const unit) {
       if (unit->DestroyQueued()) {
-        continue;
+        return;
       }
       if (!unit->BluePrint) {
-        continue;
+        return;
       }
       // 0x005C107B `cmp eax,[esi+30h]` / `je` -- a POINTER-identity test against
       // this recon DB's own army, not an alliance test. Allied units do get
@@ -851,10 +864,10 @@ void CAiReconDBImpl::ReconTick(
       // rather than re-deriving them from the grids. Skipping every ally here
       // made an ally's units invisible.
       if (unit->ArmyRef == mArmy) {
-        continue;
+        return;
       }
       if (!mVisibleToReconCategory.ContainsBit(unit->BluePrint->mBlueprintOrdinal)) {
-        continue;
+        return;
       }
 
       const EReconFlags detectFlags = ReconTickQuery(this, unit, queryIndex++);
@@ -865,7 +878,7 @@ void CAiReconDBImpl::ReconTick(
         } else {
           UpdateBlips(rangeBegin, rangeEnd, unit, detectFlags, pendingNewBlips);
         }
-        continue;
+        return;
       }
 
       if (rangeBegin != rangeEnd) {
@@ -880,6 +893,24 @@ void CAiReconDBImpl::ReconTick(
         } else {
           DeleteBlips(rangeBegin, rangeEnd);
         }
+      }
+    };
+#if SCFA_ARCH_64BIT
+    const CEntityFlatList* const flat = sim_ReconUnitFlatWalk ? mSim->mEntityDB->FlatUnits() : nullptr;
+#else
+    const CEntityFlatList* const flat = nullptr;
+#endif
+    if (flat != nullptr) {
+      flat->Walk([&visitUnit](Entity* const entity) {
+        if (entity == nullptr) {
+          return false;
+        }
+        visitUnit(static_cast<Unit*>(entity));
+        return true;
+      });
+    } else {
+      for (CUnitIterAllArmies iter(mSim); iter.mCur != nullptr; iter.Next()) {
+        visitUnit(iter.mCur);
       }
     }
   }
@@ -1166,10 +1197,15 @@ namespace
   /// from before the unit's skeleton changed is still replaced, as an 11-bone pose must be freed.
   [[nodiscard]] bool BlipHoldsPoses(
     const SPerArmyReconInfo& perArmy,
-    const CAniActor& actor
+    const Unit& unit // its AniActor is not null
   ) noexcept
   {
-    return POSE_HoldClientHandles(actor) || perArmy.mPose.get() != nullptr || perArmy.mPriorPose.get() != nullptr;
+#if SCFA_ARCH_64BIT
+    const bool hold = unit.HoldsClientPoseHandles(); // sim_PoseLaneMirror: the unit's copy, not the actor's line
+#else
+    const bool hold = POSE_HoldClientHandles(*unit.AniActor);
+#endif
+    return hold || perArmy.mPose.get() != nullptr || perArmy.mPriorPose.get() != nullptr;
   }
 } // namespace
 
@@ -1191,6 +1227,7 @@ void CAiReconDBImpl::RefreshBlip(
   if (!perArmy) {
     return;
   }
+  blip->ClearReconSynced(armyIndex); // sim_ReconRefreshSkip: written outside the by-blip refresh
 
   if ((perArmy->mReconFlags & static_cast<std::uint32_t>(RECON_LOSNow)) != 0u) {
     // 0x005C1BD5 `mov eax, [ebx+88h]` / `mov [edi+8], eax`: the source unit's
@@ -1232,7 +1269,9 @@ void CAiReconDBImpl::RefreshBlip(
 
     // 0x005C1C2F: an animated source unit reseats both pose lanes from its
     // actor; one without an actor drops them instead (0x005C1C95/0x005C1CA0).
-    if (const CAniActor* const actor = sourceUnit->AniActor; actor != nullptr && !BlipHoldsPoses(*perArmy, *actor)) {
+    if (
+      const CAniActor* const actor = sourceUnit->AniActor; actor != nullptr && !BlipHoldsPoses(*perArmy, *sourceUnit)
+    ) {
       // No client reads them (`POSE_SetKeepClientHandles`).
     } else if (actor != nullptr) {
       if (assignFromFields) {
@@ -1357,12 +1396,13 @@ void CAiReconDBImpl::RefreshDeferringHandles(
     if (!perArmy) {
       return;
     }
+    blip->ClearReconSynced(armyIndex); // sim_ReconRefreshSkip: written outside the by-blip refresh
 
     if ((perArmy->mReconFlags & static_cast<std::uint32_t>(RECON_LOSNow)) != 0u) {
       perArmy->mMeshTypeClassId = sourceUnit->mVarDat.mMeshBlueprint;
       const CAniActor* const sourceActor = sourceUnit->AniActor;
       if (
-        (sourceActor == nullptr || BlipHoldsPoses(*perArmy, *sourceActor)) && BlipHandlesDiffer(*perArmy, *sourceUnit)
+        (sourceActor == nullptr || BlipHoldsPoses(*perArmy, *sourceUnit)) && BlipHandlesDiffer(*perArmy, *sourceUnit)
       ) {
         if (fixups.mCount < SRefreshFixups::kCapacity) {
           ExchangeBlipHandles(*perArmy, *sourceUnit, fixups.mReleased[fixups.mCount++]);
@@ -1445,13 +1485,52 @@ void CAiReconDBImpl::RefreshByBlip(
     }
 
     const CAniActor* const sourceActor = sourceUnit->AniActor;
+#if SCFA_ARCH_64BIT
+    // sim_PoseLaneMirror: the unit's copy of the actor's lane flag, in a line this walk reads anyway
+    const bool holdPoses = sourceActor == nullptr || sourceUnit->HoldsClientPoseHandles();
+#else
     const bool holdPoses = sourceActor == nullptr || POSE_HoldClientHandles(*sourceActor);
+#endif
     const std::uint8_t maybeDead = sourceUnit->IsDead() ? 1u : 0u;
     const std::uint32_t knownBy = blip->KnownByArmies();
+#if SCFA_ARCH_64BIT
+    // sim_ReconRefreshSkip: an army whose record already holds this source's values, holds no poses and would get no
+    // handle work (its source's poses are not kept for clients) is passed without reading the record: every write
+    // below would leave it as it is.
+    const bool skipOn = sim_ReconRefreshSkip;
+    std::uint32_t synced = 0u;
+    bool skipFree = false;
+    std::uint32_t nowSynced = 0u;
+    if (skipOn) {
+      const SSTIEntityVariableData& source = sourceUnit->mVarDat;
+      const bool same = blip->mSumValid == gReconSkipGeneration &&
+        std::bit_cast<std::uint32_t>(blip->mSumHealth) == std::bit_cast<std::uint32_t>(source.mHealth) &&
+        std::bit_cast<std::uint32_t>(blip->mSumMaxHealth) == std::bit_cast<std::uint32_t>(source.mMaxHealth) &&
+        std::bit_cast<std::uint32_t>(blip->mSumFraction) == std::bit_cast<std::uint32_t>(source.mFractionComplete) &&
+        blip->mSumMesh == source.mMeshBlueprint && blip->mSumDead == maybeDead;
+      if (same) {
+        synced = std::atomic_ref(blip->mReconSynced).load(std::memory_order_relaxed);
+      } else {
+        std::atomic_ref(blip->mReconSynced).store(0u, std::memory_order_relaxed);
+        blip->mSumHealth = source.mHealth;
+        blip->mSumMaxHealth = source.mMaxHealth;
+        blip->mSumFraction = source.mFractionComplete;
+        blip->mSumMesh = source.mMeshBlueprint;
+        blip->mSumDead = maybeDead;
+        blip->mSumValid = gReconSkipGeneration;
+      }
+      skipFree = sourceActor != nullptr ? !sourceUnit->HoldsClientPoseHandles() : !POSE_KeepClientHandles();
+    }
+#endif
     for (const SRefreshTarget& target : targets) {
       if (target.mArmyIndex < 32 && (knownBy >> target.mArmyIndex & 1u) == 0u) {
         continue;
       }
+#if SCFA_ARCH_64BIT
+      if (skipFree && target.mArmyIndex < 32 && (synced >> target.mArmyIndex & 1u) != 0u) {
+        continue;
+      }
+#endif
       SPerArmyReconInfo* const perArmy = blip->GetPerArmyReconInfo(target.mArmyIndex);
       if (perArmy == nullptr) {
         continue;
@@ -1461,7 +1540,7 @@ void CAiReconDBImpl::RefreshByBlip(
         if (perArmy->mMeshTypeClassId != sourceUnit->mVarDat.mMeshBlueprint) {
           perArmy->mMeshTypeClassId = sourceUnit->mVarDat.mMeshBlueprint;
         }
-        if ((holdPoses || BlipHoldsPoses(*perArmy, *sourceActor)) && BlipHandlesDiffer(*perArmy, *sourceUnit)) {
+        if ((holdPoses || BlipHoldsPoses(*perArmy, *sourceUnit)) && BlipHandlesDiffer(*perArmy, *sourceUnit)) {
           SRefreshFixups& fixups = *target.mFixups;
           SRefreshFixups::SReleasedHandles& released = fixups.mReleased[begin + fixups.mChunkCounts[chunk]++];
           ExchangeBlipHandles(*perArmy, *sourceUnit, released);
@@ -1475,7 +1554,17 @@ void CAiReconDBImpl::RefreshByBlip(
       if ((flags & static_cast<std::uint32_t>(RECON_AnySense)) != 0u && perArmy->mMaybeDead != maybeDead) {
         perArmy->mMaybeDead = maybeDead;
       }
+#if SCFA_ARCH_64BIT
+      if (skipOn && target.mArmyIndex < 32 && perArmy->mPose.get() == nullptr && perArmy->mPriorPose.get() == nullptr) {
+        nowSynced |= 1u << target.mArmyIndex;
+      }
+#endif
     }
+#if SCFA_ARCH_64BIT
+    if (nowSynced != 0u) {
+      std::atomic_ref(blip->mReconSynced).fetch_or(nowSynced, std::memory_order_relaxed);
+    }
+#endif
   }
 }
 
@@ -1577,7 +1666,22 @@ void CAiReconDBImpl::UpdateBlip(
 
   if ((newFlags & static_cast<std::uint32_t>(RECON_LOSNow)) != 0u && sourceUnit) {
     const std::string customName = sourceUnit->GetCustomName();
+#if SCFA_ARCH_64BIT
+    // sim_BlipHotFlags: an empty name over a name known to be empty changes nothing, and the blip's name (a line of
+    // its own) is not read.
+    if (!sim_BlipHotFlags || !customName.empty() || blip->mNameKnownEmpty == 0u) {
+      if (
+        blip->mUnitVarDat.mCustomName.size() != customName.size() ||
+        std::string_view(blip->mUnitVarDat.mCustomName.c_str(), blip->mUnitVarDat.mCustomName.size()) != customName
+      ) {
+        blip->mSyncColdSent = 0u; // sim_SyncUnitDelta
+      }
+      blip->mUnitVarDat.mCustomName.assign(customName.c_str(), customName.size());
+      blip->mNameKnownEmpty = static_cast<std::uint8_t>(customName.empty() ? 1u : 0u);
+    }
+#else
     blip->mUnitVarDat.mCustomName.assign(customName.c_str(), customName.size());
+#endif
     newFlags |= static_cast<std::uint32_t>(RECON_LOSEver);
     if (blip->IsFake()) {
       newFlags |= static_cast<std::uint32_t>(RECON_KnownFake);
@@ -2553,6 +2657,16 @@ namespace moho
   );
 } // namespace moho
 
+#if SCFA_ARCH_64BIT
+bool moho::sim_ReconUnitFlatWalk = true;
+moho::TConVar<bool> gTConVar_sim_ReconUnitFlatWalk(
+  "sim_ReconUnitFlatWalk",
+  "64-bit: the recon tick and its query cache walk the units through EntityDB's flat id-ordered list instead of the "
+  "all-units tree (same units, same order; same results).",
+  &moho::sim_ReconUnitFlatWalk
+);
+#endif
+
 std::size_t moho::RECON_StartQueryCache(
   const CAiReconDBImpl* const db
 )
@@ -2567,9 +2681,27 @@ std::size_t moho::RECON_StartQueryCache(
     return 0u;
   }
 
-  for (CUnitIterAllArmies iter(db->mSim); iter.mCur != nullptr; iter.Next()) {
-    if (IsReconTickQueryUnit(*db, iter.mCur)) {
-      cache.mEntries.push_back(SReconQueryCache::SEntry{iter.mCur, RECON_None});
+#if SCFA_ARCH_64BIT
+  const CEntityFlatList* const flat = sim_ReconUnitFlatWalk ? db->mSim->mEntityDB->FlatUnits() : nullptr;
+#else
+  const CEntityFlatList* const flat = nullptr;
+#endif
+  if (flat != nullptr) { // sim_ReconUnitFlatWalk: the flat id-ordered list, stopping where the tree walk stops
+    flat->Walk([db, &cache](Entity* const entity) {
+      if (entity == nullptr) {
+        return false;
+      }
+      Unit* const unit = static_cast<Unit*>(entity);
+      if (IsReconTickQueryUnit(*db, unit)) {
+        cache.mEntries.push_back(SReconQueryCache::SEntry{unit, RECON_None});
+      }
+      return true;
+    });
+  } else {
+    for (CUnitIterAllArmies iter(db->mSim); iter.mCur != nullptr; iter.Next()) {
+      if (IsReconTickQueryUnit(*db, iter.mCur)) {
+        cache.mEntries.push_back(SReconQueryCache::SEntry{iter.mCur, RECON_None});
+      }
     }
   }
   const std::size_t chunks =

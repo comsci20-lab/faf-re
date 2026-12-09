@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -58,7 +60,7 @@ namespace moho
   // this is a multimap, not a map.
   using ReconBlipMap = fa::multimap<SReconKey, ReconBlip*, SReconKeyLess>;
 
-  FAF_LAYOUT_ASSERT(sizeof(ReconBlipMap) == 0x0C, "ReconBlipMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(ReconBlipMap) == 0x0C, "ReconBlipMap size must be 0x0C");
 
   /**
    * Key payload used by `CAiReconDBImpl::mBlipMap` multimap.
@@ -113,9 +115,9 @@ namespace moho
 
     static gpg::RType* sType;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SReconKey) == 0x0C, "SReconKey size must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SReconKey, sourceEntity) == 0x00, "SReconKey::sourceEntity offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SReconKey, sourceEntityId) == 0x08, "SReconKey::sourceEntityId offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SReconKey) == 0x0C, "SReconKey size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SReconKey, sourceEntity) == 0x00, "SReconKey::sourceEntity offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SReconKey, sourceEntityId) == 0x08, "SReconKey::sourceEntityId offset must be 0x08");
 
   /**
    * VFTABLE: 0x00E1D8D4
@@ -443,7 +445,7 @@ namespace moho
       std::uint8_t pad_09_0B[0x03];
       EReconFlags detectedFlags;
     };
-    FAF_LAYOUT_ASSERT(sizeof(SNewBlip) == 0x0C, "CAiReconDBImpl::SNewBlip size must be 0x0C");
+    SCFA_LAYOUT_ASSERT(sizeof(SNewBlip) == 0x0C, "CAiReconDBImpl::SNewBlip size must be 0x0C");
 
   public:
     /**
@@ -664,27 +666,27 @@ namespace moho
     std::uint8_t mPadA9[0x07];                   // +0xA9
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CAiReconDBImpl) == 0xB0, "CAiReconDBImpl size must be 0xB0");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mBlipMap) == 0x04, "CAiReconDBImpl::mBlipMap offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mBblips) == 0x10, "CAiReconDBImpl::mBblips offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mTempBlips) == 0x20, "CAiReconDBImpl::mTempBlips offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mArmy) == 0x30, "CAiReconDBImpl::mArmy offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mMapData) == 0x34, "CAiReconDBImpl::mMapData offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSim) == 0x38, "CAiReconDBImpl::mSim offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mIMap) == 0x3C, "CAiReconDBImpl::mIMap offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mVisionGrid) == 0x40, "CAiReconDBImpl::mVisionGrid offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mWaterGrid) == 0x48, "CAiReconDBImpl::mWaterGrid offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mRadarGrid) == 0x50, "CAiReconDBImpl::mRadarGrid offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSonarGrid) == 0x58, "CAiReconDBImpl::mSonarGrid offset must be 0x58");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mOmniGrid) == 0x60, "CAiReconDBImpl::mOmniGrid offset must be 0x60");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mRCIGrid) == 0x68, "CAiReconDBImpl::mRCIGrid offset must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSCIGrid) == 0x70, "CAiReconDBImpl::mSCIGrid offset must be 0x70");
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mVCIGrid) == 0x78, "CAiReconDBImpl::mVCIGrid offset must be 0x78");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CAiReconDBImpl) == 0xB0, "CAiReconDBImpl size must be 0xB0");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mBlipMap) == 0x04, "CAiReconDBImpl::mBlipMap offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mBblips) == 0x10, "CAiReconDBImpl::mBblips offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mTempBlips) == 0x20, "CAiReconDBImpl::mTempBlips offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mArmy) == 0x30, "CAiReconDBImpl::mArmy offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mMapData) == 0x34, "CAiReconDBImpl::mMapData offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSim) == 0x38, "CAiReconDBImpl::mSim offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mIMap) == 0x3C, "CAiReconDBImpl::mIMap offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mVisionGrid) == 0x40, "CAiReconDBImpl::mVisionGrid offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mWaterGrid) == 0x48, "CAiReconDBImpl::mWaterGrid offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mRadarGrid) == 0x50, "CAiReconDBImpl::mRadarGrid offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSonarGrid) == 0x58, "CAiReconDBImpl::mSonarGrid offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mOmniGrid) == 0x60, "CAiReconDBImpl::mOmniGrid offset must be 0x60");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mRCIGrid) == 0x68, "CAiReconDBImpl::mRCIGrid offset must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSCIGrid) == 0x70, "CAiReconDBImpl::mSCIGrid offset must be 0x70");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mVCIGrid) == 0x78, "CAiReconDBImpl::mVCIGrid offset must be 0x78");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiReconDBImpl, mVisibleToReconCategory) == 0x80,
     "CAiReconDBImpl::mVisibleToReconCategory offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mFogOfWar) == 0xA8, "CAiReconDBImpl::mFogOfWar offset must be 0xA8");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mFogOfWar) == 0xA8, "CAiReconDBImpl::mFogOfWar offset must be 0xA8");
   /// Engine addition (`sim_ReconBlipIndex`): forgets `db`'s blip id index (rebuilt on next use).
   void RECON_DropBlipIndex(const CAiReconDBImpl* db);
 
@@ -702,6 +704,12 @@ namespace moho
   extern bool sim_ReconQueryCache;
   /// Engine addition: a tick refreshes the armies' recon records blip by blip (CAiReconDBImpl::RefreshByBlip).
   extern bool sim_ReconRefreshByBlip;
+  extern bool sim_ReconRefreshSkip;
+  /// Engine addition (64-bit): the recon tick walks the units through EntityDB's flat list (CAiReconDBImpl.cpp).
+  extern bool sim_ReconUnitFlatWalk;
+  /// sim_ReconRefreshSkip: a blip's summary counts only if made in this generation (raised when the switch is
+  /// turned on again, as the records may have changed while it was off).
+  extern std::uint32_t gReconSkipGeneration;
   [[nodiscard]] std::size_t RECON_StartQueryCache(const CAiReconDBImpl* db);
   void RECON_FillQueryCache(std::size_t firstChunk, std::size_t lastChunk);
   void RECON_StopQueryCache() noexcept;

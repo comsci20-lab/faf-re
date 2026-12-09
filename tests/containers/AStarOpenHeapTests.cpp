@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg::AStarOpenHeap (src/gpg/core/algorithms/AStarSearch.h) against the binary's swap-based heap
 // (0x00768FF0 push, 0x007697E0 pop, 0x00769060 re-prioritise, sifts 0x00769600 / 0x007696A0), copied here as it was.
 // The path search's order of expansion, and so every path, rests on the heap leaving each entry and handle in the

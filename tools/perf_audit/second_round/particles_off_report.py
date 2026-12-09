@@ -1,7 +1,7 @@
 import sys, os, statistics as st
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tools/perf_audit
 import perf_parse as pp
-L = os.environ.get('FAF_LOGS', 'C:/ProgramData/FAForever/logs').replace(chr(92), '/') + '/'
+L = os.environ.get('SCFA_LOGS', 'C:/ProgramData/FAForever/logs').replace(chr(92), '/') + '/'
 pre = sys.argv[1]; api = sys.argv[2]; reps = int(sys.argv[3]); labs = sys.argv[4].split(',')
 for view in ('meas1', 'meas2'):
     print('==', view)

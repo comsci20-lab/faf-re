@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/particles/ParticleEffectPatch.h"
+#include "platform/EnvNames.h"
 
 #include <cstddef>
 #include <cstdlib>
@@ -112,7 +115,7 @@ PS_OUTPUT WorldPSSoft(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
-	color.a *= SoftFade(inData.mPos.xy * LRScene.zw, inData.mPos.z, inData.mFafSize, color.a);
+	color.a *= SoftFade(inData.mPos.xy * LRScene.zw, inData.mPos.z, inData.mScfaSize, color.a);
 	o.color = color;
 	return o;
 }
@@ -121,7 +124,7 @@ PS_OUTPUT WorldPSSoftPremod(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
-	o.color = color * SoftFade(inData.mPos.xy * LRScene.zw, inData.mPos.z, inData.mFafSize, max(max(color.r, color.g), max(color.b, color.a)));
+	o.color = color * SoftFade(inData.mPos.xy * LRScene.zw, inData.mPos.z, inData.mScfaSize, max(max(color.r, color.g), max(color.b, color.a)));
 	return o;
 }
 
@@ -153,7 +156,7 @@ PS_OUTPUT WorldPSSoftLR(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
-	color.a *= SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mFafSize, color.a);
+	color.a *= SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mScfaSize, color.a);
 	o.color = color;
 	return o;
 }
@@ -162,7 +165,7 @@ PS_OUTPUT WorldPSSoftLRPremod(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
-	o.color = color * SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mFafSize, max(max(color.r, color.g), max(color.b, color.a)));
+	o.color = color * SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mScfaSize, max(max(color.r, color.g), max(color.b, color.a)));
 	return o;
 }
 
@@ -170,7 +173,7 @@ PS_OUTPUT WorldPSSoftLRPremultiplied(WORLD_OUTPUT inData)
 {
 	PS_OUTPUT o = (PS_OUTPUT)0;
 	float4 color = tex2D(ParticleSampler0,inData.mTex0) * tex2D(ParticleSampler1,inData.mTex1);
-	color.a *= SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mFafSize, color.a);
+	color.a *= SoftFade(LRSceneUV(inData.mPos), inData.mPos.z, inData.mScfaSize, color.a);
 	o.color = float4(color.rgb * color.a, color.a);
 	return o;
 }
@@ -487,7 +490,7 @@ technique LRComposite
     static const bool disabled = [] {
       std::size_t length = 0U;
       char value[8] = {};
-      return ::getenv_s(&length, value, sizeof(value), "FAF_NO_RENDER_ADDITIONS") == 0 && length != 0U &&
+      return ::getenv_s(&length, value, sizeof(value), SCFA_ENV("NO_RENDER_ADDITIONS")) == 0 && length != 0U &&
         value[0] == '1';
     }();
     return disabled;
@@ -541,11 +544,11 @@ technique LRComposite
         // At most half of the way to the camera: a flash right at the camera neither passes it nor divides by 0. Not a
         // quad that counts as large: its size is judged where it is (here and by the estimate that bounds the
         // composite).
-        "bool fafLarge = LRIsLarge(Size.x + (Size.y * t), mul(float4(pos, 1), WorldToProjection).w);\n\t\t"
-        "Out.mFafSize = Size.x + (Size.y * t);\n\t\t"
-        "if( LRParams.x != 0 && (LRParams.x < 1.5 ? fafLarge : !fafLarge) )\n"
+        "bool scfaLarge = LRIsLarge(Size.x + (Size.y * t), mul(float4(pos, 1), WorldToProjection).w);\n\t\t"
+        "Out.mScfaSize = Size.x + (Size.y * t);\n\t\t"
+        "if( LRParams.x != 0 && (LRParams.x < 1.5 ? scfaLarge : !scfaLarge) )\n"
         "\t\t\treturn Out;\n\n\t\t"
-        "if( !inFlat && !fafLarge && FlashParams.x > 0 && lifetime < FlashParams.z && (Size.x + (Size.y * t)) < "
+        "if( !inFlat && !scfaLarge && FlashParams.x > 0 && lifetime < FlashParams.z && (Size.x + (Size.y * t)) < "
         "FlashParams.y )\n"
         "\t\t{\n"
         "\t\t\tfloat3 toCamera = InverseViewMatrix[3].xyz - pos;\n"
@@ -559,12 +562,12 @@ technique LRComposite
       patched.insert(
         at + kViewSpace.size(),
         // `pos` is in view space here, where the eye's z is negative (right handed), as LRViewZ says.
-        "\n\t\tOut.mFafSize = Size.x + (Size.y * t);\n"
+        "\n\t\tOut.mScfaSize = Size.x + (Size.y * t);\n"
         "\t\tif( LRParams.x != 0 && LRCull(Size.x + (Size.y * t), -pos.z) )\n\t\t\treturn Out;\n"
       );
     }
     // The particle's half size, from the vertex shaders to the soft particles' pixel shaders.
-    patched.insert(patched.find('{', patched.find(kStruct)) + 1U, "\n   float mFafSize : TEXCOORD7;");
+    patched.insert(patched.find('{', patched.find(kStruct)) + 1U, "\n   float mScfaSize : TEXCOORD7;");
     patched.insert(patched.find(kStruct), kDeclarations);
     {
       // The soft-particle shaders go right after WorldPS, which the techniques that use them come after.

@@ -119,7 +119,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "$tag on $sha, changes since $previous, skip: $skip" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # faf-re-lua.nx2 made for FAF's files of tonight: tools/fa-lua/refresh.py merges the pull requests in
+  # scfa-lua.nx2 made for FAF's files of tonight: tools/fa-lua/refresh.py merges the pull requests in
   # data/fa-lua/sources.txt onto FAF's deploy branches again, so a FAF release that changed one of the
   # files gets the fix rebuilt for it instead of losing it until someone runs the script. A merge that
   # conflicts leaves that file out for that FAF version. The summary lists what differs from the commit;
@@ -146,7 +146,7 @@ jobs:
             git clean -fdq -- data/fa-lua
           fi
           {
-            echo "### FAF Lua fixes (faf-re-lua.nx2)"
+            echo "### FAF Lua fixes (scfa-lua.nx2)"
             echo '```'
             cat refresh.log
             echo '```'
@@ -190,7 +190,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      # The fa-lua job's files, which CMake packs faf-re-lua.nx2 from (FAF_FA_LUA_DIR). Not over the commit's
+      # The fa-lua job's files, which CMake packs scfa-lua.nx2 from (SCFA_FA_LUA_DIR). Not over the commit's
       # data/fa-lua: an edited tracked file makes the exe "-dirty", and such an exe never updates itself (#525).
       - uses: actions/download-artifact@v8
         with:
@@ -202,7 +202,7 @@ jobs:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake', 'cmake/ScfaFafUidKey.cmake') }}
           restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
       # Puts its Scripts folder on PATH, for the ninja pip installs.
       - uses: actions/setup-python@v7
@@ -222,18 +222,20 @@ jobs:
       - shell: pwsh
         env:
           TAG: ${{ needs.plan.outputs.tag }}
+          # FAF's public key for the lobby's unique_id (cmake/ScfaFafUidKey.cmake); without it, read from FAF's faf-uid.
+          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }}
         run: |
           git tag $env:TAG HEAD
-          cmake --preset clang-${{ matrix.arch }}-release "-DFAF_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DFAF_EXPECT_VERSION=$env:TAG"
+          cmake --preset clang-${{ matrix.arch }}-release "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$env:TAG"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build --preset clang-${{ matrix.arch }}-release --target faf_main
+          cmake --build --preset clang-${{ matrix.arch }}-release --target scfa_main
       - if: steps.downloads.outputs.cache-hit != 'true' && matrix.arch == 'x64'
         uses: actions/cache/save@v6
         with:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake', 'cmake/ScfaFafUidKey.cmake') }}
       - shell: pwsh
         env:
           TAG: ${{ needs.plan.outputs.tag }}
@@ -241,18 +243,18 @@ jobs:
           $src = "build/clang-${{ matrix.arch }}-release/src"
           $pkg = "pkg"
           New-Item -ItemType Directory -Force $pkg | Out-Null
-          foreach ($f in "${{ matrix.exe }}.exe", "${{ matrix.exe }}.pdb", "dxcompiler.dll", "dxil.dll", "faf-re-lua.nx2") { Copy-Item "$src/$f" $pkg -ErrorAction Stop }
-          Copy-Item "$src/fafengine" $pkg -Recurse -ErrorAction Stop
+          foreach ($f in "${{ matrix.exe }}.exe", "${{ matrix.exe }}.pdb", "dxcompiler.dll", "dxil.dll", "scfa-lua.nx2") { Copy-Item "$src/$f" $pkg -ErrorAction Stop }
+          Copy-Item "$src/scfa" $pkg -Recurse -ErrorAction Stop
           $head = "FAF engine $env:TAG (${{ matrix.arch }}), built $(Get-Date -Format yyyy-MM-dd)"
           ($head, "", (Get-Content "tools/release/INSTALL_${{ matrix.arch }}.txt" -Raw)) -join "`r`n" | Set-Content "$pkg/INSTALL.txt" -NoNewline
-          Compress-Archive -Path "$pkg/*" -DestinationPath "faf-engine-$env:TAG-${{ matrix.arch }}.zip"
+          Compress-Archive -Path "$pkg/*" -DestinationPath "scfa-engine-$env:TAG-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: zip-${{ matrix.arch }}
-          path: faf-engine-*.zip
+          path: scfa-engine-*.zip
           retention-days: 7
 
-  # The native Linux engine (the Linux client, FAF_LINUX_CLIENT, issue #255) with the pinned toolchain
+  # The native Linux engine (the Linux client, SCFA_LINUX_CLIENT, issue #255) with the pinned toolchain
   # (cmake/toolchains/linux-clang-pins.cmake, on Ubuntu 22.04) and the headers SDL3 builds its X11,
   # Wayland and audio backends against. It links its libraries in and needs glibc 2.34 at run time
   # (issue #394; tools/release/linux/package.sh checks it). A .tar.gz, as a zip would lose the
@@ -282,23 +284,25 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake', 'cmake/ScfaFafUidKey.cmake') }}
       # The simulation's dependencies and the client's submodules; the client's configure fetches its downloads.
-      - run: cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/FafDependencies.cmake
+      - run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/ScfaDependencies.cmake
       # The tag exists only here until the release creates it: the engine reports it as its version.
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
+          # FAF's public key for the lobby's unique_id (cmake/ScfaFafUidKey.cmake); without it, read from FAF's faf-uid.
+          SCFA_FAF_UID_PUBLIC_KEY_PEM: ${{ secrets.FAF_UID_PUBLIC_KEY_PEM }}
         run: |
           git tag "$TAG" HEAD
-          cmake --preset linux-clang-x64-release-plain -DFAF_LINUX_CLIENT=ON "-DFAF_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DFAF_EXPECT_VERSION=$TAG"
-          cmake --build --preset linux-clang-x64-release-plain --target faf_client
+          cmake --preset linux-clang-x64-release-plain -DSCFA_LINUX_CLIENT=ON "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$TAG"
+          cmake --build --preset linux-clang-x64-release-plain --target scfa_client
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
         run: bash tools/release/linux/package.sh build/linux-clang-x64-release-plain "$TAG" .
       - uses: actions/upload-artifact@v7
         with:
           name: zip-linux-x64
-          path: faf-engine-*.tar.gz
+          path: scfa-engine-*.tar.gz
           retention-days: 7
 
   # The Linux download loads on the distributions it is for, each in its own container image
@@ -315,7 +319,7 @@ jobs:
         with:
           name: zip-linux-x64
           path: linux
-      - run: bash tools/release/linux/check-package.sh linux/faf-engine-*-linux-x64.tar.gz
+      - run: bash tools/release/linux/check-package.sh linux/scfa-engine-*-linux-x64.tar.gz
 
   release:
     needs: [plan, build, build-linux, check-linux]
@@ -345,7 +349,7 @@ jobs:
       # anything is signed or published (#525).
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
-        run: python tools/release/check_version.py --tag "$TAG" zips/faf-engine-*
+        run: python tools/release/check_version.py --tag "$TAG" zips/scfa-engine-*
       # The one-step installers (tools/cmd/scfa-re-setup): they download this release's package for
       # the player's system, check it against SHA256SUMS.txt and install it.
       - env:
@@ -373,7 +377,7 @@ jobs:
           PARITY_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id || inputs.parity_run }}
         run: |
           # The exes also ship on their own, for replacing one that is already installed.
-          (cd zips && for z in faf-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum faf-engine-*.zip faf-engine-*.tar.gz main*.exe scfa-re-setup* > SHA256SUMS.txt)
+          (cd zips && for z in scfa-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum scfa-engine-*.zip scfa-engine-*.tar.gz main*.exe scfa-re-setup* > SHA256SUMS.txt)
           # What the game's updater and setup read: every file with its SHA-256, and the FAF game versions this
           # release was tested on (tools/release/README.md).
           python tools/release/release_manifest.py --out zips/release.json
@@ -404,7 +408,7 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release create "$TAG" zips/faf-engine-*.zip zips/faf-engine-*.tar.gz zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* player-notes.md --target "$SHA" --latest \
+          gh release create "$TAG" zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* player-notes.md --target "$SHA" --latest \
             --title "$TAG x64\\x86\\Linux" --notes-file notes.md
           gh release view "$TAG" --json tagName,isPrerelease,url | tee -a "$GITHUB_STEP_SUMMARY"
 

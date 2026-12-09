@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "ReadArchive.h"
 
 #include <utility>
@@ -641,7 +643,7 @@ namespace
     std::FILE* mCachedFile = nullptr;   // +0x40
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(BinaryReadArchive) == 0x44, "BinaryReadArchive size must be 0x44");
+  SCFA_LAYOUT_ASSERT(sizeof(BinaryReadArchive) == 0x44, "BinaryReadArchive size must be 0x44");
 
   class TextReadArchive : public gpg::ReadArchive
   {
@@ -996,7 +998,7 @@ namespace
     std::istream* mCachedStream = nullptr;   // +0x40
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(TextReadArchive) == 0x44, "TextReadArchive size must be 0x44");
+  SCFA_LAYOUT_ASSERT(sizeof(TextReadArchive) == 0x44, "TextReadArchive size must be 0x44");
 
   /**
    * Address: 0x00952C90 (FUN_00952C90)

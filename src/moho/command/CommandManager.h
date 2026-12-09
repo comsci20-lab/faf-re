@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -49,9 +51,9 @@ namespace moho
     fa::map<CmdId, UserCommandIssueHelper*> mCommands; // +0x0CB4
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CommandManager, mSourceId) == 0x0CB0, "CommandManager::mSourceId offset must be 0x0CB0");
-  FAF_LAYOUT_ASSERT(offsetof(CommandManager, mCommands) == 0x0CB4, "CommandManager::mCommands offset must be 0x0CB4");
-  FAF_LAYOUT_ASSERT(sizeof(CommandManager) == 0x0CC0, "CommandManager size must be 0x0CC0");
+  SCFA_LAYOUT_ASSERT(offsetof(CommandManager, mSourceId) == 0x0CB0, "CommandManager::mSourceId offset must be 0x0CB0");
+  SCFA_LAYOUT_ASSERT(offsetof(CommandManager, mCommands) == 0x0CB4, "CommandManager::mCommands offset must be 0x0CB4");
+  SCFA_LAYOUT_ASSERT(sizeof(CommandManager) == 0x0CC0, "CommandManager size must be 0x0CC0");
 
   /**
    * Address: 0x008B5A70 (FUN_008B5A70, struct_CommandManager::FindDataFor)

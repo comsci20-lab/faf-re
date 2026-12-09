@@ -85,7 +85,7 @@ type Launcher struct {
 	hub   *hubSession // players on other machines, or services on a remote hub
 
 	contractBus *seat.ContractBus // ModeContract: IceMsg between the seats
-	shapingFile string            // ModeContract with shaping "links": FAF_NETLINK_TEST_SHAPING
+	shapingFile string            // ModeContract with shaping "links": SCFA_NETLINK_TEST_SHAPING
 
 	players map[int]*Player
 	order   []int
@@ -169,7 +169,7 @@ func New(cfg Config, j *journal.Journal) (*Launcher, error) {
 				job.Close()
 				return nil, err
 			}
-			_ = os.Setenv("FAF_NETLINK_TEST_SHAPING", l.shapingFile)
+			_ = os.Setenv("SCFA_NETLINK_TEST_SHAPING", l.shapingFile)
 			j.Note(journal.Note, 0, "link steps shape every netlink link's sends: "+l.shapingFile, nil)
 		}
 		if !cfg.Contract.NoTurn {

@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher plan, WP5/WP6): the launcher's Replays and Mods pages, engine side. Replays on this
 // computer (the game's own replay folder, FAF's client's, and the launcher's downloads) and what their heads say,
 // FAF's replays readied to play, and searches and downloads in FAF's replay and mod vaults on threads of their own,
 // which the pages ask after each frame (FafLibrary_Job). Nothing here runs until the launcher's Lua calls it.
 
 #include <algorithm>
+#include "platform/EnvNames.h"
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -30,6 +33,7 @@
 #include "lua/LuaObject.h"
 #include "moho/app/LauncherPaths.h"
 #include "moho/app/OnlineLauncher.h"
+#include "moho/app/ResumableDownload.h"
 #include "moho/app/UpdateRules.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -43,7 +47,7 @@
 
 namespace
 {
-  using namespace faf::online;
+  using namespace scfa::online;
 
   void LogLine(
     const std::string& line
@@ -67,13 +71,13 @@ namespace
   /** Where FAF's replays download from: the replay host, which sends the request on to the file (no sign-in). */
   std::string ReplayBase()
   {
-    const char* const test = std::getenv("FAF_ONLINE_REPLAY"); // a test hook, unset for players
+    const char* const test = std::getenv(SCFA_ENV("ONLINE_REPLAY")); // a test hook, unset for players
     return test != nullptr && test[0] != '\0' ? test : moho::ONLINE_ReplayBase();
   }
 
   std::string UserAgent()
   {
-    return std::string("faf-re-client/") + gpg::diag::BuildVersion();
+    return std::string("scfa-re-client/") + gpg::diag::BuildVersion();
   }
 
   std::filesystem::path DownloadsFolder()
@@ -241,6 +245,9 @@ namespace
     std::string message;
     std::string path;     ///< a download's file (a mod's folder)
     bool mounted = false; ///< a mod's folder is in the game's file system
+    std::string name;     ///< a download's name for the player (the map's or mod's, the replay's game)
+    std::string waitWhy;  ///< a download waiting for the network: why, and when it goes again
+    std::chrono::steady_clock::time_point waitUntil;
     VaultPage page;
     std::vector<VaultReplay> replays;
     std::vector<VaultMod> mods;
@@ -259,14 +266,20 @@ namespace
   std::mutex gJobsLock;
   std::map<int, std::shared_ptr<Job>> gJobs;
   int gNextJob = 1;
+  std::atomic<bool> gJobsStop{false}; ///< the game is closing: a download waiting for the network ends
+  std::set<std::string> gPartsInUse;  ///< the part files jobs download into now (under gJobsLock)
+  std::mutex gInstallLock;            ///< a map or mod being unpacked: two jobs for one never unpack at once
+  std::once_flag gPartsPruned;        ///< parts left more than a week ago go, once a session
 
   int StartJob(
     const std::string& kind,
-    std::function<void(Job&)> work
+    std::function<void(Job&)> work,
+    std::string name = {}
   )
   {
     auto job = std::make_shared<Job>();
     job->kind = kind;
+    job->name = std::move(name);
     {
       std::lock_guard<std::mutex> guard(gJobsLock);
       job->id = gNextJob++;
@@ -282,6 +295,114 @@ namespace
       raw->done = true;
     });
     return job->id;
+  }
+
+  /** A link's file name, for a download the launcher gave no name. */
+  std::string LinkFileName(
+    const std::string& url
+  )
+  {
+    std::string path = url.substr(0, url.find_first_of("?#"));
+    const std::size_t slash = path.find_last_of('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+  }
+
+  /** A waiting download's why and seconds until it goes again, into the table on top of the stack. */
+  void PushWaiting(
+    lua_State* const L,
+    Job& job
+  )
+  {
+    std::lock_guard<std::mutex> guard(job.lock);
+    SetField(L, "name", job.name);
+    if (job.waitWhy.empty()) {
+      return;
+    }
+    const auto left = std::chrono::duration_cast<std::chrono::seconds>(
+      job.waitUntil - std::chrono::steady_clock::now() + std::chrono::milliseconds(999)
+    );
+    SetField(L, "waiting", job.waitWhy);
+    SetField(L, "retryIn", static_cast<double>(std::max<long long>(0, left.count())));
+  }
+
+  /**
+   * A job's download of `call` into `body`. It goes through a part file in the launcher's data folder that survives
+   * the network (ResumableDownload.h): a dropped connection or a failed name lookup goes on from where it stopped, also
+   * in a later job for the same link once this one gave up.
+   */
+  std::expected<void, std::string> JobDownload(
+    Job& job,
+    const platform::http::Call& call,
+    std::string& body
+  )
+  {
+    std::string file;
+    for (const char c : LinkFileName(call.url)) {
+      file += (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_') ? c : '_';
+    }
+    char hash[17]{};
+    std::snprintf(hash, sizeof(hash), "%016llx", static_cast<unsigned long long>(std::hash<std::string>{}(call.url)));
+    // The part of a link another job downloads now (the map a replay needs, fetched from the maps page as well) is
+    // that job's: this one takes a part of its own, so two never write one file.
+    const std::filesystem::path partial = moho::ONLINE_DataFolder() / "partial";
+    std::call_once(gPartsPruned, [&partial] {
+      // A download given up long ago that nobody asked for again: its part isn't kept for ever.
+      std::error_code error;
+      const auto weekAgo = std::filesystem::file_time_type::clock::now() - std::chrono::hours(24 * 7);
+      for (const auto& entry : std::filesystem::directory_iterator(partial, error)) {
+        std::error_code ignored;
+        if (entry.is_regular_file(ignored) && entry.last_write_time(ignored) < weekAgo) {
+          std::filesystem::remove(entry.path(), ignored);
+        }
+      }
+    });
+    std::string name = file.substr(0, 64) + "-" + hash;
+    bool own = false; // a part of this job's own name, which no later job goes on from
+    {
+      std::lock_guard<std::mutex> guard(gJobsLock);
+      if (!gPartsInUse.insert(name).second) {
+        name += "-" + std::to_string(job.id);
+        gPartsInUse.insert(name);
+        own = true;
+      }
+    }
+    struct Release
+    {
+      std::string name;
+      ~Release()
+      {
+        std::lock_guard<std::mutex> guard(gJobsLock);
+        gPartsInUse.erase(name);
+      }
+    } release{name};
+    const std::filesystem::path part = partial / moho::PathFromUtf8(name + ".part");
+    moho::DownloadWatch watch;
+    watch.received = &job.received;
+    watch.total = &job.total;
+    watch.stop = &gJobsStop;
+    watch.waiting = [&job](const std::string& why, const std::chrono::steady_clock::time_point next) {
+      {
+        std::lock_guard<std::mutex> guard(job.lock);
+        job.waitWhy = why;
+        job.waitUntil = next;
+      }
+      LogLine(
+        job.kind + " " + job.name + ": " +
+        (why.empty() ? "downloading again"
+                     : why + "; going on with what came (" + std::to_string(job.received.load()) + " bytes)")
+      );
+    };
+    if (const auto got = moho::DOWNLOAD_ToPart(call, part, call.url, watch); !got) {
+      if (own || got.error().starts_with("the server answered HTTP")) {
+        moho::DOWNLOAD_DropPart(part); // a refusal (no such file), or a part no later job would go on from
+      }
+      return std::unexpected(got.error() == "stopped" ? std::string("the game is closing") : got.error());
+    }
+    std::ifstream in(part, std::ios::binary);
+    body.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    in.close();
+    moho::DOWNLOAD_DropPart(part);
+    return {};
   }
 
   /** An API GET with the player's token: the answer's body, or why there is none. */
@@ -372,7 +493,7 @@ namespace
       return 1;
     }
     std::tm local{};
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     const bool converted = localtime_s(&local, &when) == 0;
 #else
     const bool converted = localtime_r(&when, &local) != nullptr;
@@ -677,20 +798,16 @@ namespace
     }
     const std::string url = ReplayDownloadUrl(ReplayBase(), id);
     const std::filesystem::path target = DownloadsFolder() / (id + ".fafreplay");
+    const std::string name = lua_isstring(L, 2) ? lua_tostring(L, 2) : "the replay of game " + id;
     lua_pushnumber(L, static_cast<lua_Number>(StartJob("replay", [url, target](Job& job) {
       platform::http::Call call;
       call.url = url;
       call.userAgent = UserAgent();
-      long status = 0;
       std::string body;
-      if (const auto sent = platform::http::Request(call, status, body, &job.received, &job.total); !sent) {
-        job.Fail("the replay didn't download: " + sent.error());
-        return;
-      }
-      if (status != 200) {
+      if (const auto got = JobDownload(job, call, body); !got) {
         job.Fail(
-          status == 404 ? std::string("FAF has no replay of this game")
-                        : "the replay host answered HTTP " + std::to_string(status)
+          got.error() == "the server answered HTTP 404" ? std::string("FAF has no replay of this game")
+                                                        : "the replay didn't download: " + got.error()
         );
         return;
       }
@@ -705,7 +822,7 @@ namespace
       LogLine("downloaded " + moho::PathToUtf8(target) + " (" + std::to_string(body.size()) + " bytes)");
       std::lock_guard<std::mutex> guard(job.lock);
       job.path = moho::PathToUtf8(target);
-    })));
+    }, name)));
     return 1;
   }
 
@@ -719,7 +836,7 @@ namespace
    */
   std::filesystem::path VaultFolder()
   {
-    if (const std::filesystem::path test = moho::PathFromEnv("FAF_ONLINE_VAULT"); !test.empty()) {
+    if (const std::filesystem::path test = moho::PathFromEnv(SCFA_ENV("ONLINE_VAULT")); !test.empty()) {
       return test; // a test hook, unset for players
     }
     if (const std::filesystem::path init = moho::ONLINE_InitFile(); !init.empty()) {
@@ -750,14 +867,14 @@ namespace
     if (url.rfind(moho::ONLINE_ContentBase() + "/", 0) == 0) {
       return true;
     }
-    const char* const test = std::getenv("FAF_ONLINE_CONTENT"); // a test hook, unset for players
+    const char* const test = std::getenv(SCFA_ENV("ONLINE_CONTENT")); // a test hook, unset for players
     return test != nullptr && test[0] != '\0' && url.rfind(test, 0) == 0;
   }
 
-  /** FAF's website for its news: the chosen server's, or FAF_ONLINE_NEWS (a test hook, unset for players). */
+  /** FAF's website for its news: the chosen server's, or SCFA_ONLINE_NEWS (a test hook, unset for players). */
   std::string NewsBase()
   {
-    const char* const test = std::getenv("FAF_ONLINE_NEWS");
+    const char* const test = std::getenv(SCFA_ENV("ONLINE_NEWS"));
     return test != nullptr && test[0] != '\0' ? std::string(test) : moho::ONLINE_WebsiteBase();
   }
 
@@ -936,9 +1053,9 @@ namespace
         return;
       }
       auto parsed =
-        answer->empty() ? std::expected<JsonNode, std::string>(faf::online::JsonObject({})) : ParseJson(*answer);
+        answer->empty() ? std::expected<JsonNode, std::string>(scfa::online::JsonObject({})) : ParseJson(*answer);
       if (!parsed) {
-        parsed = faf::online::JsonObject({});
+        parsed = scfa::online::JsonObject({});
       }
       LogLine(method + " " + url.substr(url.find("/data/")) + ": done");
       std::lock_guard<std::mutex> guard(job.lock);
@@ -985,13 +1102,13 @@ namespace
       lua_pushstring(L, why);
       return 2;
     }
-    using faf::online::JsonDigits;
-    using faf::online::JsonNumber;
-    using faf::online::JsonObject;
-    using faf::online::JsonString;
+    using scfa::online::JsonDigits;
+    using scfa::online::JsonNumber;
+    using scfa::online::JsonObject;
+    using scfa::online::JsonString;
     const auto attributes = JsonObject({{"score", JsonNumber(score)}, {"text", JsonString(text)}});
     if (review.empty()) {
-      const std::string body = faf::online::ToJson(JsonObject(
+      const std::string body = scfa::online::ToJson(JsonObject(
         {{"data",
           JsonObject({
             {"type", JsonString(kind->review)},
@@ -1005,7 +1122,7 @@ namespace
       ));
       return ReviewJob(L, "POST", moho::ONLINE_ApiBase() + "/data/" + kind->subject + "/" + subject + "/reviews", body);
     }
-    const std::string body = faf::online::ToJson(JsonObject(
+    const std::string body = scfa::online::ToJson(JsonObject(
       {{"data",
         JsonObject({{"type", JsonString(kind->review)}, {"id", JsonString(review)}, {"attributes", attributes}})}}
     ));
@@ -1072,10 +1189,10 @@ namespace
       lua_pushstring(L, why);
       return 2;
     }
-    using faf::online::JsonArray;
-    using faf::online::JsonNode;
-    using faf::online::JsonObject;
-    using faf::online::JsonString;
+    using scfa::online::JsonArray;
+    using scfa::online::JsonNode;
+    using scfa::online::JsonObject;
+    using scfa::online::JsonString;
     const auto Ref = [](const char* type, const std::string& id) {
       return JsonObject({{"type", JsonString(type)}, {"id", JsonString(id)}});
     };
@@ -1091,7 +1208,7 @@ namespace
       // The attribute's own spelling, with a lower-case c.
       attributes.push_back({"gameIncidentTimecode", JsonString(time)});
     }
-    const std::string body = faf::online::ToJson(JsonObject(
+    const std::string body = scfa::online::ToJson(JsonObject(
       {{"data",
         JsonObject({
           {"type", JsonString("moderationReport")},
@@ -1163,14 +1280,15 @@ namespace
   /**
    * id = FafLibrary_Events(): FAF's community events catalogue (the FAF Rust client's published calendar.json:
    * events = {{id, title, summary, category, origin, host, startsAt, endsAt, allDay, recurrence, recursUntil, links}},
-   * submitUrl), as the job's data. FAF_EVENTS_CATALOGUE_URL replaces the address, as in that client.
+   * submitUrl), as the job's data. SCFA_EVENTS_CATALOGUE_URL replaces the address, as in that client.
    */
   int EventsBody(
     lua_State* const L
   )
   {
     std::string url = UrlOr(
-      "FAF_EVENTS_CATALOGUE_URL", "https://raw.githubusercontent.com/FAForeverRustClient/events/main/calendar.json"
+      SCFA_ENV("EVENTS_CATALOGUE_URL"),
+      "https://raw.githubusercontent.com/FAForeverRustClient/events/main/calendar.json"
     );
     // The CDN keeps a copy for minutes; a changing query asks for the current one, as that client does.
     url += (url.find('?') == std::string::npos ? "?t=" : "&t=") + std::to_string(std::time(nullptr));
@@ -1303,21 +1421,19 @@ namespace
       return 2;
     }
     const std::filesystem::path mods = ModsFolder();
+    const std::string name = TableString(L, 1, "name");
     lua_pushnumber(L, static_cast<lua_Number>(StartJob("mod", [url, uid, mods](Job& job) {
       platform::http::Call call;
       call.url = url;
       call.userAgent = UserAgent();
-      long status = 0;
       std::string body;
-      if (const auto sent = platform::http::Request(call, status, body, &job.received, &job.total); !sent) {
-        job.Fail("the mod didn't download: " + sent.error());
+      if (const auto got = JobDownload(job, call, body); !got) {
+        job.Fail("the mod didn't download: " + got.error());
         return;
       }
-      if (status != 200) {
-        job.Fail("FAF's content server answered HTTP " + std::to_string(status));
-        return;
-      }
+      std::unique_lock<std::mutex> installing(gInstallLock); // one unpacks at a time (they share <root>.part)
       const auto installed = InstallModZip(body, uid, mods);
+      installing.unlock();
       if (!installed) {
         job.Fail(installed.error());
         return;
@@ -1326,13 +1442,13 @@ namespace
       std::lock_guard<std::mutex> guard(job.lock);
       job.path = moho::PathToUtf8(mods / moho::PathFromUtf8(*installed));
       job.message = *installed;
-    })));
+    }, name.empty() ? LinkFileName(url) : name)));
     return 1;
   }
 
   /**
    * FAF's userInit.lua keeps every DiskGetFileInfo answer for the session, "no such file" included, so a folder mounted
-   * or removed later would keep its old answer. The engine's hook on that file (fafengine/lua/userInit.lua) keeps the
+   * or removed later would keep its old answer. The engine's hook on that file (scfa/lua/userInit.lua) keeps the
    * same cache with DiskForgetFileInfo() to empty it; called after every mount change made here.
    */
   void ForgetFileInfo(
@@ -1472,21 +1588,19 @@ namespace
       return 2;
     }
     const std::filesystem::path maps = MapsFolder();
+    const std::string name = TableString(L, 1, "name");
     lua_pushnumber(L, static_cast<lua_Number>(StartJob("map", [url, maps](Job& job) {
       platform::http::Call call;
       call.url = url;
       call.userAgent = UserAgent();
-      long status = 0;
       std::string body;
-      if (const auto sent = platform::http::Request(call, status, body, &job.received, &job.total); !sent) {
-        job.Fail("the map didn't download: " + sent.error());
+      if (const auto got = JobDownload(job, call, body); !got) {
+        job.Fail("the map didn't download: " + got.error());
         return;
       }
-      if (status != 200) {
-        job.Fail("FAF's content server answered HTTP " + std::to_string(status));
-        return;
-      }
+      std::unique_lock<std::mutex> installing(gInstallLock); // one unpacks at a time (they share <root>.part)
       const auto installed = InstallMapZip(body, maps);
+      installing.unlock();
       if (!installed) {
         job.Fail(installed.error());
         return;
@@ -1495,7 +1609,7 @@ namespace
       std::lock_guard<std::mutex> guard(job.lock);
       job.path = moho::PathToUtf8(maps / moho::PathFromUtf8(*installed));
       job.message = *installed;
-    })));
+    }, name.empty() ? LinkFileName(url) : name)));
     return 1;
   }
 
@@ -1538,12 +1652,12 @@ namespace
   // client sends them.
 
   /** The files under `folder` as zip entries named "<folder's name>/...", folders ending in "/"; or why not. */
-  std::expected<std::vector<faf::online::ZipEntry>, std::string> FolderEntries(
+  std::expected<std::vector<scfa::online::ZipEntry>, std::string> FolderEntries(
     const std::filesystem::path& folder
   )
   {
     constexpr std::uintmax_t kLimit = 512ull * 1024 * 1024;
-    std::vector<faf::online::ZipEntry> entries;
+    std::vector<scfa::online::ZipEntry> entries;
     const std::string top = reinterpret_cast<const char*>(folder.filename().generic_u8string().c_str());
     entries.push_back({top + "/", ""});
     std::uintmax_t total = 0;
@@ -1658,7 +1772,7 @@ namespace
         job.Fail(entries.error());
         return;
       }
-      const auto zip = faf::online::WriteZip(*entries);
+      const auto zip = scfa::online::WriteZip(*entries);
       if (!zip) {
         job.Fail(zip.error());
         return;
@@ -1666,7 +1780,7 @@ namespace
       job.total = static_cast<std::uint64_t>(zip->size());
       if (kind == "map") {
         const std::string boundary =
-          "fafre" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+          "scfa" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         std::string body = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + folder +
           ".zip\"\r\nContent-Type: application/zip\r\n\r\n";
         body += *zip;
@@ -1696,9 +1810,9 @@ namespace
           job.Fail("the mod's archive didn't upload: " + put.error());
           return;
         }
-        using faf::online::JsonObject;
-        using faf::online::JsonString;
-        const std::string complete = faf::online::ToJson(JsonObject({{"requestId", JsonString(requestId)}}));
+        using scfa::online::JsonObject;
+        using scfa::online::JsonString;
+        const std::string complete = scfa::online::ToJson(JsonObject({{"requestId", JsonString(requestId)}}));
         if (const auto done = ApiCall("POST", api + "/mods/upload/complete", "application/json", complete); !done) {
           job.Fail("FAF's vault didn't take the mod: " + done.error());
           return;
@@ -1708,7 +1822,7 @@ namespace
       LogLine("uploaded the " + kind + " " + folder + " (" + std::to_string(zip->size()) + " bytes)");
       std::lock_guard<std::mutex> guard(job.lock);
       job.message = folder;
-      job.answer = faf::online::JsonObject({});
+      job.answer = scfa::online::JsonObject({});
     })));
     return 1;
   }
@@ -1728,7 +1842,7 @@ namespace
   // the game's files. The file system indexes a folder when it mounts it, so new pictures are mounted again in one go
   // (FafLibrary_MountThumbnails) once a page's downloads are in.
 
-  constexpr const char* kThumbnailMount = "/fafre_thumbnails";
+  constexpr const char* kThumbnailMount = "/scfa_thumbnails";
   constexpr std::size_t kThumbnailMaxBytes = 4 * 1024 * 1024;
   bool gThumbnailsMounted = false;      ///< the folder is in the game's file system (main thread)
   std::set<std::string> gThumbnailsNew; ///< files written since it was mounted (main thread)
@@ -1860,7 +1974,7 @@ namespace
     if (name.empty() || name.size() > 200 || name.rfind("neroxis_map_generator", 0) == 0) {
       return {};
     }
-    const char* const test = std::getenv("FAF_ONLINE_CONTENT"); // a test hook, unset for players
+    const char* const test = std::getenv(SCFA_ENV("ONLINE_CONTENT")); // a test hook, unset for players
     std::string url = (test != nullptr && test[0] != '\0') ? std::string(test) : moho::ONLINE_ContentBase();
     url += "/maps/previews/small/";
     for (const unsigned char c : name) {
@@ -1926,7 +2040,7 @@ namespace
       }
       std::sort(parameters.begin(), parameters.end());
     }
-    const std::string url = faf::online::ApiUrl(moho::ONLINE_ApiBase(), path, parameters);
+    const std::string url = scfa::online::ApiUrl(moho::ONLINE_ApiBase(), path, parameters);
     lua_pushnumber(L, static_cast<lua_Number>(StartJob("api", [url](Job& job) {
       const auto body = ApiGet(url);
       if (!body) {
@@ -2129,6 +2243,7 @@ namespace
     SetField(L, "total", static_cast<double>(job->total.load()));
     if (!done) {
       SetField(L, "state", "working");
+      PushWaiting(L, *job);
       return 1;
     }
     if (job->thread.joinable()) {
@@ -2176,6 +2291,34 @@ namespace
     }
     std::lock_guard<std::mutex> guard(gJobsLock);
     gJobs.erase(id);
+    return 1;
+  }
+
+  /** table FafLibrary_Downloads(): the map, mod and replay downloads under way, oldest first. */
+  int DownloadsBody(
+    lua_State* const L
+  )
+  {
+    std::vector<std::shared_ptr<Job>> list;
+    {
+      std::lock_guard<std::mutex> guard(gJobsLock);
+      for (const auto& [id, job] : gJobs) {
+        if ((job->kind == "map" || job->kind == "mod" || job->kind == "replay") && !job->done.load()) {
+          list.push_back(job);
+        }
+      }
+    }
+    lua_newtable(L);
+    int index = 1;
+    for (const auto& job : list) {
+      lua_newtable(L);
+      SetField(L, "id", static_cast<double>(job->id));
+      SetField(L, "kind", job->kind);
+      SetField(L, "received", static_cast<double>(job->received.load()));
+      SetField(L, "total", static_cast<double>(job->total.load()));
+      PushWaiting(L, *job);
+      lua_rawseti(L, -2, index++);
+    }
     return 1;
   }
 
@@ -2318,7 +2461,7 @@ namespace
       &Binding<&DownloadReplayBody>,
       nullptr,
       "<global>",
-      "number FafLibrary_DownloadReplay(gameId) - downloads that game's replay; FafLibrary_Job(id) follows it."
+      "number FafLibrary_DownloadReplay(gameId, name) - downloads that game's replay; FafLibrary_Job(id) follows it."
     );
     static moho::CScrLuaBinder searchMods(
       moho::SCR_UserLuaInitSet(),
@@ -2334,7 +2477,7 @@ namespace
       &Binding<&InstallModBody>,
       nullptr,
       "<global>",
-      "number FafLibrary_InstallMod{url=, uid=} - downloads a mod from FAF's vault and makes it usable at once."
+      "number FafLibrary_InstallMod{url=, uid=, name=} - downloads a mod from FAF's vault and makes it usable at once."
     );
     static moho::CScrLuaBinder removeMod(
       moho::SCR_UserLuaInitSet(),
@@ -2350,7 +2493,8 @@ namespace
       &Binding<&InstallMapBody>,
       nullptr,
       "<global>",
-      "number FafLibrary_InstallMap{url=} - downloads a map from FAF's vault into the maps folder, mounted at once."
+      "number FafLibrary_InstallMap{url=, name=} - downloads a map from FAF's vault into the maps folder, mounted at "
+      "once."
     );
     static moho::CScrLuaBinder removeMap(
       moho::SCR_UserLuaInitSet(),
@@ -2362,11 +2506,11 @@ namespace
     );
     static moho::CScrLuaBinder rawFileInfo(
       moho::SCR_UserLuaInitSet(),
-      "FafDisk_FileInfo",
+      "ScfaDisk_FileInfo",
       &moho::cfunc_DiskGetFileInfo,
       nullptr,
       "<global>",
-      "FileInfo|false FafDisk_FileInfo(path) - the engine's DiskGetFileInfo, never cached."
+      "FileInfo|false ScfaDisk_FileInfo(path) - the engine's DiskGetFileInfo, never cached."
     );
     static moho::CScrLuaBinder modsFolder(
       moho::SCR_UserLuaInitSet(),
@@ -2416,6 +2560,15 @@ namespace
       "<global>",
       "table FafLibrary_Job(id) - a search's or download's state, and its answer once done (then forgotten)."
     );
+    static moho::CScrLuaBinder downloads(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_Downloads",
+      &Binding<&DownloadsBody>,
+      nullptr,
+      "<global>",
+      "table FafLibrary_Downloads() - the map, mod and replay downloads under way: {kind, name, received, total, "
+      "waiting, retryIn}."
+    );
   }
 
   struct LibraryLuaFuncDefBootstrap
@@ -2431,15 +2584,18 @@ namespace
 
 void moho::LIBRARY_Shutdown()
 {
+  gJobsStop = true; // a download waiting for the network ends; its part stays for the next start
   std::map<int, std::shared_ptr<Job>> jobs;
   {
     std::lock_guard<std::mutex> guard(gJobsLock);
     jobs.swap(gJobs);
   }
-  // A search ends with its answer and a download with its file; neither can be stopped halfway, so they're waited for.
+  // A search ends with its answer; a download at its next piece (gJobsStop). Both are waited for.
   for (auto& [id, job] : jobs) {
     if (job->thread.joinable()) {
       job->thread.join();
     }
   }
+  // A switch to another server shuts the library down too, and its downloads after it go on as usual.
+  gJobsStop = false;
 }

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/mesh/MeshPrivate.h"
 #include <utility>
 
@@ -69,7 +71,7 @@ namespace
   }
 
   using moho::SphereBoundsProbe;
-  FAF_LAYOUT_ASSERT(sizeof(SphereBoundsProbe) == 0x10, "SphereBoundsProbe size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SphereBoundsProbe) == 0x10, "SphereBoundsProbe size must be 0x10");
 
   /**
    * Address: 0x00500C50 (FUN_00500C50)

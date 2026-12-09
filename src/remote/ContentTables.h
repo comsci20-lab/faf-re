@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "remote/wire/OrdinalTable.h"
@@ -11,7 +13,7 @@ namespace moho
   class RRuleGameRules;
 }
 
-namespace faf::remote
+namespace scfa::remote
 {
   /**
    * Blueprints: every unit, prop and projectile blueprint id (one ordinal space, as an
@@ -19,4 +21,4 @@ namespace faf::remote
    * sound parameters come from the sound banks, not the rules (WPR.9).
    */
   [[nodiscard]] wire::SContentTables BuildContentTables(moho::RRuleGameRules& rules);
-} // namespace faf::remote
+} // namespace scfa::remote

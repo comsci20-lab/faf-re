@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -43,6 +45,6 @@ namespace moho
     fa::string mAliasText; // 0x0C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CConAlias) == 0x28, "CConAlias size must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(CConAlias, mAliasText) == 0x0C, "CConAlias::mAliasText offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CConAlias) == 0x28, "CConAlias size must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(CConAlias, mAliasText) == 0x0C, "CConAlias::mAliasText offset must be 0x0C");
 } // namespace moho

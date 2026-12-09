@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/graph/EdTextureGraph.h"
 
 #include <algorithm>
@@ -6,7 +8,7 @@
 #include <cstdint>
 #include <thread>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -1734,4 +1736,4 @@ namespace faf::editor
     }
     return converted;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

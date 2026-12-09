@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "Wm3Vector3.h"
@@ -170,5 +172,5 @@ namespace moho
   template <>
   [[nodiscard]] const Wm3::Quaternionf& Zeroed<Wm3::Quaternionf>();
 
-  FAF_LAYOUT_ASSERT(sizeof(Vector3f) == 0x0C, "moho::Vector3f size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(Vector3f) == 0x0C, "moho::Vector3f size must be 0x0C");
 } // namespace moho

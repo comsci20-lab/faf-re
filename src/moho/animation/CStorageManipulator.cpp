@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/CStorageManipulator.h"
+#include "moho/core/PartSlab.h"
 
 #include "gpg/core/containers/ArchiveSerialization.h"
 #include "gpg/core/containers/ReadArchive.h"
@@ -273,7 +276,10 @@ namespace moho
     // `new CStorageManipulator(...)` expression would move the allocation past
     // those reads and silently drop the leak the original has on a bad
     // argument.
-    auto* const storage = static_cast<CStorageManipulator*>(::operator new(sizeof(CStorageManipulator)));
+    auto* const storage = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+      const SUnitPartScope partScope(unit);
+      return static_cast<CStorageManipulator*>(SCFA_PART_SLAB_RAW_NEW(CStorageManipulator));
+    }();
 
     const auto readNumberArg = [&](const int stackIndex) -> float {
       LuaPlus::LuaStackObject numberArg(state, stackIndex);
@@ -354,6 +360,22 @@ namespace moho
       return true;
     }
 
+    mCur = BlendedOffset(jobInputs);
+
+    ApplyStorageOffsetToWatchedBone(watchedBone, mCur);
+    EventSetSignaled(true);
+    return true;
+  }
+
+  /**
+   * The blend of `ManipulatorUpdate` without its store: `mCur` moved a tenth of the way to the offset the
+   * army's storage ratio asks for. Its own function (engine refactor) so that `EvaluatePoseStep` predicts it
+   * with the same instructions. `mUnit` is set.
+   */
+  Wm3::Vector3f CStorageManipulator::BlendedOffset(
+    const SPoseJobInputs* const jobInputs
+  ) const
+  {
     float storageRatio = 0.0f;
     if (jobInputs != nullptr) {
       if (jobInputs->mHasEconomy) {
@@ -380,13 +402,44 @@ namespace moho
     const float targetY = (mMax.y * inverseRatio) + (mMin.y * storageRatio);
     const float targetZ = (mMax.z * inverseRatio) + (mMin.z * storageRatio);
 
-    mCur.x = (mCur.x * kStoragePreserveFactor) + (targetX * kStorageBlendFactor);
-    mCur.y = (mCur.y * kStoragePreserveFactor) + (targetY * kStorageBlendFactor);
-    mCur.z = (mCur.z * kStoragePreserveFactor) + (targetZ * kStorageBlendFactor);
+    Wm3::Vector3f blended{};
+    blended.x = (mCur.x * kStoragePreserveFactor) + (targetX * kStorageBlendFactor);
+    blended.y = (mCur.y * kStoragePreserveFactor) + (targetY * kStorageBlendFactor);
+    blended.z = (mCur.z * kStoragePreserveFactor) + (targetZ * kStorageBlendFactor);
+    return blended;
+  }
 
-    ApplyStorageOffsetToWatchedBone(watchedBone, mCur);
-    EventSetSignaled(true);
-    return true;
+  /**
+   * Engine addition (sim_PoseSteadySkip), not in the binary. Follows `ManipulatorUpdate`'s branches without
+   * writing anything: nothing is written into the pose without an active first watch bone that resolves; else
+   * `mCur` (blended first unless the unit is gone or being built) is added to that bone, rotated into it, and the
+   * event is signalled. Steady when the blend would leave `mCur` as it is and the event is already signalled with
+   * no waiter to wake.
+   */
+  std::uint8_t CStorageManipulator::EvaluatePoseStep(
+    bool& outSteady
+  ) const
+  {
+    outSteady = false;
+    if (mWatchBones.begin() == mWatchBones.end() || (mWatchBones.begin()->mFlags & kWatchBoneActiveFlag) == 0u) {
+      outSteady = true;
+      return kPoseWriteNone;
+    }
+    if (ResolveWatchedBoneForStorageManipulator(const_cast<CStorageManipulator*>(this)) == nullptr) {
+      outSteady = true;
+      return kPoseWriteNone;
+    }
+
+    const bool signalled = mTriggered && mWaitLinks.mNext == &mWaitLinks;
+    const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(mUnit);
+    if (mUnit == nullptr || (jobInputs != nullptr ? jobInputs->mBeingBuilt : mUnit->IsBeingBuilt())) {
+      outSteady = signalled;
+      return kPoseWriteOffset;
+    }
+
+    const Wm3::Vector3f blended = BlendedOffset(jobInputs);
+    outSteady = signalled && std::memcmp(&blended, &mCur, sizeof(Wm3::Vector3f)) == 0;
+    return kPoseWriteOffset;
   }
 
   /**
@@ -504,7 +557,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CStorageManipulatorTypeInfo) == 0x64, "CStorageManipulatorTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CStorageManipulatorTypeInfo) == 0x64, "CStorageManipulatorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00648DB0 (FUN_00648DB0, ctor lane)

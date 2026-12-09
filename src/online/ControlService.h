@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (in-game launcher plan, WP3): our control service (docs/CONTROL_SERVICE.md) as the launcher sees it:
@@ -16,7 +18,7 @@
 #include "online/Json.h"
 #include "platform/Http.h"
 
-namespace faf::online
+namespace scfa::online
 {
   /** One seat of a lobby ("A lobby as its viewer sees it"). */
   struct ServerSeat
@@ -29,7 +31,7 @@ namespace faf::online
   };
 
   /** One lobby on one of our servers. */
-  struct ServerLobby
+  struct ServerRoom
   {
     std::string key; ///< <host>/<id>
     std::string host;
@@ -40,6 +42,11 @@ namespace faf::online
     std::string tournament;
     std::string map;
     std::vector<ServerSeat> seats;
+    /**
+     * The download each player needs, KB/s (`min_connection_kbps`, the server's MatchRules.MinConnectionKBps);
+     * 0 when none was given.
+     */
+    int minConnectionKBps = 0;
     bool stale = false;
     /** The viewer's own join line (`you.join`) or watch line (`you.watch`), when the lobby has a seat for them. */
     std::string join;
@@ -108,7 +115,7 @@ namespace faf::online
       return mBaseUrl;
     }
     [[nodiscard]] std::string Message() const;
-    [[nodiscard]] std::vector<ServerLobby> Lobbies() const;
+    [[nodiscard]] std::vector<ServerRoom> Lobbies() const;
     /** Asks for a game the player hosts; the service's answer (`request`, `ref`, `placement`) or why not. */
     [[nodiscard]] std::expected<JsonNode, std::string> RequestGame(const ServerGameRequest& request);
     /**
@@ -142,9 +149,9 @@ namespace faf::online
     bool mEverLive = false; // the Run thread's own
     mutable std::mutex mLock;
     std::string mMessage;
-    std::map<std::string, ServerLobby> mLobbies;
+    std::map<std::string, ServerRoom> mLobbies;
   };
 
   /** One lobby object as the service sends it. */
-  [[nodiscard]] ServerLobby ReadServerLobby(const JsonNode& node);
-} // namespace faf::online
+  [[nodiscard]] ServerRoom ReadServerLobby(const JsonNode& node);
+} // namespace scfa::online

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "netlink/LinkKeys.h"
 
 #include "remote/net/Handshake.h"
@@ -6,7 +8,7 @@
 
 #include "monocypher.h"
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   namespace
   {
@@ -148,4 +150,4 @@ namespace faf::netlink
     }
     return key;
   }
-} // namespace faf::netlink
+} // namespace scfa::netlink

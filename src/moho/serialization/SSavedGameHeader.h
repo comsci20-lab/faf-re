@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -71,19 +73,22 @@ namespace moho
     std::shared_ptr<LaunchInfoBase> mLaunchInfo;     // +0x50
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mVersion) == 0x00, "SSavedGameHeader::mVersion offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mMapName) == 0x04, "SSavedGameHeader::mMapName offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mFocusArmy) == 0x20, "SSavedGameHeader::mFocusArmy offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mArmyInfo) == 0x24, "SSavedGameHeader::mArmyInfo offset must be 0x24");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mVersion) == 0x00, "SSavedGameHeader::mVersion offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mMapName) == 0x04, "SSavedGameHeader::mMapName offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SSavedGameHeader, mFocusArmy) == 0x20,
+    "SSavedGameHeader::mFocusArmy offset must be 0x20"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(SSavedGameHeader, mArmyInfo) == 0x24, "SSavedGameHeader::mArmyInfo offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSavedGameHeader, mScenarioInfoText) == 0x34,
     "SSavedGameHeader::mScenarioInfoText offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSavedGameHeader, mLaunchInfo) == 0x50,
     "SSavedGameHeader::mLaunchInfo offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SSavedGameHeader) == 0x58, "SSavedGameHeader size must be 0x58");
+  SCFA_LAYOUT_ASSERT(sizeof(SSavedGameHeader) == 0x58, "SSavedGameHeader size must be 0x58");
 
   class SSavedGameHeaderTypeInfo final : public gpg::RType
   {
@@ -99,6 +104,6 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SSavedGameHeaderTypeInfo) == 0x64, "SSavedGameHeaderTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SSavedGameHeaderTypeInfo) == 0x64, "SSavedGameHeaderTypeInfo size must be 0x64");
 
 } // namespace moho

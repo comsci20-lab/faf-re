@@ -1,6 +1,6 @@
 # The map editor's own sources (src/editor/CMakeLists.txt). Paths are relative to src/editor.
 
-set(FAF_EDITOR_SOURCES
+set(SCFA_EDITOR_SOURCES
   EdMain.cpp
   EdApp.cpp
   EdLog.cpp

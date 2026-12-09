@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Robustness tests for the code that parses what other players send: the Lua
 // byte-stream decoder, message framing, the command-stream decoder, client
 // control messages and the lobby. Each test feeds malformed input straight to
@@ -5,8 +7,8 @@
 // escapes, nothing reaches the sink, the Lua stack is left as it was), and that
 // the matching well-formed input still goes through.
 //
-// Build: cmake --build --preset clang-x64-release --target faf_net_tests
-// Run:   build\clang-x64-release\tests\faf_net_tests.exe   (exit code = failures)
+// Build: cmake --build --preset clang-x64-release --target scfa_net_tests
+// Run:   build\clang-x64-release\tests\scfa_net_tests.exe   (exit code = failures)
 
 #include <algorithm>
 #include <chrono>
@@ -36,16 +38,17 @@
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/command/ICommandSink.h"
 #include "moho/command/SSTITarget.h"
+#include "moho/console/CConCommand.h"
 #include "moho/misc/CDecoder.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/NetworkWaitTracker.h"
-#include "moho/net/CLobby.h"
+#include "moho/net/MatchLobby.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CNetClient.h"
 #include "moho/net/EClientMsg.h"
 #include "moho/net/ECmdStreamOp.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "gpg/core/algorithms/SHA256.h"
 #include "moho/net/CommandStreamCheck.h"
 #include "moho/net/IClientMgrUIInterface.h"
@@ -351,7 +354,7 @@ namespace
   {
     bool encoded = true;
     const std::string bytes =
-      Encode(LuaGlobal("faf_test_t = { a = 1, f = print, b = 'x', [print] = 2 }", "faf_test_t"), encoded);
+      Encode(LuaGlobal("scfa_test_t = { a = 1, f = print, b = 'x', [print] = 2 }", "scfa_test_t"), encoded);
     EXPECT_FALSE(encoded);
 
     // The binary wrote nil for the function, which no decoder accepts.
@@ -367,7 +370,8 @@ namespace
     bool encoded = true;
     const std::string bytes = Encode(
       LuaGlobal(
-        "faf_test_c = { n = 1 } faf_test_c.self = faf_test_c faf_test_c.sub = { up = faf_test_c, v = 2 }", "faf_test_c"
+        "scfa_test_c = { n = 1 } scfa_test_c.self = scfa_test_c scfa_test_c.sub = { up = scfa_test_c, v = 2 }",
+        "scfa_test_c"
       ),
       encoded
     );
@@ -384,7 +388,8 @@ namespace
   {
     bool encoded = true;
     const std::string bytes = Encode(
-      LuaGlobal("local t = {} faf_test_d = t for i = 1, 1500 do local n = {} t.k = n t = n end", "faf_test_d"), encoded
+      LuaGlobal("local t = {} scfa_test_d = t for i = 1, 1500 do local n = {} t.k = n t = n end", "scfa_test_d"),
+      encoded
     );
     EXPECT_FALSE(encoded);
 
@@ -1260,20 +1265,20 @@ namespace
   constexpr int32_t kHostUid = 1;
   constexpr int32_t kLocalUid = 10;
 
-  struct LobbyFixture
+  struct MatchLobbyFixture
   {
     FakeConnector connector;
-    CLobby* lobby = nullptr;
+    CMatchLobby* lobby = nullptr;
     FakeConnection* host = nullptr;
 
-    LobbyFixture()
+    MatchLobbyFixture()
     {
       LuaPlus::LuaObject lobbyClass;
       lobbyClass.AssignNewTable(&TestLuaState(), 0, 0);
-      lobby = new CLobby(lobbyClass, &connector, 16, false, "local", kLocalUid);
+      lobby = new CMatchLobby(lobbyClass, &connector, 16, false, "local", kLocalUid);
       lobby->JoinGame(kHostAddress, kHostPort, "host", kHostUid);
       host = connector.Last();
-      Deliver(host, ELobbyMsg::LOBMSG_ConnMade, std::string{});
+      Deliver(host, EMatchLobbyMsg::LOBMSG_ConnMade, std::string{});
     }
 
     template <class E>
@@ -1304,7 +1309,7 @@ namespace
       return Bytes{}.Str("host").I32(kHostUid).I32(kLocalUid).Str("local").I32(0).data;
     }
 
-    // The address in 4 bytes, as SPeer::SendInfoTo writes it (tests/net/LobbyWireTests.cpp).
+    // The address in 4 bytes, as SPeer::SendInfoTo writes it (tests/net/MatchLobbyWireTests.cpp).
     std::string NewPeer(
       const char* name,
       const std::uint32_t address,
@@ -1318,25 +1323,27 @@ namespace
 
   void TestLobbyJoinHandshake()
   {
-    LobbyFixture* const f = new LobbyFixture();
+    MatchLobbyFixture* const f = new MatchLobbyFixture();
     SPeer* const host = f->Peer(kHostUid);
     EXPECT_TRUE(host != nullptr && host->state == ENetworkPlayerState::kConnected);
     EXPECT_TRUE(f->host->writes == 1); // the Join
 
     // A second connection-made event is the peer's own message: ignored.
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_ConnMade, std::string{});
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_ConnMade, std::string{});
     EXPECT_TRUE(host->state == ENetworkPlayerState::kConnected);
     EXPECT_TRUE(f->host->writes == 1);
 
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_Welcome, f->Welcome());
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_Welcome, f->Welcome());
     EXPECT_TRUE(host->state == ENetworkPlayerState::kEstablished);
   }
 
   void TestLobbyTruncatedMessages()
   {
-    LobbyFixture* const f = new LobbyFixture();
+    MatchLobbyFixture* const f = new MatchLobbyFixture();
     const std::string full[] = {f->Welcome(), f->NewPeer("bob", 0x0A000002u, 7001, 20), Bytes{}.I32(20).data};
-    const ELobbyMsg types[] = {ELobbyMsg::LOBMSG_Welcome, ELobbyMsg::LOBMSG_NewPeer, ELobbyMsg::LOBMSG_DeletePeer};
+    const EMatchLobbyMsg types[] = {
+      EMatchLobbyMsg::LOBMSG_Welcome, EMatchLobbyMsg::LOBMSG_NewPeer, EMatchLobbyMsg::LOBMSG_DeletePeer
+    };
     for (int i = 0; i < 3; ++i) {
       for (std::size_t length = 0; length < full[i].size(); ++length) {
         f->Deliver(f->host, types[i], full[i].substr(0, length));
@@ -1344,7 +1351,7 @@ namespace
     }
     // Every lobby and connection-event type with no payload, from the host.
     for (int type = 100; type < 210; ++type) {
-      f->Deliver(f->host, static_cast<ELobbyMsg>(type), std::string{});
+      f->Deliver(f->host, static_cast<EMatchLobbyMsg>(type), std::string{});
     }
     EXPECT_TRUE(f->Peer(20) == nullptr);
     EXPECT_TRUE(f->Peer(kHostUid) != nullptr);
@@ -1352,88 +1359,88 @@ namespace
 
   void TestLobbyHostMessages()
   {
-    LobbyFixture* const f = new LobbyFixture();
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_Welcome, f->Welcome());
+    MatchLobbyFixture* const f = new MatchLobbyFixture();
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_Welcome, f->Welcome());
 
     // NewPeer naming us, or a peer twice: refused, lobby keeps going.
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_NewPeer, f->NewPeer("me", 0x0A000003u, 7002, kLocalUid));
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_NewPeer, f->NewPeer("me", 0x0A000003u, 7002, kLocalUid));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
     EXPECT_TRUE(f->Peer(kLocalUid) == nullptr);
     EXPECT_TRUE(f->Peer(20) != nullptr);
 
     // DeletePeer naming the host itself: ignored.
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_DeletePeer, Bytes{}.I32(kHostUid).data);
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_DeletePeer, Bytes{}.I32(kHostUid).data);
     EXPECT_TRUE(f->Peer(kHostUid) != nullptr);
     EXPECT_TRUE(f->host->destroyRequests == 0);
     EXPECT_TRUE(f->lobby->peerConnection == f->host);
 
     // DeletePeer naming another peer still works.
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_DeletePeer, Bytes{}.I32(20).data);
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_DeletePeer, Bytes{}.I32(20).data);
     EXPECT_TRUE(f->Peer(20) == nullptr);
   }
 
   void TestLobbyScriptData()
   {
-    LobbyFixture* const f = new LobbyFixture();
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_Welcome, f->Welcome());
+    MatchLobbyFixture* const f = new MatchLobbyFixture();
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_Welcome, f->Welcome());
     const int top = lua_gettop(TestLuaState().GetCState());
 
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_BroadcastScriptData, LuaNumber(1.0f));
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_BroadcastScriptData, LuaString("not a table"));
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_DirectScriptData, LuaNested(400));
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_DirectScriptData, std::string(65000, '\x04'));
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_DirectScriptData, LuaTable(LuaNil() + LuaNumber(1)));
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_DirectScriptData, LuaTable(LuaString("Type") + LuaString("Hi")));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_BroadcastScriptData, LuaNumber(1.0f));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_BroadcastScriptData, LuaString("not a table"));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_DirectScriptData, LuaNested(400));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_DirectScriptData, std::string(65000, '\x04'));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_DirectScriptData, LuaTable(LuaNil() + LuaNumber(1)));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_DirectScriptData, LuaTable(LuaString("Type") + LuaString("Hi")));
 
     EXPECT_EQ(lua_gettop(TestLuaState().GetCState()), top);
   }
 
   void TestLobbyPeerEvents()
   {
-    LobbyFixture* const f = new LobbyFixture();
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_Welcome, f->Welcome());
+    MatchLobbyFixture* const f = new MatchLobbyFixture();
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_Welcome, f->Welcome());
 
     // A peer with a higher uid than ours connects to us: we accept it.
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
     FakeConnection* const bob = f->connector.Last();
     SPeer* const peer = f->Peer(20);
     EXPECT_TRUE(peer != nullptr && peer->state == ENetworkPlayerState::kPending);
     EXPECT_TRUE(bob != f->host && bob->address == 0x0A000002u && bob->port == 7001);
-    f->Deliver(bob, ELobbyMsg::LOBMSG_ConnMade, std::string{});
+    f->Deliver(bob, EMatchLobbyMsg::LOBMSG_ConnMade, std::string{});
     EXPECT_TRUE(peer->state == ENetworkPlayerState::kWaitingJoin);
 
     // Connection events sent by the peer itself.
     const int connectsBefore = f->connector.connects;
-    f->Deliver(bob, ELobbyMsg::LOBMSG_ConnMade, std::string{});
-    f->Deliver(bob, ELobbyMsg::LOBMSG_ConnFailed, std::string{});
+    f->Deliver(bob, EMatchLobbyMsg::LOBMSG_ConnMade, std::string{});
+    f->Deliver(bob, EMatchLobbyMsg::LOBMSG_ConnFailed, std::string{});
     EXPECT_TRUE(peer->state == ENetworkPlayerState::kWaitingJoin);
     EXPECT_TRUE(f->connector.connects == connectsBefore);
     EXPECT_TRUE(peer->peerConnection == bob);
 
     // Host-only messages from a peer.
-    f->Deliver(bob, ELobbyMsg::LOBMSG_NewPeer, f->NewPeer("eve", 0x0A000004u, 7003, 30));
-    f->Deliver(bob, ELobbyMsg::LOBMSG_DeletePeer, Bytes{}.I32(kHostUid).data);
-    f->Deliver(bob, ELobbyMsg::LOBMSG_Rejected, Bytes{}.Str("nope").data);
+    f->Deliver(bob, EMatchLobbyMsg::LOBMSG_NewPeer, f->NewPeer("eve", 0x0A000004u, 7003, 30));
+    f->Deliver(bob, EMatchLobbyMsg::LOBMSG_DeletePeer, Bytes{}.I32(kHostUid).data);
+    f->Deliver(bob, EMatchLobbyMsg::LOBMSG_Rejected, Bytes{}.Str("nope").data);
     EXPECT_TRUE(f->Peer(30) == nullptr);
     EXPECT_TRUE(f->Peer(kHostUid) != nullptr);
 
     // The peer's Join, truncated at every length, then whole.
     const std::string join = Bytes{}.Str("bob").I32(20).data;
     for (std::size_t length = 0; length < join.size(); ++length) {
-      f->Deliver(bob, ELobbyMsg::LOBMSG_Join, join.substr(0, length));
+      f->Deliver(bob, EMatchLobbyMsg::LOBMSG_Join, join.substr(0, length));
     }
     EXPECT_TRUE(f->Peer(20) != nullptr);
   }
 
   // From the connector's Destroy on, its thread deletes the connections and their receiver linkages
   // (CNetUDPConnector::Entry), while the lobby's own destructor goes on on this thread: the lobby has let go of
-  // every connection before Destroy (CLobby::~CLobby).
+  // every connection before Destroy (CMatchLobby::~CMatchLobby).
   void TestLobbyLetsGoOfItsConnectionsBeforeDestroyingTheConnector()
   {
-    LobbyFixture* const f = new LobbyFixture();
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_Welcome, f->Welcome());
-    f->Deliver(f->host, ELobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
+    MatchLobbyFixture* const f = new MatchLobbyFixture();
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_Welcome, f->Welcome());
+    f->Deliver(f->host, EMatchLobbyMsg::LOBMSG_NewPeer, f->NewPeer("bob", 0x0A000002u, 7001, 20));
     ASSERT_EQ(f->connector.connections.size(), 2u);
     ASSERT_FALSE(f->host->mLinkages.empty());
     ASSERT_FALSE(f->connector.Last()->mLinkages.empty());
@@ -1832,7 +1839,7 @@ namespace
 
     MountedFolder()
     {
-      root = std::filesystem::temp_directory_path() / ("faf_vfs_test_" + std::to_string(::GetCurrentProcessId()));
+      root = std::filesystem::temp_directory_path() / ("scfa_vfs_test_" + std::to_string(::GetCurrentProcessId()));
       std::filesystem::create_directories(root / "game" / "lua" / "sub");
       WriteText(root / "game" / "lua" / "ok.lua", "return 'mounted'");
       secret = root / "secret.lua";
@@ -1915,19 +1922,19 @@ namespace
     const std::string deployed = "local GameType = \"FAF\"  -- The use of `'` instead of `\"` is **intentional**\n"
                                  "local Commit = \"2ae081b063aba82df3c679780f0ba8460e06a63e\"\n\n"
                                  "local Version = \"3835\"\n---@alias PATCH \"3835\"\n---@alias VERSION \"1.5.3835\"\n";
-    EXPECT_EQ(FAF_ParseLuaVersionFile(deployed), 3835);
-    EXPECT_EQ(FAF_ParseLuaVersionFile("local Version='3839'"), 3839);
-    EXPECT_EQ(FAF_ParseLuaVersionFile("local Version = \"38x9\""), 0);
-    EXPECT_EQ(FAF_ParseLuaVersionFile("local VersionText = \"3839\""), 0);
-    EXPECT_EQ(FAF_ParseLuaVersionFile("---@alias VERSION \"1.5.3839\""), 0);
-    EXPECT_EQ(FAF_ParseLuaVersionFile(""), 0);
+    EXPECT_EQ(SCFA_ParseLuaVersionFile(deployed), 3835);
+    EXPECT_EQ(SCFA_ParseLuaVersionFile("local Version='3839'"), 3839);
+    EXPECT_EQ(SCFA_ParseLuaVersionFile("local Version = \"38x9\""), 0);
+    EXPECT_EQ(SCFA_ParseLuaVersionFile("local VersionText = \"3839\""), 0);
+    EXPECT_EQ(SCFA_ParseLuaVersionFile("---@alias VERSION \"1.5.3839\""), 0);
+    EXPECT_EQ(SCFA_ParseLuaVersionFile(""), 0);
 
     // Read from the mounted game data; without the file the session gets FAF's oldest patches.
     MountedFolder folder;
-    EXPECT_EQ(FAF_GetGameDataVersion(), kFafGameVersionOldestSupported);
+    EXPECT_EQ(SCFA_GetGameDataVersion(), kFafGameVersionOldestSupported);
     MountedFolder::WriteText(folder.root / "game" / "lua" / "version.lua", deployed + "local Version = \"9999\"\n");
     DISK_InvalidateFileLookups();
-    EXPECT_EQ(FAF_GetGameDataVersion(), 3835);
+    EXPECT_EQ(SCFA_GetGameDataVersion(), 3835);
   }
 
   // Engine addition (experimental flow-field pathing): a launch's serialized ScenarioInfo says whether the game
@@ -1942,11 +1949,11 @@ namespace
       options.AssignNewTable(&state, 0, 0);
       options.SetString("Victory", "demoralization");
       if (stamp == 1) {
-        options.SetBoolean(kFafFlowFieldOption, true);
+        options.SetBoolean(kScfaFlowFieldOption, true);
       } else if (stamp == 2) {
-        options.SetBoolean(kFafFlowFieldOption, false);
+        options.SetBoolean(kScfaFlowFieldOption, false);
       } else if (stamp == 3) {
-        options.SetString(kFafFlowFieldOption, "true");
+        options.SetString(kScfaFlowFieldOption, "true");
       }
       scenario.SetObject("Options", options);
       scenario.SetString("name", "Flow field test");
@@ -1954,13 +1961,13 @@ namespace
       return std::string(text.c_str(), text.size());
     };
 
-    EXPECT_FALSE(FAF_LaunchHasFlowField(scenarioText(0)));
-    EXPECT_TRUE(FAF_LaunchHasFlowField(scenarioText(1)));
-    EXPECT_FALSE(FAF_LaunchHasFlowField(scenarioText(2)));
-    EXPECT_FALSE(FAF_LaunchHasFlowField(scenarioText(3)));
-    EXPECT_FALSE(FAF_LaunchHasFlowField(""));
+    EXPECT_FALSE(SCFA_LaunchHasFlowField(scenarioText(0)));
+    EXPECT_TRUE(SCFA_LaunchHasFlowField(scenarioText(1)));
+    EXPECT_FALSE(SCFA_LaunchHasFlowField(scenarioText(2)));
+    EXPECT_FALSE(SCFA_LaunchHasFlowField(scenarioText(3)));
+    EXPECT_FALSE(SCFA_LaunchHasFlowField(""));
     // The key's bytes outside Options (a map named after it) turn nothing on.
-    EXPECT_FALSE(FAF_LaunchHasFlowField(std::string("garbage ") + kFafFlowFieldOption + " garbage"));
+    EXPECT_FALSE(SCFA_LaunchHasFlowField(std::string("garbage ") + kScfaFlowFieldOption + " garbage"));
   }
 
   void TestLuaCompiledChunksRefused()
@@ -2018,7 +2025,7 @@ namespace
 
     char directory[MAX_PATH]{};
     GetTempPathA(MAX_PATH, directory);
-    const std::string path = std::string(directory) + "faf_net_tests_replay.scfareplay";
+    const std::string path = std::string(directory) + "scfa_net_tests_replay.scfareplay";
 
     int refused = 0;
     int tried = 0;
@@ -2052,6 +2059,73 @@ namespace
 
     std::remove(path.c_str());
     EXPECT_TRUE(tried > 0 && refused == tried);
+  }
+
+  // Issue #535: a game watched live is simulated on the watcher's own game data, so a live stream recorded on another
+  // FAF game version is refused before loading, naming both versions; a replay file is not refused for it.
+  void TestLiveStreamOtherGameDataRefused()
+  {
+    EXPECT_TRUE(SCFA_IsLiveReplayStream("gpgnet://127.0.0.1:27051/watch-token"));
+    EXPECT_TRUE(SCFA_IsLiveReplayStream("GPGNet://host/x"));
+    EXPECT_FALSE(SCFA_IsLiveReplayStream("gpgnet:"));
+    EXPECT_FALSE(SCFA_IsLiveReplayStream("C:\\replays\\game.scfareplay"));
+    EXPECT_FALSE(SCFA_IsLiveReplayStream(""));
+    EXPECT_TRUE(SCFA_LiveStreamDataMismatch(3841, 3841).empty());
+    const std::string mismatch = SCFA_LiveStreamDataMismatch(3835, 3841);
+    EXPECT_NE(mismatch.find("version 3835"), std::string::npos);
+    EXPECT_NE(mismatch.find("version 3841"), std::string::npos);
+
+    const auto lengthPrefixed = [](const std::string& s) {
+      return Bytes{}.U32(static_cast<std::uint32_t>(s.size())).Raw(s).data;
+    };
+    const auto header = [&](const std::string& banner) {
+      return Bytes{}
+        .Str(banner.c_str())
+        .Str("\r\n")
+        .Raw("Replay v1.9\r\n")
+        .Str("/maps/x/x.scmap")
+        .Str("\r\n\x1a")
+        .Raw(lengthPrefixed(LuaTable(std::string{})))
+        .Raw(lengthPrefixed(LuaTable(LuaString("name") + LuaString("x"))))
+        .U8(1)
+        .Str("player")
+        .I32(0)
+        .U8(0)
+        .U8(1)
+        .Raw(lengthPrefixed(LuaTable(LuaString("PlayerName") + LuaString("p"))))
+        .U8(0)
+        .U8(0xFF)
+        .I32(1234)
+        .data;
+    };
+    const auto refusal = [](const std::string& bytes, const char* name) {
+      fa::string reason;
+      const fa::auto_ptr<SWldSessionInfo> session = VCR_SetupReplaySessionFromStream(
+        std::make_unique<gpg::MemBufferStream>(gpg::CopyMemBuffer(bytes.data(), bytes.size())), name, &reason, nullptr
+      );
+      return session.get() == nullptr ? std::string(reason.c_str()) : std::string{};
+    };
+    const auto refusedForData = [](const std::string& reason) {
+      return reason.find("this game's data is version") != std::string::npos;
+    };
+
+    // Mounted data without lua/version.lua is the oldest version, 3835.
+    MountedFolder folder;
+    ASSERT_EQ(SCFA_GetGameDataVersion(), 3835);
+    const std::string newer = header("Supreme Commander v1.50.3841");
+    const std::string same = header("Supreme Commander v1.50.3835");
+    const std::string live = refusal(newer, "gpgnet://127.0.0.1:27051/watch-token");
+    EXPECT_TRUE(refusedForData(live));
+    EXPECT_NE(live.find("version 3841"), std::string::npos);
+    EXPECT_NE(live.find("version 3835"), std::string::npos);
+    EXPECT_FALSE(refusedForData(refusal(same, "gpgnet://127.0.0.1:27051/watch-token")));
+    EXPECT_FALSE(refusedForData(refusal(newer, "game.scfareplay")));
+
+    // The launcher's Replays page leaves rep_PlayAnyVersion on; it doesn't let a live stream on other data in.
+    CON_Execute("rep_PlayAnyVersion true");
+    EXPECT_TRUE(refusedForData(refusal(newer, "gpgnet://127.0.0.1:27051/watch-token")));
+    CON_Execute("rep_PlayAnyVersion false");
+    SCFA_SetReplayGameVersion(0);
   }
 
 } // namespace
@@ -2254,7 +2328,7 @@ TEST(
 }
 TEST(
   Existing_NetRobustness,
-  LobbyScriptData
+  RoomScriptData
 )
 {
   TestLobbyScriptData();
@@ -2279,6 +2353,13 @@ TEST(
 )
 {
   TestReplayDamagedHeaderRefused();
+}
+TEST(
+  Existing_NetRobustness,
+  LiveStreamOtherGameDataRefused
+)
+{
+  TestLiveStreamOtherGameDataRefused();
 }
 TEST(
   Existing_NetRobustness,

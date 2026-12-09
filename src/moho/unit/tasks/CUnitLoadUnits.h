@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -102,8 +105,9 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
 
   public:
+    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> mRequestedUnits); // 0x40
     fa::vector<SPickUpInfo> mPickupQueue;    // 0x30
-    EntitySetTemplate<Unit> mRequestedUnits; // 0x40
+    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> mRequestedUnits); // 0x40
     Wm3::Vector3f mPickupCenter;             // 0x68
     std::int32_t mReadyUnitCount;            // 0x74
     std::int32_t mLoadedUnitCount;           // 0x78
@@ -114,37 +118,40 @@ namespace moho
     std::uint8_t mPadding83_87[5];           // 0x83
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitLoadUnits) == 0x88, "CUnitLoadUnits size must be 0x88");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitLoadUnits, mPickupQueue) == 0x30, "CUnitLoadUnits::mPickupQueue offset must be 0x30");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitLoadUnits) == 0x88, "CUnitLoadUnits size must be 0x88");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CUnitLoadUnits, mPickupQueue) == 0x30,
+    "CUnitLoadUnits::mPickupQueue offset must be 0x30"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mRequestedUnits) == 0x40,
     "CUnitLoadUnits::mRequestedUnits offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mPickupCenter) == 0x68,
     "CUnitLoadUnits::mPickupCenter offset must be 0x68"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mReadyUnitCount) == 0x74,
     "CUnitLoadUnits::mReadyUnitCount offset must be 0x74"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mLoadedUnitCount) == 0x78,
     "CUnitLoadUnits::mLoadedUnitCount offset must be 0x78"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mProcessingTicks) == 0x7C,
     "CUnitLoadUnits::mProcessingTicks offset must be 0x7C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mIsStagingPlatform) == 0x80,
     "CUnitLoadUnits::mIsStagingPlatform offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mIsTeleporter) == 0x81,
     "CUnitLoadUnits::mIsTeleporter offset must be 0x81"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitLoadUnits, mCompletedSuccessfully) == 0x82,
     "CUnitLoadUnits::mCompletedSuccessfully offset must be 0x82"
   );

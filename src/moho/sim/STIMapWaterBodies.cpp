@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, not in the binary: a map's water bodies (.plans/water-levels/PLAN.md).
 #include <algorithm>
 #include <expected>
@@ -123,7 +125,7 @@ namespace moho
     if (!list.IsTable()) {
       return;
     }
-    if (!FAF_IsSimFixActive(EFafSimFix::WaterBodies)) {
+    if (!SCFA_IsSimFixActive(EScfaSimFix::WaterBodies)) {
       gpg::Logf("Water bodies: the map describes some, but this game has them off (sim_FixWaterBodies); sea only");
       return;
     }
@@ -152,7 +154,7 @@ namespace moho
       // A river: the surface runs along a centreline and falls block movement. With the switch off the
       // body is a flat lake at its Elevation (below), if it has one.
       const LuaPlus::LuaObject riverObject = entry["River"];
-      if (!riverObject.IsNil() && FAF_IsSimFixActive(EFafSimFix::WaterRivers)) {
+      if (!riverObject.IsNil() && SCFA_IsSimFixActive(EScfaSimFix::WaterRivers)) {
         std::expected<SRiverDesc, std::string> river = ReadRiver(riverObject);
         if (!river) {
           log.push_back("water body " + std::to_string(index) + " skipped: " + river.error());

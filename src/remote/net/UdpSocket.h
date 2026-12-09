@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -16,7 +18,7 @@
 // compare, one hash, one text form for both. A socket on an IPv4 address is an IPv4 socket as before; one on an IPv6
 // address, or on `::`, is a dual-stack socket that also speaks IPv4 (an IPv4 socket when the system has no IPv6).
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   /** An IPv6 address, or an IPv4 one as ::ffff:a.b.c.d. Network byte order. */
   using IpAddress = std::array<std::uint8_t, 16>;
@@ -161,4 +163,4 @@ namespace faf::remote::net
     bool mDualStack = false;
     bool mPacketInfo = false; // bound to any address, and the system reports where each datagram went
   };
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

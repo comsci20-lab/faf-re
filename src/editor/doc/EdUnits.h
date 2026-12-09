@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A unit of an army's `_save.lua` group: `['UNIT_328'] = { type = 'ueb2101', orders, platoon, Position, Orientation
    * }`. */
@@ -84,4 +86,4 @@ namespace faf::editor
   int MoveUnitsTo(UnitGroup& root, const std::vector<std::string>& names, const std::vector<std::string>& path);
   /** The names of the units in a group and its groups. */
   std::vector<std::string> UnitNamesIn(const UnitGroup& group);
-} // namespace faf::editor
+} // namespace scfa::editor

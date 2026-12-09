@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <map>
@@ -5,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The editor's settings that must be known before its window and panels exist (Settings › Appearance's title
@@ -96,4 +98,4 @@ namespace faf::editor
     std::map<std::string, std::string, std::less<>> mValues;
     int mFileFormat = 0;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

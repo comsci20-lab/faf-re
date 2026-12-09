@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Reflected pointer types (ReflectionPointerTypes.cpp, RPointerTypeBase in Reflection.cpp) and reflected containers:
 // RVectorType<SimArmy*>, the RListType and RSharedPointerType templates, the map<string,float> armour table type and
 // list<Rect2i>, each through its RIndexed view and through an archive.
@@ -50,7 +52,7 @@
 #include "moho/unit/core/UnitWeapon.h"
 #include "moho/unit/tasks/CAcquireTargetTask.h"
 
-namespace faf_reflection_tests
+namespace scfa_reflection_tests
 {
   /** A small reflected value for the container templates: two ints written in order. */
   struct ReflPair
@@ -74,14 +76,14 @@ namespace faf_reflection_tests
       archive->ReadInt(&second);
     }
   };
-} // namespace faf_reflection_tests
+} // namespace scfa_reflection_tests
 
 namespace
 {
-  using faf_reflection_tests::ArchiveFixture;
-  using faf_reflection_tests::Bytes;
-  using faf_reflection_tests::ReflPair;
-  using faf_reflection_tests::ToHex;
+  using scfa_reflection_tests::ArchiveFixture;
+  using scfa_reflection_tests::Bytes;
+  using scfa_reflection_tests::ReflPair;
+  using scfa_reflection_tests::ToHex;
   using namespace std::string_view_literals;
 
   int gPairsDeleted = 0;
@@ -96,7 +98,7 @@ namespace
 
     [[nodiscard]] const char* GetName() const override
     {
-      return "faf_reflection_tests::ReflPair";
+      return "scfa_reflection_tests::ReflPair";
     }
 
     void Init() override
@@ -120,7 +122,7 @@ namespace
   gpg::RListType<ReflPair> gPairListType;
   gpg::RSharedPointerType<ReflPair> gPairSharedType;
 
-  constexpr const char* kPairName = "faf_reflection_tests::ReflPair";
+  constexpr const char* kPairName = "scfa_reflection_tests::ReflPair";
 
   // ---------------------------------------------------------------------------------------------
   // Pointer types
@@ -162,7 +164,7 @@ namespace
   }
 
   // Suspected gap on Linux: several pointer types (SimArmy*, Shield*, CDecalHandle*, CAcquireTargetTask*, ...)
-  // register lazily on their first GetPointerType call (e.g. Shield.cpp, 0x0074E5D0). In faf_sim that call
+  // register lazily on their first GetPointerType call (e.g. Shield.cpp, 0x0074E5D0). In scfa_sim that call
   // comes after the startup pass that finishes types, so they have no name entry and size 0 there; Windows has
   // every one finished. Whether a server's keyframes or saves reach them is unchecked. The next test shows it
   // (disabled on Linux); the others skip unfinished types on Linux only.
@@ -170,7 +172,7 @@ namespace
     const gpg::RType* const type
   )
   {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
     return type != nullptr && gpg::REF_FindTypeNamed(type->GetName()) != type;
 #else
     (void)type;
@@ -178,7 +180,7 @@ namespace
 #endif
   }
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   TEST(
     ReflectionPointerTypes,
     DISABLED_EveryPointerTypeIsFinished
@@ -492,7 +494,7 @@ namespace
       Write(
         [&](gpg::WriteArchive& archive) {
       archive.Write(type, &list, gpg::RRef{});
-    }, faf_reflection_tests::WriterKind::FastSink
+    }, scfa_reflection_tests::WriterKind::FastSink
       ),
       bytes
     );

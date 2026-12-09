@@ -18,40 +18,46 @@ class CheckLine(unittest.TestCase):
         self.assertTrue(self.refused("#ifdef _WIN32 // old code"))
 
     def test_a_compiler_macro_inside_the_comment_is_not_a_test(self):
-        self.assertFalse(self.refused("#if FAFRE_PLATFORM_WINDOWS // was _WIN32"))
+        self.assertFalse(self.refused("#if SCFA_PLATFORM_WINDOWS // was _WIN32"))
 
     def test_one_posix_system_needs_a_comment(self):
-        self.assertTrue(self.refused("#if FAFRE_PLATFORM_LINUX"))
-        self.assertTrue(self.refused("#elif FAFRE_PLATFORM_MACOS"))
-        self.assertTrue(self.refused("#if !FAFRE_PLATFORM_LINUX"))
-        self.assertTrue(self.refused("#if FAFRE_PLATFORM_ANDROID"))
-        self.assertFalse(self.refused("#if !FAFRE_PLATFORM_ANDROID // bionic has no execinfo.h"))
-        self.assertFalse(self.refused("#if FAFRE_PLATFORM_LINUX // MSG_NOSIGNAL"))
-        self.assertFalse(self.refused("#if FAFRE_PLATFORM_MACOS /* Mach ports */"))
+        self.assertTrue(self.refused("#if SCFA_PLATFORM_LINUX"))
+        self.assertTrue(self.refused("#elif SCFA_PLATFORM_MACOS"))
+        self.assertTrue(self.refused("#if !SCFA_PLATFORM_LINUX"))
+        self.assertTrue(self.refused("#if SCFA_PLATFORM_ANDROID"))
+        self.assertFalse(self.refused("#if !SCFA_PLATFORM_ANDROID // bionic has no execinfo.h"))
+        self.assertFalse(self.refused("#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL"))
+        self.assertFalse(self.refused("#if SCFA_PLATFORM_MACOS /* Mach ports */"))
+
+    def test_the_old_names_are_refused(self):
+        for line in ("#if FAFRE_PLATFORM_WINDOWS", "#elif FAFRE_ARCH_64BIT", "#if !FAFRE_PLATFORM_POSIX // old"):
+            with self.subTest(line=line):
+                self.assertIn("SCFA_", checker.check_line(line) or "")
+        self.assertFalse(self.refused("#if SCFA_PLATFORM_WINDOWS // was FAFRE_PLATFORM_WINDOWS"))
 
     def test_an_empty_comment_is_no_reason(self):
-        self.assertTrue(self.refused("#if FAFRE_PLATFORM_LINUX //"))
+        self.assertTrue(self.refused("#if SCFA_PLATFORM_LINUX //"))
 
     def test_compiler_processor_macros_are_refused(self):
-        for line in ("#elif FAFRE_PLATFORM_POSIX && defined(__x86_64__)", "#if defined(_M_X64) || defined(__x86_64__)",
+        for line in ("#elif SCFA_PLATFORM_POSIX && defined(__x86_64__)", "#if defined(_M_X64) || defined(__x86_64__)",
                      "#ifdef _M_IX86", "#if defined(__aarch64__)"):
             with self.subTest(line=line):
                 self.assertTrue(self.refused(line))
 
     def test_our_macros_pass(self):
-        for line in ("#if FAFRE_PLATFORM_WINDOWS", "#if !FAFRE_PLATFORM_WINDOWS", "#if FAFRE_PLATFORM_POSIX",
-                     "#elif FAFRE_PLATFORM_POSIX && FAFRE_ARCH_X64", "#if FAFRE_ARCH_64BIT", "#if FAFRE_ARCH_X86"):
+        for line in ("#if SCFA_PLATFORM_WINDOWS", "#if !SCFA_PLATFORM_WINDOWS", "#if SCFA_PLATFORM_POSIX",
+                     "#elif SCFA_PLATFORM_POSIX && SCFA_ARCH_X64", "#if SCFA_ARCH_64BIT", "#if SCFA_ARCH_X86"):
             with self.subTest(line=line):
                 self.assertFalse(self.refused(line))
 
     def test_lines_that_are_not_tests_pass(self):
-        for line in ("#endif // FAFRE_PLATFORM_LINUX", "#else // _WIN32", "// #ifdef _WIN32",
-                     "#define FAFRE_PLATFORM_LINUX 1", "#include <windows.h>", "int _WIN32_value = 0;"):
+        for line in ("#endif // SCFA_PLATFORM_LINUX", "#else // _WIN32", "// #ifdef _WIN32",
+                     "#define SCFA_PLATFORM_LINUX 1", "#include <windows.h>", "int _WIN32_value = 0;"):
             with self.subTest(line=line):
                 self.assertFalse(self.refused(line))
 
     def test_check_text_reports_line_numbers(self):
-        problems = checker.check_text("int a;\n#ifdef _WIN32\n#endif\n#if FAFRE_PLATFORM_LINUX\n#endif\n")
+        problems = checker.check_text("int a;\n#ifdef _WIN32\n#endif\n#if SCFA_PLATFORM_LINUX\n#endif\n")
         self.assertEqual([number for number, _ in problems], [2, 4])
 
 

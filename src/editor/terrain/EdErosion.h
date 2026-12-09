@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // the erosion suite of the field engine (FAF Studio's docs/projects/editor/TERRAIN_GEN_DESIGN.md, stage T3). Engine
 // independent, tested on its own (editor/tests/EdErosionTest.cpp, scripts/ed_native_tests.py).
 //
@@ -43,7 +45,7 @@
 
 #include "editor/terrain/EdFieldCore.h"
 
-namespace faf::editor::field::erosion
+namespace scfa::editor::field::erosion
 {
   struct HydroParams
   {
@@ -251,4 +253,4 @@ namespace faf::editor::field::erosion
   void BrushWindow(const BrushDab& dab, int w, int h, int& x0, int& z0, int& x1, int& z1);
   /** The margin a dab with margin < 0 uses: 0 for erode and deposit, 0.8 * radius + 3 for rain. */
   double BrushDefaultMargin(int mode, double radius);
-} // namespace faf::editor::field::erosion
+} // namespace scfa::editor::field::erosion

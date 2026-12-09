@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -17,7 +19,7 @@
 // unchanged run (which may be empty), until every cell is covered. Fog moves at its edges, so a
 // beat's delta is a few short runs. A baseline of another size, or none, counts as all hidden.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   /** A grid as the client tests it: row-major, one byte per cell, 1 where it is visible. */
   struct SGridBits
@@ -73,4 +75,4 @@ namespace faf::remote::wire
    */
   [[nodiscard]] bool
   DecodeGridDelta(BitReader& reader, const SGridBits* baseline, std::uint32_t maxCells, SGridBits& out);
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

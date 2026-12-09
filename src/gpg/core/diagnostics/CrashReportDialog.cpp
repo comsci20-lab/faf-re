@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPR.12): the crash dialog, the client's half of the
 // crash report (CrashReport.cpp writes the report and the minidump). A window, a clipboard and
 // a shell call, so it is client code: src/sim_sources.cmake leaves it out of the simulation's
@@ -12,6 +14,7 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include "platform/EnvNames.h"
 
 #include <shellapi.h>
 
@@ -304,9 +307,11 @@ namespace gpg::diag
     const char* const reportPath
   )
   {
-    // Unattended runs (test scripts): FAF_CRASH_NO_DIALOG=1 keeps the report
+    // Unattended runs (test scripts): SCFA_CRASH_NO_DIALOG=1 keeps the report
     // and minidump but lets the process end instead of waiting on the dialog.
-    if (const char* const noDialog = std::getenv("FAF_CRASH_NO_DIALOG"); noDialog != nullptr && noDialog[0] == '1') {
+    if (
+      const char* const noDialog = std::getenv(SCFA_ENV("CRASH_NO_DIALOG")); noDialog != nullptr && noDialog[0] == '1'
+    ) {
       return;
     }
     const char* const path = (reportPath != nullptr) ? reportPath : CrashReportPath();
@@ -349,7 +354,7 @@ namespace gpg::diag
     if (wide == nullptr) {
       ::MessageBoxW(
         nullptr,
-        L"FAF crashed. The report file is too large or unreadable; find faf_crash_latest.txt beside the game exe.",
+        L"FAF crashed. The report file is too large or unreadable; find scfa_crash_latest.txt beside the game exe.",
         L"FAF crash",
         MB_ICONERROR | MB_OK
       );

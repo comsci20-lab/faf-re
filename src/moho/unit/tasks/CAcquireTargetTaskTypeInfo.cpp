@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CAcquireTargetTaskTypeInfo.h"
+#include "moho/core/PartSlab.h"
 
 #include <cstdlib>
 #include <new>
@@ -150,7 +153,7 @@ namespace moho
    */
   gpg::RRef CAcquireTargetTaskTypeInfo::NewRef()
   {
-    void* const storage = ::operator new(sizeof(CAcquireTargetTask), std::nothrow);
+    void* const storage = SCFA_PART_SLAB_RAW_NEW(CAcquireTargetTask, std::nothrow);
     auto* const task = ConstructAcquireTargetTaskInPlace(storage);
     return gpg::RRef{task, gpg::LookupRType(typeid(CAcquireTargetTask))};
   }

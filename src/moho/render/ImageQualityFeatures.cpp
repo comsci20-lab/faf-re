@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: the Options > Video entries of the image-quality features (anti-aliasing, sharpening, colour
 // grading, the wide glow, texture filtering and the render scale) in the render feature registry (RenderFeatures.h),
 // and of the scene effects upstream added as Lua blocks of options.lua: temporal anti-aliasing, sun shafts and height

@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
 #include <cstddef>
 
 #include "moho/task/CCommandTask.h"
@@ -17,6 +20,10 @@ namespace moho
   class CUnitGetBuiltTask : public CCommandTask
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitGetBuiltTask
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * What it does:
      * Loads the `CCommandTask` base. Inlined into
@@ -68,5 +75,5 @@ namespace moho
     ~CUnitGetBuiltTask() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitGetBuiltTask) == 0x30, "CUnitGetBuiltTask size must be 0x30");
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitGetBuiltTask) == 0x30, "CUnitGetBuiltTask size must be 0x30");
 } // namespace moho

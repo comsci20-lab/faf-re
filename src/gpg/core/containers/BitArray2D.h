@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstdint>
 
@@ -116,7 +118,7 @@ namespace gpg
     [[nodiscard]] bool IsBitSetOrOutOfBounds(unsigned int x, unsigned int z) const;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(BitArray2D) == 0x10, "BitArray2D size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(BitArray2D) == 0x10, "BitArray2D size must be 0x10");
 
   /**
    * Address: 0x0077FF50 (FUN_0077FF50)

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -167,5 +169,5 @@ namespace moho
    * pins from the far side. `offsetof` cannot name either base subobject, so
    * the three size asserts together are the layout guard.
    */
-  FAF_LAYOUT_ASSERT(sizeof(IFormationInstance) == 0x10, "IFormationInstance size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(IFormationInstance) == 0x10, "IFormationInstance size must be 0x10");
 } // namespace moho

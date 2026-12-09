@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The History panel (View > History): EdShell's member that draws it.
 
 #include <string>
@@ -16,7 +18,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdShell::DrawHistoryPanel()
   {
@@ -95,4 +97,4 @@ namespace faf::editor
       gpg::Logf("editor: history: %s x%d to step %d (%d asked)", command, done, target, steps < 0 ? -steps : steps);
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

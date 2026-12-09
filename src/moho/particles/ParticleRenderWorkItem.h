@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -30,15 +32,15 @@ namespace moho
     float lifeFrames = 0.0F; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderInterval, beginFrame) == 0x00,
     "SParticleRenderInterval::beginFrame offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderInterval, lifeFrames) == 0x04,
     "SParticleRenderInterval::lifeFrames offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SParticleRenderInterval) == 0x08, "SParticleRenderInterval size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SParticleRenderInterval) == 0x08, "SParticleRenderInterval size must be 0x08");
 
   /**
    * What it does:
@@ -54,27 +56,27 @@ namespace moho
     std::uint32_t mIntervalCapacityHint = 0U;       // +0x1C
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderWorkItem, mParticleBuffer) == 0x00,
     "SParticleRenderWorkItem::mParticleBuffer offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderWorkItem, mIntervals) == 0x04,
     "SParticleRenderWorkItem::mIntervals offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderWorkItem, mIntervalCursor) == 0x14,
     "SParticleRenderWorkItem::mIntervalCursor offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderWorkItem, mRenderStartIndex) == 0x18,
     "SParticleRenderWorkItem::mRenderStartIndex offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderWorkItem, mIntervalCapacityHint) == 0x1C,
     "SParticleRenderWorkItem::mIntervalCapacityHint offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SParticleRenderWorkItem) == 0x20, "SParticleRenderWorkItem size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(SParticleRenderWorkItem) == 0x20, "SParticleRenderWorkItem size must be 0x20");
 
   /**
    * What it does:
@@ -87,8 +89,8 @@ namespace moho
     fa::vector<SWorldTrail> mTrails; // +0x34
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(STrailBucketEntry, mTrails) == 0x34, "STrailBucketEntry::mTrails offset must be 0x34");
-  FAF_LAYOUT_ASSERT(sizeof(STrailBucketEntry) == 0x44, "STrailBucketEntry size must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(STrailBucketEntry, mTrails) == 0x34, "STrailBucketEntry::mTrails offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(STrailBucketEntry) == 0x44, "STrailBucketEntry size must be 0x44");
 
   /**
    * Address: 0x00493CE0 (FUN_00493CE0)

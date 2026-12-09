@@ -5,7 +5,7 @@
 // planner's estimate and warnings live, and what to do when it doesn't fit (queue it or refuse); 6. review, then
 // create. The host is asked for a plan on every change; nothing starts before Create.
 
-import { ApiError, type HostApi, type MapInfo, type NewLobby, type Plan, type PlanRequest, type SettingKey, type Settings } from "../api.ts";
+import { ApiError, type ContentCheck, type HostApi, type MapInfo, type NewLobby, type Plan, type PlanRequest, type SettingKey, type Settings } from "../api.ts";
 import { canOrganise, globalOrganiser, organisedTournaments, topRole, type ServiceNewLobby, type ServicePlacement, type ServicePlacementHost, type ServiceTournament } from "../control.ts";
 import { byId, fill, h, icon, isNumber, num, type Child } from "../dom.ts";
 import { MapGallery, MapPreview, mapFacts, spotsOf, type PreviewSource } from "../maps.ts";
@@ -72,6 +72,10 @@ export function createView(): View {
   let observers: ObserverDraft[] = [];
   let observerDelay = 0;
   let countdown = 10;
+  // The content policy (plan WP17.8): "" leaves the server's default (warn); UI mods "any" (not judged), "none" or "list".
+  let contentCheck: "" | ContentCheck = "";
+  let uiModsMode: "any" | "none" | "list" = "any";
+  let uiModsText = "";
   let lobbyMinutes = 60;
   let auto = true;
   const picked = new Set<number>();
@@ -181,6 +185,7 @@ export function createView(): View {
       case "slots":
         return slots.problem();
       case "start": {
+        if (uiModsMode === "list" && uiModList().length === 0) return "Name the UI mods allowed, or choose None or Any.";
         if (observers.some((observer) => observer.name.trim().length > 40)) return "An observer's name is longer than 40 characters.";
         const allowed = observerIds();
         for (const [index, observer] of observers.entries()) {
@@ -538,6 +543,39 @@ export function createView(): View {
   const delayInput = h("input", { id: "create-delay", type: "number", min: 0, max: 3600, inputmode: "numeric" });
   const delayField = h("div", { class: "field narrow-field" }, h("label", { for: "create-delay" }, "Delay for observers (seconds)"), delayInput, h("span", { class: "dim small" }, "Referees always watch live."));
   const startHelp = h("p", { class: "dim small section-help" });
+  const contentSelect = h(
+    "select",
+    { id: "create-content-check" },
+    h("option", { value: "" }, "Warn (the server's default)"),
+    h("option", { value: "refuse" }, "Refuse: the player is out"),
+    h("option", { value: "warn" }, "Warn: the organiser is told, the player plays"),
+    h("option", { value: "off" }, "Off: not checked"),
+  );
+  const uiModsSelect = h(
+    "select",
+    { id: "create-ui-mods-mode" },
+    h("option", { value: "any" }, "Any (not judged)"),
+    h("option", { value: "none" }, "None allowed"),
+    h("option", { value: "list" }, "Only these"),
+  );
+  const uiModsInput = h("input", { id: "create-ui-mods", placeholder: "mod uids, comma-separated", spellcheck: "false", autocomplete: "off", hidden: true });
+  contentSelect.addEventListener("change", () => {
+    contentCheck = contentSelect.value as "" | ContentCheck;
+    renderSummary();
+  });
+  uiModsSelect.addEventListener("change", () => {
+    uiModsMode = uiModsSelect.value as "any" | "none" | "list";
+    uiModsInput.hidden = uiModsMode !== "list";
+    renderSummary();
+    renderStepper();
+    renderFooter();
+  });
+  uiModsInput.addEventListener("input", () => {
+    uiModsText = uiModsInput.value;
+    renderSummary();
+    renderStepper();
+    renderFooter();
+  });
   countdownInput.addEventListener("input", () => {
     countdown = Math.max(0, Math.round(Number(countdownInput.value) || 0));
     renderSummary();
@@ -568,6 +606,10 @@ export function createView(): View {
         startHelp,
         h("div", { class: "field narrow-field" }, h("label", { for: "create-countdown" }, "Countdown once every player is ready (seconds)"), countdownInput, h("span", { class: "dim small" }, "0 turns it off: then it starts only from its page.")),
         h("div", { class: "field narrow-field" }, h("label", { for: "create-minutes" }, "The lobby stays open for (minutes)"), minutesInput, h("span", { class: "dim small" }, "Without a game by then, its server stops and its CPUs are free again.")),
+        h("h2", {}, "Content"),
+        h("p", { class: "dim small section-help" }, "What the server does with a player whose game content (blueprints, sim mods) isn't its own, or who runs UI mods the match doesn't allow. UI mods are what the player's game reports: the server can't see into them."),
+        h("div", { class: "field narrow-field" }, h("label", { for: "create-content-check" }, "A player whose content differs"), contentSelect),
+        h("div", { class: "field narrow-field" }, h("label", { for: "create-ui-mods-mode" }, "UI mods allowed"), uiModsSelect, uiModsInput),
       ),
       h(
         "div",
@@ -1041,6 +1083,7 @@ export function createView(): View {
       row("Settings", chosen.size === 0 ? "all default" : `${chosen.size} changed`, "settings"),
       row("Observers", observers.length === 0 ? "none" : String(observers.length), "start"),
       row("Countdown", countdown > 0 ? `${countdown} s` : "off", "start"),
+      row("Content", `${contentCheck === "" ? "warn" : contentCheck}; UI mods ${uiModsMode === "any" ? "any" : uiModsMode === "none" ? "none" : uiModList().join(", ") || "?"}`, "start"),
       row(
         "Placement",
         planning
@@ -1087,6 +1130,7 @@ export function createView(): View {
       start_when_ready: countdown,
       lobby_minutes: lobbyMinutes,
       cpus: "auto",
+      ...contentPolicy(),
     };
     // What the map showed is what starts: the picked or planned CPUs; Auto again only when nothing fits now.
     if (!auto && picked.size > 0) request.cpus = [...picked].sort((a, b) => a - b);
@@ -1136,6 +1180,7 @@ export function createView(): View {
       start_when_ready: countdown,
       lobby_minutes: lobbyMinutes,
       cpus: "auto",
+      ...contentPolicy(),
     };
     if (tournamentId !== "") request.tournament = tournamentId;
     if (hostChoice !== "") request.host = hostChoice;
@@ -1208,6 +1253,19 @@ export function createView(): View {
     renderSummary();
   }
 
+  /** The UI mods named in "Only these": trimmed, without blanks or repeats. */
+  function uiModList(): string[] {
+    return [...new Set(uiModsText.split(",").map((uid) => uid.trim()).filter((uid) => uid !== ""))];
+  }
+
+  /** The form's content policy as the request's fields; nothing for the server's defaults. */
+  function contentPolicy(): { content_check?: ContentCheck; ui_mods?: string[] } {
+    return {
+      ...(contentCheck !== "" ? { content_check: contentCheck } : {}),
+      ...(uiModsMode === "none" ? { ui_mods: [] } : uiModsMode === "list" ? { ui_mods: uiModList() } : {}),
+    };
+  }
+
   function reset(): void {
     kind = "tournament";
     mapId = "";
@@ -1229,6 +1287,13 @@ export function createView(): View {
     pingError = "";
     slots.slots = [];
     countdownInput.value = "10";
+    contentCheck = "";
+    uiModsMode = "any";
+    uiModsText = "";
+    contentSelect.value = "";
+    uiModsSelect.value = "any";
+    uiModsInput.value = "";
+    uiModsInput.hidden = true;
     minutesInput.value = "60";
     delayInput.value = "0";
     nameInput.value = "";

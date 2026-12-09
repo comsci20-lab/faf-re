@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -185,5 +187,5 @@ namespace moho
     std::uint8_t mDispatchedConnMade{0}; // +0xD2B
     std::uint8_t mPad0xD2C[4]{};         // +0xD2C
   };
-  FAF_LAYOUT_ASSERT(sizeof(CNetTCPConnection) == 0xD30, "CNetTCPConnection size must be 0xD30");
+  SCFA_LAYOUT_ASSERT(sizeof(CNetTCPConnection) == 0xD30, "CNetTCPConnection size must be 0xD30");
 } // namespace moho

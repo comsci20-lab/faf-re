@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "FpControl.h"
@@ -23,7 +25,7 @@ namespace platform
     const unsigned int precision
   ) noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     (void)::_controlfp(precision, _MCW_PC);
 #else
     (void)precision;

@@ -1,8 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "remote/client/InterpBuffer.h"
 
@@ -17,7 +20,7 @@
 // the views the display ran. The unit tests feed it scripted schedules; the probe feeds it the arrivals it measured on
 // a real link (`--display-model`).
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   /** One view as it came: its beat, the server's stamp of it and this side's clock, in seconds. */
   struct SViewArrival
@@ -31,6 +34,13 @@ namespace faf::remote::client
   {
     Master,   // the driver before the buffer: one beat held, the half-step skew of `CBeatClock`, nothing made up
     Buffered, // `CInterpBuffer` with the given config
+  };
+
+  /** Issue #529: when the display started showing one real beat. */
+  struct SBeatShown
+  {
+    std::int32_t beat = 0;
+    double seconds = 0.0; // the arrivals' clock
   };
 
   struct SDisplayRun
@@ -51,6 +61,7 @@ namespace faf::remote::client
     double meanTarget = 0.0; // the buffer's target depth over the frames
     std::int32_t mostTarget = 0;
     SInterpStats buffer; // the buffer's own counts at the end
+    std::vector<SBeatShown> shown; // every real beat taken with display time, in order
   };
 
   /** Plays `arrivals` (in beat order) through the driver and the session's clock; frames from the first to the last. */
@@ -63,4 +74,4 @@ namespace faf::remote::client
 
   /** One line of a run's counts, for logs: `label: stalls ..., jumps ..., ...`. */
   [[nodiscard]] std::string DescribeDisplayRun(const char* label, const SDisplayRun& run);
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

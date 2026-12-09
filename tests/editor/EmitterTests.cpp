@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Emitter blueprint files (src/editor/doc/EdEmitter.cpp): read, written as retail's emitter editor writes them, read
 // back.
 
 #include "editor/doc/EdEmitter.h"
+#include "platform/EnvNames.h"
 #include "TestEnv.h"
 
 #include <gtest/gtest.h>
@@ -14,7 +17,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   bool Same(
     const EmitterBlueprint& a,
@@ -129,9 +132,9 @@ EmitterBlueprint {
     TheGamesEmittersReadAndWriteBack
   )
   {
-    const std::string folder = faf::editor::test::EnvText("FAF_RETAIL_EMITTERS");
+    const std::string folder = scfa::editor::test::EnvText(SCFA_ENV("RETAIL_EMITTERS"));
     if (folder.empty()) {
-      GTEST_SKIP() << "FAF_RETAIL_EMITTERS is not set (a folder of the game's effects/emitters/*.bp)";
+      GTEST_SKIP() << "SCFA_RETAIL_EMITTERS is not set (a folder of the game's effects/emitters/*.bp)";
     }
     int emitters = 0;
     int others = 0;
@@ -281,9 +284,9 @@ EmitterBlueprint {
     TheGamesBeamsAndTrailsReadAndWriteBack
   )
   {
-    const std::string folder = faf::editor::test::EnvText("FAF_RETAIL_EMITTERS");
+    const std::string folder = scfa::editor::test::EnvText(SCFA_ENV("RETAIL_EMITTERS"));
     if (folder.empty()) {
-      GTEST_SKIP() << "FAF_RETAIL_EMITTERS is not set";
+      GTEST_SKIP() << "SCFA_RETAIL_EMITTERS is not set";
     }
     int beams = 0;
     int trails = 0;

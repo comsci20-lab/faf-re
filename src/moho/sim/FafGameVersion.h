@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace moho
@@ -27,7 +30,7 @@ namespace moho
    * Simulation behaviour that FA-Binary-Patches changed after game version 3835. Each entry is on
    * from the game version whose exe first carried it (see `FafGameVersion.cpp`).
    */
-  enum class EFafSimFix : std::uint8_t
+  enum class EScfaSimFix : std::uint8_t
   {
     AimLeadOncePerTick = 0,         ///< #143: no velocity lead on a target that already moved this tick (3836)
     TargetPointCollisionCentre = 1, ///< #145/#157: unit with no target bones is aimed at its collision centre (3836)
@@ -39,7 +42,7 @@ namespace moho
     /// besides its sea (.plans/water-levels/PLAN.md). In no release yet: on only by `sim_FixWaterBodies`.
     WaterBodies = 6,
     /// Engine feature, experimental: flow-field pathing (moho/path/FlowField.h). On for a session whose launch says
-    /// so (`FAF_LaunchHasFlowField`), which every player's must; `sim_FixFlowFieldPathing` forces it for tests.
+    /// so (`SCFA_LaunchHasFlowField`), which every player's must; `sim_FixFlowFieldPathing` forces it for tests.
     FlowFieldPathing = 7,
     /// Engine feature: a water body with a `River` (a sloped surface along a centreline, falls that block
     /// movement, docs/projects/RIVERS.md). Needs `WaterBodies`. In no release yet: on only by `sim_FixRivers`.
@@ -48,50 +51,50 @@ namespace moho
     Count = 9,
   };
 
-  /// `SFafSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
+  /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
   inline constexpr int kFafGameVersionUnreleased = 0x7FFFFFFF;
 
-  /// Fixes active in the current session, one bit per `EFafSimFix`; set by `FAF_BeginSession`.
-  extern std::uint32_t gFafSessionSimFixes;
+  /// Fixes active in the current session, one bit per `EScfaSimFix`; set by `SCFA_BeginSession`.
+  extern std::uint32_t gScfaSessionSimFixes;
 
   /**
    * Whether one FA-Binary-Patches simulation fix applies to the current session. Constant for the
    * whole session, so every client and every replay run of one game takes the same branch.
    */
-  [[nodiscard]] inline bool FAF_IsSimFixActive(
-    const EFafSimFix fix
+  [[nodiscard]] inline bool SCFA_IsSimFixActive(
+    const EScfaSimFix fix
   ) noexcept
   {
-    return (gFafSessionSimFixes & (1u << static_cast<std::uint32_t>(fix))) != 0u;
+    return (gScfaSessionSimFixes & (1u << static_cast<std::uint32_t>(fix))) != 0u;
   }
 
   /// The game version the current session runs as.
-  [[nodiscard]] int FAF_GetSessionGameVersion() noexcept;
+  [[nodiscard]] int SCFA_GetSessionGameVersion() noexcept;
 
   /**
    * Remembers the game version a replay was recorded with; the next replay session that begins
    * plays with it. Called by `VCR_SetupReplaySession` after reading the header.
    */
-  void FAF_SetReplayGameVersion(int gameVersion) noexcept;
+  void SCFA_SetReplayGameVersion(int gameVersion) noexcept;
 
   /**
    * Fixes the game version and the active simulation fixes for a session that is about to create
    * its sim: the recorded version for a replay, the game data's version otherwise
-   * (`FAF_GetGameDataVersion`), unless the `sim_FafGameVersion` console variable names one. The
+   * (`SCFA_GetGameDataVersion`), unless the `sim_FafGameVersion` console variable names one. The
    * `sim_Fix*` console variables can force a single fix on or off. Logs the result.
    */
-  void FAF_BeginSession(bool isReplay, std::string_view scenarioInfoText = {});
+  void SCFA_BeginSession(bool isReplay, std::string_view scenarioInfoText = {});
 
   /**
    * Engine addition (flow-field pathing): the key in a launch's `ScenarioInfo.Options` that says the game plays with
-   * flow-field pathing. Stamped by the launch (`FAF_StampLaunchOptions`), so the replay header carries it too.
+   * flow-field pathing. Stamped by the launch (`SCFA_StampLaunchOptions`), so the replay header carries it too.
    */
-  inline constexpr const char* kFafFlowFieldOption = "FafFlowFieldPathing";
+  inline constexpr const char* kScfaFlowFieldOption = "FafFlowFieldPathing";
 
-  /// Whether this build has flow-field pathing at all (the `FAF_FLOWFIELD_PATHING` build option).
-  [[nodiscard]] constexpr bool FAF_FlowFieldBuilt() noexcept
+  /// Whether this build has flow-field pathing at all (the `SCFA_FLOWFIELD_PATHING` build option).
+  [[nodiscard]] constexpr bool SCFA_FlowFieldBuilt() noexcept
   {
-#if defined(FAF_FLOWFIELD_PATHING) && FAF_FLOWFIELD_PATHING
+#if defined(SCFA_FLOWFIELD_PATHING) && SCFA_FLOWFIELD_PATHING
     return true;
 #else
     return false;
@@ -99,7 +102,7 @@ namespace moho
   }
 
   /// The player's switch `path_FlowField`: whether the next game this client sets up plays with flow fields.
-  [[nodiscard]] bool FAF_FlowFieldWanted() noexcept;
+  [[nodiscard]] bool SCFA_FlowFieldWanted() noexcept;
 
   /**
    * Whether this session's flow-field pathing was forced by `sim_FixFlowFieldPathing` (tests, headless replays) rather
@@ -107,33 +110,46 @@ namespace moho
    * `path_FlowFieldMinGroup`, `path_AssistSpread`) apply: a game played by people runs the defaults, which the launch
    * does not carry, so one player changing them cannot put the game out of step.
    */
-  [[nodiscard]] bool FAF_FlowFieldTestSwitches() noexcept;
+  [[nodiscard]] bool SCFA_FlowFieldTestSwitches() noexcept;
 
   /**
    * Whether the serialized `ScenarioInfo` of a launch (`LaunchInfoBase::mScenarioInfo`) says flow-field pathing:
    * `Options.FafFlowFieldPathing` is true. Reads the text without a Lua state.
    */
-  [[nodiscard]] bool FAF_LaunchHasFlowField(std::string_view scenarioInfoText) noexcept;
+  [[nodiscard]] bool SCFA_LaunchHasFlowField(std::string_view scenarioInfoText) noexcept;
 
-  /// The serialized `ScenarioInfo` of a session's launch, for `FAF_BeginSession`; empty when it has none.
-  [[nodiscard]] std::string_view FAF_SessionScenarioText(const SWldSessionInfo& sessionInfo) noexcept;
+  /// The serialized `ScenarioInfo` of a session's launch, for `SCFA_BeginSession`; empty when it has none.
+  [[nodiscard]] std::string_view SCFA_SessionScenarioText(const SWldSessionInfo& sessionInfo) noexcept;
 
   /**
    * The game version of the mounted game data: `Version` in `/lua/version.lua`, as FAF's
    * `GetVersion()` returns it. `kFafGameVersionOldestSupported` when the file is missing or has
    * no version (the original game's data, which has none of FAF's later patches).
    */
-  [[nodiscard]] int FAF_GetGameDataVersion();
+  [[nodiscard]] int SCFA_GetGameDataVersion();
 
   /**
    * Reads `local Version = "3839"` (either quote) out of the text of FAF's `lua/version.lua`;
    * 0 when there is no such line.
    */
-  [[nodiscard]] int FAF_ParseLuaVersionFile(std::string_view text) noexcept;
+  [[nodiscard]] int SCFA_ParseLuaVersionFile(std::string_view text) noexcept;
 
   /**
    * Reads the game version out of a replay header string ("Supreme Commander v1.50.3840"); 0 when
    * the string has another form.
    */
-  [[nodiscard]] int FAF_ParseReplayGameVersion(std::string_view header) noexcept;
+  [[nodiscard]] int SCFA_ParseReplayGameVersion(std::string_view header) noexcept;
+
+  /**
+   * Engine addition (issue #535): whether a replay name is a live stream, a game watched while it is played
+   * (`gpgnet://<host>/<path>`, the scheme's case ignored), rather than a file.
+   */
+  [[nodiscard]] bool SCFA_IsLiveReplayStream(std::string_view name) noexcept;
+
+  /**
+   * Engine addition (issue #535): why a live stream recorded on FAF game version `streamVersion` can't be watched on
+   * game data of version `dataVersion` (`SCFA_GetGameDataVersion`). The watcher simulates the game on its own data, so
+   * other data goes out of step at the first checksum. Empty when the versions are the same.
+   */
+  [[nodiscard]] std::string SCFA_LiveStreamDataMismatch(int streamVersion, int dataVersion);
 } // namespace moho

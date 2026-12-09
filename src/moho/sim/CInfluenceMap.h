@@ -1,9 +1,14 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
+#include "gpg/core/containers/FlatGenerationMap.h"
+#include "gpg/core/containers/SortedVectorMap.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Vector.h"
@@ -46,7 +51,7 @@ namespace moho
     THREATTYPE_Economy = 13,
     THREATTYPE_Unknown = 14,
   };
-  FAF_LAYOUT_ASSERT(sizeof(EThreatType) == 0x04, "EThreatType size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(EThreatType) == 0x04, "EThreatType size must be 0x04");
 
   /**
    * 16-byte threat-sample record filled by
@@ -66,7 +71,7 @@ namespace moho
     float z;      // +0x08
     float threat; // +0x0C
   };
-  FAF_LAYOUT_ASSERT(sizeof(SPositionThreat) == 0x10, "SPositionThreat size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SPositionThreat) == 0x10, "SPositionThreat size must be 0x10");
 
   struct SThreat
   {
@@ -245,7 +250,13 @@ namespace moho
     [[nodiscard]] bool RemoveEntry(std::uint32_t entityId);
 
   public:
+#if SCFA_ARCH_64BIT
+    // Engine change (64-bit): the blips in key order in one array, so the per-update walk and the blip lookups read
+    // consecutive memory instead of a tree node per blip. Saved through the tree form (same stream).
+    gpg::core::SortedVectorMap<std::uint32_t, InfluenceMapEntry> entries;
+#else
     fa::map<std::uint32_t, InfluenceMapEntry> entries; // +0x00
+#endif
     fa::vector<SThreat> threats;                       // +0x0C
     SThreat threat;                                    // +0x1C
     SThreat decay;                                     // +0x54
@@ -428,6 +439,16 @@ namespace moho
     [[nodiscard]] const std::int32_t* FindBlipCell(std::uint32_t blipId) const;
     void UpsertBlipCell(std::uint32_t blipId, std::int32_t cellIndex);
     void RemoveBlipCell(std::uint32_t blipId);
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_ThreatBlipIndex): what `mBlipCells` holds for a blip. The entry itself is found in that
+    /// cell's sorted array: entries move when their cell changes.
+    struct SBlipIndexValue
+    {
+      std::int32_t mCell = 0;
+    };
+    [[nodiscard]] const SBlipIndexValue* LookupBlipIndex(std::uint32_t blipId);
+    void IndexBlip(std::uint32_t blipId, std::int32_t cellIndex);
+#endif
 
   public:
     /**
@@ -470,16 +491,33 @@ namespace moho
     std::int32_t mGridSize;                // +0x10
     BlipCellMap mBlipCells;                // +0x14
     fa::vector<InfluenceGrid> mMapEntries; // +0x20
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_ThreatBlipIndex): `mBlipCells` again as a flat table, with each blip's entry node, so a
+    /// blip's position update finds its entry without walking two trees. Built from the trees on first use and after
+    /// a load (`mBlipIndexValid`), then kept in step by every change to `mBlipCells`. The trees stay what is saved and
+    /// walked; tree nodes don't move, so the entry pointers hold until the entry is erased, which always drops the
+    /// blip's `mBlipCells` record too.
+    gpg::core::FlatGenerationMap<SBlipIndexValue> mBlipIndex{8};
+    bool mBlipIndexValid = false;
+    /// Engine addition (sim_ThreatZeroCells): 1 for a cell whose per-army threat rows `Update` left all zero; the next
+    /// `Update` need not clear them again. Only `Update` writes those rows; empty after construction or a load.
+    std::vector<std::uint8_t> mCellThreatsZero;
+#endif
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SThreat) == 0x38, "SThreat size must be 0x38");
-  FAF_LAYOUT_ASSERT(sizeof(InfluenceMapEntry) == 0x2C, "InfluenceMapEntry size must be 0x2C");
-  FAF_LAYOUT_ASSERT(sizeof(InfluenceGrid) == 0x8C, "InfluenceGrid size must be 0x8C");
-  FAF_LAYOUT_ASSERT(offsetof(InfluenceGrid, entries) == 0x00, "InfluenceGrid::entries offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(InfluenceGrid, threats) == 0x0C, "InfluenceGrid::threats offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(InfluenceGrid, threat) == 0x1C, "InfluenceGrid::threat offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(InfluenceGrid, decay) == 0x54, "InfluenceGrid::decay offset must be 0x54");
-  FAF_LAYOUT_ASSERT(sizeof(CInfluenceMap) == 0x30, "CInfluenceMap size must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(CInfluenceMap, mBlipCells) == 0x14, "CInfluenceMap::mBlipCells offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(CInfluenceMap, mMapEntries) == 0x20, "CInfluenceMap::mMapEntries offset must be 0x20");
+  /// Engine addition: see `CInfluenceMap::mBlipIndex` (64-bit).
+  extern bool sim_ThreatBlipIndex;
+  /// Engine addition: see `CInfluenceMap::mCellThreatsZero` (64-bit).
+  extern bool sim_ThreatZeroCells;
+
+  SCFA_LAYOUT_ASSERT(sizeof(SThreat) == 0x38, "SThreat size must be 0x38");
+  SCFA_LAYOUT_ASSERT(sizeof(InfluenceMapEntry) == 0x2C, "InfluenceMapEntry size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(InfluenceGrid) == 0x8C, "InfluenceGrid size must be 0x8C");
+  SCFA_LAYOUT_ASSERT(offsetof(InfluenceGrid, entries) == 0x00, "InfluenceGrid::entries offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(InfluenceGrid, threats) == 0x0C, "InfluenceGrid::threats offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(InfluenceGrid, threat) == 0x1C, "InfluenceGrid::threat offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(InfluenceGrid, decay) == 0x54, "InfluenceGrid::decay offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(sizeof(CInfluenceMap) == 0x30, "CInfluenceMap size must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(CInfluenceMap, mBlipCells) == 0x14, "CInfluenceMap::mBlipCells offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CInfluenceMap, mMapEntries) == 0x20, "CInfluenceMap::mMapEntries offset must be 0x20");
 } // namespace moho

@@ -50,6 +50,9 @@ type LobbyMap struct {
 	Players int    `json:"players"`
 }
 
+// maxUIMods is the most UI mods a lobby's allowlist may name.
+const maxUIMods = 64
+
 // Lobby is one lobby: its own server process.
 type Lobby struct {
 	ID             string         `json:"id"`
@@ -64,6 +67,8 @@ type Lobby struct {
 	Created        string         `json:"created"`
 	Control        string         `json:"control"`
 	StartWhenReady float64        `json:"start_when_ready"`
+	ContentCheck   string         `json:"content_check,omitempty"` // the match's MatchContentCheck: off, warn or refuse
+	UIMods         *[]string      `json:"ui_mods,omitempty"`       // the match's MatchUiMods: the UI mods allowed
 	Seats          []Seat         `json:"seats"`
 	Observers      []Observer     `json:"observers"`
 	ObserverDelay  float64        `json:"observer_delay_seconds"`
@@ -93,20 +98,25 @@ type Lobby struct {
 
 // CreateRequest is POST /api/v1/lobbies's body.
 type CreateRequest struct {
-	Name           string          `json:"name"`
-	Map            string          `json:"map"`
-	Options        map[string]any  `json:"options"`
-	Seats          []Seat          `json:"seats"`
-	Observers      []Observer      `json:"observers"`
-	ObserverDelay  float64         `json:"observer_delay_seconds"`
-	Control        string          `json:"control"`
-	StartWhenReady float64         `json:"start_when_ready"`
-	LobbyMinutes   float64         `json:"lobby_minutes"`
-	CPUs           json.RawMessage `json:"cpus"` // [ids] or "auto"
-	Cores          int             `json:"cores"`
-	Force          bool            `json:"force"` // start even when the placement says it doesn't fit
-	Kind           string          `json:"kind"`  // tournament or custom; default from control
-	Queue          bool            `json:"queue"` // wait in the operator queue when it doesn't fit now
+	Name           string         `json:"name"`
+	Map            string         `json:"map"`
+	Options        map[string]any `json:"options"`
+	Seats          []Seat         `json:"seats"`
+	Observers      []Observer     `json:"observers"`
+	ObserverDelay  float64        `json:"observer_delay_seconds"`
+	Control        string         `json:"control"`
+	StartWhenReady float64        `json:"start_when_ready"`
+	// The content policy (plan WP17.8): "off", "warn" or "refuse" for a player whose game content (blueprints, sim mods)
+	// isn't the server's; empty is the server's own default (warn). UIMods lists the UI mods a player may run: absent,
+	// they aren't judged; empty, none is allowed.
+	ContentCheck string          `json:"content_check"`
+	UIMods       *[]string       `json:"ui_mods"`
+	LobbyMinutes float64         `json:"lobby_minutes"`
+	CPUs         json.RawMessage `json:"cpus"` // [ids] or "auto"
+	Cores        int             `json:"cores"`
+	Force        bool            `json:"force"` // start even when the placement says it doesn't fit
+	Kind         string          `json:"kind"`  // tournament or custom; default from control
+	Queue        bool            `json:"queue"` // wait in the operator queue when it doesn't fit now
 }
 
 // clone copies a request deeply enough that validating the copy leaves the original as it was.
@@ -115,6 +125,10 @@ func (r CreateRequest) clone() CreateRequest {
 	c.Seats = append([]Seat(nil), r.Seats...)
 	c.Observers = append([]Observer(nil), r.Observers...)
 	c.CPUs = append(json.RawMessage(nil), r.CPUs...)
+	if r.UIMods != nil {
+		mods := append([]string{}, (*r.UIMods)...)
+		c.UIMods = &mods
+	}
 	if r.Options != nil {
 		c.Options = map[string]any{}
 		for k, v := range r.Options {
@@ -289,6 +303,26 @@ func (m *manager) validate(req *CreateRequest) (Map, error) {
 	if req.StartWhenReady < 0 || req.StartWhenReady > 3600 {
 		return mp, errors.New("start_when_ready is 0..3600 seconds")
 	}
+	switch req.ContentCheck {
+	case "", "off", "warn", "refuse":
+	default:
+		return mp, errors.New(`content_check is "off", "warn" or "refuse"`)
+	}
+	if req.UIMods != nil {
+		if len(*req.UIMods) > maxUIMods {
+			return mp, fmt.Errorf("ui_mods lists at most %d mods", maxUIMods)
+		}
+		seen := map[string]bool{}
+		for i, uid := range *req.UIMods {
+			if uid == "" || len(uid) > 100 || strings.ContainsAny(uid, "\x00\n\r") {
+				return mp, fmt.Errorf("ui_mods[%d]: a mod's uid, 1..100 characters", i)
+			}
+			if seen[uid] {
+				return mp, fmt.Errorf("ui_mods: %s twice", uid)
+			}
+			seen[uid] = true
+		}
+	}
 	if req.LobbyMinutes == 0 {
 		req.LobbyMinutes = 60
 	}
@@ -421,6 +455,17 @@ func matchFile(l *Lobby, scenario string) string {
 	fmt.Fprintf(&b, "-- Written by server-host for lobby %s (%s).\n", l.ID, l.Name)
 	fmt.Fprintf(&b, "MatchSeed = %d\n", 1+randomInt(1<<30))
 	fmt.Fprintf(&b, "MatchLobbyControl = %s\n", luaString(l.Control))
+	// Plan WP17.8: the content policy, when the lobby was made with one (else the server's default).
+	if l.ContentCheck != "" {
+		fmt.Fprintf(&b, "MatchContentCheck = %s\n", luaString(l.ContentCheck))
+	}
+	if l.UIMods != nil {
+		mods := make([]string, 0, len(*l.UIMods))
+		for _, uid := range *l.UIMods {
+			mods = append(mods, luaString(uid))
+		}
+		fmt.Fprintf(&b, "MatchUiMods = { %s }\n", strings.Join(mods, ", "))
+	}
 	if len(l.Observers) > 0 {
 		var watchers, referees []string
 		for _, o := range l.Observers {
@@ -751,6 +796,7 @@ func (m *manager) start(req CreateRequest, o startOpts) (*Lobby, int, string, er
 	now := time.Now().UTC()
 	l := &Lobby{ID: id, Name: req.Name, State: "starting", Map: LobbyMap{mp.ID, mp.Name, mp.KM, mp.Players}, Options: opts,
 		CPUs: cpuList, Port: port, Created: now.Format(time.RFC3339), Control: req.Control, StartWhenReady: req.StartWhenReady,
+		ContentCheck: req.ContentCheck, UIMods: req.UIMods,
 		Seats: req.Seats, Observers: req.Observers, ObserverDelay: req.ObserverDelay, ObservePort: observePort,
 		Hint: hint, Nodes: plan.Nodes, Warnings: plan.Warnings, Kind: req.Kind, Side: o.side, StartedAt: now.Format(time.RFC3339),
 		restPort: restPort, restToken: randomHex(24), done: make(chan struct{})}

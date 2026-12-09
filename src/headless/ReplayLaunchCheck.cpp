@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayLaunchCheck.h"
+#include "platform/EnvNames.h"
 #include "headless/ReplayLuaState.h"
 
 #include <algorithm>
@@ -22,7 +25,7 @@
 
 // Engine addition, server mode: see ReplayLaunchCheck.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -250,7 +253,7 @@ namespace faf::headless
         }
         if (Canonical(FromString(a, state)) == Canonical(FromString(b, state))) {
           ++result.orderOnly;
-          if (std::getenv("FAF_LAUNCHCHECK_VERBOSE") != nullptr) {
+          if (std::getenv(SCFA_ENV("LAUNCHCHECK_VERBOSE")) != nullptr) {
             const std::string x = Ordered(FromString(a, state));
             const std::string y = Ordered(FromString(b, state));
             std::size_t at = 0;
@@ -401,4 +404,4 @@ namespace faf::headless
                        .c_str();
     return result;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

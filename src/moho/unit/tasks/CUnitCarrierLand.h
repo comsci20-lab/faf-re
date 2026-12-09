@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -23,6 +26,10 @@ namespace moho
   class CUnitCarrierLand : public CCommandTask
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitCarrierLand
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Address: 0x00607B50 (FUN_00607B50, Moho::CUnitCarrierLandTypeInfo::NewRef)
      * Address: 0x00607C30 (FUN_00607C30, Moho::CUnitCarrierLandTypeInfo::CtrRef)
@@ -103,32 +110,32 @@ namespace moho
     Wm3::Vector3f mCarrierApproachPos; // +0x5C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitCarrierLand) == 0x68, "CUnitCarrierLand size must be 0x68");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitCarrierLand) == 0x68, "CUnitCarrierLand size must be 0x68");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mTargetCarrier) == 0x30,
     "CUnitCarrierLand::mTargetCarrier offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mHasLoadedIntoCarrier) == 0x38,
     "CUnitCarrierLand::mHasLoadedIntoCarrier offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mReservationResult) == 0x3C,
     "CUnitCarrierLand::mReservationResult offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierHeight) == 0x40,
     "CUnitCarrierLand::mCarrierHeight offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierAttachPos) == 0x44,
     "CUnitCarrierLand::mCarrierAttachPos offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierAttachDir) == 0x50,
     "CUnitCarrierLand::mCarrierAttachDir offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierLand, mCarrierApproachPos) == 0x5C,
     "CUnitCarrierLand::mCarrierApproachPos offset must be 0x5C"
   );

@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -32,28 +35,49 @@ namespace moho
    */
   struct UnitAttributes
   {
-    const RUnitBlueprint* blueprint;       // +0x00
+    SCFA_PACKED_PLACE(const RUnitBlueprint* blueprint);       // +0x00
+    SCFA_PACKED_PLACE(EntityCategorySet restrictionCategory); // +0x08
+    SCFA_PACKED_PLACE(float spawnElevationOffset);            // +0x30 (also written by Unit:SetElevation)
+    SCFA_PACKED_PLACE(float moveSpeedMult);                   // +0x34 (also written by Unit:SetSpeedMult)
+    SCFA_PACKED_PLACE(float accelerationMult);                // +0x38
+    SCFA_PACKED_PLACE(float turnMult);                        // +0x3C
+    SCFA_PACKED_PLACE(float breakOffTriggerMult);             // +0x40
+    SCFA_PACKED_PLACE(float breakOffDistanceMult);            // +0x44
+    SCFA_PACKED_PLACE(float consumptionPerSecondEnergy);      // +0x48
+    SCFA_PACKED_PLACE(float consumptionPerSecondMass);        // +0x4C
+    SCFA_PACKED_PLACE(float productionPerSecondEnergy);       // +0x50
+    SCFA_PACKED_PLACE(float productionPerSecondMass);         // +0x54
+    SCFA_PACKED_PLACE(float buildRate);                       // +0x58
+    SCFA_PACKED_PLACE(float regenRate);                       // +0x5C
+    SCFA_PACKED_PLACE(std::uint32_t commandCapsMask);         // +0x60 (RULEUCC_* bits, e.g. Pause=0x20000)
+    SCFA_PACKED_PLACE(std::uint32_t toggleCapsMask);          // +0x64 (RULEUTC_* bits, e.g. GenericToggle=0x40)
+    SCFA_PACKED_PLACE(bool mReclaimable);                     // +0x68
+    SCFA_PACKED_PLACE(bool mCapturable);                      // +0x69
+    SCFA_PACKED_PLACE(std::uint8_t unknown_006A);             // +0x6A
+    SCFA_PACKED_PLACE(std::uint8_t unknown_006B);             // +0x6B
+    SCFA_PACKED_PLACE(std::uint32_t unknown_006C);            // +0x6C
+    SCFA_RETAIL_PLACE(const RUnitBlueprint* blueprint);       // +0x00
     std::uint32_t unknown_0004;            // +0x04
-    EntityCategorySet restrictionCategory; // +0x08
-    float spawnElevationOffset;            // +0x30 (also written by Unit:SetElevation)
-    float moveSpeedMult;                   // +0x34 (also written by Unit:SetSpeedMult)
-    float accelerationMult;                // +0x38
-    float turnMult;                        // +0x3C
-    float breakOffTriggerMult;             // +0x40
-    float breakOffDistanceMult;            // +0x44
-    float consumptionPerSecondEnergy;      // +0x48
-    float consumptionPerSecondMass;        // +0x4C
-    float productionPerSecondEnergy;       // +0x50
-    float productionPerSecondMass;         // +0x54
-    float buildRate;                       // +0x58
-    float regenRate;                       // +0x5C
-    std::uint32_t commandCapsMask;         // +0x60 (RULEUCC_* bits, e.g. Pause=0x20000)
-    std::uint32_t toggleCapsMask;          // +0x64 (RULEUTC_* bits, e.g. GenericToggle=0x40)
-    bool mReclaimable;                     // +0x68
-    bool mCapturable;                      // +0x69
-    std::uint8_t unknown_006A;             // +0x6A
-    std::uint8_t unknown_006B;             // +0x6B
-    std::uint32_t unknown_006C;            // +0x6C
+    SCFA_RETAIL_PLACE(EntityCategorySet restrictionCategory); // +0x08
+    SCFA_RETAIL_PLACE(float spawnElevationOffset);            // +0x30 (also written by Unit:SetElevation)
+    SCFA_RETAIL_PLACE(float moveSpeedMult);                   // +0x34 (also written by Unit:SetSpeedMult)
+    SCFA_RETAIL_PLACE(float accelerationMult);                // +0x38
+    SCFA_RETAIL_PLACE(float turnMult);                        // +0x3C
+    SCFA_RETAIL_PLACE(float breakOffTriggerMult);             // +0x40
+    SCFA_RETAIL_PLACE(float breakOffDistanceMult);            // +0x44
+    SCFA_RETAIL_PLACE(float consumptionPerSecondEnergy);      // +0x48
+    SCFA_RETAIL_PLACE(float consumptionPerSecondMass);        // +0x4C
+    SCFA_RETAIL_PLACE(float productionPerSecondEnergy);       // +0x50
+    SCFA_RETAIL_PLACE(float productionPerSecondMass);         // +0x54
+    SCFA_RETAIL_PLACE(float buildRate);                       // +0x58
+    SCFA_RETAIL_PLACE(float regenRate);                       // +0x5C
+    SCFA_RETAIL_PLACE(std::uint32_t commandCapsMask);         // +0x60 (RULEUCC_* bits, e.g. Pause=0x20000)
+    SCFA_RETAIL_PLACE(std::uint32_t toggleCapsMask);          // +0x64 (RULEUTC_* bits, e.g. GenericToggle=0x40)
+    SCFA_RETAIL_PLACE(bool mReclaimable);                     // +0x68
+    SCFA_RETAIL_PLACE(bool mCapturable);                      // +0x69
+    SCFA_RETAIL_PLACE(std::uint8_t unknown_006A);             // +0x6A
+    SCFA_RETAIL_PLACE(std::uint8_t unknown_006B);             // +0x6B
+    SCFA_RETAIL_PLACE(std::uint32_t unknown_006C);            // +0x6C
 
     static gpg::RType* sType;
     UnitAttributes() = default;
@@ -95,65 +119,80 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, blueprint) == 0x00, "UnitAttributes::blueprint offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_0004) == 0x04, "UnitAttributes::unknown_0004 offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(UnitAttributes, blueprint) == 0x00, "UnitAttributes::blueprint offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(UnitAttributes, unknown_0004) == 0x04,
+    "UnitAttributes::unknown_0004 offset must be 0x04"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, restrictionCategory) == 0x08,
     "UnitAttributes::restrictionCategory offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, spawnElevationOffset) == 0x30,
     "UnitAttributes::spawnElevationOffset offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, moveSpeedMult) == 0x34,
     "UnitAttributes::moveSpeedMult offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, accelerationMult) == 0x38,
     "UnitAttributes::accelerationMult offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, turnMult) == 0x3C, "UnitAttributes::turnMult offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(UnitAttributes, turnMult) == 0x3C, "UnitAttributes::turnMult offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, breakOffTriggerMult) == 0x40,
     "UnitAttributes::breakOffTriggerMult offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, breakOffDistanceMult) == 0x44,
     "UnitAttributes::breakOffDistanceMult offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, consumptionPerSecondEnergy) == 0x48,
     "UnitAttributes::consumptionPerSecondEnergy offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, consumptionPerSecondMass) == 0x4C,
     "UnitAttributes::consumptionPerSecondMass offset must be 0x4C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, productionPerSecondEnergy) == 0x50,
     "UnitAttributes::productionPerSecondEnergy offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, productionPerSecondMass) == 0x54,
     "UnitAttributes::productionPerSecondMass offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, buildRate) == 0x58, "UnitAttributes::buildRate offset must be 0x58");
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, regenRate) == 0x5C, "UnitAttributes::regenRate offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(UnitAttributes, buildRate) == 0x58, "UnitAttributes::buildRate offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(UnitAttributes, regenRate) == 0x5C, "UnitAttributes::regenRate offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, commandCapsMask) == 0x60,
     "UnitAttributes::commandCapsMask offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UnitAttributes, toggleCapsMask) == 0x64,
     "UnitAttributes::toggleCapsMask offset must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, mReclaimable) == 0x68, "UnitAttributes::mReclaimable offset must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, mCapturable) == 0x69, "UnitAttributes::mCapturable offset must be 0x69");
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_006A) == 0x6A, "UnitAttributes::unknown_006A offset must be 0x6A");
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_006B) == 0x6B, "UnitAttributes::unknown_006B offset must be 0x6B");
-  FAF_LAYOUT_ASSERT(offsetof(UnitAttributes, unknown_006C) == 0x6C, "UnitAttributes::unknown_006C offset must be 0x6C");
-  FAF_LAYOUT_ASSERT(sizeof(UnitAttributes) == 0x70, "UnitAttributes size must be 0x70");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(UnitAttributes, mReclaimable) == 0x68,
+    "UnitAttributes::mReclaimable offset must be 0x68"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(UnitAttributes, mCapturable) == 0x69, "UnitAttributes::mCapturable offset must be 0x69");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(UnitAttributes, unknown_006A) == 0x6A,
+    "UnitAttributes::unknown_006A offset must be 0x6A"
+  );
+  SCFA_LAYOUT_ASSERT(
+    offsetof(UnitAttributes, unknown_006B) == 0x6B,
+    "UnitAttributes::unknown_006B offset must be 0x6B"
+  );
+  SCFA_LAYOUT_ASSERT(
+    offsetof(UnitAttributes, unknown_006C) == 0x6C,
+    "UnitAttributes::unknown_006C offset must be 0x6C"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(UnitAttributes) == 0x70, "UnitAttributes size must be 0x70");
 
   /**
    * Address: 0x0055C210 (FUN_0055C210, preregister_UnitAttributesTypeInfo)

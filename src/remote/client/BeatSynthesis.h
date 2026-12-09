@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -22,7 +24,7 @@
 //
 // Pure logic on plain transforms, for the unit tests; the driver turns them into `SEntityVariableUpdateEntry`s.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   /** An entity's transform as plain numbers: position, then orientation as a unit quaternion (w, x, y, z). */
   struct SSynthTransform
@@ -74,6 +76,10 @@ namespace faf::remote::client
     std::uint64_t compared = 0;   // made-up positions compared with the real beat's when it came
     double errorSum = 0.0;        // their distances, all told
     double errorMost = 0.0;       // the largest
+    // Issue #529: the same for air units alone (flying drones and aircraft turn where the made-up step goes straight).
+    std::uint64_t comparedAir = 0;
+    double errorSumAir = 0.0;
+    double errorMostAir = 0.0;
   };
 
   class CBeatSynthesizer
@@ -101,7 +107,8 @@ namespace faf::remote::client
      * A real beat for display tick `beat` was applied to the client's data: the made-up positions of that tick, if
      * any, against the real ones (counts only).
      */
-    void CompareWithReal(std::int32_t beat, const Lookup& lookup);
+    void
+    CompareWithReal(std::int32_t beat, const Lookup& lookup, const std::function<bool(std::uint32_t id)>& isAir = {});
 
     /**
      * A catch-up beat's entity updates (applied with no display time): an entity it moves that the screen showed at
@@ -138,4 +145,4 @@ namespace faf::remote::client
     std::map<std::int32_t, std::vector<std::pair<std::uint32_t, SSynthTransform>>> mMadeUp;
     SSynthStats mStats;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

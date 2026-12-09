@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "legacy/containers/Set.h"
@@ -29,19 +31,19 @@ namespace moho
     void* mappedVertexData = nullptr;       // +0x14
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(STrailSegmentBuffer, vertexSheet) == 0x00,
     "STrailSegmentBuffer::vertexSheet offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(STrailSegmentBuffer, maxSegments) == 0x10,
     "STrailSegmentBuffer::maxSegments offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(STrailSegmentBuffer, mappedVertexData) == 0x14,
     "STrailSegmentBuffer::mappedVertexData offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(sizeof(STrailSegmentBuffer) == 0x18, "STrailSegmentBuffer size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(STrailSegmentBuffer) == 0x18, "STrailSegmentBuffer size must be 0x18");
 
   /**
    * What it does:
@@ -57,7 +59,7 @@ namespace moho
    */
   using TrailSegmentPool = fa::set<STrailSegmentBuffer*>;
 
-  FAF_LAYOUT_ASSERT(sizeof(TrailSegmentPool) == 0x0C, "TrailSegmentPool size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(TrailSegmentPool) == 0x0C, "TrailSegmentPool size must be 0x0C");
 
   /**
    * What it does:
@@ -98,34 +100,40 @@ namespace moho
     CWorldParticles* owner = nullptr;                     // +0x58
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, dragEnabled) == 0x00,
     "SParticleRenderBucket::dragEnabled offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, texture0) == 0x04,
     "SParticleRenderBucket::texture0 offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, texture1) == 0x0C,
     "SParticleRenderBucket::texture1 offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SParticleRenderBucket, tag) == 0x14, "SParticleRenderBucket::tag offset must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SParticleRenderBucket, tag) == 0x14, "SParticleRenderBucket::tag offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, blendMode) == 0x30,
     "SParticleRenderBucket::blendMode offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SParticleRenderBucket, zMode) == 0x34, "SParticleRenderBucket::zMode offset must be 0x34");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SParticleRenderBucket, zMode) == 0x34,
+    "SParticleRenderBucket::zMode offset must be 0x34"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, pendingParticles) == 0x38,
     "SParticleRenderBucket::pendingParticles offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParticleRenderBucket, activeWorkItems) == 0x48,
     "SParticleRenderBucket::activeWorkItems offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SParticleRenderBucket, owner) == 0x58, "SParticleRenderBucket::owner offset must be 0x58");
-  FAF_LAYOUT_ASSERT(sizeof(SParticleRenderBucket) == 0x5C, "SParticleRenderBucket size must be 0x5C");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SParticleRenderBucket, owner) == 0x58,
+    "SParticleRenderBucket::owner offset must be 0x58"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(SParticleRenderBucket) == 0x5C, "SParticleRenderBucket size must be 0x5C");
 
   /**
    * What it does:
@@ -161,27 +169,33 @@ namespace moho
     CWorldParticles* owner = nullptr;                     // +0x54
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, texture0) == 0x00, "STrailRenderBucket::texture0 offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, texture1) == 0x08, "STrailRenderBucket::texture1 offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, tag) == 0x10, "STrailRenderBucket::tag offset must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(STrailRenderBucket, texture0) == 0x00,
+    "STrailRenderBucket::texture0 offset must be 0x00"
+  );
+  SCFA_LAYOUT_ASSERT(
+    offsetof(STrailRenderBucket, texture1) == 0x08,
+    "STrailRenderBucket::texture1 offset must be 0x08"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(STrailRenderBucket, tag) == 0x10, "STrailRenderBucket::tag offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(
     offsetof(STrailRenderBucket, blendMode) == 0x2C,
     "STrailRenderBucket::blendMode offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(STrailRenderBucket, renderStartIndex) == 0x30,
     "STrailRenderBucket::renderStartIndex offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(STrailRenderBucket, pendingTrails) == 0x34,
     "STrailRenderBucket::pendingTrails offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(STrailRenderBucket, activeWorkItems) == 0x44,
     "STrailRenderBucket::activeWorkItems offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(offsetof(STrailRenderBucket, owner) == 0x54, "STrailRenderBucket::owner offset must be 0x54");
-  FAF_LAYOUT_ASSERT(sizeof(STrailRenderBucket) == 0x58, "STrailRenderBucket size must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(STrailRenderBucket, owner) == 0x54, "STrailRenderBucket::owner offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(sizeof(STrailRenderBucket) == 0x58, "STrailRenderBucket size must be 0x58");
 
   /**
    * Address: 0x00493480 (FUN_00493480, sub_493480)

@@ -1,12 +1,14 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The item status bits the test-engine hooks report (Checkable, Openable, Inputable) are declared only under this
-// define; faf_imgui_core is built with it, and it changes no struct layout in imgui.h or imgui_internal.h.
+// define; scfa_imgui_core is built with it, and it changes no struct layout in imgui.h or imgui_internal.h.
 #ifndef IMGUI_ENABLE_TEST_ENGINE
 #define IMGUI_ENABLE_TEST_ENGINE
 #endif
 #include "editor/ui/EdUiQa.h"
 #include "editor/ui/EdUiScale.h"
 
-#include "faf_imgui_hooks.h"
+#include "scfa_imgui_hooks.h"
 #include "gpg/core/utils/Logging.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -16,7 +18,7 @@
 #include <cstdio>
 #include <map>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -84,7 +86,7 @@ namespace faf::editor
       const bool on
     )
     {
-      faf::imgui_hooks::SetItemHooks(on ? &OnItemAdd : nullptr, on ? &OnItemInfo : nullptr);
+      scfa::imgui_hooks::SetItemHooks(on ? &OnItemAdd : nullptr, on ? &OnItemInfo : nullptr);
       if (ImGuiContext* ctx = ImGui::GetCurrentContext(); ctx != nullptr) {
         ctx->TestEngineHookItems = on;
       }
@@ -466,4 +468,4 @@ namespace faf::editor
       gpg::Logf("editor: %s", line.c_str());
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

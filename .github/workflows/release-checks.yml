@@ -1,15 +1,15 @@
 name: Release checks
 
 # Tests of what makes a release and installs it, on every change to it: the version a build reports
-# (cmake/FafBuildInfo.cmake), the release scripts (tools/release) and setup with its signature check. Before this job
+# (cmake/ScfaBuildInfo.cmake), the release scripts (tools/release) and setup with its signature check. Before this job
 # setup's tests ran only while a release was being made, and on Linux only. The updater inside the game is tested by
-# the Linux client job (faf_online_tests, faf_lua_tests).
+# the Linux client job (scfa_online_tests, scfa_lua_tests).
 on:
   push:
     branches: [master]
     paths: &paths
-      - "cmake/FafBuildInfo.cmake"
-      - "cmake/FafLuaArchive.cmake"
+      - "cmake/ScfaBuildInfo.cmake"
+      - "cmake/ScfaLuaArchive.cmake"
       - "tests/release/**"
       - "tools/release/**"
       - "tools/releasesig/**"
@@ -51,7 +51,7 @@ jobs:
           go-version-file: tools/go.mod
           cache: false
       - name: The version a build reports
-        run: cmake "-DFAF_ROOT=${{ github.workspace }}" "-DWORK=${{ runner.temp }}/build-info" -P tests/release/BuildInfoTests.cmake
+        run: cmake "-DSCFA_ROOT=${{ github.workspace }}" "-DWORK=${{ runner.temp }}/build-info" -P tests/release/BuildInfoTests.cmake
       - name: The release scripts
         run: python -m unittest discover -s tools/release -p "test_*.py"
       - name: Setup and its signature check

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cassert>
 #include <cstddef>
@@ -1198,8 +1200,8 @@ namespace fa
 
   // The 2007 layout: 12 bytes, the comparator and std::allocator taking no storage. Checked in the
   // clang-x86-retail-layout build.
-  FAF_LAYOUT_ASSERT(sizeof(map<void*, void*>) == 0x0C, "fa::map size should be 0x0C on x86");
-  FAF_LAYOUT_ASSERT(sizeof(multimap<void*, void*>) == 0x0C, "fa::multimap size should be 0x0C on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(map<void*, void*>) == 0x0C, "fa::map size should be 0x0C on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(multimap<void*, void*>) == 0x0C, "fa::multimap size should be 0x0C on x86");
 
 } // namespace fa
 

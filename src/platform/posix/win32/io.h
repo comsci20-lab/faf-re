@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "../../PlatformDefines.h"
@@ -6,7 +8,7 @@
 // shared code uses (the VFS's mount-point and directory walks, Lua's io.dir), for the Linux
 // build. Implemented in platform/posix/Win32Shim.cpp.
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/io.h is for builds without the Windows SDK"
 #endif
 

@@ -1,9 +1,12 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/AniPoseBones.h"
+#include "moho/core/PartSlab.h"
 #include "moho/ai/CAimManipulator.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "legacy/math/X87Math.h"
 
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -264,6 +267,54 @@ namespace
       step = std::copysign(maxAngleSlew, step);
     }
     return step;
+  }
+
+  /**
+   * `{cos(h/2), 0, sin(h/2), 0}`, the turret quaternion `RotateHeadingBone` builds from the heading
+   * (0x006311CD..0x00631202). Its own function so that `CAimManipulator::EvaluatePoseStep` rebuilds it with
+   * the same instructions.
+   */
+  [[nodiscard]] Wm3::Quaternionf HeadingRotationFor(
+    const float heading
+  )
+  {
+    const float halfHeading = heading * kHalfScale;
+    Wm3::Quaternionf rotation{};
+    rotation.w = fa::cos(halfHeading);
+    rotation.x = 0.0f;
+    rotation.y = fa::sin(halfHeading);
+    rotation.z = 0.0f;
+    return rotation;
+  }
+
+  /// `{cos(-p/2), sin(-p/2), 0, 0}`, the barrel quaternion `RotatePitchBone` builds from the pitch (as above).
+  [[nodiscard]] Wm3::Quaternionf PitchRotationFor(
+    const float pitch
+  )
+  {
+    const float halfPitch = (-pitch) * kHalfScale;
+    Wm3::Quaternionf rotation{};
+    rotation.w = fa::cos(halfPitch);
+    rotation.x = fa::sin(halfPitch);
+    rotation.y = 0.0f;
+    rotation.z = 0.0f;
+    return rotation;
+  }
+
+  [[nodiscard]] bool SameBits(
+    const Wm3::Quaternionf& lhs,
+    const Wm3::Quaternionf& rhs
+  ) noexcept
+  {
+    return std::memcmp(&lhs, &rhs, sizeof(Wm3::Quaternionf)) == 0;
+  }
+
+  [[nodiscard]] bool SameBits(
+    const float lhs,
+    const float rhs
+  ) noexcept
+  {
+    return std::bit_cast<std::uint32_t>(lhs) == std::bit_cast<std::uint32_t>(rhs);
   }
 
   [[nodiscard]] Wm3::Vector3f ComputeUnitForwardDirection(
@@ -746,7 +797,7 @@ void moho::CAimManipulator::operator_delete(
 {
   this->~CAimManipulator();
   if ((deleteFlags & 1) != 0) {
-    ::operator delete(this);
+    SCFA_PART_SLAB_FREE(this);
   }
 }
 
@@ -935,6 +986,169 @@ bool moho::CAimManipulator::IsPoseJobQuiet(
 }
 
 /**
+ * Engine addition (sim_PoseSteadySkip), not in the binary.
+ *
+ * Follows `ManipulatorUpdate`'s branches (0x00630DB0) without writing anything. Returns what the update
+ * writes into the pose: nothing (no unit, being built, disabled without AimsStraightOnDisable: the returns at
+ * 0x00630DCE..0x00630E12), the heading quaternion on watch bone 0 then the pitch quaternion on watch bone 1
+ * (dead, stunned or no weapon at 0x00631106; no live target at 0x00630EFE; the reset countdown at
+ * 0x00631001; Track at 0x0063089F..0x0063094C), or pitch then heading on one shared bone (Track at
+ * 0x006307B6..0x00630875). Aiming at a live target (`Aim`, 0x006317B0, reads the prior pose and the target)
+ * is `kPoseWriteUnknown`.
+ *
+ * `outSteady`: the update would leave every field it writes as it is now -- mOnTarget, mTriggered (with no
+ * waiter woken), the angles and quaternions, mIsTracking (so no OnStartTracking / OnStopTracking), mResetTime,
+ * and the weapon's aim-reachable flag, aiming vector and can-fire latch -- so its bone writes are those of the
+ * last update that took this path.
+ */
+std::uint8_t moho::CAimManipulator::EvaluatePoseStep(
+  bool& outSteady
+) const
+{
+  outSteady = false;
+  const Unit* const unit = this->mUnit.GetObjectPtr();
+  if (unit == nullptr) {
+    outSteady = true;
+    return kPoseWriteNone;
+  }
+
+  const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
+  if (jobInputs != nullptr ? jobInputs->mBeingBuilt : unit->IsBeingBuilt()) {
+    outSteady = true;
+    return kPoseWriteNone;
+  }
+
+  const bool aimsStraightOnDisable =
+    this->mUnitWepBlueprint != nullptr && this->mUnitWepBlueprint->AimsStraightOnDisable != 0u;
+  if (!this->mEnabled && !aimsStraightOnDisable) {
+    outSteady = true;
+    return kPoseWriteNone;
+  }
+
+  const UnitWeapon* const weapon = this->mWeapon.GetObjectPtr();
+  const bool dead = jobInputs != nullptr ? jobInputs->mDead : unit->IsDead();
+  const bool stunned = jobInputs != nullptr ? jobInputs->mStunned : unit->mUnitVarDat.mStunTicks != 0;
+  if (weapon == nullptr || dead || stunned) {
+    // mOnTarget = false; the two stored quaternions; EventSetSignaled(false).
+    outSteady = !this->mOnTarget && !this->mTriggered;
+    return kPoseWriteHeadingPitch;
+  }
+
+  // SetAimReachable(true), SetAimingAt(invalid) on every path below; the can-fire latch gets mOnTarget, false
+  // on the paths taken here, when the labels match (a set latch counts as a change without comparing them).
+  const Wm3::Vector3f& invalid = InvalidAimVector();
+  const bool weaponSteady = weapon->mUnknown174 == 1u &&
+    std::memcmp(&weapon->mAimingAt, &invalid, sizeof(Wm3::Vector3f)) == 0 && weapon->mCanFire == 0u;
+  const bool selfSteady = weaponSteady && !this->mOnTarget && !this->mTriggered;
+
+  const bool shouldTrackTarget = this->mEnabled || !aimsStraightOnDisable;
+  const SPoseJobAim* const jobAim = jobInputs != nullptr ? POSE_JobAimFor(this) : nullptr;
+  const bool targetSet =
+    jobAim != nullptr ? jobAim->mTargetSet : weapon->mTarget.targetType != EAiTargetType::AITARGET_None;
+  if (targetSet && shouldTrackTarget) {
+    if (jobAim != nullptr || !weapon->mTarget.HasTarget()) {
+      outSteady = selfSteady && RotationsMatchAngles();
+      return kPoseWriteHeadingPitch;
+    }
+    return kPoseWriteUnknown;
+  }
+
+  if (this->mResetTime > 0) {
+    return kPoseWriteHeadingPitch; // the countdown changes
+  }
+
+  const Wm3::Vector3f forwardDirection{0.0f, 0.0f, 1.0f};
+  bool shared = false;
+  const bool trackSteady = TrackWouldHold(forwardDirection, kTrackingModeWorldSpace, shared);
+  outSteady = selfSteady && trackSteady;
+  return shared ? kPoseWritePitchHeading : kPoseWriteHeadingPitch;
+}
+
+/**
+ * Engine addition (sim_PoseSteadySkip): `RotateHeadingBone(true)` and `RotatePitchBone(true)` would store the
+ * quaternions they hold now (each only when its watch bone resolves, as there).
+ */
+bool moho::CAimManipulator::RotationsMatchAngles() const
+{
+  auto* const self = const_cast<CAimManipulator*>(this);
+  if (ResolveWatchBone(self, 0u) != nullptr && !SameBits(HeadingRotationFor(this->mHeading), this->mHeadingRot)) {
+    return false;
+  }
+  return ResolveWatchBone(self, 1u) == nullptr || SameBits(PitchRotationFor(this->mPitch), this->mPitchRot);
+}
+
+/**
+ * Engine addition (sim_PoseSteadySkip): `Track(targetDirection, trackingModeFlags)` (0x00630760) would leave
+ * the angles, the quaternions and mIsTracking as they are; `outShared` is its shared-bone branch. Only for a
+ * world-space direction: then `ComputeTrackedAngle` reads no bone. Track's result (the tolerance test) is not
+ * needed: the paths that call it this way store false in mOnTarget afterwards.
+ */
+bool moho::CAimManipulator::TrackWouldHold(
+  const Wm3::Vector3f& targetDirection,
+  const std::uint8_t trackingModeFlags,
+  bool& outShared
+) const
+{
+  outShared = false;
+  if ((trackingModeFlags & kTrackingModeWorldSpace) == 0u || this->mWeapon.GetObjectPtr() == nullptr) {
+    return false;
+  }
+
+  auto* const self = const_cast<CAimManipulator*>(this);
+  bool headingMotion = false;
+  const bool useSharedBoneTracking = this->mWatchBones.begin() != nullptr &&
+    this->mWatchBones[1].mBoneIndex == this->mWatchBones[0].mBoneIndex && this->mUnknownBoolE1;
+  outShared = useSharedBoneTracking;
+
+  const auto holds = [&](const CAniPoseBone* const bone, const std::uint8_t mode) {
+    const bool heading = (mode & kTrackingModeHeading) != 0u;
+    const STrackedAngle tracked = heading ? ComputeTrackedAngle(
+                                              targetDirection,
+                                              bone,
+                                              this->mMinHeading,
+                                              this->mMaxHeading,
+                                              this->mHeadingMaxSlew,
+                                              static_cast<std::uint8_t>(trackingModeFlags | mode)
+                                            )
+                                          : ComputeTrackedAngle(
+                                              targetDirection,
+                                              bone,
+                                              this->mMinPitch,
+                                              this->mMaxPitch,
+                                              this->mPitchMaxSlew,
+                                              static_cast<std::uint8_t>(trackingModeFlags | mode)
+                                            );
+    if (heading && std::fabs(tracked.mStep) > kTrackingMotionEpsilon) {
+      headingMotion = true;
+    }
+    return SameBits(tracked.mNext, heading ? this->mHeading : this->mPitch);
+  };
+
+  if (useSharedBoneTracking) {
+    if (const CAniPoseBone* const sharedBone = ResolveWatchBone(self, 0u); sharedBone != nullptr) {
+      if (!holds(sharedBone, kTrackingModePitch) || !holds(sharedBone, kTrackingModeHeading)) {
+        return false;
+      }
+    }
+  } else {
+    if (const CAniPoseBone* const headingBone = ResolveWatchBone(self, 0u); headingBone != nullptr) {
+      if (!holds(headingBone, kTrackingModeHeading)) {
+        return false;
+      }
+    }
+    if (const CAniPoseBone* const pitchBone = ResolveWatchBone(self, 1u); pitchBone != nullptr) {
+      if (!holds(pitchBone, kTrackingModePitch)) {
+        return false;
+      }
+    }
+  }
+
+  // The angles hold, so RotateHeadingBone(true) / RotatePitchBone(true) after each check rebuild the quaternions
+  // from the angles they hold now.
+  return headingMotion == this->mIsTracking && RotationsMatchAngles();
+}
+
+/**
  * Address: 0x006317B0 (FUN_006317B0, Moho::CAimManipulator::Aim)
  *
  * What it does:
@@ -1010,7 +1224,7 @@ Wm3::Vector3f* moho::CAimManipulator::Aim(
   // put it, and leading it again aimed a tick ahead of it.
   Wm3::Vector3f predictedImpact = targetPosition;
   if (
-    target != nullptr && (!FAF_IsSimFixActive(EFafSimFix::AimLeadOncePerTick) || IsTargetStillToMoveThisTick(*target))
+    target != nullptr && (!SCFA_IsSimFixActive(EScfaSimFix::AimLeadOncePerTick) || IsTargetStillToMoveThisTick(*target))
   ) {
     predictedImpact.x += targetVelocity.x;
     predictedImpact.y += targetVelocity.y;
@@ -1278,6 +1492,46 @@ std::uint8_t moho::CAimManipulator::CheckTracking(
     return 0u;
   }
 
+  const STrackedAngle tracked =
+    ComputeTrackedAngle(targetDirection, watchBone, minAngleCenter, maxAngleHalfRange, maxAngleSlew, trackingModeFlags);
+  const float desiredAngle = tracked.mDesired;
+  const float step = tracked.mStep;
+  const float nextAngle = tracked.mNext;
+  *((trackingModeFlags & kTrackingModeHeading) != 0u ? &this->mHeading : &this->mPitch) = nextAngle;
+
+  std::uint8_t trackingResult = 0u;
+  if ((trackingModeFlags & kTrackingModeHeading) != 0u && std::fabs(step) > kTrackingMotionEpsilon) {
+    trackingResult |= kTrackingResultHeadingMotion;
+  }
+
+  const bool skipToleranceForPitchOnly = ((trackingModeFlags & kTrackingModePitch) != 0u) &&
+    this->mUnitWepBlueprint != nullptr && this->mUnitWepBlueprint->YawOnlyOnTarget != 0u;
+
+  if (!skipToleranceForPitchOnly) {
+    // 0x00630C3E..0x00630C7A: inlined again, on `fld next; fsub desired`.
+    const float toleranceDelta = NormalizeAngleSignedRadians(nextAngle - desiredAngle);
+    if (std::fabs(toleranceDelta) > tolerance) {
+      trackingResult |= kTrackingResultOutsideTolerance;
+    }
+  }
+
+  return trackingResult;
+}
+
+/**
+ * The angle arithmetic of `CheckTracking` (0x006309F0, up to the store at 0x00630BF7), on its own and
+ * const, so that `EvaluatePoseStep` predicts the step with the same instructions (engine refactor; the
+ * binary has it inline).
+ */
+moho::CAimManipulator::STrackedAngle moho::CAimManipulator::ComputeTrackedAngle(
+  const Wm3::Vector3f& targetDirection,
+  const CAniPoseBone* const watchBone,
+  const float minAngleCenter,
+  const float maxAngleHalfRange,
+  const float maxAngleSlew,
+  const std::uint8_t trackingModeFlags
+) const
+{
   Wm3::Vector3f transformedTarget = targetDirection;
 
   if ((trackingModeFlags & kTrackingModeWorldSpace) == 0u) {
@@ -1293,7 +1547,7 @@ std::uint8_t moho::CAimManipulator::CheckTracking(
   }
 
   float desiredAngle = 0.0f;
-  float* currentAngleLane = nullptr;
+  const float* currentAngleLane = nullptr;
   if ((trackingModeFlags & kTrackingModeHeading) != 0u) {
     currentAngleLane = &this->mHeading;
     // 0x00630AB2..0x00630AB7: the offset is added to the unrounded `fpatan`.
@@ -1329,25 +1583,7 @@ std::uint8_t moho::CAimManipulator::CheckTracking(
   // sum. That sum keeps the extended exponent, so it differs from this float
   // sum only when |step + current| > FLT_MAX.
   const float nextAngle = NormalizeAngleSignedRadians(step + currentAngle);
-  *currentAngleLane = nextAngle;
-
-  std::uint8_t trackingResult = 0u;
-  if ((trackingModeFlags & kTrackingModeHeading) != 0u && std::fabs(step) > kTrackingMotionEpsilon) {
-    trackingResult |= kTrackingResultHeadingMotion;
-  }
-
-  const bool skipToleranceForPitchOnly = ((trackingModeFlags & kTrackingModePitch) != 0u) &&
-    this->mUnitWepBlueprint != nullptr && this->mUnitWepBlueprint->YawOnlyOnTarget != 0u;
-
-  if (!skipToleranceForPitchOnly) {
-    // 0x00630C3E..0x00630C7A: inlined again, on `fld next; fsub desired`.
-    const float toleranceDelta = NormalizeAngleSignedRadians(nextAngle - desiredAngle);
-    if (std::fabs(toleranceDelta) > tolerance) {
-      trackingResult |= kTrackingResultOutsideTolerance;
-    }
-  }
-
-  return trackingResult;
+  return STrackedAngle{desiredAngle, step, nextAngle};
 }
 
 /**
@@ -1372,11 +1608,7 @@ void moho::CAimManipulator::RotateHeadingBone(
   }
 
   if (recomputeFromAngle) {
-    const float halfHeading = this->mHeading * kHalfScale;
-    this->mHeadingRot.w = fa::cos(halfHeading);
-    this->mHeadingRot.x = 0.0f;
-    this->mHeadingRot.y = fa::sin(halfHeading);
-    this->mHeadingRot.z = 0.0f;
+    this->mHeadingRot = HeadingRotationFor(this->mHeading);
   }
 
   watchBone->Rotate(this->mHeadingRot);
@@ -1401,11 +1633,7 @@ void moho::CAimManipulator::RotatePitchBone(
   }
 
   if (recomputeFromAngle) {
-    const float halfPitch = (-this->mPitch) * kHalfScale;
-    this->mPitchRot.w = fa::cos(halfPitch);
-    this->mPitchRot.x = fa::sin(halfPitch);
-    this->mPitchRot.y = 0.0f;
-    this->mPitchRot.z = 0.0f;
+    this->mPitchRot = PitchRotationFor(this->mPitch);
   }
 
   watchBone->Rotate(this->mPitchRot);

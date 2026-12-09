@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdArmySlots.h"
 
 #include <cmath>
 #include <cstdlib>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<int> MirrorPartners(
     const std::vector<std::optional<std::array<float, 2>>>& starts,
@@ -84,4 +86,4 @@ namespace faf::editor
     }
     return "ARMY_" + std::to_string(highest + 1);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

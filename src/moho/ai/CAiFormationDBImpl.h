@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -96,10 +98,10 @@ namespace moho
     gpg::fastvector_n<CAiFormationInstance*, 10> mFormInstances; // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CAiFormationDBImpl, mSim) == 0x04, "CAiFormationDBImpl::mSim offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CAiFormationDBImpl, mSim) == 0x04, "CAiFormationDBImpl::mSim offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiFormationDBImpl, mFormInstances) == 0x08,
     "CAiFormationDBImpl::mFormInstances offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CAiFormationDBImpl) == 0x40, "CAiFormationDBImpl size must be 0x40");
+  SCFA_LAYOUT_ASSERT(sizeof(CAiFormationDBImpl) == 0x40, "CAiFormationDBImpl size must be 0x40");
 } // namespace moho

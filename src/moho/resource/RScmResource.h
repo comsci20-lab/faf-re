@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -7,7 +9,7 @@
 #include "gpg/core/containers/String.h"
 #include "legacy/containers/String.h"
 #include "Wm3AxisAlignedBox3.h"
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 
 namespace gpg
 {
@@ -104,12 +106,12 @@ namespace moho
     float mSize;                      // +0x48
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mName) == 0x08, "RScmResource::mName offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mFile) == 0x24, "RScmResource::mFile offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mSkeleton) == 0x2C, "RScmResource::mSkeleton offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mBounds) == 0x30, "RScmResource::mBounds offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(RScmResource, mSize) == 0x48, "RScmResource::mSize offset must be 0x48");
-  FAF_LAYOUT_ASSERT(sizeof(RScmResource) == 0x4C, "RScmResource size must be 0x4C");
+  SCFA_LAYOUT_ASSERT(offsetof(RScmResource, mName) == 0x08, "RScmResource::mName offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(RScmResource, mFile) == 0x24, "RScmResource::mFile offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(RScmResource, mSkeleton) == 0x2C, "RScmResource::mSkeleton offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(RScmResource, mBounds) == 0x30, "RScmResource::mBounds offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(RScmResource, mSize) == 0x48, "RScmResource::mSize offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(sizeof(RScmResource) == 0x4C, "RScmResource size must be 0x4C");
 
   class CResourceWatcher;
 

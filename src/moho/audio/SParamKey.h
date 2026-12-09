@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -45,15 +47,15 @@ namespace moho
     fa::string mRpcLoopVariableName;   // +0x54
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SParamKey, mCueName) == 0x00, "SParamKey::mCueName offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SParamKey, mBankName) == 0x1C, "SParamKey::mBankName offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SParamKey, mCueName) == 0x00, "SParamKey::mCueName offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SParamKey, mBankName) == 0x1C, "SParamKey::mBankName offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParamKey, mLodCutoffVariableName) == 0x38,
     "SParamKey::mLodCutoffVariableName offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SParamKey, mRpcLoopVariableName) == 0x54,
     "SParamKey::mRpcLoopVariableName offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SParamKey) == 0x70, "SParamKey size must be 0x70");
+  SCFA_LAYOUT_ASSERT(sizeof(SParamKey) == 0x70, "SParamKey size must be 0x70");
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -31,7 +33,7 @@
 //   varint n, n loop starts            loop id (the server's number for the sim's `HSound`), sound table id
 //   varint n, n loop ids               loop stops
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   /** `SDecalInfo` as the lane carries it: names as name-table ids. */
   struct SDecalRecord
@@ -162,4 +164,4 @@ namespace faf::remote::wire
   private:
     std::unordered_map<std::uint32_t, bool> mHeld;
   };
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

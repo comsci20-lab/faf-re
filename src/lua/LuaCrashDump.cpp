@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "lua/LuaCrashDump.h"
 
 #include <Windows.h>
@@ -405,6 +407,17 @@ namespace
           static_cast<unsigned long>(registry.threadIds[index]),
           lastActive ? "yes" : "no - see coroutine below"
         );
+        if (IsPlausiblePointer(state->l_G)) {
+          // Engine addition (#534): which VM held the heap. Counted in the x86 binary's sizes, the
+          // ones its collector paces by (LuaMemAccounting.h), so x64 holds more than this.
+          DumpLine(
+            sink,
+            "  %s: Lua bytes counted %llu, next collection at %llu",
+            VmNameAt(index),
+            static_cast<unsigned long long>(state->l_G->nblocks),
+            static_cast<unsigned long long>(state->l_G->GCthreshold)
+          );
+        }
       }
     }
     DescribeVmInternal(sink, state, index, true);

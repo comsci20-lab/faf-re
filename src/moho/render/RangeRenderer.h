@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -29,14 +31,14 @@ namespace moho
     float b; // +0x08
     float a; // +0x0C
   };
-  FAF_LAYOUT_ASSERT(sizeof(RangeRingColor) == 0x10, "RangeRingColor size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(RangeRingColor) == 0x10, "RangeRingColor size must be 0x10");
 
   struct RangeRingRadiusParams
   {
     float radius;          // +0x00
     float thicknessScalar; // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(RangeRingRadiusParams) == 0x08, "RangeRingRadiusParams size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(RangeRingRadiusParams) == 0x08, "RangeRingRadiusParams size must be 0x08");
 
   /**
    * Profile payload consumed by the three ring-render passes
@@ -70,20 +72,20 @@ namespace moho
     RangeRingRadiusParams mOuterRingParams; // +0x80
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mExtractorName) == 0x00, "SRangeRenderProfile::mExtractorName");
-  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mCategoryFilter) == 0x20, "SRangeRenderProfile::mCategoryFilter");
-  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mBuildRingColor) == 0x48, "SRangeRenderProfile::mBuildRingColor");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mExtractorName) == 0x00, "SRangeRenderProfile::mExtractorName");
+  SCFA_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mCategoryFilter) == 0x20, "SRangeRenderProfile::mCategoryFilter");
+  SCFA_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mBuildRingColor) == 0x48, "SRangeRenderProfile::mBuildRingColor");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SRangeRenderProfile, mSelectedRingColor) == 0x58,
     "SRangeRenderProfile::mSelectedRingColor"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SRangeRenderProfile, mHighlightedRingColor) == 0x68,
     "SRangeRenderProfile::mHighlightedRingColor"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mInnerRingParams) == 0x78, "SRangeRenderProfile::mInnerRingParams");
-  FAF_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mOuterRingParams) == 0x80, "SRangeRenderProfile::mOuterRingParams");
-  FAF_LAYOUT_ASSERT(sizeof(SRangeRenderProfile) == 0x88, "SRangeRenderProfile size must be 0x88");
+  SCFA_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mInnerRingParams) == 0x78, "SRangeRenderProfile::mInnerRingParams");
+  SCFA_LAYOUT_ASSERT(offsetof(SRangeRenderProfile, mOuterRingParams) == 0x80, "SRangeRenderProfile::mOuterRingParams");
+  SCFA_LAYOUT_ASSERT(sizeof(SRangeRenderProfile) == 0x88, "SRangeRenderProfile size must be 0x88");
 
   /**
    * The registry of range profiles, keyed on the extractor name the profile
@@ -98,8 +100,8 @@ namespace moho
    * `SRangeRenderProfile` is 8-aligned, because `EntityCategorySet` is.
    */
   using SRangeRenderProfileMap = fa::map<fa::string, SRangeRenderProfile>;
-  FAF_LAYOUT_ASSERT(sizeof(SRangeRenderProfileMap) == 0x0C, "SRangeRenderProfileMap size must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SRangeRenderProfileMap) == 0x0C, "SRangeRenderProfileMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     sizeof(SRangeRenderProfileMap::value_type) == 0xA8,
     "SRangeRenderProfileMap::value_type size must be 0xA8"
   );
@@ -135,6 +137,13 @@ namespace moho
      * Builds static ring geometry buffers and uploads range ring index topology.
      */
     void Init();
+
+    /**
+     * Engine addition (`ren_GpuRanges`): counts the ring templates `Init` has written. The GPU path
+     * keeps its own copy of the template and compares this count, not the vertex buffer's address: a
+     * new buffer can be allocated where the freed one was while holding another map's heights.
+     */
+    [[nodiscard]] static std::uint64_t TemplateGeneration() noexcept;
 
     /**
      * Address: 0x007EEA00 (FUN_007EEA00, Moho::RangeRenderer::Render)
@@ -193,15 +202,18 @@ namespace moho
     CRenFrame mFrame;                                               // +0x4C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mRangeProfiles) == 0x04, "RangeRenderer::mRangeProfiles");
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mVisibleProfiles) == 0x10, "RangeRenderer::mVisibleProfiles");
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mIndexCount) == 0x20, "RangeRenderer::mIndexCount");
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mVertexCount) == 0x24, "RangeRenderer::mVertexCount");
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mGeometry) == 0x28, "RangeRenderer::mGeometry");
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mDynamicRingVertexCount) == 0x40, "RangeRenderer::mDynamicRingVertexCount");
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mDynamicVertexBuffer) == 0x44, "RangeRenderer::mDynamicVertexBuffer");
-  FAF_LAYOUT_ASSERT(offsetof(RangeRenderer, mFrame) == 0x4C, "RangeRenderer::mFrame");
-  FAF_LAYOUT_ASSERT(sizeof(RangeRenderer) == 0x94, "RangeRenderer size must be 0x94");
+  SCFA_LAYOUT_ASSERT(offsetof(RangeRenderer, mRangeProfiles) == 0x04, "RangeRenderer::mRangeProfiles");
+  SCFA_LAYOUT_ASSERT(offsetof(RangeRenderer, mVisibleProfiles) == 0x10, "RangeRenderer::mVisibleProfiles");
+  SCFA_LAYOUT_ASSERT(offsetof(RangeRenderer, mIndexCount) == 0x20, "RangeRenderer::mIndexCount");
+  SCFA_LAYOUT_ASSERT(offsetof(RangeRenderer, mVertexCount) == 0x24, "RangeRenderer::mVertexCount");
+  SCFA_LAYOUT_ASSERT(offsetof(RangeRenderer, mGeometry) == 0x28, "RangeRenderer::mGeometry");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(RangeRenderer, mDynamicRingVertexCount) == 0x40,
+    "RangeRenderer::mDynamicRingVertexCount"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(RangeRenderer, mDynamicVertexBuffer) == 0x44, "RangeRenderer::mDynamicVertexBuffer");
+  SCFA_LAYOUT_ASSERT(offsetof(RangeRenderer, mFrame) == 0x4C, "RangeRenderer::mFrame");
+  SCFA_LAYOUT_ASSERT(sizeof(RangeRenderer) == 0x94, "RangeRenderer size must be 0x94");
 
   /**
    * Address: 0x007EE5A0 (FUN_007EE5A0, sub_7EE5A0)

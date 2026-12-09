@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/terrain/EdFieldCore.h"
@@ -10,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The mask generator (FAF Studio's maskgen.lua): a list of rules that makes a 0..1 mask over the whole map from the
@@ -144,4 +146,4 @@ namespace faf::editor
 
   /** A field sampled at world (x, z), bilinear, clamped at its edges. */
   [[nodiscard]] float SampleField(const field::Grid& grid, float x, float z);
-} // namespace faf::editor
+} // namespace scfa::editor

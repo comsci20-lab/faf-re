@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -173,8 +175,8 @@ namespace moho
 
   // The retail base was the 2.4.2 window library's wxWindow (destructor 0x0096BF40), 0x124 bytes; ShellWindow keeps
   // that size in the retail-layout build (platform/shell/window.h).
-  FAF_LAYOUT_ASSERT(sizeof(ShellWindow) == 0x124, "ShellWindow size must be 0x124 (the retail window base)");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ShellWindow) == 0x124, "ShellWindow size must be 0x124 (the retail window base)");
+  SCFA_LAYOUT_ASSERT(
     offsetof(WD3DViewport, mBackgroundImage) == 0x124,
     "moho::WD3DViewport::mBackgroundImage offset must be 0x124"
   );

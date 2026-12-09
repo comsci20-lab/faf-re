@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -93,6 +95,21 @@ namespace moho
      */
     [[nodiscard]] bool IsPoseJobQuiet(const Unit& owner) const;
 
+    /// Engine addition (sim_PoseSteadySkip): `mPoseWriteKind` codes of this type: which watch bones the update
+    /// turns (heading bone first, then pitch bone).
+    static constexpr std::uint8_t kPoseWriteNone = 0u;
+    static constexpr std::uint8_t kPoseWriteHeading = 1u;
+    static constexpr std::uint8_t kPoseWritePitch = 2u;
+    static constexpr std::uint8_t kPoseWriteHeadingPitch = 3u;
+
+    /**
+     * Engine addition (sim_PoseSteadySkip), not in the binary: what this tick's update would write into the pose
+     * (a code above, or `kPoseWriteUnknown` with an aim target), and in `outSteady` whether it would leave this
+     * manipulator and its unit's builder as they are. Reads what the update reads (a pose job's inputs inside
+     * one); writes nothing.
+     */
+    [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
+
     /**
      * Address: 0x00637510 (FUN_00637510)
      *
@@ -114,6 +131,23 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
 
   private:
+    /// The angle one tracking step stores and the tracking-state bits it returns.
+    struct STrackAxisStep
+    {
+      float mNext;
+      std::uint8_t mResult;
+    };
+
+    /// Engine refactor: `UpdateTrackingAxis` (0x00636220) without its store of the angle.
+    [[nodiscard]] STrackAxisStep NextTrackingAxisStep(
+      const Wm3::Vector3f& targetDirection,
+      const CAniPoseBone* watchBone,
+      float angleCenter,
+      float angleHalfArc,
+      float maxSlew,
+      std::uint8_t trackingModeFlags
+    ) const;
+
     /**
      * Address: 0x00636220 (FUN_00636220, sub_636220)
      *
@@ -178,55 +212,55 @@ namespace moho
     std::uint8_t mPadB1_B7[0x07]{};
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mGoalUnit) == 0x80,
     "CBuilderArmManipulator::mGoalUnit offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeading) == 0x88,
     "CBuilderArmManipulator::mHeading offset must be 0x88"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mPitch) == 0x8C,
     "CBuilderArmManipulator::mPitch offset must be 0x8C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mReferenceBoneIdx) == 0x90,
     "CBuilderArmManipulator::mReferenceBoneIdx offset must be 0x90"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mTrackingScriptActive) == 0x94,
     "CBuilderArmManipulator::mTrackingScriptActive offset must be 0x94"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeadingCenter) == 0x98,
     "CBuilderArmManipulator::mHeadingCenter offset must be 0x98"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeadingHalfArc) == 0x9C,
     "CBuilderArmManipulator::mHeadingHalfArc offset must be 0x9C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mHeadingMaxSlew) == 0xA0,
     "CBuilderArmManipulator::mHeadingMaxSlew offset must be 0xA0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mPitchCenter) == 0xA4,
     "CBuilderArmManipulator::mPitchCenter offset must be 0xA4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mPitchHalfArc) == 0xA8,
     "CBuilderArmManipulator::mPitchHalfArc offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mPitchMaxSlew) == 0xAC,
     "CBuilderArmManipulator::mPitchMaxSlew offset must be 0xAC"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CBuilderArmManipulator, mOnTarget) == 0xB0,
     "CBuilderArmManipulator::mOnTarget offset must be 0xB0"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CBuilderArmManipulator) == 0xB8, "CBuilderArmManipulator size must be 0xB8");
+  SCFA_LAYOUT_ASSERT(sizeof(CBuilderArmManipulator) == 0xB8, "CBuilderArmManipulator size must be 0xB8");
   /**
    * Metatable factory for `CBuilderArmManipulator`. Declared beside the type so every
    * translation unit naming `CScrLuaMetatableFactory<CBuilderArmManipulator>` uses this
@@ -246,7 +280,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CBuilderArmManipulator>) == 0x08,
     "CScrLuaMetatableFactory<CBuilderArmManipulator> size must be 0x8"
   );

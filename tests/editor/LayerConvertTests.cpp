@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Convert layers (src/editor/tools/EdLayerConvert.cpp, FAF Studio's stratumconv.lua, the masks part): the paint
 // re-encoded for the target's range, the layers the target can't draw moved, merged or dropped, layer 8 made a
 // neutral roughness multiplier for the 1xx / 2xx shaders, the cliff layers moved to layers 3 and 4 for the biplanar
@@ -13,14 +15,14 @@
 
 namespace
 {
-  using faf::editor::ConvertMasks;
-  using faf::editor::LayerConvertOptions;
-  using faf::editor::LayerConvertPlan;
-  using faf::editor::LayerPaint;
-  using faf::editor::LostLayers;
-  using faf::editor::MaskByte;
-  using faf::editor::PlanLayerConversion;
-  using faf::editor::WithMaskByte;
+  using scfa::editor::ConvertMasks;
+  using scfa::editor::LayerConvertOptions;
+  using scfa::editor::LayerConvertPlan;
+  using scfa::editor::LayerPaint;
+  using scfa::editor::LostLayers;
+  using scfa::editor::MaskByte;
+  using scfa::editor::PlanLayerConversion;
+  using scfa::editor::WithMaskByte;
 
   /** Paint with these layers' strongest bytes (0-7), everything else empty and untextured. */
   LayerPaint Painted(
@@ -51,10 +53,10 @@ namespace
     LayerListsReadLikeSentences
   )
   {
-    EXPECT_EQ(faf::editor::LayerListText({0}), "layer 1");
-    EXPECT_EQ(faf::editor::LayerListText({4, 7}), "layers 5 and 8");
-    EXPECT_EQ(faf::editor::LayerListText({0, 1, 2, 3, 4, 5, 6}), "layers 1-7");
-    EXPECT_EQ(faf::editor::LayerListText({0, 1, 2, 4, 7}), "layers 1-3, 5 and 8");
+    EXPECT_EQ(scfa::editor::LayerListText({0}), "layer 1");
+    EXPECT_EQ(scfa::editor::LayerListText({4, 7}), "layers 5 and 8");
+    EXPECT_EQ(scfa::editor::LayerListText({0, 1, 2, 3, 4, 5, 6}), "layers 1-7");
+    EXPECT_EQ(scfa::editor::LayerListText({0, 1, 2, 4, 7}), "layers 1-3, 5 and 8");
   }
 
   TEST(
@@ -188,7 +190,7 @@ namespace
         texels[static_cast<std::size_t>(z * 32 + x)] = Texel({{0, left ? 255 : 0}, {1, right ? 255 : 0}});
       }
     }
-    const LayerPaint paint = faf::editor::ReadLayerPaint(texels.data(), 32, 32, {heights.data(), 65, 65}, 0x00, {});
+    const LayerPaint paint = scfa::editor::ReadLayerPaint(texels.data(), 32, 32, {heights.data(), 65, 65}, 0x00, {});
     EXPECT_NEAR(paint.slopeDegrees[0], 0.0f, 0.5f);
     EXPECT_NEAR(paint.slopeDegrees[1], 45.0f, 1.0f);
     EXPECT_EQ(paint.strongest[0], 255);
@@ -202,7 +204,7 @@ namespace
     TheLayersBetweenShiftOnePlace
   )
   {
-    using faf::editor::LayerMoveArrangement;
+    using scfa::editor::LayerMoveArrangement;
     EXPECT_EQ(LayerMoveArrangement(0, 3), (std::array<int, 8>{1, 2, 3, 0, 4, 5, 6, 7}));
     EXPECT_EQ(LayerMoveArrangement(5, 1), (std::array<int, 8>{0, 5, 1, 2, 3, 4, 6, 7}));
     EXPECT_EQ(LayerMoveArrangement(7, 0), (std::array<int, 8>{7, 0, 1, 2, 3, 4, 5, 6}));
@@ -215,8 +217,8 @@ namespace
     EachLayerCarriesItsPaint
   )
   {
-    using faf::editor::LayerMoveArrangement;
-    using faf::editor::MoveLayerMasks;
+    using scfa::editor::LayerMoveArrangement;
+    using scfa::editor::MoveLayerMasks;
     std::vector<std::uint64_t> texels = {
       Texel({{0, 10}, {1, 20}, {2, 30}, {3, 40}, {4, 50}, {5, 60}, {6, 70}, {7, 80}}),
       0,
@@ -240,9 +242,9 @@ namespace
     AWeightKeepsItsMeaningOnARemappedPlace
   )
   {
-    using faf::editor::LayerMoveArrangement;
-    using faf::editor::MaskWeight;
-    using faf::editor::MoveLayerMasks;
+    using scfa::editor::LayerMoveArrangement;
+    using scfa::editor::MaskWeight;
+    using scfa::editor::MoveLayerMasks;
     // Stratum 4 (place 3) is read remapped (saturate(2m-1)); stratum 1 (place 0) as it is.
     constexpr std::uint8_t kRemapped = 0x08;
     std::vector<std::uint64_t> texels = {Texel({{0, 200}, {3, 127}})};

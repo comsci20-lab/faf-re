@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: the map's water queries with water bodies (.plans/water-levels/PLAN.md).
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WaterBodies.h"
@@ -364,7 +366,7 @@ namespace
   constexpr std::uint8_t kSub = 0x4;
   constexpr std::uint8_t kWater = 0x8;
 
-  /// The footprints of faf_repo/fa/lua/footprints.lua, one per class of mover.
+  /// The footprints of scfa_repo/fa/lua/footprints.lua, one per class of mover.
   struct SNamedFootprint
   {
     const char* name;

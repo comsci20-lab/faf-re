@@ -2,7 +2,7 @@
 
 usage: shard.py --plan plan.json --shard N --headless EXE --pack DIR --replays DIR --maps DIR
                 --m28 DIR --work DIR --out DIR [--minutes M] [--slots N] [--simworkers N]
-                [--engine-args "/switch value ..."] [--oracle-check]
+                [--engine-args "/switch value ..."] [--oracle-check] [--spy-check]
 
 Runs --slots replays at once (default: one per CPU). Whenever a slot is free it starts the
 longest replay left whose estimated time still fits before --minutes are up; what no longer fits
@@ -23,6 +23,13 @@ With --oracle-check (dedicated-server plan WPR.54) every replay plays unfocused 
 --oracle-check: each beat, for every army, the visibility oracle against what the sim publishes
 and the spatial oracle against the brute-force one. A replay whose summary reports a difference,
 or that ends without one, gets the verdict oracle; its counts are in the result's `oracle`.
+
+With --spy-check (dedicated-server plan WPR.52) every replay plays through headless's view bench
+with Lua routing and the spy (--view-bench, --lua-routing, --spy): each beat every player's routed
+Sync is decoded as that player's client would and checked against who may see each key and id. A
+key or id outside its audience, a renumbered id sent raw, a view that did not decode or a fan-out
+guard flag gives the verdict spy, as a missing summary does; the counts are in the result's `spy`.
+Keys with no route go to observers only (never a leak) and are only counted.
 
 Writes DIR/results.jsonl (one line per replay) and DIR/logs/<id>.out/.log for every replay that
 did not pass. Every 30 seconds the job log gets a progress block: the shard's replays done, game
@@ -60,6 +67,13 @@ PROGRESS_S = 30  # seconds between progress blocks in the job log
 # headless --oracle-check's summary (src/headless/ReplayOracleCheck.cpp, Summary)
 ORACLE_RE = re.compile(r"\] oracle check: focus -?\d+, (\d+) beats, (\d+) entity-beats differ"
                        r"(?:; spatial oracle: (\d+) army-beats, (\d+) differ)?")
+# headless --spy's summary (src/headless/ReplaySyncSpy.cpp, CReplaySyncSpy::Summary); the same line
+# tools/cmd/server-scenario judges.
+SPY_RE = re.compile(r"lua spy: (\d+) keys over (\d+) view beats, \d+ ids \(\d+ in marked fields\); (\d+) keys with no "
+                    r"route, (\d+) outside their audience, (\d+) renumbered ids sent raw, (\d+) that did not decode; "
+                    r"(\d+) unmarked ids of other armies; (\d+) writes of unrouted keys, (\d+) fan-out guard flags")
+SPY_FIELDS = ("keys", "view_beats", "no_route", "outside", "raw", "undecoded", "unmarked", "unrouted_writes", "guard")
+SPY_FAILING = ("outside", "raw", "undecoded", "guard")
 
 
 def find_folder(parent, name):
@@ -190,7 +204,7 @@ class Shard:
         game.update({"out": os.path.join(run, "headless.out"), "log": os.path.join(run, "engine.log"),
                      "t0": time.time(), "pos": 0, "tick": -1, "ended": False, "over": False, "final": None,
                      "first_beat": None, "mismatches": 0, "live": [], "outvoted": set(), "recorded": None,
-                     "notes": [], "oracle": None})
+                     "notes": [], "oracle": None, "spy": None})
         minutes_left = max(1, int((self.deadline - time.time()) / 60) + 1)
         cmd = [self.args.headless, "--replay", prepared["scfa"], "/init", prepared["init"], "/nobugreport",
                "/nosound", "/log", game["log"], "--label", "r%d" % replay_id, "--timeout", str(minutes_left),
@@ -198,6 +212,8 @@ class Shard:
                *shlex.split(self.args.engine_args.replace("{id}", str(replay_id)))]
         if self.args.oracle_check:
             cmd += ["--focus", "-1", "--oracle-check"]
+        if self.args.spy_check:
+            cmd += ["--view-bench", os.path.join(run, "views.bench"), "--lua-routing", "--spy"]
         with open(game["out"], "wb") as out:
             game["proc"] = subprocess.Popen(cmd, cwd=run, stdout=out, stderr=subprocess.STDOUT,
                                             stdin=subprocess.DEVNULL)
@@ -232,6 +248,8 @@ class Shard:
             elif (m := ORACLE_RE.search(line)):
                 game["oracle"] = {"beats": int(m.group(1)), "differ": int(m.group(2)),
                                   "spatial_beats": int(m.group(3) or 0), "spatial_differ": int(m.group(4) or 0)}
+            elif (m := SPY_RE.search(line)):
+                game["spy"] = dict(zip(SPY_FIELDS, (int(v) for v in m.groups())))
             elif HL_TROUBLE_RE.search(line):
                 game["notes"].append(line.strip()[:200])
 
@@ -270,6 +288,13 @@ class Shard:
                 return "oracle"
             if oracle["differ"] or oracle["spatial_differ"]:
                 return "oracle"
+        if self.args.spy_check:
+            spy = game["spy"]
+            if spy is None:
+                game["notes"].append("no spy summary")
+                return "spy"
+            if any(spy[field] for field in SPY_FAILING):
+                return "spy"
         beats = game["info"].get("beats")
         if game["ended"] or game["over"] or (beats and game["tick"] >= beats - 2):
             return "pass"
@@ -291,7 +316,7 @@ class Shard:
             "game_over": game["over"], "players": item["players"], "map": game["info"]["map"],
             "m28": game["info"]["m28"], "wall_s": round(time.time() - game["t0"], 1), "est_s": item["est"],
             "downloaded": game["downloaded"] or None, "notes": game["notes"] or None,
-            "oracle": game["oracle"],
+            "oracle": game["oracle"], "spy": game["spy"],
         }, game)
         self.running.remove(game)
         os.remove(game["init"])
@@ -407,6 +432,9 @@ def main():
     parser.add_argument("--game-version", type=int, default=3840)
     parser.add_argument("--oracle-check", action="store_true",
                         help="play unfocused with headless --oracle-check; a difference is the verdict oracle")
+    parser.add_argument("--spy-check", action="store_true",
+                        help="play through the view bench with Lua routing and the spy; a key or id outside its "
+                             "audience, a raw renumbered id, an undecoded view or a guard flag is the verdict spy")
     parser.add_argument("--delay", type=float, default=1.0, help="seconds between requests to FAF")
     args = parser.parse_args()
     args.pack = os.path.abspath(args.pack)

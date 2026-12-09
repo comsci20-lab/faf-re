@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #define GPG_ERROR(msg) gpg::HandleAssertFailure(msg, __LINE__, __FILE__);
 #define GPG_UNREACHABLE(...) GPG_ERROR("Reached the supposably unreachable.");
-#include "gpg/core/utils/Unreachable.h" // FAF_UNREACHABLE
+#include "gpg/core/utils/Unreachable.h" // SCFA_UNREACHABLE
 #define GPG_ASSERT(x)                                                                                                  \
   do {                                                                                                                 \
     if (!(x)) {                                                                                                        \
@@ -40,12 +42,12 @@ namespace gpg
     std::size_t inSmallBlocks; // +0x0C
     std::size_t inUse;         // +0x10
   };
-  FAF_LAYOUT_ASSERT(offsetof(HeapStats, reserved) == 0x00, "gpg::HeapStats::reserved offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(HeapStats, committed) == 0x04, "gpg::HeapStats::committed offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(HeapStats, total) == 0x08, "gpg::HeapStats::total offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(HeapStats, inSmallBlocks) == 0x0C, "gpg::HeapStats::inSmallBlocks offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(HeapStats, inUse) == 0x10, "gpg::HeapStats::inUse offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(HeapStats) == 0x14, "gpg::HeapStats size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapStats, reserved) == 0x00, "gpg::HeapStats::reserved offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapStats, committed) == 0x04, "gpg::HeapStats::committed offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapStats, total) == 0x08, "gpg::HeapStats::total offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapStats, inSmallBlocks) == 0x0C, "gpg::HeapStats::inSmallBlocks offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapStats, inUse) == 0x10, "gpg::HeapStats::inUse offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(HeapStats) == 0x14, "gpg::HeapStats size must be 0x14");
 
   void HandleAssertFailure(const char* msg, int lineNum, const char* file); // 0x0093EDE0
 
@@ -105,10 +107,10 @@ namespace gpg
   /// binary's binary search; console variable `mem_SmallBlockIndexTable`.
   extern bool mem_SmallBlockIndexTable;
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   /**
    * x64 port (not in the binary): logs the image base (and whether it is below
-   * 4 GB), then what `FAF_HIGHMEM=1` reserved below 4 GB before the CRT
+   * 4 GB), then what `SCFA_HIGHMEM=1` reserved below 4 GB before the CRT
    * started, or why it was skipped.
    */
   void LogHighMemoryReservation();

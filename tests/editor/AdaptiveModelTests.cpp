@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // An adaptive map's lobby options as the Adaptive Map window shows them (src/editor/doc/EdAdaptiveModel.cpp).
 
 #include "editor/doc/EdAdaptiveModel.h"
@@ -6,7 +8,7 @@
 
 namespace
 {
-  using faf::editor::AdaptiveOption;
+  using scfa::editor::AdaptiveOption;
 
   const char* const kScript = R"lua(
 local Tables = import('/maps/x/x_tables.lua')
@@ -42,10 +44,10 @@ end
     OptionsByKindInTheLobbysOrder
   )
   {
-    faf::editor::AdaptiveTables tables;
+    scfa::editor::AdaptiveTables tables;
     tables.options = {{"middleMexes", {{"Mass 07"}}}, {"sideMexes", {{"Mass 09"}, {}}}};
-    const auto lobby = faf::editor::ParseLobbyOptions(kOptions);
-    const auto options = faf::editor::AdaptiveOptionsOf(kScript, lobby, tables, true);
+    const auto lobby = scfa::editor::ParseLobbyOptions(kOptions);
+    const auto options = scfa::editor::AdaptiveOptionsOf(kScript, lobby, tables, true);
     ASSERT_EQ(options.size(), 6u);
     EXPECT_EQ(options[0].key, "middle_mexes");
     EXPECT_EQ(options[0].kind, AdaptiveOption::Kind::Mexes);
@@ -74,21 +76,21 @@ end
     WhatAChoiceAdds
   )
   {
-    const auto lobby = faf::editor::ParseLobbyOptions(kOptions);
-    EXPECT_EQ(faf::editor::TableGroupOfChoice(lobby[0].values[0]), -1);
-    EXPECT_EQ(faf::editor::TableGroupOfChoice(lobby[0].values[1]), 0);
-    faf::editor::ScriptGroupLoop loop;
+    const auto lobby = scfa::editor::ParseLobbyOptions(kOptions);
+    EXPECT_EQ(scfa::editor::TableGroupOfChoice(lobby[0].values[0]), -1);
+    EXPECT_EQ(scfa::editor::TableGroupOfChoice(lobby[0].values[1]), 0);
+    scfa::editor::ScriptGroupLoop loop;
     loop.prefix = "Optional_Wreckage_";
     loop.from = 2;
-    EXPECT_EQ(faf::editor::LoopGroupOfChoice(loop, lobby[1].values[0]), "");
-    EXPECT_EQ(faf::editor::LoopGroupOfChoice(loop, lobby[1].values[1]), "Optional_Wreckage_2");
+    EXPECT_EQ(scfa::editor::LoopGroupOfChoice(loop, lobby[1].values[0]), "");
+    EXPECT_EQ(scfa::editor::LoopGroupOfChoice(loop, lobby[1].values[1]), "Optional_Wreckage_2");
     // Jamming "on" makes the Jamming group, as units; "off" nothing.
-    const auto on = faf::editor::GroupsMadeByChoice(kScript, lobby, "jamming", 1);
+    const auto on = scfa::editor::GroupsMadeByChoice(kScript, lobby, "jamming", 1);
     ASSERT_EQ(on.size(), 1u);
     EXPECT_EQ(on[0].group, "Jamming");
     EXPECT_TRUE(on[0].unit);
     EXPECT_FALSE(on[0].maybe);
-    EXPECT_TRUE(faf::editor::GroupsMadeByChoice(kScript, lobby, "jamming", 0).empty());
+    EXPECT_TRUE(scfa::editor::GroupsMadeByChoice(kScript, lobby, "jamming", 0).empty());
   }
 
   TEST(
@@ -96,13 +98,13 @@ end
     AnOptionWrittenBackKeepsItsKeys
   )
   {
-    auto lobby = faf::editor::ParseLobbyOptions(kOptions);
+    auto lobby = scfa::editor::ParseLobbyOptions(kOptions);
     // Renamed choice, new default, a level added: the rest as it was.
     lobby[1].values[1].text = "T3 wrecks";
     lobby[1].defaultIndex = 1;
-    lobby[1].values.push_back(faf::editor::NextLevelValue(lobby[1], "level 2"));
-    const std::string out = faf::editor::WithOption(kOptions, lobby[1]);
-    const auto back = faf::editor::ParseLobbyOptions(out);
+    lobby[1].values.push_back(scfa::editor::NextLevelValue(lobby[1], "level 2"));
+    const std::string out = scfa::editor::WithOption(kOptions, lobby[1]);
+    const auto back = scfa::editor::ParseLobbyOptions(out);
     ASSERT_EQ(back.size(), 4u);
     EXPECT_EQ(back[1].label, "Wreckage");
     EXPECT_EQ(back[1].help, "Wrecks.");
@@ -112,8 +114,8 @@ end
     EXPECT_EQ(back[1].values[1].help, "Mid.");
     EXPECT_EQ(back[1].values[2].numberKey, 3.0);
     // String keys stay strings.
-    const std::string mode = faf::editor::WithOption(kOptions, lobby[3]);
-    const auto modeBack = faf::editor::ParseLobbyOptions(mode);
+    const std::string mode = scfa::editor::WithOption(kOptions, lobby[3]);
+    const auto modeBack = scfa::editor::ParseLobbyOptions(mode);
     ASSERT_EQ(modeBack[3].values.size(), 2u);
     EXPECT_FALSE(modeBack[3].values[0].number);
     EXPECT_EQ(modeBack[3].values[0].key, "fast");
@@ -127,7 +129,7 @@ end
     ReadableKeys
   )
   {
-    EXPECT_EQ(faf::editor::ReadableKey("optional_naval_wreckage"), "Optional naval wreckage");
-    EXPECT_EQ(faf::editor::ReadableKey("middleMexes"), "Middle mexes");
+    EXPECT_EQ(scfa::editor::ReadableKey("optional_naval_wreckage"), "Optional naval wreckage");
+    EXPECT_EQ(scfa::editor::ReadableKey("middleMexes"), "Middle mexes");
   }
 } // namespace

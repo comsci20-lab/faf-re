@@ -4,7 +4,7 @@ description: >
   500 UEF artillery two units apart, game paused. The UI hook runs five scenes (engineer pack
   wide, artillery pack wide, close up, close up with range_Fill, past the pack's edge), each with
   ren_GpuRanges 0/1 x range_ViewCull 0/1 in three alternating rounds, and logs "RINGGPU SHOT <scene>-<setting>" and
-  "RINGGPU perf <scene>-<setting>". Run mpemu with FAF_GPU_PROFILE=<frames> in its environment
+  "RINGGPU perf <scene>-<setting>". Run mpemu with SCFA_GPU_PROFILE=<frames> in its environment
   for the "pass Ranges" lines, and ring-gpu\capture.ps1 alongside for the screenshots. Setup:
   tools/scenarios/ring-gpu/map copied into the vault as maps/faf_re_ringgpu, with the
   faf_re_lockstep scmap and save hard-linked in as faf_re_ringgpu.scmap / faf_re_ringgpu_save.lua;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -17,6 +19,7 @@ namespace gpg
 namespace moho
 {
   class Unit;
+  struct SPoseJobInputs;
 
   /**
    * Keeps one watched bone offset between two configured extremes in step with
@@ -106,6 +109,22 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
+    /// Engine addition (sim_PoseSteadySkip): `mPoseWriteKind` codes of this type.
+    static constexpr std::uint8_t kPoseWriteNone = 0u;
+    static constexpr std::uint8_t kPoseWriteOffset = 1u;
+
+    /**
+     * Engine addition (sim_PoseSteadySkip), not in the binary: what this tick's update would write into the pose
+     * (a code above), and in `outSteady` whether it would leave this manipulator as it is. Reads what the update
+     * reads (a pose job's inputs inside one); writes nothing.
+     */
+    [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
+
+  private:
+    /// Engine refactor: the blend of `ManipulatorUpdate` (0x00649260) without its store.
+    [[nodiscard]] Wm3::Vector3f BlendedOffset(const SPoseJobInputs* jobInputs) const;
+
+  public:
     /**
      * Address: 0x00649DB0 (FUN_00649DB0, Moho::CStorageManipulator::MemberDeserialize)
      *
@@ -172,13 +191,13 @@ namespace moho
     std::uint32_t mUnknown_0x0AC; // +0xAC
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CStorageManipulator, mUnit) == 0x80, "CStorageManipulator::mUnit offset must be 0x80");
-  FAF_LAYOUT_ASSERT(offsetof(CStorageManipulator, mMax) == 0x84, "CStorageManipulator::mMax offset must be 0x84");
-  FAF_LAYOUT_ASSERT(offsetof(CStorageManipulator, mMin) == 0x90, "CStorageManipulator::mMin offset must be 0x90");
-  FAF_LAYOUT_ASSERT(offsetof(CStorageManipulator, mCur) == 0x9C, "CStorageManipulator::mCur offset must be 0x9C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CStorageManipulator, mUnit) == 0x80, "CStorageManipulator::mUnit offset must be 0x80");
+  SCFA_LAYOUT_ASSERT(offsetof(CStorageManipulator, mMax) == 0x84, "CStorageManipulator::mMax offset must be 0x84");
+  SCFA_LAYOUT_ASSERT(offsetof(CStorageManipulator, mMin) == 0x90, "CStorageManipulator::mMin offset must be 0x90");
+  SCFA_LAYOUT_ASSERT(offsetof(CStorageManipulator, mCur) == 0x9C, "CStorageManipulator::mCur offset must be 0x9C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CStorageManipulator, mResourceType) == 0xA8,
     "CStorageManipulator::mResourceType offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CStorageManipulator) == 0xB0, "CStorageManipulator size must be 0xB0");
+  SCFA_LAYOUT_ASSERT(sizeof(CStorageManipulator) == 0xB0, "CStorageManipulator size must be 0xB0");
 } // namespace moho

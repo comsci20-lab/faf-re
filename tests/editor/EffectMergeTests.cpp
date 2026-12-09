@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdEffectMerge.h"
 #include "editor/doc/EdModProject.h"
 
@@ -5,7 +7,7 @@
 
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -109,4 +111,4 @@ namespace faf::editor
     EXPECT_EQ(EffectModFile("/effects/Emitters/x_emit.bp"), "effects/Emitters/x_emit.bp");
     EXPECT_EQ(EffectModFile("/maps/m/../../x_emit.bp"), "effects/emitters/x_emit.bp");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -28,7 +30,7 @@
 // that its set for each army it asks about (every army unfocused, the focus army otherwise)
 // equals the brute-force set (plan WPR.54); a difference counts as a failure.
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayOracleCheck final : public moho::CSyncObserver
   {
@@ -87,4 +89,4 @@ namespace faf::headless
     std::uint64_t mSpatialDiffers = 0; // of those, with a different set
     bool mDigestsWanted = false;
   };
-} // namespace faf::headless
+} // namespace scfa::headless

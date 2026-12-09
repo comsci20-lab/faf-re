@@ -20,8 +20,8 @@ Copy-Item $prefs (Join-Path $backup 'Game.prefs')
 $files = @{
     'main_x64.exe' = "$built/main_x64.exe"
     'main_x64.pdb' = "$built/main_x64.pdb"
-    'fafengine/lua/ui/translation.lua' = "$repo/data/fafengine/lua/ui/translation.lua"
-    'fafengine/lua/ui/lobby/lobby.lua' = "$repo/data/fafengine/lua/ui/lobby/lobby.lua"
+    'scfa/lua/ui/translation.lua' = "$repo/data/scfa/lua/ui/translation.lua"
+    'scfa/lua/ui/lobby/lobby.lua' = "$repo/data/scfa/lua/ui/lobby/lobby.lua"
 }
 $encoding = New-Object Text.UTF8Encoding($false)
 $runtimeConfig = Join-Path $EngineDirectory 'offline-translator.ini'
@@ -35,7 +35,7 @@ foreach ($relative in $files.Keys) {
     if (Test-Path -LiteralPath $target) { Copy-Item -LiteralPath $target -Destination $saved }
     $staged = $target + '.microchip-new'
     Copy-Item -LiteralPath $files[$relative] -Destination $staged -Force
-    if ($relative -eq 'fafengine/lua/ui/lobby/lobby.lua' -and (Test-Path -LiteralPath $target)) {
+    if ($relative -eq 'scfa/lua/ui/lobby/lobby.lua' -and (Test-Path -LiteralPath $target)) {
         $old = [IO.File]::ReadAllText($target)
         $workers = [regex]::Match($old, 'local microchipSimWorkers = (nil|[0-9]+)')
         if ($workers.Success) {

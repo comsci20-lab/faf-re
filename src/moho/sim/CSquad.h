@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -306,11 +308,11 @@ namespace moho
     fa::vector<EntityCategorySet> mCats; // +0x50 (size 0x10)
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CSquad, mSim) == 0x00, "CSquad::mSim offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CSquad, mUnits) == 0x08, "CSquad::mUnits offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CSquad, mSquadClass) == 0x30, "CSquad::mSquadClass offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(CSquad, mName) == 0x34, "CSquad::mName offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CSquad, mCats) == 0x50, "CSquad::mCats offset must be 0x50");
-  FAF_LAYOUT_ASSERT(sizeof(CSquad) == 0x60, "CSquad size must be 0x60");
+  SCFA_LAYOUT_ASSERT(offsetof(CSquad, mSim) == 0x00, "CSquad::mSim offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CSquad, mUnits) == 0x08, "CSquad::mUnits offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CSquad, mSquadClass) == 0x30, "CSquad::mSquadClass offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(CSquad, mName) == 0x34, "CSquad::mName offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CSquad, mCats) == 0x50, "CSquad::mCats offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(sizeof(CSquad) == 0x60, "CSquad size must be 0x60");
 
 } // namespace moho

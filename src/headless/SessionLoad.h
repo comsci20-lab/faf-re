@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
@@ -20,7 +22,7 @@ namespace moho
 // Engine addition, server mode: the world session's loading steps that the sim needs, for what runs
 // a sim with no world session: headless, and the dedicated server (plan WP1.2).
 
-namespace faf::headless
+namespace scfa::headless
 {
   /**
    * `WLD_DoPreload`, `WLD_DoLoading`: the session loader builds rules, session Lua state and map on
@@ -51,4 +53,4 @@ namespace faf::headless
     LuaPlus::LuaObject& sync
   );
 
-} // namespace faf::headless
+} // namespace scfa::headless

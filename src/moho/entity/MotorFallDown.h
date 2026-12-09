@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -107,17 +109,20 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MotorFallDown, mFallDirectionRadians) == 0x38,
     "MotorFallDown::mFallDirectionRadians offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MotorFallDown, mFallAngleRadians) == 0x3C,
     "MotorFallDown::mFallAngleRadians offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MotorFallDown, mFallDepth) == 0x40, "MotorFallDown::mFallDepth offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(MotorFallDown, mBreakOnWhack) == 0x44, "MotorFallDown::mBreakOnWhack offset must be 0x44");
-  FAF_LAYOUT_ASSERT(sizeof(MotorFallDown) == 0x48, "MotorFallDown size must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(MotorFallDown, mFallDepth) == 0x40, "MotorFallDown::mFallDepth offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(MotorFallDown, mBreakOnWhack) == 0x44,
+    "MotorFallDown::mBreakOnWhack offset must be 0x44"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(MotorFallDown) == 0x48, "MotorFallDown size must be 0x48");
 
   template <>
   class CScrLuaMetatableFactory<MotorFallDown> final : public CScrLuaObjectFactory
@@ -136,7 +141,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<MotorFallDown>) == 0x08,
     "CScrLuaMetatableFactory<MotorFallDown> size must be 0x08"
   );
@@ -176,7 +181,7 @@ namespace moho
     static void AddBase_Motor(gpg::RType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(MotorFallDownTypeInfo) == 0x64, "MotorFallDownTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(MotorFallDownTypeInfo) == 0x64, "MotorFallDownTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD5BE0 (FUN_00BD5BE0, register_MotorFallDownTypeInfo)

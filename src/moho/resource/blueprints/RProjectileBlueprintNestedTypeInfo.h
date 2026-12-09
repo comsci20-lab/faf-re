@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -172,15 +174,15 @@ namespace moho
    */
   void register_RProjectileBlueprintPhysicsTypeInfo();
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RProjectileBlueprintDisplayTypeInfo) == 0x64,
     "RProjectileBlueprintDisplayTypeInfo size must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RProjectileBlueprintEconomyTypeInfo) == 0x64,
     "RProjectileBlueprintEconomyTypeInfo size must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RProjectileBlueprintPhysicsTypeInfo) == 0x64,
     "RProjectileBlueprintPhysicsTypeInfo size must be 0x64"
   );

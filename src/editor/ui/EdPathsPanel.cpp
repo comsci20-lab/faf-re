@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdPathsPanel.h"
 #include "gpg/core/utils/Logging.h"
 
@@ -12,7 +14,7 @@
 #include <ranges>
 #include <functional>
 
-namespace faf::editor
+namespace scfa::editor
 {
   EdPathsPanel::EdPathsPanel(
     EdDocument& document
@@ -742,4 +744,4 @@ namespace faf::editor
       mState.ask = PathEditState::Ask::SkeletonClear;
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

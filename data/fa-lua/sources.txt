@@ -1,4 +1,4 @@
-# FAForever/fa pull requests whose UI Lua faf-re ships in faf-re-lua.nx2 until FAF releases them.
+# FAForever/fa pull requests whose UI Lua faf-re ships in scfa-lua.nx2 until FAF releases them.
 # One number per line. After changing this list, or when a pull request or FAF's branches move, run
 #   python tools/fa-lua/refresh.py --fa <clone of FAForever/fa>
 # and commit data/fa-lua. Remove a pull request once FAF has released it: its files then step aside

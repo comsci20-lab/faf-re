@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <concepts>
@@ -46,7 +48,7 @@ namespace moho
    * `WeakObject` needs `T` (`WeakPtr<T>::EncodeOwnerLinkSlot` /
    * `DecodeOwnerObject`).
    *
-   * Type-safe node/owner typing after 4z0t's `Refaf::WeakObject`
+   * Type-safe node/owner typing after 4z0t's `Rescfa::WeakObject`
    * (FA-Binary-Patches, include/Refaf/WeakObject.h), which pointed out that the
    * old `void*` slot and `WeakPtr<void>` head accepted any pointer at all. His
    * version makes the owner a CRTP `WeakObject<T>`; Moho's is one non-template
@@ -585,12 +587,12 @@ namespace moho
   };
 
   // `WeakPtr<WeakObject>` stands for every `WeakPtr<T>`: the template adds no data to the node.
-  FAF_LAYOUT_ASSERT(sizeof(WeakPtr<WeakObject>) == 0x08, "WeakPtr<T> must be 8 bytes");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(WeakPtr<WeakObject>) == 0x08, "WeakPtr<T> must be 8 bytes");
+  SCFA_LAYOUT_ASSERT(
     offsetof(WeakPtr<WeakObject>, ownerLinkSlot) == 0x00,
     "WeakPtr<T>::ownerLinkSlot offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(offsetof(WeakPtr<WeakObject>, nextInOwner) == 0x04, "WeakPtr<T>::nextInOwner offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(WeakPtr<WeakObject>, nextInOwner) == 0x04, "WeakPtr<T>::nextInOwner offset must be 0x04");
 
   // The same layout in pointer units, checked on x64 too.
   static_assert(sizeof(WeakPtrNode) == 2 * sizeof(void*), "WeakPtrNode must be two pointers");

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // EDITOR GPU compute: helpers shared by the field op files (EdGpuFieldIter.cpp, EdGpuFieldFilt.cpp). Internal: no other
 // file includes it. docs/projects/editor/GPU_COMPUTE.md, "More field ops (GP4)".
 #pragma once
@@ -7,7 +9,7 @@
 
 #include "editor/terrain/gpu/EdGpuGen.h"
 
-namespace faf::editor::gpu::fops
+namespace scfa::editor::gpu::fops
 {
   using namespace gen;
 
@@ -124,4 +126,4 @@ namespace faf::editor::gpu::fops
     return Grid(g.w, g.h, g.cell, g.ox, g.oz);
   }
 
-} // namespace faf::editor::gpu::fops
+} // namespace scfa::editor::gpu::fops

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // XACT's category volumes on FAudio's FACT, for XactOverFact.cpp. No engine or FAudio headers, so a test can run it

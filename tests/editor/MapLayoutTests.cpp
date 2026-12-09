@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdMapLayout.h"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -307,4 +309,4 @@ namespace faf::editor
     EXPECT_GT(changed, 0.1f) << "the droplets moved ground";
     EXPECT_EQ(weathered.v, again.v) << "the same seed weathers the same way";
   }
-} // namespace faf::editor
+} // namespace scfa::editor

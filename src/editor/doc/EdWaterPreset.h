@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
@@ -5,7 +7,7 @@
 
 #include "editor/doc/EdWater.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * FAForeverMapEditor's water settings file (`.scmwtr`): Unity's JsonUtility dump of its WaterShader
@@ -28,4 +30,4 @@ namespace faf::editor
    * movement), 2 choppy (two and a half times, finer ripples), 3 an ocean swell (larger, slower waves).
    */
   void ApplyWaterMotionPreset(WaterNumbers& water, int preset);
-} // namespace faf::editor
+} // namespace scfa::editor

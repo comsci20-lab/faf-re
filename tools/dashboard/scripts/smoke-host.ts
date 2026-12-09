@@ -242,7 +242,7 @@ if (original !== null) {
     }
     check("public settings", (await pub.settings(small?.id)).options.length > 0, "listed");
     if (small !== undefined) {
-      const first = await pub.create({ player: "Smoke A", map: small.id, seats: [{ kind: "human", seat: 1 }, { kind: "ai", ai: "adaptive", seat: 2, team: 3 }], options: { Victory: "sandbox" } });
+      const first = await pub.create({ player: "Smoke A", map: small.id, seats: [{ kind: "human", seat: 1 }, { kind: "human", seat: 2 }], options: { Victory: "sandbox" } });
       made.push(first);
       check("request", typeof first.key === "string" && first.key !== "" && ["queued", "starting", "lobby"].includes(first.state), JSON.stringify({ ...first, key: first.key ? "(set)" : first.key }));
       const key = first.key ?? "";
@@ -251,13 +251,13 @@ if (original !== null) {
       const asLobby = (await host.lobbies()).find((item) => item.id === followed.lobby?.id);
       check("the lobby is on the pool", asLobby !== undefined && asLobby.request === first.id && (asLobby.side === undefined || asLobby.side === "pool") && (asLobby.cpus ?? []).every((cpu) => coreCpus.includes(cpu)), `request ${asLobby?.request}, side ${asLobby?.side}, cpus ${(asLobby?.cpus ?? []).join(",")}`);
       check("the pool's own options", String(asLobby?.options?.UnitCap) === "1500" && String(asLobby?.options?.Victory) === "sandbox", JSON.stringify(asLobby?.options));
-      check("duplicate refused", (await status(pub.create({ player: "Smoke A", map: small.id, seats: [{ kind: "human", seat: 1 }] }))) === 409, "409 expected");
+      check("duplicate refused", (await status(pub.create({ player: "Smoke A", map: small.id, seats: [{ kind: "human", seat: 1 }, { kind: "human", seat: 2 }] }))) === 409, "409 expected");
       check("wrong key", (await status(pub.get(first.id, "wrong-key"))) === 404, "404 expected");
 
-      const second = await pub.create({ player: "Smoke B", map: small.id, seats: [{ kind: "human", seat: 1 }] });
+      const second = await pub.create({ player: "Smoke B", map: small.id, seats: [{ kind: "human", seat: 1 }, { kind: "human", seat: 2 }] });
       made.push(second);
       check("second request queued", second.state === "queued" && second.position === queuedRequests + 1, JSON.stringify({ state: second.state, position: second.position }));
-      const third = await pub.create({ player: "Smoke C", map: small.id, seats: [{ kind: "human", seat: 1 }] });
+      const third = await pub.create({ player: "Smoke C", map: small.id, seats: [{ kind: "human", seat: 1 }, { kind: "human", seat: 2 }] });
       made.push(third);
       const queue = await host.queue();
       const items = queue.filter((item) => item.side === "pool");
@@ -284,7 +284,7 @@ if (original !== null) {
     const off = await host.setPool({ enabled: false, drop_queue: true });
     check("pool off", !off.pool.enabled, JSON.stringify(off.usage));
     check("public maps refused while off", (await status(pub.maps())) === 403, "403 expected");
-    check("requests refused while off", (await status(pub.create({ player: "Smoke D", map: map.id, seats: [{ kind: "human", seat: 1 }] }))) === 403, "403 expected");
+    check("requests refused while off", (await status(pub.create({ player: "Smoke D", map: map.id, seats: [{ kind: "human", seat: 1 }, { kind: "human", seat: 2 }] }))) === 403, "403 expected");
   } catch (error) {
     check("player hosting", false, String(error));
   } finally {

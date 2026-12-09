@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/ViewFrames.h"
 
 #include <algorithm>
@@ -24,7 +26,7 @@
 
 // Engine addition, server mode: see ViewFrames.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   CViewFrames::CViewFrames(
     const wire::SContentTables& tables,
@@ -1325,4 +1327,4 @@ namespace faf::remote
       }
     }
   }
-} // namespace faf::remote
+} // namespace scfa::remote

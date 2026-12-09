@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -72,12 +74,12 @@ namespace moho
     void CopyFrom(const SSyncFilter& source);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SSyncFilter) == 0x70, "SSyncFilter size must be 0x70");
-  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, focusArmy) == 0x00, "focusArmy offset mismatch");
-  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, geoCams) == 0x04, "geoCams offset mismatch");
-  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, geoCamVectorAuxWords) == 0x14, "geoCamVectorAuxWords offset mismatch");
-  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, maskA) == 0x20, "maskA offset mismatch");
-  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, optionFlag) == 0x40, "optionFlag offset mismatch");
-  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, optionFlagAuxBytes) == 0x41, "optionFlagAuxBytes offset mismatch");
-  FAF_LAYOUT_ASSERT(offsetof(SSyncFilter, maskB) == 0x50, "maskB offset mismatch");
+  SCFA_LAYOUT_ASSERT(sizeof(SSyncFilter) == 0x70, "SSyncFilter size must be 0x70");
+  SCFA_LAYOUT_ASSERT(offsetof(SSyncFilter, focusArmy) == 0x00, "focusArmy offset mismatch");
+  SCFA_LAYOUT_ASSERT(offsetof(SSyncFilter, geoCams) == 0x04, "geoCams offset mismatch");
+  SCFA_LAYOUT_ASSERT(offsetof(SSyncFilter, geoCamVectorAuxWords) == 0x14, "geoCamVectorAuxWords offset mismatch");
+  SCFA_LAYOUT_ASSERT(offsetof(SSyncFilter, maskA) == 0x20, "maskA offset mismatch");
+  SCFA_LAYOUT_ASSERT(offsetof(SSyncFilter, optionFlag) == 0x40, "optionFlag offset mismatch");
+  SCFA_LAYOUT_ASSERT(offsetof(SSyncFilter, optionFlagAuxBytes) == 0x41, "optionFlagAuxBytes offset mismatch");
+  SCFA_LAYOUT_ASSERT(offsetof(SSyncFilter, maskB) == 0x50, "maskB offset mismatch");
 } // namespace moho

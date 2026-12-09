@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/entity/EntityPrivate.h"
 #include "moho/lua/CScrLuaInitForm.h"
 
@@ -157,7 +159,7 @@ namespace
     if (!statItem) {
       return;
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     statItem->AddPrimaryBits(delta);
 #else
     statItem->mPrimaryValueBits += static_cast<std::int32_t>(delta);
@@ -1831,6 +1833,9 @@ namespace moho
       rumbleSound = *func_GetCObj_CSndParams(rumbleObject);
     }
 
+#if SCFA_ARCH_64BIT
+    entity->NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
     entity->mVarDat.mAmbientSound = ambientSound;
     entity->mVarDat.mRumbleSound = rumbleSound;
     return 0;

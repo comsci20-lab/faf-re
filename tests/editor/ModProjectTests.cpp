@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdModProject.h"
 
 #include <gtest/gtest.h>
@@ -8,7 +10,7 @@
 #include <sstream>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -47,7 +49,7 @@ namespace faf::editor
       const char* name
     )
     {
-      const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_editor_mod_tests" / name;
+      const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_editor_mod_tests" / name;
       std::error_code ec;
       std::filesystem::remove_all(folder, ec);
       std::filesystem::create_directories(folder, ec);
@@ -415,4 +417,4 @@ namespace faf::editor
     EXPECT_NE(text.find("UniformScale = 0.2"), std::string::npos) << text;
     EXPECT_TRUE(ModMergeProjectile(id, {}).empty());
   }
-} // namespace faf::editor
+} // namespace scfa::editor

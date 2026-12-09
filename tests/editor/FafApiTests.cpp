@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's FAF API reading (src/editor/doc/EdFafApi.cpp): JSON, the vault search's link and its answer.
 
 #include "editor/doc/EdFafApi.h"
@@ -6,14 +8,14 @@
 
 namespace
 {
-  using faf::editor::JsonNode;
+  using scfa::editor::JsonNode;
 
   TEST(
     FafApi,
     JsonReadsWhatTheApiWrites
   )
   {
-    const auto parsed = faf::editor::ParseJson(
+    const auto parsed = scfa::editor::ParseJson(
       R"({"a": [1, 2.5, -3e2], "b": {"c": "x \"y\" {z}", "d": true, "e": null},
       "u": "Café 😀", "n": "line\nnext"})"
     );
@@ -28,8 +30,8 @@ namespace
     EXPECT_EQ(root.Get("b")->Get("e")->kind, JsonNode::Kind::Null);
     EXPECT_EQ(root.String("u"), "Caf\xC3\xA9 \xF0\x9F\x98\x80");
     EXPECT_EQ(root.String("n"), "line\nnext");
-    EXPECT_FALSE(faf::editor::ParseJson(R"({"a": [1, 2)"));
-    EXPECT_FALSE(faf::editor::ParseJson(R"({"a": 1} x)"));
+    EXPECT_FALSE(scfa::editor::ParseJson(R"({"a": [1, 2)"));
+    EXPECT_FALSE(scfa::editor::ParseJson(R"({"a": 1} x)"));
   }
 
   TEST(
@@ -37,9 +39,9 @@ namespace
     SearchLink
   )
   {
-    faf::editor::VaultQuery query;
+    scfa::editor::VaultQuery query;
     query.text = "seton \"clutch\"";
-    const std::string url = faf::editor::VaultSearchUrl(query, 2);
+    const std::string url = scfa::editor::VaultSearchUrl(query, 2);
     EXPECT_EQ(url.rfind("https://api.faforever.com/data/map?filter=", 0), 0u);
     // displayName=="*seton clutch*";latestVersion.hidden==false, quotes in the text left out.
     EXPECT_NE(
@@ -48,9 +50,9 @@ namespace
     EXPECT_NE(url.find("&include=latestVersion,author"), std::string::npos);
     EXPECT_NE(url.find("page%5Bnumber%5D=2"), std::string::npos);
     EXPECT_NE(url.find("&sort=-gamesPlayed"), std::string::npos);
-    EXPECT_EQ(faf::editor::VaultSearchUrl(faf::editor::VaultQuery{}, 1).find("displayName"), std::string::npos);
+    EXPECT_EQ(scfa::editor::VaultSearchUrl(scfa::editor::VaultQuery{}, 1).find("displayName"), std::string::npos);
     // The FAF client's filters, in its order, each as its QBuilder writes it.
-    faf::editor::VaultQuery filtered;
+    scfa::editor::VaultQuery filtered;
     filtered.text = "Dual";
     filtered.author = "Gator";
     filtered.uploadedFrom = "2024-01-01";
@@ -66,22 +68,22 @@ namespace
     filtered.sortProperty = "latestVersion.createTime";
     filtered.descending = false;
     EXPECT_EQ(
-      faf::editor::VaultQueryFilter(filtered),
+      scfa::editor::VaultQueryFilter(filtered),
       "displayName==\"*Dual*\";author.login==\"*Gator*\";latestVersion.updateTime=gt=\"2024-01-01T00:00:00Z\";"
       "latestVersion.updateTime=lt=\"2025-06-30T00:00:00Z\";latestVersion.width=in=(\"512\",\"1024\");"
       "latestVersion.height=in=(\"1024\");latestVersion.maxPlayers=ge=4;latestVersion.maxPlayers=le=8;"
       "reviewsSummary.averageScore=ge=3.5;reviewsSummary.averageScore=le=4.5;latestVersion.ranked==\"true\";"
       "latestVersion.hidden==false"
     );
-    EXPECT_NE(faf::editor::VaultSearchUrl(filtered, 1).find("&sort=latestVersion.createTime&"), std::string::npos);
+    EXPECT_NE(scfa::editor::VaultSearchUrl(filtered, 1).find("&sort=latestVersion.createTime&"), std::string::npos);
     // The range ends that mean "any" and a bad date add nothing.
-    faf::editor::VaultQuery any;
+    scfa::editor::VaultQuery any;
     any.maxPlayers = 16;
     any.uploadedFrom = "2024-1-1";
-    EXPECT_EQ(faf::editor::VaultQueryFilter(any), "latestVersion.hidden==false");
+    EXPECT_EQ(scfa::editor::VaultQueryFilter(any), "latestVersion.hidden==false");
     // Saved as text (Favorites) and read back the same.
-    faf::editor::VaultQuery read;
-    ASSERT_TRUE(faf::editor::VaultQueryFromText(faf::editor::VaultQueryText(filtered), read));
+    scfa::editor::VaultQuery read;
+    ASSERT_TRUE(scfa::editor::VaultQueryFromText(scfa::editor::VaultQueryText(filtered), read));
     EXPECT_EQ(read, filtered);
   }
 
@@ -106,9 +108,9 @@ namespace
       ],
       "meta": {"page": {"number": 1, "totalRecords": 2, "totalPages": 4}}
     })";
-    std::vector<faf::editor::VaultMap> maps;
+    std::vector<scfa::editor::VaultMap> maps;
     int pages = 0;
-    const auto read = faf::editor::ParseVaultSearch(answer, maps, pages);
+    const auto read = scfa::editor::ParseVaultSearch(answer, maps, pages);
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(maps.size(), 1u) << "the map without a version can't be downloaded";
     EXPECT_EQ(maps[0].name, "Dual Gap Adaptive");
@@ -122,7 +124,7 @@ namespace
     EXPECT_EQ(maps[0].description, "Two {gaps}");
     EXPECT_EQ(pages, 4);
 
-    const auto refused = faf::editor::ParseVaultSearch(R"({"errors": [{"detail": "Invalid filter"}]})", maps, pages);
+    const auto refused = scfa::editor::ParseVaultSearch(R"({"errors": [{"detail": "Invalid filter"}]})", maps, pages);
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.error(), "Invalid filter");
   }

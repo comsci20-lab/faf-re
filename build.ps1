@@ -5,11 +5,11 @@
 
 .DESCRIPTION
   Configures (first run, or after a CMake change) and builds the clang-cl preset for each
-  architecture. Configure fetches and patches every dependency (cmake/FafDependencies.cmake),
+  architecture. Configure fetches and patches every dependency (cmake/ScfaDependencies.cmake),
   FFmpeg included, so a fresh clone needs nothing else than the tools listed in README.md.
 
   x64 goes to <FafDir>\bin_x64 as main_x64.exe, x86 to <FafDir>\bin as main.exe, each with
-  its .pdb, the fafengine\ hook folder and the DXC DLLs (dxcompiler.dll, dxil.dll) that
+  its .pdb, the scfa\ hook folder and the DXC DLLs (dxcompiler.dll, dxil.dll) that
   Direct3D 12 and Vulkan need. The build output stays in build\<preset>\src.
 
   Test builds (-Name, or a Profile build) never go to <FafDir>: they go to <TestDir>\bin_x64
@@ -26,7 +26,7 @@
 .EXAMPLE
   .\build.ps1 -NoBuild              # copy the last build only
 .EXAMPLE
-  .\build.ps1 -Editor               # build and copy only the map editor, FafEditor_x64.exe, to bin_x64
+  .\build.ps1 -Editor               # build and copy only the map editor, ScfaEditor_x64.exe, to bin_x64
 #>
 [CmdletBinding()]
 param(
@@ -51,8 +51,8 @@ param(
 
   # Where test builds (-Name, Profile) go, never the FAF data folder: the system drive has no
   # room for hundreds of exe/pdb pairs. Laid out like FafDir so init_faf.lua finds
-  # ../fa_path.lua, ../gamedata and ../user from it. Default: FAF_TESTBIN_DIR, else tmp\testbin.
-  [string]$TestDir = $(if ($env:FAF_TESTBIN_DIR) { $env:FAF_TESTBIN_DIR } else { Join-Path $PSScriptRoot 'tmp\testbin' }),
+  # ../fa_path.lua, ../gamedata and ../user from it. Default: SCFA_TESTBIN_DIR (FAF_TESTBIN_DIR before 2026-12-08), else tmp\testbin.
+  [string]$TestDir = $(if ($env:SCFA_TESTBIN_DIR) { $env:SCFA_TESTBIN_DIR } elseif ($env:FAF_TESTBIN_DIR) { $env:FAF_TESTBIN_DIR } else { Join-Path $PSScriptRoot 'tmp\testbin' }),
 
   # Test builds (exe/pdb) in TestDir older than this many days are deleted at each test copy.
   [int]$KeepDays = 3,
@@ -72,7 +72,7 @@ param(
   # Parallel compile jobs (default: CMake's choice, one per logical CPU).
   [int]$Jobs,
 
-  # Build and copy only the map editor (FafEditor_x64.exe / FafEditor.exe, src/editor) into the
+  # Build and copy only the map editor (ScfaEditor_x64.exe / ScfaEditor.exe, src/editor) into the
   # run folder, with its .pdb; the game's exe and headless stay as they are.
   [switch]$Editor
 )
@@ -83,8 +83,8 @@ $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 
 $targets = @{
-  x64 = @{ Preset = "clang-x64-$($Configuration.ToLower())"; Exe = 'main_x64'; Headless = 'headless_x64'; Editor = 'FafEditor_x64'; RunDir = 'bin_x64' }
-  x86 = @{ Preset = "clang-x86-$($Configuration.ToLower())"; Exe = 'main';     Headless = 'headless';     Editor = 'FafEditor';     RunDir = 'bin' }
+  x64 = @{ Preset = "clang-x64-$($Configuration.ToLower())"; Exe = 'main_x64'; Headless = 'headless_x64'; Editor = 'ScfaEditor_x64'; RunDir = 'bin_x64' }
+  x86 = @{ Preset = "clang-x86-$($Configuration.ToLower())"; Exe = 'main';     Headless = 'headless';     Editor = 'ScfaEditor';    RunDir = 'bin' }
 }
 $archs = if ($Arch -eq 'both') { @('x64', 'x86') } else { @($Arch) }
 
@@ -129,15 +129,22 @@ function Invoke-Build([hashtable]$t) {
   try {
     $cache = Join-Path $repo "build\$($t.Preset)\CMakeCache.txt"
     Write-Host "== Configuring $($t.Preset)" -ForegroundColor Cyan
-    if ($Rebuild) { Invoke-CMake @('--preset', $t.Preset, '--fresh') }
-    elseif (-not (Test-Path $cache)) { Invoke-CMake @('--preset', $t.Preset) }
+    # Test builds take the launcher link (/gpgnet) from the command line for the multiplayer test rigs; the exe
+    # players get never does (CMakeLists.txt, SCFA_EXTERNAL_LAUNCH_LINK). One source file sees it.
+    $link = if (Test-IsTestBuild) { 'ON' } else { 'OFF' }
+    $linkArg = "-DSCFA_EXTERNAL_LAUNCH_LINK=$link"
+    if ($Rebuild) { Invoke-CMake @('--preset', $t.Preset, '--fresh', $linkArg) }
+    elseif (-not (Test-Path $cache)) { Invoke-CMake @('--preset', $t.Preset, $linkArg) }
+    elseif (-not (Select-String -Path $cache -SimpleMatch -Quiet "SCFA_EXTERNAL_LAUNCH_LINK:BOOL=$link")) {
+      Invoke-CMake @('--preset', $t.Preset, $linkArg)
+    }
 
     # -Editor builds the editor's target only (and the engine library it links), not the game
     # or headless.
     $what = if ($Editor) { $t.Editor } else { $t.Exe }
     Write-Host "== Building $what.exe ($($t.Preset))" -ForegroundColor Cyan
     $buildArgs = @('--build', '--preset', $t.Preset)
-    if ($Editor) { $buildArgs += @('--target', 'faf_editor') }
+    if ($Editor) { $buildArgs += @('--target', 'scfa_editor') }
     if ($Jobs -gt 0) { $buildArgs += @('-j', "$Jobs") }
     Invoke-CMake $buildArgs
   }
@@ -209,21 +216,21 @@ function Copy-Build([hashtable]$t, [string]$destDir, [string]$exeName) {
   $pdb = Join-Path $src "$($t.Exe).pdb"
   if (Test-Path $pdb) { Copy-Item $pdb (Join-Path $destDir "$exeName.pdb") -Force }
 
-  $hooks = Join-Path $src 'fafengine'
+  $hooks = Join-Path $src 'scfa'
   if (Test-Path $hooks) {
     # Replaced, not copied over: a hook file left from an older build would still be appended
     # to the FAF file of its path.
-    $destHooks = Join-Path $destDir 'fafengine'
+    $destHooks = Join-Path $destDir 'scfa'
     if (Test-Path $destHooks) { Remove-Item $destHooks -Recurse -Force }
     Copy-Item $hooks $destDir -Recurse -Force
   }
 
-  # faf-re-lua.nx2: FAF UI Lua that faf-re ships until FAF releases it (cmake/FafLuaArchive.cmake).
+  # scfa-lua.nx2: FAF UI Lua that scfa-re ships until FAF releases it (cmake/ScfaLuaArchive.cmake).
   # A running game keeps it open; the one there stays then.
-  $luaArchive = Join-Path $src 'faf-re-lua.nx2'
+  $luaArchive = Join-Path $src 'scfa-lua.nx2'
   if (Test-Path $luaArchive) {
     try { Copy-Item $luaArchive $destDir -Force -ErrorAction Stop }
-    catch { Write-Warning "$(Join-Path $destDir 'faf-re-lua.nx2') not replaced (in use by a running game)." }
+    catch { Write-Warning "$(Join-Path $destDir 'scfa-lua.nx2') not replaced (in use by a running game)." }
   }
 
   # headless (the console replay player, docs/SWITCHES.md) beside it: <name>_headless with

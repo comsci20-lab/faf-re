@@ -23,4 +23,4 @@ for scene in scenes:
             shutil.rmtree(d, ignore_errors=True)
             os.makedirs(d, exist_ok=True)
             con = ';'.join(c.replace(' ', '=') for c in cmds) if cfg == 'off' else ''
-            jobs.run('perf', api, 'p2cmp_%s_%s_%s' % (label, cfg, scene), scene, steps, prefs='off' if cfg == 'off' else ('default' if cfg == 'lights' else cfg), env='FAF_GAL_DUMP_DIR=%s;FAF_GAL_DUMP_SECONDS=1' % d, extra=EX[scene], con=con)
+            jobs.run('perf', api, 'p2cmp_%s_%s_%s' % (label, cfg, scene), scene, steps, prefs='off' if cfg == 'off' else ('default' if cfg == 'lights' else cfg), env='SCFA_GAL_DUMP_DIR=%s;SCFA_GAL_DUMP_SECONDS=1' % d, extra=EX[scene], con=con)

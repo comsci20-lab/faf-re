@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "PlatformDefines.h"
 
 #include <cstdint>
 
-#if FAFRE_ARCH_X86 || FAFRE_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64
 #include <xmmintrin.h>
 #endif
 
@@ -26,7 +28,7 @@
  */
 namespace platform
 {
-#if FAFRE_ARCH_X86 || FAFRE_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64
   /// MXCSR's control bits (rounding, FTZ, DAZ, exception masks); the low six are sticky flags.
   inline constexpr std::uint32_t kMxcsrControlMask = 0xFFC0u;
   /// The Windows x64 game threads' MXCSR.
@@ -45,7 +47,7 @@ namespace platform
   }
 #endif
 
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
   /// The simulation's FPCR: round to nearest, no flush-to-zero, no default NaN, no traps.
   inline constexpr std::uint64_t kSimFpcr = 0;
 
@@ -69,7 +71,7 @@ namespace platform
    */
   inline void LoadSimFloatingPointControl() noexcept
   {
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
     WriteFpcr(kSimFpcr);
 #endif
   }

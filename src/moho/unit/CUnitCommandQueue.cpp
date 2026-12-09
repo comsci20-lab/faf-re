@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CUnitCommandQueue.h"
 #include <algorithm>
 
@@ -193,7 +195,7 @@ void CUnitCommandQueue::MemberDeserialize(
   unsigned int decodedCounter = 0u;
   archive->ReadUInt(&decodedCounter);
   unk0 = static_cast<std::int32_t>(decodedCounter);
-  mNeedsRefresh = true;
+  MarkNeedsRefresh();
 }
 
 /**
@@ -354,7 +356,7 @@ void CUnitCommandQueue::InsertCommandToQueue(
   }
 
   command->AddUnit(mUnit, mCommandVec, index);
-  mNeedsRefresh = true;
+  MarkNeedsRefresh();
   EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_CommandInserted);
 }
 
@@ -422,12 +424,12 @@ void CUnitCommandQueue::RemoveFirstCommandFromQueue()
     MarkOwningUnitSyncDirty(mUnit);
   }
 
-  mNeedsRefresh = true;
+  MarkNeedsRefresh();
   EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_NeedsRefresh);
 
   if (CUnitCommand* const command = GetCurrentCommand()) {
     command->RemoveUnit(mUnit, mCommandVec);
-    mNeedsRefresh = true;
+    MarkNeedsRefresh();
     EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_Changed);
   }
 }
@@ -482,7 +484,7 @@ bool CUnitCommandQueue::RemoveCommandFromQueue(
     if (NeedsUIRefresh()) {
       MarkOwningUnitSyncDirty(mUnit);
     }
-    mNeedsRefresh = true;
+    MarkNeedsRefresh();
     EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_NeedsRefresh);
   }
 
@@ -492,7 +494,7 @@ bool CUnitCommandQueue::RemoveCommandFromQueue(
 
   mCommandVec[index].GetObjectPtr()->RemoveUnit(mUnit, mCommandVec);
 
-  mNeedsRefresh = true;
+  MarkNeedsRefresh();
   EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_Changed);
   return true;
 }
@@ -513,7 +515,7 @@ void CUnitCommandQueue::MoveFirstCommandToBackOfQueue()
   mCommandVec.erase(mCommandVec.begin());
   mCommandVec.push_back(WeakPtr<CUnitCommand>(command));
 
-  mNeedsRefresh = true;
+  MarkNeedsRefresh();
   EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_Reordered);
 }
 
@@ -544,7 +546,7 @@ bool CUnitCommandQueue::MoveCommandToBackOfQueue(
   mCommandVec.erase(match);
   mCommandVec.push_back(WeakPtr<CUnitCommand>(targetCommand));
 
-  mNeedsRefresh = true;
+  MarkNeedsRefresh();
   EmitQueueEvent(*this, EUnitCommandQueueStatus::UCQS_Reordered);
   return true;
 }
@@ -592,7 +594,7 @@ void CUnitCommandQueue::ClearCommandQueue()
   mCommandVec.clear();
 
   mCommandType = EUnitCommandType::UNITCOMMAND_None;
-  mNeedsRefresh = true;
+  MarkNeedsRefresh();
 }
 
 /**
@@ -648,5 +650,15 @@ void CUnitCommandQueue::SetCommandTarget(
   CAiTarget targetPayload{};
   (void)targetPayload.UpdateTarget(targetEntity);
   command->SetTarget(targetPayload);
+  MarkNeedsRefresh();
+}
+
+void moho::CUnitCommandQueue::MarkNeedsRefresh() noexcept
+{
   mNeedsRefresh = true;
+#if SCFA_ARCH_64BIT
+  if (mUnit != nullptr) {
+    mUnit->NoteQueueChanged(!mCommandVec.empty()); // sim_QueueHint
+  }
+#endif
 }

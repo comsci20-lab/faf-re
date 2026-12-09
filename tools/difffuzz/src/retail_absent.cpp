@@ -1,4 +1,6 @@
-// The retail:: thunks for builds that have no retail image (faf_math_dump,
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// The retail:: thunks for builds that have no retail image (scfa_math_dump,
 // plan WPR.21): the targets' retail functions still link, and reaching one
 // aborts. dump_main.cpp only calls the targets' gen and ours functions.
 // Keep the list in step with retail_thunks.h.
@@ -15,7 +17,7 @@ namespace
     const char* const name
   )
   {
-    std::println(stderr, "faf_math_dump: retail::{} called, but this build has no retail image", name);
+    std::println(stderr, "scfa_math_dump: retail::{} called, but this build has no retail image", name);
     std::abort();
   }
 } // namespace

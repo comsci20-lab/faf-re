@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Terrain tool's brush library and stamps (src/editor/tools/EdBrushLibrary.cpp, EdHeightBrush.cpp): shapes on a
 // grid, the brush folder's images listed, read and imported, a stamp stroke's dabs along the cursor's path, the
 // stamp's modes and turn, and an image as a brush shape.
@@ -15,13 +17,13 @@
 
 namespace
 {
-  using faf::editor::ApplyHeightBrush;
-  using faf::editor::BrushShape;
-  using faf::editor::HeightBrush;
-  using faf::editor::HeightBrushMode;
-  using faf::editor::HeightStamp;
-  using faf::editor::ShapeGrid;
-  using faf::editor::StampMode;
+  using scfa::editor::ApplyHeightBrush;
+  using scfa::editor::BrushShape;
+  using scfa::editor::HeightBrush;
+  using scfa::editor::HeightBrushMode;
+  using scfa::editor::HeightStamp;
+  using scfa::editor::ShapeGrid;
+  using scfa::editor::StampMode;
 
   /** A folder of its own under the temporary folder, removed with the test. */
   struct TempFolder
@@ -30,7 +32,7 @@ namespace
     explicit TempFolder(
       const char* const name
     )
-      : path(std::filesystem::temp_directory_path() / ("faf_brushlib_" + std::string(name)))
+      : path(std::filesystem::temp_directory_path() / ("scfa_brushlib_" + std::string(name)))
     {
       std::filesystem::remove_all(path);
       std::filesystem::create_directories(path);
@@ -43,11 +45,11 @@ namespace
   };
 
   /** A 16-bit image rising from black on the left to white on the right. */
-  faf::editor::HeightImage RampImage(
+  scfa::editor::HeightImage RampImage(
     const int size
   )
   {
-    faf::editor::HeightImage image;
+    scfa::editor::HeightImage image;
     image.width = size;
     image.height = size;
     for (int z = 0; z < size; ++z) {
@@ -63,8 +65,8 @@ namespace
     ShapesRasteriseOnAnOddGrid
   )
   {
-    const ShapeGrid cone = faf::editor::RasterizeShape(BrushShape::Cone);
-    ASSERT_EQ(cone.n, faf::editor::kShapeGridSize);
+    const ShapeGrid cone = scfa::editor::RasterizeShape(BrushShape::Cone);
+    ASSERT_EQ(cone.n, scfa::editor::kShapeGridSize);
     EXPECT_FLOAT_EQ(cone.Sample(0.0f, 0.0f), 1.0f) << "the peak is on a sample";
     EXPECT_FLOAT_EQ(cone.Sample(1.0f, 1.0f), 0.0f);
     EXPECT_FLOAT_EQ(cone.Sample(1.5f, 0.0f), 0.0f) << "outside the square";
@@ -79,29 +81,29 @@ namespace
     const TempFolder source("source");
     const TempFolder library("library");
     std::string error;
-    const auto wroteRamp = faf::editor::WriteHeightImage(source.path / "ramp.png", RampImage(33));
+    const auto wroteRamp = scfa::editor::WriteHeightImage(source.path / "ramp.png", RampImage(33));
     ASSERT_TRUE(wroteRamp) << wroteRamp.error();
-    const auto wroteAnother = faf::editor::WriteHeightImage(source.path / "Another.png", RampImage(17));
+    const auto wroteAnother = scfa::editor::WriteHeightImage(source.path / "Another.png", RampImage(17));
     ASSERT_TRUE(wroteAnother) << wroteAnother.error();
     std::ofstream(source.path / "notes.txt") << "not an image";
 
     EXPECT_EQ(
-      faf::editor::ImportBrushImages({source.path / "ramp.png", source.path / "Another.png"}, library.path, error), 2
+      scfa::editor::ImportBrushImages({source.path / "ramp.png", source.path / "Another.png"}, library.path, error), 2
     ) << error;
-    const std::vector<faf::editor::BrushImage> images = faf::editor::ListBrushImages(library.path);
+    const std::vector<scfa::editor::BrushImage> images = scfa::editor::ListBrushImages(library.path);
     ASSERT_EQ(images.size(), 2u);
     EXPECT_EQ(images[0].name, "Another") << "by name";
     EXPECT_EQ(images[1].name, "ramp");
-    EXPECT_EQ(faf::editor::ListBrushImages(source.path).size(), 2u) << "the text file isn't an image";
+    EXPECT_EQ(scfa::editor::ListBrushImages(source.path).size(), 2u) << "the text file isn't an image";
 
-    const auto loaded = faf::editor::LoadBrushImage(images[1].path, 65);
+    const auto loaded = scfa::editor::LoadBrushImage(images[1].path, 65);
     ASSERT_TRUE(loaded) << loaded.error();
     const ShapeGrid& grid = *loaded;
     EXPECT_EQ(grid.n, 65);
     EXPECT_NEAR(grid.Sample(-1.0f, 0.0f), 0.0f, 0.01f) << "black on the left";
     EXPECT_NEAR(grid.Sample(1.0f, 0.0f), 1.0f, 0.01f) << "white on the right";
     EXPECT_NEAR(grid.Sample(0.0f, 0.5f), 0.5f, 0.02f);
-    EXPECT_FALSE(faf::editor::LoadBrushImage(source.path / "missing.png", 65));
+    EXPECT_FALSE(scfa::editor::LoadBrushImage(source.path / "missing.png", 65));
   }
 
   TEST(
@@ -110,22 +112,22 @@ namespace
   )
   {
     float travelled = 10.0f; // a new stroke: its first point is a dab
-    std::vector<faf::editor::StampDab> dabs = faf::editor::StampDabsAlong(0.0f, 0.0f, 25.0f, 0.0f, 10.0f, travelled);
+    std::vector<scfa::editor::StampDab> dabs = scfa::editor::StampDabsAlong(0.0f, 0.0f, 25.0f, 0.0f, 10.0f, travelled);
     ASSERT_EQ(dabs.size(), 3u);
     EXPECT_FLOAT_EQ(dabs[0].x, 0.0f);
     EXPECT_FLOAT_EQ(dabs[1].x, 10.0f);
     EXPECT_FLOAT_EQ(dabs[2].x, 20.0f);
     EXPECT_FLOAT_EQ(travelled, 5.0f);
-    dabs = faf::editor::StampDabsAlong(25.0f, 0.0f, 25.0f, 7.0f, 10.0f, travelled);
+    dabs = scfa::editor::StampDabsAlong(25.0f, 0.0f, 25.0f, 7.0f, 10.0f, travelled);
     ASSERT_EQ(dabs.size(), 1u) << "5 carried plus 7: one more, 5 into the move";
     EXPECT_FLOAT_EQ(dabs[0].z, 5.0f);
     EXPECT_FLOAT_EQ(travelled, 2.0f);
-    EXPECT_TRUE(faf::editor::StampDabsAlong(25.0f, 7.0f, 25.0f, 8.0f, 10.0f, travelled).empty()) << "not far enough";
+    EXPECT_TRUE(scfa::editor::StampDabsAlong(25.0f, 7.0f, 25.0f, 8.0f, 10.0f, travelled).empty()) << "not far enough";
 
     // Spacing 0: one dab per click.
     travelled = 1.0f;
-    EXPECT_EQ(faf::editor::StampDabsAlong(3.0f, 3.0f, 3.0f, 3.0f, 0.0f, travelled).size(), 1u);
-    EXPECT_TRUE(faf::editor::StampDabsAlong(3.0f, 3.0f, 30.0f, 3.0f, 0.0f, travelled).empty());
+    EXPECT_EQ(scfa::editor::StampDabsAlong(3.0f, 3.0f, 3.0f, 3.0f, 0.0f, travelled).size(), 1u);
+    EXPECT_TRUE(scfa::editor::StampDabsAlong(3.0f, 3.0f, 30.0f, 3.0f, 0.0f, travelled).empty());
   }
 
   struct Grid
@@ -172,7 +174,7 @@ namespace
     ShapeGrid white;
     white.n = 3;
     white.values.assign(9, 1.0f);
-    const HeightStamp full = faf::editor::StampFromGrid(white);
+    const HeightStamp full = scfa::editor::StampFromGrid(white);
     EXPECT_EQ(Stamped(full, StampMode::Add, 4000).At(32, 32), 5000);
     EXPECT_EQ(Stamped(full, StampMode::Subtract, 4000).At(32, 32), 3000);
     EXPECT_EQ(Stamped(full, StampMode::Max, 4000).At(32, 32), 5000) << "risen to base + stamp";
@@ -196,7 +198,7 @@ namespace
         ramp.values.push_back(static_cast<float>(x) / 32.0f);
       }
     }
-    const HeightStamp stamp = faf::editor::StampFromGrid(ramp);
+    const HeightStamp stamp = scfa::editor::StampFromGrid(ramp);
     const Grid straight = Stamped(stamp, StampMode::Add, 4000);
     EXPECT_GT(straight.At(38, 32), straight.At(26, 32));
     EXPECT_EQ(straight.At(32, 38), straight.At(32, 26));

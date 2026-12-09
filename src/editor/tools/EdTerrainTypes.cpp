@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdTerrainTypes.h"
 
 #include <algorithm>
@@ -6,7 +8,7 @@
 #include <cstdlib>
 #include <regex>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<TerrainTypeInfo> ParseTerrainTypes(
     const std::string& lua
@@ -214,4 +216,4 @@ namespace faf::editor
     }
     return changed;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/diagnostics/BuildInfo.h"
 
-// Written by the faf_build_info build step (cmake/FafBuildInfo.cmake). This is the
+// Written by the scfa_build_info build step (cmake/ScfaBuildInfo.cmake). This is the
 // only file that includes it, so a new commit recompiles this file alone.
 #include "faf/BuildInfoGenerated.h"
 
@@ -8,17 +10,17 @@ namespace gpg::diag
 {
   namespace
   {
-#if FAF_BUILD_DIRTY
-    constexpr char kCommitShort[] = FAF_BUILD_COMMIT_SHORT "-dirty";
+#if SCFA_BUILD_DIRTY
+    constexpr char kCommitShort[] = SCFA_BUILD_COMMIT_SHORT "-dirty";
 #else
-    constexpr char kCommitShort[] = FAF_BUILD_COMMIT_SHORT;
+    constexpr char kCommitShort[] = SCFA_BUILD_COMMIT_SHORT;
 #endif
-    constexpr char kIdentity[] = FAF_BUILD_COMMIT_SHORT
-#if FAF_BUILD_DIRTY
+    constexpr char kIdentity[] = SCFA_BUILD_COMMIT_SHORT
+#if SCFA_BUILD_DIRTY
       "-dirty"
 #endif
-      " " FAF_BUILD_ARCH " " FAF_BUILD_CONFIG " (" FAF_BUILD_BRANCH ", " FAF_BUILD_DESCRIBE ")";
-    constexpr char kLabel[] = "FAF-RE, Draiget & contributors, build " FAF_BUILD_SHOWN " " FAF_BUILD_ARCH;
+      " " SCFA_BUILD_ARCH " " SCFA_BUILD_CONFIG " (" SCFA_BUILD_BRANCH ", " SCFA_BUILD_DESCRIBE ")";
+    constexpr char kLabel[] = "scfa-re, Draiget & contributors, build " SCFA_BUILD_SHOWN " " SCFA_BUILD_ARCH;
   } // namespace
 
   const char* BuildLabel() noexcept
@@ -28,7 +30,7 @@ namespace gpg::diag
 
   const char* BuildVersion() noexcept
   {
-    return FAF_BUILD_SHOWN;
+    return SCFA_BUILD_SHOWN;
   }
 
   const char* BuildDate() noexcept
@@ -38,7 +40,7 @@ namespace gpg::diag
 
   const char* BuildCommit() noexcept
   {
-    return FAF_BUILD_COMMIT;
+    return SCFA_BUILD_COMMIT;
   }
 
   const char* BuildCommitShort() noexcept
@@ -48,22 +50,22 @@ namespace gpg::diag
 
   const char* BuildDescribe() noexcept
   {
-    return FAF_BUILD_DESCRIBE;
+    return SCFA_BUILD_DESCRIBE;
   }
 
   const char* BuildArch() noexcept
   {
-    return FAF_BUILD_ARCH;
+    return SCFA_BUILD_ARCH;
   }
 
   bool BuildDirty() noexcept
   {
-    return FAF_BUILD_DIRTY != 0;
+    return SCFA_BUILD_DIRTY != 0;
   }
 
   const char* BuildTestedGameVersions() noexcept
   {
-    return FAF_TESTED_GAME_VERSIONS;
+    return SCFA_TESTED_GAME_VERSIONS;
   }
 
   const char* BuildIdentity() noexcept

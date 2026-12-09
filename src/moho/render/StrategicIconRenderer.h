@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition, not in the shipped binary: GPU-driven strategic icons
@@ -123,7 +125,7 @@ namespace moho
     );
 
     /**
-     * Diagnostics (FAF_ICON_GPU_CHECK): the records the last `DrawClassified`
+     * Diagnostics (SCFA_ICON_GPU_CHECK): the records the last `DrawClassified`
      * drew, in draw order, read back from the GPU. Waits for the GPU; false when
      * the backend cannot read buffers back.
      */

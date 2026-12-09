@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitRepairTask.h"
 
 #include <cmath>
@@ -429,7 +431,7 @@ namespace moho
           const Wm3::Vec3f& targetPos = target->GetPosition();
           Wm3::Vector3f moveTarget{targetPos.x, targetPos.y, targetPos.z};
           const bool useWholeMap = mUnit->ArmyRef->UseWholeMap();
-          const bool spread = FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing);
+          const bool spread = SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing);
           // Engine addition, flow-field pathing: the spot is at the edge of build range, nearest this engineer,
           // so a crowd spreads around the target instead of packing the ring next to its skirt.
           const float reach = mUnit->GetBlueprint()->Economy.MaxBuildDistance +
@@ -666,15 +668,15 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc;
     gpg::RType::save_func_t mSerSaveFunc;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitRepairTaskSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "CUnitRepairTaskSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitRepairTaskSerializerHelperNode, mSerSaveFunc) == 0x10,
     "CUnitRepairTaskSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CUnitRepairTaskSerializerHelperNode) == 0x14,
     "CUnitRepairTaskSerializerHelperNode size must be 0x14"
   );

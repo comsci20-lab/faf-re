@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -119,13 +121,13 @@ namespace moho
     GeomCamera3* mCameraView; // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SimpleRenderWorldView, mCanShake) == 0x04,
     "SimpleRenderWorldView::mCanShake offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SimpleRenderWorldView, mCameraView) == 0x08,
     "SimpleRenderWorldView::mCameraView offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SimpleRenderWorldView) == 0x0C, "SimpleRenderWorldView size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SimpleRenderWorldView) == 0x0C, "SimpleRenderWorldView size must be 0x0C");
 } // namespace moho

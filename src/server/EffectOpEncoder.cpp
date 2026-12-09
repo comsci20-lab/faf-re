@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/EffectOpEncoder.h"
 #include "remote/wire/EffectLane.h"
 
@@ -5,7 +7,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace faf::server
+namespace scfa::server
 {
   using moho::EEffectOp;
 
@@ -581,4 +583,4 @@ namespace faf::server
     }
     return true;
   }
-} // namespace faf::server
+} // namespace scfa::server

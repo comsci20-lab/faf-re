@@ -211,7 +211,7 @@ func (l *Launcher) SetLink(from, to int, imp relay.Impairment, both bool) error 
 	return errors.New("link impairment needs mode relay, or mode contract with mpemu's TURN server")
 }
 
-// writeShaping replaces the FAF_NETLINK_TEST_SHAPING file in one step: the
+// writeShaping replaces the SCFA_NETLINK_TEST_SHAPING file in one step: the
 // line "<latency us> <jitter us> <loss 0-1> <blocked 0|1> <burst> <only>" that
 // netlink reads (src/netlink/Link.cpp, TestShaping). Duplication is not applied there.
 func writeShaping(path string, imp relay.Impairment) error {

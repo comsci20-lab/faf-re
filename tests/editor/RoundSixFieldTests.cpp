@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The fourth comparison with FAF Studio (field target): water-linked masks, the imported mask source, the reference
 // maps' texture sets and recipe styles.
 
@@ -12,7 +14,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   constexpr int kSide = 65;
 

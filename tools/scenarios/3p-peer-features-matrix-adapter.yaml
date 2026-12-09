@@ -4,8 +4,8 @@ description: >
   games as 3p-peer-features-matrix (shipped game, our x86, our x64, the
   announcement on for ours), each behind a shipped faf-ice-adapter.jar started
   and driven as the FAF client does. The announcement rides inside the
-  adapter's game datagrams like any game message (#243). FAF_ADAPTER_DIR holds
-  a copy of the client's faf-ice-adapter.jar; FAF_TEST_BIND: see
+  adapter's game datagrams like any game message (#243). SCFA_ADAPTER_DIR holds
+  a copy of the client's faf-ice-adapter.jar; SCFA_TEST_BIND: see
   2p-contract-bridge.yaml. Run with -advertise set to that address. Do not
   click into the game windows. On 2026-11-07 the client's own jar never
   connected one of the three links on the isolated test account, also in a
@@ -14,10 +14,10 @@ timeout: 15m
 
 mode: contract
 contract:
-  nativeDir: '%FAF_ADAPTER_DIR%'
+  nativeDir: '%SCFA_ADAPTER_DIR%'
   adapter: jar
-  jarBind: '%FAF_TEST_BIND%'
-  exeArgs: [--bind-address, '%FAF_TEST_BIND%', --game-address, '%FAF_TEST_BIND%']
+  jarBind: '%SCFA_TEST_BIND%'
+  exeArgs: [--bind-address, '%SCFA_TEST_BIND%', --game-address, '%SCFA_TEST_BIND%']
 lobby: auto
 map: faf_re_lockstep
 gameOptions:

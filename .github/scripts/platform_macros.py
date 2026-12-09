@@ -4,17 +4,17 @@
 A preprocessor test (#if, #elif, #ifdef, #ifndef, #elifdef, #elifndef) is refused when it names:
 
   1. a compiler's platform macro: _WIN32, _WIN64, __linux__, __linux, __APPLE__, __MACH__, __unix__,
-     __unix. Use FAFRE_PLATFORM_WINDOWS, FAFRE_PLATFORM_POSIX, FAFRE_PLATFORM_LINUX or
-     FAFRE_PLATFORM_MACOS: `#ifdef _WIN32` is `#if FAFRE_PLATFORM_WINDOWS`, `#ifndef _WIN32` is
-     `#if !FAFRE_PLATFORM_WINDOWS`.
+     __unix. Use SCFA_PLATFORM_WINDOWS, SCFA_PLATFORM_POSIX, SCFA_PLATFORM_LINUX or
+     SCFA_PLATFORM_MACOS: `#ifdef _WIN32` is `#if SCFA_PLATFORM_WINDOWS`, `#ifndef _WIN32` is
+     `#if !SCFA_PLATFORM_WINDOWS`.
   1a. a compiler's processor macro: _M_IX86, __i386__, _M_X64, _M_AMD64, __x86_64__, _M_ARM64,
-     __aarch64__, __arm64__. Use FAFRE_ARCH_X86, FAFRE_ARCH_X64, FAFRE_ARCH_ARM64, FAFRE_ARCH_64BIT
-     (8-byte pointers: the 64-bit layouts, the sim block list) or FAFRE_ARCH_X87; most code that
-     named _M_X64 means FAFRE_ARCH_64BIT, which ARM64 shares.
-  2. FAFRE_PLATFORM_LINUX or FAFRE_PLATFORM_MACOS with no comment on the same line. Code every POSIX
+     __aarch64__, __arm64__. Use SCFA_ARCH_X86, SCFA_ARCH_X64, SCFA_ARCH_ARM64, SCFA_ARCH_64BIT
+     (8-byte pointers: the 64-bit layouts, the sim block list) or SCFA_ARCH_X87; most code that
+     named _M_X64 means SCFA_ARCH_64BIT, which ARM64 shares.
+  2. SCFA_PLATFORM_LINUX or SCFA_PLATFORM_MACOS with no comment on the same line. Code every POSIX
      system shares (the SDL window layer, the Win32 stand-ins, sockets, pthreads) tests
-     FAFRE_PLATFORM_POSIX. Code for something only one system has says what on the line:
-     `#if FAFRE_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`.
+     SCFA_PLATFORM_POSIX. Code for something only one system has says what on the line:
+     `#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`.
 
 src/platform/PlatformDefines.h reads the compiler macros, and tests/particles/upload_host is a CMake
 project of its own without that header; both are skipped.
@@ -42,7 +42,9 @@ SKIPPED = (
 _DIRECTIVE = re.compile(r"^\s*#\s*(if|elif|ifdef|ifndef|elifdef|elifndef)\b(?P<rest>.*)$")
 _COMPILER = re.compile(r"\b(_WIN32|_WIN64|__linux__|__linux|__ANDROID__|__APPLE__|__MACH__|__unix__|__unix)\b")
 _COMPILER_ARCH = re.compile(r"\b(_M_IX86|__i386__|_M_X64|_M_AMD64|__x86_64__|_M_ARM64|__aarch64__|__arm64__)\b")
-_ONE_POSIX = re.compile(r"\bFAFRE_PLATFORM_(LINUX|MACOS|ANDROID)\b")
+_ONE_POSIX = re.compile(r"\bSCFA_PLATFORM_(LINUX|MACOS|ANDROID)\b")
+# The names before 2026-12-08, which PlatformDefines.h keeps as aliases for older branches only.
+_OLD_NAME = re.compile(r"\bFAFRE_((?:PLATFORM|ARCH)_[A-Z0-9_]+)")
 _COMMENT = re.compile(r"(//|/\*)\s*\S")
 
 
@@ -62,17 +64,21 @@ def check_line(line):
     rest = match.group("rest")
     comment = _COMMENT.search(rest)
     condition = rest[: comment.start()] if comment else rest
+    found = _OLD_NAME.search(condition)
+    if found:
+        return ("tests FAFRE_%s, the name before 2026-12-08; use SCFA_%s (src/platform/PlatformDefines.h)"
+                % (found.group(1), found.group(1)))
     found = _COMPILER.search(condition)
     if found:
-        return ("tests the compiler macro %s; use FAFRE_PLATFORM_WINDOWS / _POSIX / _LINUX / _MACOS / _ANDROID "
+        return ("tests the compiler macro %s; use SCFA_PLATFORM_WINDOWS / _POSIX / _LINUX / _MACOS / _ANDROID "
                 "(src/platform/PlatformDefines.h)" % found.group(1))
     found = _COMPILER_ARCH.search(condition)
     if found:
-        return ("tests the compiler macro %s; use FAFRE_ARCH_X86 / _X64 / _ARM64 / _64BIT / _X87 "
+        return ("tests the compiler macro %s; use SCFA_ARCH_X86 / _X64 / _ARM64 / _64BIT / _X87 "
                 "(src/platform/PlatformDefines.h)" % found.group(1))
     found = _ONE_POSIX.search(condition)
     if found and comment is None:
-        return ("tests FAFRE_PLATFORM_%s alone: code every POSIX system shares tests FAFRE_PLATFORM_POSIX; "
+        return ("tests SCFA_PLATFORM_%s alone: code every POSIX system shares tests SCFA_PLATFORM_POSIX; "
                 "for an API only %s has, name it in a comment on this line"
                 % (found.group(1), {"LINUX": "Linux", "MACOS": "macOS", "ANDROID": "Android"}[found.group(1)]))
     return None

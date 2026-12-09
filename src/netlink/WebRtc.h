@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Issue #239: layer 2, a WebRTC data channel between two of our peers. Link
@@ -25,7 +27,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   struct WebRtcOptions
   {
@@ -77,4 +79,4 @@ namespace faf::netlink
     std::atomic<bool> mOpen{false};
     std::atomic<bool> mFailed{false};
   };
-} // namespace faf::netlink
+} // namespace scfa::netlink

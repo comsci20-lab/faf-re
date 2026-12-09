@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // SC tools (src/editor/tools/EdScTools.cpp): pads under the markers with rings and clusters, applied and taken off
 // exactly, re-applied in place; the slope limit with blocked shares; the grade along a route.
 
@@ -11,18 +13,18 @@
 
 namespace
 {
-  using faf::editor::ApplyPads;
-  using faf::editor::BlockedShares;
-  using faf::editor::CollectPads;
-  using faf::editor::LimitSlopes;
-  using faf::editor::Pad;
-  using faf::editor::PadMarker;
-  using faf::editor::PadResult;
-  using faf::editor::PadSettings;
-  using faf::editor::PadSignature;
-  using faf::editor::RampProfile;
-  using faf::editor::RemovePads;
-  using faf::editor::SlopeLimitSettings;
+  using scfa::editor::ApplyPads;
+  using scfa::editor::BlockedShares;
+  using scfa::editor::CollectPads;
+  using scfa::editor::LimitSlopes;
+  using scfa::editor::Pad;
+  using scfa::editor::PadMarker;
+  using scfa::editor::PadResult;
+  using scfa::editor::PadSettings;
+  using scfa::editor::PadSignature;
+  using scfa::editor::RampProfile;
+  using scfa::editor::RemovePads;
+  using scfa::editor::SlopeLimitSettings;
 
   constexpr float kScale = 1.0f / 128.0f;
   constexpr int kSide = 129;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Debugger panel (View > Debugger, the Mission workspace): EdShell's members.
 
 #include <algorithm>
@@ -16,7 +18,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdShell::DrawDebuggerPanel()
   {
@@ -154,4 +156,4 @@ namespace faf::editor
     }
     ImGui::End();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

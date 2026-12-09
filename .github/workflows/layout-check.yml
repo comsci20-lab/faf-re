@@ -2,8 +2,8 @@ name: Layout check
 
 # Checks the engine in the form that keeps the 2007 binary's exact container layout
 # (src/legacy/containers/Layout.h, preset clang-x86-retail-layout). That is the one build where
-# `FAF_LAYOUT_ASSERT` is active (src/platform/LayoutAsserts.h), so without this job the x86 layout
-# checks could break unnoticed. It stops after the compiler's front end (FAF_SYNTAX_ONLY), where a
+# `SCFA_LAYOUT_ASSERT` is active (src/platform/LayoutAsserts.h), so without this job the x86 layout
+# checks could break unnoticed. It stops after the compiler's front end (SCFA_SYNTAX_ONLY), where a
 # static_assert fails, so it writes no objects and links nothing; no game runs. An error only code
 # generation finds shows up in the Replay check's builds instead. A pull request's code runs here
 # with a read-only token and no secrets, and only restores the caches.
@@ -44,7 +44,7 @@ jobs:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
           restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
       # Puts its Scripts folder on PATH, for the ninja pip install.
       - uses: actions/setup-python@v7
@@ -64,6 +64,6 @@ jobs:
       # A failed layout assert fails the compile; -k 0 lists every one instead of stopping at the first.
       - shell: pwsh
         run: |
-          cmake --preset clang-x86-retail-layout -DFAF_SYNTAX_ONLY=ON
+          cmake --preset clang-x86-retail-layout -DSCFA_SYNTAX_ONLY=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build --preset clang-x86-retail-layout --target faf_engine -- -k 0
+          cmake --build --preset clang-x86-retail-layout --target scfa_engine -- -k 0

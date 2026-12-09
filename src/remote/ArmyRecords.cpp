@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/ArmyRecords.h"
 
 #include "moho/sim/CSimArmyEconomyInfo.h"
@@ -5,7 +7,7 @@
 
 // Engine addition, server mode: see ArmyRecords.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -125,4 +127,4 @@ namespace faf::remote
     army.mHandicapValue = record.handicapValue;
     army.mHandicapExtra = record.handicapExtra;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

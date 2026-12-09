@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host regression: actual allocator compilation unit and Vulkan function signatures.
 // No driver, GPU, logging, or gal::Error transport is exercised.
 #include <gtest/gtest.h>

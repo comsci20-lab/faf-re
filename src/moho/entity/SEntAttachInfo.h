@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -106,20 +108,20 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SEntAttachInfo) == 0x2C, "SEntAttachInfo size must be 0x2C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SEntAttachInfo) == 0x2C, "SEntAttachInfo size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mAttachTargetWeak) == 0x00,
     "SEntAttachInfo::mAttachTargetWeak offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mParentBoneIndex) == 0x08,
     "SEntAttachInfo::mParentBoneIndex offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mChildBoneIndex) == 0x0C,
     "SEntAttachInfo::mChildBoneIndex offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SEntAttachInfo, mRelativeTransform) == 0x10,
     "SEntAttachInfo::mRelativeTransform offset must be 0x10"
   );

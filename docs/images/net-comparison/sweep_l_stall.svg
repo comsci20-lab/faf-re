@@ -1,0 +1,37 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='340' viewBox='0 0 760 340' role='img' aria-label='Time the picture stood still as conditions worsen'>
+<rect width='760' height='340' rx='8' fill='#fcfcfb'/>
+<text x='16' y='26' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='15' font-weight='600' fill='#0b0b0b'>Time the picture stood still as conditions worsen</text>
+<text x='16' y='45' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='12' fill='#52514e'>round trip 100 ms, every home connection, 3 minutes each, jitter 5 ms</text>
+<line x1='64' x2='736' y1='288.0' y2='288.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='292.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0</text>
+<line x1='64' x2='736' y1='237.5' y2='237.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='241.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>500</text>
+<line x1='64' x2='736' y1='187.0' y2='187.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='191.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,000</text>
+<line x1='64' x2='736' y1='136.5' y2='136.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='140.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,500</text>
+<line x1='64' x2='736' y1='86.0' y2='86.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='90.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>2,000</text>
+<text x='14' y='187.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle' transform='rotate(-90 14 187.0)'>ms per minute</text>
+<text x='400.0' y='330' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>loss each way on each home connection (%)</text>
+<line x1='64' x2='736' y1='288' y2='288' stroke='#b9b8b2' stroke-width='1'/>
+<text x='82.7' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>2.5</text>
+<text x='176.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>5</text>
+<text x='269.3' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>7.5</text>
+<text x='362.7' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>10</text>
+<text x='456.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>12.5</text>
+<text x='549.3' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>15</text>
+<text x='642.7' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>17.5</text>
+<text x='736.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>20</text>
+<line x1='64' x2='736' y1='281.9' y2='281.9' stroke='#52514e' stroke-width='1.5' stroke-dasharray='6 4'/>
+<text x='732' y='276.9' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0.1 % of play</text>
+<path d='M64.0,142.2 L176.0,240.0 L288.0,241.2 L437.3,187.9 L586.7,213.6 L736.0,227.0' fill='none' stroke='#2a78d6' stroke-width='2' stroke-linejoin='round'><title>Client-server: real views</title></path>
+<path d='M64.0,286.9 L176.0,287.4 L288.0,287.5 L437.3,284.7 L586.7,283.1 L736.0,282.3' fill='none' stroke='#9cc3ee' stroke-width='2' stroke-linejoin='round' stroke-dasharray='5 3'><title>Client-server: made-up beats too</title></path>
+<path d='M64.0,288.0 L176.0,288.0 L288.0,288.0 L437.3,288.0 L586.7,280.5 L736.0,245.7' fill='none' stroke='#eb6834' stroke-width='2' stroke-linejoin='round'><title>Native ICE</title></path>
+<line x1='64' x2='80' y1='66' y2='66' stroke='#2a78d6' stroke-width='3'/>
+<text x='85' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server: real views</text>
+<line x1='268.0' x2='284.0' y1='66' y2='66' stroke='#9cc3ee' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='289.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server: made-up beats too</text>
+<line x1='518.2' x2='534.2' y1='66' y2='66' stroke='#eb6834' stroke-width='3'/>
+<text x='539.2' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Native ICE</text>
+</svg>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate data/fa-lua: our changes to FAF's UI Lua that FAF hasn't taken yet.
 
-The engine ships them as faf-re-lua.nx2 next to the executable (src/moho/misc/FafLuaOverrides.cpp).
+The engine ships them as scfa-lua.nx2 next to the executable (src/moho/misc/ScfaLuaOverrides.cpp).
 Each file in it replaces one FAF file, and only when the FAF file a player has mounted is byte for
 byte the one the replacement was made from: manifest.txt pairs every replacement with the SHA-256
 of that FAF file. A FAF release that changes the file, or takes our change, makes the replacement

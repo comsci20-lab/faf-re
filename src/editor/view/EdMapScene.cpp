@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/view/EdMapScene.h"
 
 #include "editor/tools/EdSymmetrize.h"
@@ -78,7 +80,7 @@ namespace moho
   extern bool ren_TerrainSurface; // the height field's surface drawn (WRenViewport.cpp)
 } // namespace moho
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The renderer's editor hook (IEdRenderHook, called at the end of WRenViewport::RenderUI): the brush rings. */
   class EdMapScene::RingHook final : public moho::IEdRenderHook
@@ -3348,7 +3350,7 @@ namespace faf::editor
     const EdDocument::MaskGrid& masks = mDocument.Masks();
     mCoverageValid = !masks.texels.empty();
     if (mCoverageValid) {
-      faf::editor::MaskCoverage(masks.texels.data(), masks.texels.size(), mCoverage, RemappedStrata(TerrainShader()));
+      scfa::editor::MaskCoverage(masks.texels.data(), masks.texels.size(), mCoverage, RemappedStrata(TerrainShader()));
     }
   }
 
@@ -16593,4 +16595,4 @@ namespace faf::editor
       return false;
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

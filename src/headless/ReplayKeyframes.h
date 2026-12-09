@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <chrono>
@@ -17,7 +19,7 @@ namespace moho
   class Sim;
 } // namespace moho
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayKeyframes
   {
@@ -98,4 +100,4 @@ namespace faf::headless
     double mTotalSave = 0.0;
     double mTotalPack = 0.0;
   };
-} // namespace faf::headless
+} // namespace scfa::headless

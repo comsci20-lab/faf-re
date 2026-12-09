@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "lua/LuaGcEventLog.h"
+#include "platform/EnvNames.h"
 
 #include <Windows.h>
 
@@ -55,7 +58,7 @@ bool lua::GcEventLogEnabled() noexcept
 {
   static const bool enabled = [] {
     char value[4] = {};
-    const DWORD written = ::GetEnvironmentVariableA("FAF_LUAGC_LOG", value, static_cast<DWORD>(sizeof(value)));
+    const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("LUAGC_LOG"), value, static_cast<DWORD>(sizeof(value)));
     return written == 1u && value[0] == '1';
   }();
   return enabled;
@@ -139,7 +142,8 @@ namespace
   {
     static const bool enabled = [] {
       char value[4] = {};
-      const DWORD written = ::GetEnvironmentVariableA("FAF_LUAGC_TIMING", value, static_cast<DWORD>(sizeof(value)));
+      const DWORD written =
+        ::GetEnvironmentVariableA(SCFA_ENV("LUAGC_TIMING"), value, static_cast<DWORD>(sizeof(value)));
       return written == 1u && value[0] == '1';
     }();
     return enabled;

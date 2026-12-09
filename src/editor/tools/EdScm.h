@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -6,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A Wavefront OBJ model as read: positions, texture coordinates, normals and triangles of their corners. */
   struct ObjMesh
@@ -71,4 +73,4 @@ namespace faf::editor
     float scale,
     const std::string& info
   );
-} // namespace faf::editor
+} // namespace scfa::editor

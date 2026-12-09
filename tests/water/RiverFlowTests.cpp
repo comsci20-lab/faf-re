@@ -1,11 +1,14 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the render side of rivers (src/moho/terrain/water/RiverFlow.h, docs/projects/RIVERS.md stages S3 and
 // S4): the speed of a river from the height gradient and the depth, the white water, the flow of a block from the
 // levels around it, the packing of the flow texture's texels, the two phases of the scrolled normals (nothing pops),
 // the corners of a river block's mesh, and the source patch of water2.fx (it must refuse text it does not recognise and
-// leave it untouched; with FAF_STOCK_FX_DIR naming a folder with FAF's stock water2.fx it must patch it completely,
+// leave it untouched; with SCFA_STOCK_FX_DIR naming a folder with FAF's stock water2.fx it must patch it completely,
 // once, and also the text the wave simulation patch makes of it). Pure C++, no engine objects.
 
 #include <vector>
+#include "platform/EnvNames.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -325,39 +328,39 @@ namespace
     CHECK(Count(text, "inPos.y = WaterElevation;") == 0 || simulated);
     // the layers, the foam and the flow read are in, once
     for (int layer = 0; layer < 4; ++layer) {
-      const std::string name = "float4 FafRiverLayer" + std::to_string(layer) + "(";
+      const std::string name = "float4 ScfaRiverLayer" + std::to_string(layer) + "(";
       CHECK(Count(text, name) == 1);
-      CHECK(Count(text, "W" + std::to_string(layer) + " = FafRiverLayer" + std::to_string(layer) + "(W") == 1);
+      CHECK(Count(text, "W" + std::to_string(layer) + " = ScfaRiverLayer" + std::to_string(layer) + "(W") == 1);
     }
-    CHECK(Count(text, "float4 FafRiverFlow(float2 uv)") == 1);
-    CHECK(Count(text, "float FafRiverWhite(float4 fl, float2 xz)") == 1);
-    CHECK(Count(text, "float fafRiverWhite = FafRiverWhite(fafFlow, fafRiverXZ);") == 1);
+    CHECK(Count(text, "float4 ScfaRiverFlow(float2 uv)") == 1);
+    CHECK(Count(text, "float ScfaRiverWhite(float4 fl, float2 xz)") == 1);
+    CHECK(Count(text, "float scfaRiverWhite = ScfaRiverWhite(scfaFlow, scfaRiverXZ);") == 1);
     CHECK(Count(text, "float4 waterRiverParams;") == 1);
     CHECK(Count(text, "texture waterFlow;") == 1);
     // the river code of the pixel shader is behind a branch on a constant
     CHECK(Count(text, "if (waterRiverParams.w > 0.5)") >= 2);
     // the foam pattern the white water calls exists exactly once (the simulation patch's, or the one this patch adds)
-    CHECK(Count(text, "float FafFoamAmount(") == 1);
-    CHECK(Count(text, "float FafNoiseCorner(") == 1);
-    CHECK(Count(text, "float FafGradNoise(") == 1);
+    CHECK(Count(text, "float ScfaFoamAmount(") == 1);
+    CHECK(Count(text, "float ScfaNoiseCorner(") == 1);
+    CHECK(Count(text, "float ScfaGradNoise(") == 1);
     // order: the variables before the vertex shaders, the functions before the pixel shader that calls them, and after
     // the pattern and the samplers they read
     const std::size_t declared = text.find("float4 waterRiverParams;");
     const std::size_t lowVertex = text.find("LOWFIDELITY_VERTEX LowFidelityVS(");
     const std::size_t pixel = text.find("float4 HighFidelityPS(");
-    const std::size_t layer0 = text.find("float4 FafRiverLayer0(");
-    const std::size_t pattern = text.find("float FafFoamAmount(");
+    const std::size_t layer0 = text.find("float4 ScfaRiverLayer0(");
+    const std::size_t pattern = text.find("float ScfaFoamAmount(");
     CHECK(
       declared < lowVertex && lowVertex < pixel && layer0 < pixel &&
-      pattern < text.find("float FafRiverWhite(float4 fl")
+      pattern < text.find("float ScfaRiverWhite(float4 fl")
     );
     CHECK(text.find("sampler NormalSampler0") < layer0 && text.find("normalRepeatRate") < layer0);
     // the river block comes after the four reads and before the sum that uses them
-    CHECK(text.find("float4 W3 = tex2D") < text.find("float4 fafFlow = FafRiverFlow(inV.mTexUV);"));
-    CHECK(text.find("W3 = FafRiverLayer3(") < text.find("float4 sum = W0 + W1 + W2 + W3;"));
+    CHECK(text.find("float4 W3 = tex2D") < text.find("float4 scfaFlow = ScfaRiverFlow(inV.mTexUV);"));
+    CHECK(text.find("W3 = ScfaRiverLayer3(") < text.find("float4 sum = W0 + W1 + W2 + W3;"));
     // the white water is mixed in after the wave crests, before the result is written
-    CHECK(text.find("water = lerp(water, waveCrestColor,") < text.find("float fafRiverWhite = "));
-    CHECK(text.find("float fafRiverWhite = ") < text.find("returnPixels.rgb = water;"));
+    CHECK(text.find("water = lerp(water, waveCrestColor,") < text.find("float scfaRiverWhite = "));
+    CHECK(text.find("float scfaRiverWhite = ") < text.find("returnPixels.rgb = water;"));
     // everything after the pixel shader's end (the techniques) is untouched
     const std::size_t tail = base.rfind("technique Water_HighFidelity");
     CHECK(tail != std::string::npos && text.substr(text.size() - (base.size() - tail)) == base.substr(tail));
@@ -378,14 +381,14 @@ namespace
     text.replace(
       text.find(line),
       line.size(),
-      "if (waterGridParams.x > 0.5)\n\t{\n\t\tinPos.xyz = FafWaterGridPosition(inTexUV, "
+      "if (waterGridParams.x > 0.5)\n\t{\n\t\tinPos.xyz = ScfaWaterGridPosition(inTexUV, "
       "WaterElevation);\n\t}\n\telse\n\t{\n\t\t" +
         line + "\n\t}"
     );
     text.insert(
       text.find("VS_OUTPUT WaterVS("),
-      "float FafNoiseCorner(float2 i) { return 0.0; }\nfloat FafGradNoise(float2 p) { return 0.0; }\n"
-      "float FafFoamAmount(float foam, float2 xz, float sumA) { return 0.0; }\n"
+      "float ScfaNoiseCorner(float2 i) { return 0.0; }\nfloat ScfaGradNoise(float2 p) { return 0.0; }\n"
+      "float ScfaFoamAmount(float foam, float2 xz, float sumA) { return 0.0; }\n"
     );
     return text;
   }
@@ -465,9 +468,9 @@ TEST(
   StockEffect
 )
 {
-  const char* const directory = std::getenv("FAF_STOCK_FX_DIR");
+  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
   if (directory == nullptr || *directory == '\0') {
-    GTEST_SKIP() << "FAF_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
+    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
   }
   TestStockEffect(directory);
 }
@@ -479,16 +482,16 @@ TEST(
   DetailedWaterFlows
 )
 {
-  std::ifstream in(FAFRE_WATER_HD_FX, std::ios::binary);
-  ASSERT_TRUE(in) << FAFRE_WATER_HD_FX;
+  std::ifstream in(SCFA_WATER_HD_FX, std::ios::binary);
+  ASSERT_TRUE(in) << SCFA_WATER_HD_FX;
   const std::string original((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   std::string text = original;
   const RiverPatchResult result = PatchWaterDetailRivers(text);
   ASSERT_TRUE(result.patched) << result.error;
-  EXPECT_TRUE(text.contains("FafRiverFlow(inV.mTexUV)"));
-  EXPECT_TRUE(text.contains("W3 = FafRiverLayer3(W3, worldPos.xz,"));
-  EXPECT_TRUE(text.contains("* (1.0 - fafFlow.z)"));
-  EXPECT_TRUE(text.contains("FafRiverWhite(fafFlow, worldPos.xz)"));
+  EXPECT_TRUE(text.contains("ScfaRiverFlow(inV.mTexUV)"));
+  EXPECT_TRUE(text.contains("W3 = ScfaRiverLayer3(W3, worldPos.xz,"));
+  EXPECT_TRUE(text.contains("* (1.0 - scfaFlow.z)"));
+  EXPECT_TRUE(text.contains("ScfaRiverWhite(scfaFlow, worldPos.xz)"));
   EXPECT_EQ(std::ranges::count(text, '{') - std::ranges::count(text, '}'), 0);
   std::string again = text;
   EXPECT_FALSE(PatchWaterDetailRivers(again).patched);

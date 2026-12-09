@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg/gal/backends/d3d11/EffectSourceD3D11.h: the override layer every effect passes through before
 // the Direct3D 11, 12 and Vulkan backends see it. Inputs are written as the effect preprocessor
 // leaves the game's effects with d3d10states.compat (technique -> technique10, ps_2_0 -> ps_4_0);
@@ -240,9 +242,9 @@ TEST(
   const TranslatedEffectSource translated = TranslateEffectSource(kMixed, false, {});
   EXPECT_FALSE(Contains(translated.source, "sampler1D"));
   EXPECT_TRUE(Contains(translated.source, "sampler2D RampSampler"));
-  EXPECT_TRUE(Contains(translated.source, "faf_tex1D( RampSampler, u )"));
+  EXPECT_TRUE(Contains(translated.source, "scfa_tex1D( RampSampler, u )"));
   EXPECT_TRUE(
-    Contains(translated.source, "float4 faf_tex1D(sampler2D s, float u) { return tex2D(s, float2(u, 0.5)); }")
+    Contains(translated.source, "float4 scfa_tex1D(sampler2D s, float u) { return tex2D(s, float2(u, 0.5)); }")
   );
   EXPECT_TRUE(HasNote(translated, "1D samplers read as 2D: 1 sampler(s), 1 read(s)"));
 }
@@ -272,14 +274,14 @@ TEST(
 )
 {
   const TranslatedEffectSource translated = TranslateEffectSource(kMixed, false, {}, true);
-  EXPECT_TRUE(Contains(translated.source, "faf_sqrt("));
-  EXPECT_TRUE(Contains(translated.source, "#define sqrt(x) faf_sqrt(x)"));
+  EXPECT_TRUE(Contains(translated.source, "scfa_sqrt("));
+  EXPECT_TRUE(Contains(translated.source, "#define sqrt(x) scfa_sqrt(x)"));
   EXPECT_FALSE(Contains(translated.source, "#define sqrt(x) sqrt(abs(x))"));
-  EXPECT_LT(translated.source.find("faf_sqrt("), translated.source.find("#define sqrt(x) faf_sqrt(x)"));
+  EXPECT_LT(translated.source.find("scfa_sqrt("), translated.source.find("#define sqrt(x) scfa_sqrt(x)"));
 
   // without the flag the translator is unchanged
   const TranslatedEffectSource plain = TranslateEffectSource(kMixed, false, {});
-  EXPECT_FALSE(Contains(plain.source, "faf_sqrt("));
+  EXPECT_FALSE(Contains(plain.source, "scfa_sqrt("));
 }
 
 TEST(
@@ -288,14 +290,14 @@ TEST(
 )
 {
   const TranslatedEffectSource translated = TranslateEffectSource(kMixed, false, {});
-  EXPECT_TRUE(Contains(translated.source, "struct faf_Cirrus"));
-  EXPECT_TRUE(Contains(translated.source, "faf_Cirrus CirrusVS("));
+  EXPECT_TRUE(Contains(translated.source, "struct scfa_Cirrus"));
+  EXPECT_TRUE(Contains(translated.source, "scfa_Cirrus CirrusVS("));
   EXPECT_TRUE(Contains(translated.source, "technique10 Cirrus"));
   EXPECT_TRUE(HasNote(translated, "struct Cirrus renamed: a technique has the same name"));
 
   const EffectDescription description = ParseEffect(translated.source);
   EXPECT_NE(description.FindTechnique("Cirrus"), nullptr);
-  EXPECT_NE(description.FindStruct("faf_Cirrus"), nullptr);
+  EXPECT_NE(description.FindStruct("scfa_Cirrus"), nullptr);
   EXPECT_EQ(description.FindStruct("Cirrus"), nullptr);
 }
 
@@ -329,10 +331,10 @@ technique10 Other { pass P0 { PixelShader = compile ps_4_0 OtherPS(); } }
   const TranslatedEffectSource translated = TranslateEffectSource(source, false, {});
   EXPECT_TRUE(Contains(translated.source, "float2 waterLerp = 0.3;"));
   EXPECT_TRUE(
-    Contains(translated.source, "float faf_local_waterLerp = clamp( waterDepth, waterLerp.x, waterLerp.y );")
+    Contains(translated.source, "float scfa_local_waterLerp = clamp( waterDepth, waterLerp.x, waterLerp.y );")
   );
-  EXPECT_TRUE(Contains(translated.source, "flow.waterLerp = faf_local_waterLerp;"));
-  EXPECT_TRUE(Contains(translated.source, "lerp( colour.xyz, float3( 0, 0, 0 ), faf_local_waterLerp )"));
+  EXPECT_TRUE(Contains(translated.source, "flow.waterLerp = scfa_local_waterLerp;"));
+  EXPECT_TRUE(Contains(translated.source, "lerp( colour.xyz, float3( 0, 0, 0 ), scfa_local_waterLerp )"));
   EXPECT_TRUE(Contains(translated.source, "return colour * flow.waterLerp;"));
   EXPECT_TRUE(Contains(translated.source, "struct Flow { float waterLerp; };"));
   EXPECT_TRUE(Contains(translated.source, "float other = waterLerp.x;"));
@@ -360,7 +362,7 @@ technique10 Water { pass P0 { PixelShader = compile ps_4_0 WaterPS(); } }
 )fx";
   const TranslatedEffectSource translated = TranslateEffectSource(source, false, {});
   EXPECT_TRUE(Contains(translated.source, "float2 waterLerp = float2( waterDepth, 1 );"));
-  EXPECT_FALSE(Contains(translated.source, "faf_local_"));
+  EXPECT_FALSE(Contains(translated.source, "scfa_local_"));
 }
 
 TEST(
@@ -370,7 +372,8 @@ TEST(
 {
   const TranslatedEffectSource translated = TranslateEffectSource(kMixed, false, {});
   EXPECT_TRUE(Contains(
-    translated.source, "float4 faf_ps_0( VOut faf_in ) : COLOR0\n{\n    return LinkPS( faf_in.col, faf_in.uv );\n}\n"
+    translated.source,
+    "float4 scfa_ps_0( VOut scfa_in ) : COLOR0\n{\n    return LinkPS( scfa_in.col, scfa_in.uv );\n}\n"
   ));
   EXPECT_TRUE(HasNote(translated, "pixel shader inputs re-linked through 1 wrapper(s)"));
 
@@ -378,10 +381,10 @@ TEST(
   const Technique* const link = description.FindTechnique("Link");
   ASSERT_NE(link, nullptr);
   ASSERT_EQ(link->passes.size(), 3U);
-  EXPECT_EQ(link->passes[0].pixelShader.function, "faf_ps_0");
+  EXPECT_EQ(link->passes[0].pixelShader.function, "scfa_ps_0");
   EXPECT_EQ(link->passes[1].pixelShader.function, "PrefixPS")
     << "inputs that are a prefix of the outputs need no wrapper";
-  EXPECT_EQ(link->passes[2].pixelShader.function, "faf_ps_0") << "one wrapper per (pixel shader, vertex output)";
+  EXPECT_EQ(link->passes[2].pixelShader.function, "scfa_ps_0") << "one wrapper per (pixel shader, vertex output)";
 }
 
 TEST(
@@ -440,11 +443,11 @@ TEST(
   // The emulation already cancels the viewport's shift; moving it back again would put
   // every emulated pass half a pixel up and left.
   EXPECT_FALSE(HasNote(translated, "FixedFuncVS moved back by the viewport's D3D9 pixel-centre shift"));
-  EXPECT_FALSE(Contains(translated.source, "faf_D3D10CentredFixedFuncVS"));
+  EXPECT_FALSE(Contains(translated.source, "scfa_D3D10CentredFixedFuncVS"));
   const EffectDescription description = ParseEffect(translated.source);
   EXPECT_EQ(description.FindTechnique("Bloom"), nullptr);
   EXPECT_NE(description.FindTechnique("Overlay"), nullptr);
-  const Parameter* const viewport = description.FindParameter("faf_ViewportSize");
+  const Parameter* const viewport = description.FindParameter("scfa_ViewportSize");
   ASSERT_NE(viewport, nullptr) << "the emulation reads the viewport the backend writes";
   EXPECT_EQ(viewport->columns, 4U);
 }
@@ -487,20 +490,20 @@ technique10 TBlurHorizontal { pass P0 { VertexShader = compile vs_4_0 FixedFuncB
   EXPECT_TRUE(HasNote(translated, "FixedFuncVS moved back by the viewport's D3D9 pixel-centre shift"));
   EXPECT_TRUE(HasNote(translated, "FixedFuncBloomVS moved back by the viewport's D3D9 pixel-centre shift"));
   EXPECT_FALSE(HasNote(translated, "D3D9 fixed-function FixedFuncVS emulated for pre-transformed vertices"));
-  EXPECT_TRUE(Contains(translated.source, "VS_OUT faf_out = faf_D3D10CentredFixedFuncVS(In);"));
-  EXPECT_TRUE(Contains(translated.source, "VS_OUT faf_out = faf_D3D10CentredFixedFuncBloomVS(In);"));
-  EXPECT_TRUE(
-    Contains(translated.source, "faf_out.Pos.xy += float2(-2.0, 2.0) * frac(faf_ViewportSize.xy) * faf_ViewportSize.zw")
-  );
-  const std::size_t declaration = translated.source.find("float4 faf_ViewportSize;");
+  EXPECT_TRUE(Contains(translated.source, "VS_OUT scfa_out = scfa_D3D10CentredFixedFuncVS(In);"));
+  EXPECT_TRUE(Contains(translated.source, "VS_OUT scfa_out = scfa_D3D10CentredFixedFuncBloomVS(In);"));
+  EXPECT_TRUE(Contains(
+    translated.source, "scfa_out.Pos.xy += float2(-2.0, 2.0) * frac(scfa_ViewportSize.xy) * scfa_ViewportSize.zw"
+  ));
+  const std::size_t declaration = translated.source.find("float4 scfa_ViewportSize;");
   ASSERT_NE(declaration, std::string::npos);
-  EXPECT_EQ(translated.source.find("float4 faf_ViewportSize;", declaration + 1U), std::string::npos)
+  EXPECT_EQ(translated.source.find("float4 scfa_ViewportSize;", declaration + 1U), std::string::npos)
     << "declared once for both functions";
 
   const EffectDescription description = ParseEffect(translated.source);
   EXPECT_EQ(OnlyPass(description, "TFrameAdd").vertexShader.function, "FixedFuncVS");
   EXPECT_EQ(OnlyPass(description, "TBlurHorizontal").vertexShader.function, "FixedFuncBloomVS");
-  const Parameter* const viewport = description.FindParameter("faf_ViewportSize");
+  const Parameter* const viewport = description.FindParameter("scfa_ViewportSize");
   ASSERT_NE(viewport, nullptr) << "the wrappers read the viewport the backend writes";
   EXPECT_EQ(viewport->columns, 4U);
 
@@ -509,8 +512,8 @@ technique10 TBlurHorizontal { pass P0 { VertexShader = compile vs_4_0 FixedFuncB
   for (const bool scan : {true, false}) {
     gpg::gal::d3d11::gEffectFastScan = scan;
     const TranslatedEffectSource modern = TranslateEffectSource(preprocessed, true, {});
-    EXPECT_TRUE(Contains(modern.source, "VS_OUT faf_out = faf_D3D10CentredFixedFuncVS(In);")) << scan;
-    EXPECT_TRUE(Contains(modern.source, "VS_OUT faf_out = faf_D3D10CentredFixedFuncBloomVS(In);")) << scan;
+    EXPECT_TRUE(Contains(modern.source, "VS_OUT scfa_out = scfa_D3D10CentredFixedFuncVS(In);")) << scan;
+    EXPECT_TRUE(Contains(modern.source, "VS_OUT scfa_out = scfa_D3D10CentredFixedFuncBloomVS(In);")) << scan;
     EXPECT_FALSE(HasNote(modern, "D3D9 fixed-function FixedFuncVS emulated for pre-transformed vertices")) << scan;
   }
   gpg::gal::d3d11::gEffectFastScan = fast;
@@ -548,11 +551,11 @@ technique Water
   const TranslatedEffectSource translated = TranslateEffectSource(preprocessed, false, original);
   EXPECT_TRUE(Contains(
     translated.source,
-    "float4 faf_alphatest_0( float4 c : TEXCOORD0 ) : COLOR0\n{\n"
-    "    float4 faf_result = WaterPS( c );\n"
-    "    uint faf_alpha = (uint)round(saturate(faf_result.a) * 255.0);\n"
-    "    if (!(faf_alpha != 0u))\n        discard;\n"
-    "    return faf_result;\n}\n"
+    "float4 scfa_alphatest_0( float4 c : TEXCOORD0 ) : COLOR0\n{\n"
+    "    float4 scfa_result = WaterPS( c );\n"
+    "    uint scfa_alpha = (uint)round(saturate(scfa_result.a) * 255.0);\n"
+    "    if (!(scfa_alpha != 0u))\n        discard;\n"
+    "    return scfa_result;\n}\n"
   ));
   EXPECT_TRUE(HasNote(translated, "D3D9 alpha test applied in the pixel shader of 1 pass(es)"));
   EXPECT_FALSE(Contains(translated.source, "if ( inputAlpha < 0.5 ) discard;")) << "the compat stand-in is emptied";
@@ -561,7 +564,7 @@ technique Water
   const Technique* const water = description.FindTechnique("Water");
   ASSERT_NE(water, nullptr);
   ASSERT_EQ(water->passes.size(), 2U);
-  EXPECT_EQ(water->passes[0].pixelShader.function, "faf_alphatest_0");
+  EXPECT_EQ(water->passes[0].pixelShader.function, "scfa_alphatest_0");
   EXPECT_EQ(water->passes[1].pixelShader.function, "WaterPS");
 }
 
@@ -582,7 +585,7 @@ TEST(
   FastScanAndRegexScanAgree
 )
 {
-  // ren_EffectFastScan replaced std::regex scans; FAF_FX_SCAN_VERIFY compares the two at run time.
+  // ren_EffectFastScan replaced std::regex scans; SCFA_FX_SCAN_VERIFY compares the two at run time.
   const bool fast = gpg::gal::d3d11::gEffectFastScan;
   const char* const original = "technique Link { pass P0 { AlphaTestEnable = true; AlphaFunc = Less; AlphaRef = 3; } }";
   for (const char* const source : {kCast, kMixed}) {
@@ -597,8 +600,8 @@ TEST(
 
   // With the alpha test, Link's first pass goes through both wrappers.
   const TranslatedEffectSource tested = TranslateEffectSource(kMixed, false, original);
-  EXPECT_TRUE(Contains(tested.source, "if (!(faf_alpha < 3u))"));
-  EXPECT_TRUE(Contains(tested.source, "return faf_alphatest_0( faf_in.col, faf_in.uv );"));
+  EXPECT_TRUE(Contains(tested.source, "if (!(scfa_alpha < 3u))"));
+  EXPECT_TRUE(Contains(tested.source, "return scfa_alphatest_0( scfa_in.col, scfa_in.uv );"));
 }
 
 TEST(

@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
+#include <utility>
 #include "moho/sim/CCommandLuaFunctionRegistrations.h"
 
 #include <algorithm>
@@ -50,7 +53,7 @@
 #include "moho/misc/StatItem.h"
 #include "moho/misc/WeakObject.h"
 #include "moho/sim/COGrid.h"
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "moho/collision/CColPrimitiveBox3f.h"
 #include "Wm3Box3.h"
 
@@ -295,7 +298,7 @@ namespace
         continue;
       }
 
-      if ((unit->GetAttributes().commandCapsMask & requiredCaps) == 0u) {
+      if ((std::as_const(*unit).GetAttributes().commandCapsMask & requiredCaps) == 0u) {
         continue;
       }
 
@@ -337,7 +340,7 @@ namespace
         continue;
       }
 
-      if ((unit->GetAttributes().commandCapsMask & requestedMask) == 0u) {
+      if ((std::as_const(*unit).GetAttributes().commandCapsMask & requestedMask) == 0u) {
         continue;
       }
 

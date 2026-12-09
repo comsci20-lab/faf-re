@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -150,29 +152,29 @@ namespace moho
     std::uint8_t mPad6D[0x03];                         // +0x6D
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CD3DDynamicTextureSheet::TextureHandle) == 0x08,
     "CD3DDynamicTextureSheet::TextureHandle size must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDynamicTextureSheet, mLink) == 0x04,
     "CD3DDynamicTextureSheet::mLink offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDynamicTextureSheet, mDevice) == 0x0C,
     "CD3DDynamicTextureSheet::mDevice offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDynamicTextureSheet, mTexture) == 0x10,
     "CD3DDynamicTextureSheet::mTexture offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDynamicTextureSheet, mContext) == 0x18,
     "CD3DDynamicTextureSheet::mContext offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDynamicTextureSheet, mArchiveTextureMode) == 0x6C,
     "CD3DDynamicTextureSheet::mArchiveTextureMode offset must be 0x6C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CD3DDynamicTextureSheet) == 0x70, "CD3DDynamicTextureSheet size must be 0x70");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DDynamicTextureSheet) == 0x70, "CD3DDynamicTextureSheet size must be 0x70");
 } // namespace moho

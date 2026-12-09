@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstring>
@@ -5,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A planet (a sky decal) as the `.scmap` keeps it: SkyDome's 0x28-byte upload record, ten floats. */
   struct SkyboxPlanet
@@ -72,4 +74,4 @@ namespace faf::editor
    */
   float RescaleSkybox(SkyboxState& sky, float mapWidth, float mapDepth);
   [[nodiscard]] std::expected<void, std::string> SkyboxFromScmskybox(const std::string& text, SkyboxState& sky);
-} // namespace faf::editor
+} // namespace scfa::editor

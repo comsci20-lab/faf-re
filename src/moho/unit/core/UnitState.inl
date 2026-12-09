@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Unit.cpp, included there: busy, navigator and guard state.
 
 /**
@@ -127,7 +129,7 @@ Unit* Unit::FindPlatform()
   if (UnitMotion != nullptr && mUnitVarDat.mFuelRatio < 0.0f) {
     return nullptr;
   }
-  if ((GetAttributes().commandCapsMask & 0x400000u) == 0u) {
+  if ((std::as_const(*this).GetAttributes().commandCapsMask & 0x400000u) == 0u) {
     return nullptr;
   }
 
@@ -504,6 +506,9 @@ void Unit::SetGuardedUnit(
   Unit* const newGuardedUnit = GuardedUnitRef.GetObjectPtr();
   if (newGuardedUnit != nullptr) {
     (void)newGuardedUnit->GuardedByList.Add(this); // 0x0057DDD0
+#if SCFA_ARCH_64BIT
+    newGuardedUnit->mGuardedByHint = 1u; // sim_HotHints
+#endif
     ClearGuardFormation(newGuardedUnit);
   }
 

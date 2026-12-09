@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A row of the History panel: a step (or the map as opened), where it sits, and whether it is done now. */
   struct EdHistoryRow
@@ -23,4 +25,4 @@ namespace faf::editor
 
   /** How to reach `target` from `current`: negative, that many Undos; positive, that many Redos. */
   [[nodiscard]] int StepsTo(int current, int target);
-} // namespace faf::editor
+} // namespace scfa::editor

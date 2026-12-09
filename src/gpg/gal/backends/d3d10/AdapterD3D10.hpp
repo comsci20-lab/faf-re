@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -17,9 +19,9 @@ namespace gpg::gal
     fa::vector<DXGI_MODE_DESC> modes_{}; // +0x64
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(AdapterModeD3D10, format_) == 0x00, "AdapterModeD3D10::format_ offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(AdapterModeD3D10, output_) == 0x04, "AdapterModeD3D10::output_ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(AdapterModeD3D10, format_) == 0x00, "AdapterModeD3D10::format_ offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(AdapterModeD3D10, output_) == 0x04, "AdapterModeD3D10::output_ offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(AdapterModeD3D10, outputDesc_) == 0x08,
     "AdapterModeD3D10::outputDesc_ offset must be 0x08"
   );
@@ -37,8 +39,8 @@ namespace gpg::gal
    * 0x008F7EA1 is read from `esp+0xAC` — i.e. `first_` sits at entry+0x68,
    * so the vector object itself begins one word earlier.
    */
-  FAF_LAYOUT_ASSERT(offsetof(AdapterModeD3D10, modes_) == 0x64, "AdapterModeD3D10::modes_ offset must be 0x64");
-  FAF_LAYOUT_ASSERT(sizeof(AdapterModeD3D10) == 0x74, "AdapterModeD3D10 size must be 0x74");
+  SCFA_LAYOUT_ASSERT(offsetof(AdapterModeD3D10, modes_) == 0x64, "AdapterModeD3D10::modes_ offset must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(AdapterModeD3D10) == 0x74, "AdapterModeD3D10 size must be 0x74");
 
   /**
    * VFTABLE: 0x00D42FF8
@@ -100,8 +102,8 @@ namespace gpg::gal
     fa::vector<AdapterModeD3D10> modes_{}; // +0x12C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(AdapterD3D10, dxgiAdapter_) == 0x04, "AdapterD3D10::dxgiAdapter_ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(AdapterD3D10, description_) == 0x08, "AdapterD3D10::description_ offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(AdapterD3D10, modes_) == 0x12C, "AdapterD3D10::modes_ offset must be 0x12C");
-  FAF_LAYOUT_ASSERT(sizeof(AdapterD3D10) == 0x13C, "AdapterD3D10 size must be 0x13C");
+  SCFA_LAYOUT_ASSERT(offsetof(AdapterD3D10, dxgiAdapter_) == 0x04, "AdapterD3D10::dxgiAdapter_ offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(AdapterD3D10, description_) == 0x08, "AdapterD3D10::description_ offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(AdapterD3D10, modes_) == 0x12C, "AdapterD3D10::modes_ offset must be 0x12C");
+  SCFA_LAYOUT_ASSERT(sizeof(AdapterD3D10) == 0x13C, "AdapterD3D10 size must be 0x13C");
 } // namespace gpg::gal

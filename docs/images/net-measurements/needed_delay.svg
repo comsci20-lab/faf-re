@@ -1,0 +1,60 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='378' viewBox='0 0 760 378' role='img' aria-label='Delay after a click with the game frozen under 0.1 % of play'>
+<rect width='760' height='378' rx='8' fill='#fcfcfb'/>
+<text x='16' y='26' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='15' font-weight='600' fill='#0b0b0b'>Delay after a click with the game frozen under 0.1 % of play</text>
+<text x='16' y='45' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='12' fill='#52514e'>lockstep: the shortest order delay that keeps it, + 50; client-server: its median at its defaults; no bar: never under 0.1 % up to 1,500 ms</text>
+<line x1='64' x2='736' y1='326.0' y2='326.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='330.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0</text>
+<line x1='64' x2='736' y1='270.5' y2='270.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='274.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>500</text>
+<line x1='64' x2='736' y1='215.0' y2='215.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='219.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,000</text>
+<line x1='64' x2='736' y1='159.5' y2='159.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='163.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,500</text>
+<line x1='64' x2='736' y1='104.0' y2='104.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='108.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>2,000</text>
+<text x='14' y='215.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle' transform='rotate(-90 14 215.0)'>ms, median</text>
+<line x1='64' x2='736' y1='326' y2='326' stroke='#b9b8b2' stroke-width='1'/>
+<path d='M80.8,326.0 V318.9 Q80.8,314.9 84.8,314.9 H90.9 Q94.9,314.9 94.9,318.9 V326.0 Z' fill='#1baf7a'><title>FAF retail, lan: 100</title></path>
+<path d='M96.9,326.0 V318.9 Q96.9,314.9 100.9,314.9 H107.0 Q111.0,314.9 111.0,318.9 V326.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, lan: 100</title></path>
+<path d='M113.0,326.0 V318.9 Q113.0,314.9 117.0,314.9 H123.0 Q127.0,314.9 127.0,318.9 V326.0 Z' fill='#eb6834'><title>Native ICE, lan: 100</title></path>
+<path d='M129.0,326.0 V313.1 Q129.0,309.1 133.0,309.1 H139.1 Q143.1,309.1 143.1,313.1 V326.0 Z' fill='#2a78d6'><title>Client-server, lan: 152.2</title></path>
+<path d='M145.1,326.0 V313.1 Q145.1,309.1 149.1,309.1 H155.2 Q159.2,309.1 159.2,313.1 V326.0 Z' fill='#9cc3ee'><title>Client-server, late game, lan: 152.2</title></path>
+<text x='120.0' y='342' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>lan</text>
+<path d='M192.8,326.0 V313.4 Q192.8,309.4 196.8,309.4 H202.9 Q206.9,309.4 206.9,313.4 V326.0 Z' fill='#1baf7a'><title>FAF retail, good: 150</title></path>
+<path d='M208.9,326.0 V316.1 Q208.9,312.1 212.9,312.1 H219.0 Q223.0,312.1 223.0,316.1 V326.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, good: 125</title></path>
+<path d='M225.0,326.0 V318.9 Q225.0,314.9 229.0,314.9 H235.0 Q239.0,314.9 239.0,318.9 V326.0 Z' fill='#eb6834'><title>Native ICE, good: 100</title></path>
+<path d='M241.0,326.0 V308.5 Q241.0,304.5 245.0,304.5 H251.1 Q255.1,304.5 255.1,308.5 V326.0 Z' fill='#2a78d6'><title>Client-server, good: 193.9</title></path>
+<path d='M257.1,326.0 V308.6 Q257.1,304.6 261.1,304.6 H267.2 Q271.2,304.6 271.2,308.6 V326.0 Z' fill='#9cc3ee'><title>Client-server, late game, good: 193.2</title></path>
+<text x='232.0' y='342' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>good</text>
+<path d='M304.8,326.0 V302.2 Q304.8,298.2 308.8,298.2 H314.9 Q318.9,298.2 318.9,302.2 V326.0 Z' fill='#1baf7a'><title>FAF retail, typical: 250</title></path>
+<path d='M320.9,326.0 V310.6 Q320.9,306.6 324.9,306.6 H331.0 Q335.0,306.6 335.0,310.6 V326.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, typical: 175</title></path>
+<path d='M337.0,326.0 V316.1 Q337.0,312.1 341.0,312.1 H347.0 Q351.0,312.1 351.0,316.1 V326.0 Z' fill='#eb6834'><title>Native ICE, typical: 125</title></path>
+<path d='M353.0,326.0 V304.2 Q353.0,300.2 357.0,300.2 H363.1 Q367.1,300.2 367.1,304.2 V326.0 Z' fill='#2a78d6'><title>Client-server, typical: 232.4</title></path>
+<path d='M369.1,326.0 V300.1 Q369.1,296.1 373.1,296.1 H379.2 Q383.2,296.1 383.2,300.1 V326.0 Z' fill='#9cc3ee'><title>Client-server, late game, typical: 269.7</title></path>
+<text x='344.0' y='342' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>typical</text>
+<path d='M416.8,326.0 V280.1 Q416.8,276.1 420.8,276.1 H426.9 Q430.9,276.1 430.9,280.1 V326.0 Z' fill='#1baf7a'><title>FAF retail, wifi: 450</title></path>
+<path d='M432.9,326.0 V288.4 Q432.9,284.4 436.9,284.4 H443.0 Q447.0,284.4 447.0,288.4 V326.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, wifi: 375</title></path>
+<path d='M449.0,326.0 V302.2 Q449.0,298.2 453.0,298.2 H459.0 Q463.0,298.2 463.0,302.2 V326.0 Z' fill='#eb6834'><title>Native ICE, wifi: 250</title></path>
+<path d='M465.0,326.0 V305.0 Q465.0,301.0 469.0,301.0 H475.1 Q479.1,301.0 479.1,305.0 V326.0 Z' fill='#2a78d6'><title>Client-server, wifi: 224.8</title></path>
+<path d='M481.1,326.0 V298.6 Q481.1,294.6 485.1,294.6 H491.2 Q495.2,294.6 495.2,298.6 V326.0 Z' fill='#9cc3ee'><title>Client-server, late game, wifi: 283</title></path>
+<text x='456.0' y='342' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>wifi</text>
+<path d='M528.8,326.0 V171.8 Q528.8,167.8 532.8,167.8 H538.9 Q542.9,167.8 542.9,171.8 V326.0 Z' fill='#1baf7a'><title>FAF retail, bad: 1,425</title></path>
+<path d='M544.9,326.0 V252.3 Q544.9,248.3 548.9,248.3 H555.0 Q559.0,248.3 559.0,252.3 V326.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, bad: 700</title></path>
+<path d='M561.0,326.0 V291.1 Q561.0,287.1 565.0,287.1 H571.0 Q575.0,287.1 575.0,291.1 V326.0 Z' fill='#eb6834'><title>Native ICE, bad: 350</title></path>
+<path d='M593.1,326.0 V266.3 Q593.1,262.3 597.1,262.3 H603.2 Q607.2,262.3 607.2,266.3 V326.0 Z' fill='#9cc3ee'><title>Client-server, late game, bad: 573.8</title></path>
+<text x='568.0' y='342' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>bad</text>
+<path d='M640.8,326.0 V191.2 Q640.8,187.2 644.8,187.2 H650.9 Q654.9,187.2 654.9,191.2 V326.0 Z' fill='#1baf7a'><title>FAF retail, worst: 1,250</title></path>
+<path d='M656.9,326.0 V221.8 Q656.9,217.8 660.9,217.8 H667.0 Q671.0,217.8 671.0,221.8 V326.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, worst: 975</title></path>
+<path d='M673.0,326.0 V296.7 Q673.0,292.7 677.0,292.7 H683.0 Q687.0,292.7 687.0,296.7 V326.0 Z' fill='#eb6834'><title>Native ICE, worst: 300</title></path>
+<text x='680.0' y='342' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>worst</text>
+<line x1='64' x2='80' y1='66' y2='66' stroke='#1baf7a' stroke-width='3'/>
+<text x='85' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>FAF retail</text>
+<line x1='169.0' x2='185.0' y1='66' y2='66' stroke='#6250d6' stroke-width='3'/>
+<text x='190.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Our engine + FAF&#39;s ICE adapter</text>
+<line x1='406.0' x2='422.0' y1='66' y2='66' stroke='#eb6834' stroke-width='3'/>
+<text x='427.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Native ICE</text>
+<line x1='511.0' x2='527.0' y1='66' y2='66' stroke='#2a78d6' stroke-width='3'/>
+<text x='532.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server</text>
+<line x1='64' x2='80' y1='84' y2='84' stroke='#9cc3ee' stroke-width='3'/>
+<text x='85' y='88' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server, late game</text>
+</svg>

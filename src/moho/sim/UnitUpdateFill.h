@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -28,6 +30,30 @@ namespace moho
   extern bool sim_ParallelEntitySync;
   extern bool sim_ParallelSyncWalk;
 
+  /// Engine addition (sim_SyncUnitDelta, 64-bit): whether the packet `Sim::Sync` is building may carry short unit
+  /// records. Set once per packet on the sim thread, before the walk.
+  void SetSyncUnitDeltaForPacket(bool allowed) noexcept;
+  [[nodiscard]] bool SyncUnitDeltaForPacket() noexcept;
+  /// sim_SyncUnitDeltaCheck: remember a unit's whole record (`whole`), or compare a short one against it.
+  void CheckSyncUnitDelta(EntId entityId, const SSTIUnitVariableData& data, bool whole);
+  /// Appends `entityId`'s short record, from `data`.
+  void QueueUnitHotUpdate(SSyncData* syncData, EntId entityId, const SSTIUnitVariableData& data);
+
+  /// Engine addition (sim_SyncEntityDelta, 64-bit): an entity whose mesh, underlay, sounds and intel attributes
+  /// are unchanged since its last whole record, and that has no attachment ids, sends a short entity record.
+  extern bool sim_SyncEntityDelta;
+  void SetSyncEntityDeltaForPacket(bool allowed) noexcept;
+  [[nodiscard]] bool SyncEntityDeltaForPacket() noexcept;
+  /// sim_SyncUnitDeltaCheck: remember an entity's whole record (`whole`), or compare a short one against it.
+  void CheckSyncEntityDelta(EntId entityId, const SSTIEntityVariableData& data, bool whole);
+  /// Appends `entityId`'s short entity record, from `data`, with `requestRefreshUI` (taken before Sync clears it).
+  void QueueEntityHotUpdate(
+    SSyncData* syncData,
+    EntId entityId,
+    const SSTIEntityVariableData& data,
+    std::uint8_t requestRefreshUI
+  );
+
   /// Engine addition (`sim_ParallelSyncWalk`): what a worker found out about one entity of the sync walk.
   struct SSyncWalkResult
   {
@@ -39,6 +65,8 @@ namespace moho
     };
     EKind mKind = EKind::Serial;
     std::uint8_t mRequestRefreshUI = 0;
+    bool mUnitHot = false;   // sim_SyncUnitDelta: the unit's record is a short one
+    bool mEntityHot = false; // sim_SyncEntityDelta: with mUnitHot, its entity record is a short one too
     EntId mEntityId = 0;
     const SSTIUnitVariableData* mUnitData = nullptr;
     const SSTIEntityVariableData* mEntityData = nullptr;
@@ -48,6 +76,8 @@ namespace moho
   /// when records are not being deferred (nothing was appended). The caller reserved room for every record of the walk,
   /// as a vector holding a record that isn't constructed yet must not grow.
   [[nodiscard]] bool QueueSyncWalkRecords(SSyncData* syncData, const SSyncWalkResult& result);
+  /// sim_SyncUnitDelta: only the entity record of a `Records` result (its unit record went out short).
+  [[nodiscard]] bool QueueSyncWalkEntityRecord(SSyncData* syncData, const SSyncWalkResult& result);
 
   /**
    * Engine addition, not in the binary: what `ReconBlip::SyncInterface` writes over a unit-update

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/ContentTables.h"
 
 #include <string>
@@ -7,7 +9,7 @@
 
 // Engine addition, server mode: see ContentTables.h. Reads the rules' blueprint maps only.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -42,4 +44,4 @@ namespace faf::remote
     tables.sounds = wire::COrdinalTable::Build({});
     return tables;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

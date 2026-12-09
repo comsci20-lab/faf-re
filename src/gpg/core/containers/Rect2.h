@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 namespace gpg
@@ -147,8 +149,8 @@ namespace gpg
   using Rect2i = Rect2<int>;
   using Rect2f = Rect2<float>;
 
-  FAF_LAYOUT_ASSERT(sizeof(Rect2i) == 0x10, "Rect2i size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(Rect2f) == 0x10, "Rect2f size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(Rect2i) == 0x10, "Rect2i size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(Rect2f) == 0x10, "Rect2f size must be 0x10");
 } // namespace gpg
 
 namespace moho

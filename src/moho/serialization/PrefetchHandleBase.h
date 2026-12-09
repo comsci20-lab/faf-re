@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -42,10 +44,10 @@ namespace moho
     std::shared_ptr<void> mPrefetchData;   // +0x04 (`ResourceFactoryBase::Preload`'s result)
     std::shared_ptr<void> mResource;       // +0x0C
   };
-  FAF_LAYOUT_ASSERT(offsetof(PrefetchData, mRecord) == 0x00, "PrefetchData::mRecord offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(PrefetchData, mPrefetchData) == 0x04, "PrefetchData::mPrefetchData offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(PrefetchData, mResource) == 0x0C, "PrefetchData::mResource offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(PrefetchData) == 0x14, "PrefetchData size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(PrefetchData, mRecord) == 0x00, "PrefetchData::mRecord offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(PrefetchData, mPrefetchData) == 0x04, "PrefetchData::mPrefetchData offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(PrefetchData, mResource) == 0x0C, "PrefetchData::mResource offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(PrefetchData) == 0x14, "PrefetchData size must be 0x14");
 
   /**
    * Address: 0x004ABF30 (FUN_004ABF30,
@@ -140,6 +142,6 @@ namespace moho
     std::shared_ptr<PrefetchData> mPtr; // +0x00
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(PrefetchHandleBase, mPtr) == 0x00, "PrefetchHandleBase::mPtr offset must be 0x00");
-  FAF_LAYOUT_ASSERT(sizeof(PrefetchHandleBase) == 0x08, "PrefetchHandleBase size must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(PrefetchHandleBase, mPtr) == 0x00, "PrefetchHandleBase::mPtr offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(sizeof(PrefetchHandleBase) == 0x08, "PrefetchHandleBase size must be 0x08");
 } // namespace moho

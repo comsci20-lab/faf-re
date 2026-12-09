@@ -6,12 +6,12 @@
   Builds the clang-cl Release preset of each architecture through build.ps1 (-NoCopy, so the
   FAF run folders are left alone), stages each package and zips it:
 
-    <OutDir>\<version>\faf-engine-<version>-<arch>\     the unzipped package
-    <OutDir>\<version>\faf-engine-<version>-<arch>.zip  the archive to upload
+    <OutDir>\<version>\scfa-engine-<version>-<arch>\     the unzipped package
+    <OutDir>\<version>\scfa-engine-<version>-<arch>.zip  the archive to upload
     <OutDir>\<version>\SHA256SUMS.txt                   checksums of every archive
 
   A package holds the exe (main_x64.exe / main.exe), its .pdb, the DXC runtime
-  (dxcompiler.dll, dxil.dll), the fafengine\ hook folder, faf-re-lua.nx2 (FAF UI Lua faf-re
+  (dxcompiler.dll, dxil.dll), the scfa\ hook folder, scfa-lua.nx2 (FAF UI Lua scfa-re
   ships until FAF releases it) and an INSTALL.txt for that
   architecture. FFmpeg is linked into the exe, so no FFmpeg DLLs ship.
 
@@ -50,7 +50,7 @@ param(
   # Stage the packages only; do not create the zips.
   [switch]$NoZip,
 
-  # Put the .pdb into a separate faf-engine-<version>-<arch>-symbols.zip instead of the package.
+  # Put the .pdb into a separate scfa-engine-<version>-<arch>-symbols.zip instead of the package.
   [switch]$SeparateSymbols
 )
 
@@ -95,9 +95,9 @@ function Get-InstallText([string]$a, [hashtable]$t) {
     ("  $exe".PadRight(28) + 'the engine'),
     ("  $($t.Exe).pdb".PadRight(28) + 'debug symbols; optional, but crash reports are much more useful with them'),
     '  dxcompiler.dll, dxil.dll  shader compiler for Direct3D 12 and Vulkan',
-    '  fafengine\lua\...         the engine''s own Lua hook files; must sit in a folder named fafengine',
-    '                            next to the exe (the engine mounts it at /fafengine)',
-    '  faf-re-lua.nx2            fixes to FAF''s interface Lua that FAF hasn''t released yet; the engine',
+    '  scfa\lua\...         the engine''s own Lua hook files; must sit in a folder named scfa',
+    '                            next to the exe (the engine mounts it at /scfa)',
+    '  scfa-lua.nx2              fixes to FAF''s interface Lua that FAF hasn''t released yet; the engine',
     '                            uses each file only while FAF''s own file is the one it was made for',
     '',
     'Install'
@@ -105,7 +105,7 @@ function Get-InstallText([string]$a, [hashtable]$t) {
   if ($a -eq 'x64') {
     $lines += @(
       '  1. Unzip this package into C:\ProgramData\FAForever\bin_x64 (create the folder; it must',
-      '     be next to FAF''s bin folder), keeping the fafengine folder as is. Nothing needs copying:',
+      '     be next to FAF''s bin folder), keeping the scfa folder as is. Nothing needs copying:',
       '     an /init file that is not in bin_x64 (init_faf.lua, init_coop.lua, ...) is read from bin,',
       '     and the fonts come from Forged Alliance''s own folder.'
     )
@@ -121,7 +121,7 @@ function Get-InstallText([string]$a, [hashtable]$t) {
     "Run, from C:\ProgramData\FAForever\$($t.RunDir):",
     "  $exe /init init_faf.lua /nobugreport /log $log",
     '',
-    'Crash reports are written next to the exe as faf_crash_<date>.txt; please attach them',
+    'Crash reports are written next to the exe as scfa_crash_<date>.txt; please attach them',
     'together with the log file from /log.'
   )
   return ($lines -join "`r`n") + "`r`n"
@@ -175,7 +175,7 @@ foreach ($a in $archs) {
     Write-Warning "$exe is older than the HEAD commit; it may not be a build of $Version."
   }
 
-  $name = "faf-engine-$Version-$a"
+  $name = "scfa-engine-$Version-$a"
   $stage = Join-Path $releaseDir $name
   Write-Host "== Staging $name" -ForegroundColor Cyan
   if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
@@ -184,14 +184,14 @@ foreach ($a in $archs) {
   $pdb = Join-Path $buildDir "$($t.Exe).pdb"
   if (-not (Test-Path $pdb)) { throw "$pdb not found." }
   Copy-Item $exe, $pdb $stage
-  foreach ($dll in 'dxcompiler.dll', 'dxil.dll', 'faf-re-lua.nx2') {
+  foreach ($dll in 'dxcompiler.dll', 'dxil.dll', 'scfa-lua.nx2') {
     $path = Join-Path $buildDir $dll
     if (-not (Test-Path $path)) { throw "$path not found; the build stages it next to the exe." }
     Copy-Item $path $stage
   }
   # From data\, not the build folder: the build's copy_directory never deletes, so files
-  # removed from data\fafengine linger in older build folders.
-  Copy-Item (Join-Path $repo 'data\fafengine') $stage -Recurse
+  # removed from data\scfa linger in older build folders.
+  Copy-Item (Join-Path $repo 'data\scfa') $stage -Recurse
   Get-ChildItem $stage -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
   [IO.File]::WriteAllText((Join-Path $stage 'INSTALL.txt'), (Get-InstallText $a $t))
 

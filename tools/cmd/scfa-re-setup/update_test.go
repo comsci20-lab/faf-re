@@ -54,7 +54,7 @@ func TestManifestChecks(t *testing.T) {
 	key := useTestKey(t)
 	s := fakeSystem(t, "-x64.zip", "main_x64.exe")
 	src := t.TempDir()
-	pkg := filepath.Join(src, "faf-engine-2026.11.017-x64.zip")
+	pkg := filepath.Join(src, "scfa-engine-2026.11.017-x64.zip")
 	makeZip(t, pkg, []entry{{name: "main_x64.exe", body: "new"}})
 	sum := fileSum(t, pkg)
 
@@ -101,8 +101,8 @@ func TestAdoptKeepsNoOriginals(t *testing.T) {
 	os.MkdirAll(s.installDir, 0o755)
 	os.WriteFile(filepath.Join(s.installDir, "main_x64.exe"), []byte("hand install"), 0o644)
 	src := t.TempDir()
-	pkg := filepath.Join(src, "faf-engine-2026.11.017-x64.zip")
-	makeZip(t, pkg, []entry{{name: "main_x64.exe", body: "new"}, {name: "fafengine/a.lua", body: "a"}})
+	pkg := filepath.Join(src, "scfa-engine-2026.11.017-x64.zip")
+	makeZip(t, pkg, []entry{{name: "main_x64.exe", body: "new"}, {name: "scfa/a.lua", body: "a"}})
 	writeSums(t, src, filepath.Base(pkg))
 	p, err := localPackage(s, pkg)
 	if err != nil {

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -89,12 +91,15 @@ namespace moho
     std::shared_ptr<ID3DTextureSheet> outputSheet;   // +0x300
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, requestId) == 0x08, "MeshThumbnail::requestId offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, camera) == 0x10, "MeshThumbnail::camera offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, meshInstance) == 0x2D8, "MeshThumbnail::meshInstance offset must be 0x2D8");
-  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, orientation) == 0x2DC, "MeshThumbnail::orientation offset must be 0x2DC");
-  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, color) == 0x2EC, "MeshThumbnail::color offset must be 0x2EC");
-  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, outputRect) == 0x2F0, "MeshThumbnail::outputRect offset must be 0x2F0");
-  FAF_LAYOUT_ASSERT(offsetof(MeshThumbnail, outputSheet) == 0x300, "MeshThumbnail::outputSheet offset must be 0x300");
-  FAF_LAYOUT_ASSERT(sizeof(MeshThumbnail) == 0x308, "MeshThumbnail size must be 0x308");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshThumbnail, requestId) == 0x08, "MeshThumbnail::requestId offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshThumbnail, camera) == 0x10, "MeshThumbnail::camera offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(MeshThumbnail, meshInstance) == 0x2D8,
+    "MeshThumbnail::meshInstance offset must be 0x2D8"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(MeshThumbnail, orientation) == 0x2DC, "MeshThumbnail::orientation offset must be 0x2DC");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshThumbnail, color) == 0x2EC, "MeshThumbnail::color offset must be 0x2EC");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshThumbnail, outputRect) == 0x2F0, "MeshThumbnail::outputRect offset must be 0x2F0");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshThumbnail, outputSheet) == 0x300, "MeshThumbnail::outputSheet offset must be 0x300");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshThumbnail) == 0x308, "MeshThumbnail size must be 0x308");
 } // namespace moho

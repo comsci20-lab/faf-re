@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -6,7 +8,7 @@
 #include <expected>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The map's lighting as the `.scmap` keeps it and the terrain resource gives it (Get/SetLightingMultiplier,
@@ -87,4 +89,4 @@ namespace faf::editor
    * error for a file it can't follow.
    */
   [[nodiscard]] std::expected<LightingState, std::string> LightingFromScmap(const std::string& bytes);
-} // namespace faf::editor
+} // namespace scfa::editor

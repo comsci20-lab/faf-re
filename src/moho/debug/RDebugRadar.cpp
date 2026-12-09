@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/debug/RDebugRadar.h"
 
 #include "moho/debug/RDebugOverlayReflectionHelpers.h"
@@ -98,8 +100,8 @@ namespace
       return CoverageAt(cellX, cellZ) != 0 ? color : 0u;
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(ReconCoverageDecalPass) == 0x0C, "ReconCoverageDecalPass size must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ReconCoverageDecalPass) == 0x0C, "ReconCoverageDecalPass size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ReconCoverageDecalPass, color) == 0x08,
     "ReconCoverageDecalPass::color offset must be 0x08"
   );

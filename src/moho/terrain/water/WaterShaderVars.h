@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/render/d3d/ShaderVar.h"
@@ -37,7 +39,7 @@ namespace moho
   [[nodiscard]] ShaderVar& GetWater2SunColorShaderVar();
   [[nodiscard]] ShaderVar& GetWater2SunGlowShaderVar();
   [[nodiscard]] ShaderVar& GetWater2TerrainScaleShaderVar();
-  /// FAF addition: `water2/faf_WaterFilter` (float3: reflection taps, refraction taps, shoreline blend), declared by
+  /// FAF addition: `water2/scfa_WaterFilter` (float3: reflection taps, refraction taps, shoreline blend), declared by
   /// WaterEffectPatch; absent from the shipped effect.
   [[nodiscard]] ShaderVar& GetWater2WaterFilterShaderVar();
 

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The debug library (luaopen_debug 0x009124C0): getinfo, getlocal/setlocal, getupvalue/setupvalue,
 // traceback, hooks, and the fork's listcode/listk/listlocals.
 
@@ -8,9 +10,9 @@
 
 namespace
 {
-  using faf_lua_tests::Contains;
+  using scfa_lua_tests::Contains;
 
-  class LuaDebugLib : public faf_lua_tests::LuaFixture
+  class LuaDebugLib : public scfa_lua_tests::LuaFixture
   {};
 
   TEST_F(

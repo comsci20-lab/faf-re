@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -38,12 +40,12 @@ namespace moho
     std::uint8_t pad_16[2]; // +0x16
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CEntityDbAllUnitsNode, key) == 0x0C, "CEntityDbAllUnitsNode::key offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CEntityDbAllUnitsNode, key) == 0x0C, "CEntityDbAllUnitsNode::key offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbAllUnitsNode, unitListNode) == 0x10,
     "CEntityDbAllUnitsNode::unitListNode offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CEntityDbAllUnitsNode) == 0x18, "CEntityDbAllUnitsNode size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CEntityDbAllUnitsNode) == 0x18, "CEntityDbAllUnitsNode size must be 0x18");
 
   /**
    * Binary layout of `gpg::PriorityQueue<Moho::SPropPriorityInfo,
@@ -155,16 +157,16 @@ namespace moho
      */
     void Swap(std::int32_t lhs, std::int32_t rhs) noexcept;
   };
-  FAF_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueue) == 0x24, "CEntityDbBoundedPropQueue size must be 0x24");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueue) == 0x24, "CEntityDbBoundedPropQueue size must be 0x24");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, heap) == 0x00,
     "CEntityDbBoundedPropQueue::heap offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, handleSlots) == 0x10,
     "CEntityDbBoundedPropQueue::handleSlots offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, lastHandle) == 0x20,
     "CEntityDbBoundedPropQueue::lastHandle offset must be 0x20"
   );
@@ -208,10 +210,10 @@ namespace moho
     Unit* mCur;                  // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitIterAllArmies) == 0x0C, "CUnitIterAllArmies size must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mItr) == 0x00, "CUnitIterAllArmies::mItr offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mEnd) == 0x04, "CUnitIterAllArmies::mEnd offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mCur) == 0x08, "CUnitIterAllArmies::mCur offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitIterAllArmies) == 0x0C, "CUnitIterAllArmies size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mItr) == 0x00, "CUnitIterAllArmies::mItr offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mEnd) == 0x04, "CUnitIterAllArmies::mEnd offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mCur) == 0x08, "CUnitIterAllArmies::mCur offset must be 0x08");
 
   extern bool sim_EntityFlatLists;
 
@@ -237,6 +239,36 @@ namespace moho
     {
       std::size_t i = 0u;
       while (i < mEntries.size()) {
+        const std::uint32_t id = mEntries[i].mId;
+        const std::uint32_t version = mVersion;
+        if (!visit(mEntries[i].mEntity)) {
+          return;
+        }
+        i = version == mVersion ? i + 1u : PlaceAfter(id);
+      }
+    }
+
+    /**
+     * Walk, and before each visit hands `peekFar` and `peekNear` the entities `farAhead` and `nearAhead` places
+     * further on (listed ones: an erase takes an entity out of the list at once).
+     */
+    template <class TVisit, class TPeekFar, class TPeekNear>
+    void WalkPeek(
+      const std::size_t farAhead,
+      const std::size_t nearAhead,
+      TVisit&& visit,
+      TPeekFar&& peekFar,
+      TPeekNear&& peekNear
+    ) const
+    {
+      std::size_t i = 0u;
+      while (i < mEntries.size()) {
+        if (i + farAhead < mEntries.size()) {
+          peekFar(mEntries[i + farAhead].mEntity);
+        }
+        if (i + nearAhead < mEntries.size()) {
+          peekNear(mEntries[i + nearAhead].mEntity);
+        }
         const std::uint32_t id = mEntries[i].mId;
         const std::uint32_t version = mVersion;
         if (!visit(mEntries[i].mEntity)) {
@@ -277,7 +309,7 @@ namespace moho
     /// The flat list of the units, or null where the binary's layout has no room for it or the switch is off.
     [[nodiscard]] const CEntityFlatList* FlatUnits() const noexcept
     {
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
       return nullptr;
 #else
       return sim_EntityFlatLists ? &mFlatUnits : nullptr;
@@ -287,7 +319,7 @@ namespace moho
     /// The flat list of the recon blips, likewise.
     [[nodiscard]] const CEntityFlatList* FlatBlips() const noexcept
     {
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
       return nullptr;
 #else
       return sim_EntityFlatLists ? &mFlatBlips : nullptr;
@@ -523,7 +555,7 @@ namespace moho
     // live entity is in `mAllUnits`, not here.
     fa::list<Entity*> mEntList;              // +0x20
     CEntityDbBoundedPropQueue mBoundedProps; // +0x2C
-#if !FAF_RETAIL_LAYOUT
+#if !SCFA_RETAIL_LAYOUT
     CEntityFlatList mFlatUnits;
     CEntityFlatList mFlatBlips;
 #endif
@@ -533,18 +565,18 @@ namespace moho
     [[nodiscard]] CEntityFlatList* FlatListOf(std::uint32_t id) noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mAllUnits) == 0x00, "EntityDB::mAllUnits offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(EntityDB, mAllUnits) == 0x00, "EntityDB::mAllUnits offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     sizeof(fa::map<std::uint32_t, Entity*>) == 0x0C,
     "EntityDB::mAllUnits must be the 12-byte MSVC8 map header"
   );
-  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mIdPoolTree) == 0x0C, "EntityDB::mIdPoolTree offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(EntityDB, mIdPoolTree) == 0x0C, "EntityDB::mIdPoolTree offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityDB, mRegisteredEntitySets) == 0x18,
     "EntityDB::mRegisteredEntitySets offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mEntList) == 0x20, "EntityDB::mEntList offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mBoundedProps) == 0x2C, "EntityDB::mBoundedProps offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(sizeof(EntityDB) == 0x50, "EntityDB size must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(EntityDB, mEntList) == 0x20, "EntityDB::mEntList offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(EntityDB, mBoundedProps) == 0x2C, "EntityDB::mBoundedProps offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityDB) == 0x50, "EntityDB size must be 0x50");
 
 } // namespace moho

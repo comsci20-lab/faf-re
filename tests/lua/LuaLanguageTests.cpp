@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The language as the game's scripts see it, run through the engine's parser and VM: numbers and
 // their text, arithmetic, the fork's bit operators, concatenation, comparison, logic, tables,
 // closures, varargs, multiple results, control flow, errors through pcall, tail calls and the depth
@@ -12,9 +14,9 @@
 
 namespace
 {
-  using faf_lua_tests::Contains;
+  using scfa_lua_tests::Contains;
 
-  class LuaLanguage : public faf_lua_tests::LuaFixture
+  class LuaLanguage : public scfa_lua_tests::LuaFixture
   {};
 
   // ---------------------------------------------------------------------------------------------
@@ -546,7 +548,7 @@ namespace
     PcallAndErrorWithValues
   )
   {
-    using faf_lua_tests::FirstLine;
+    using scfa_lua_tests::FirstLine;
     EXPECT_EQ(FirstLine(Str("local ok, e = pcall(error, 'msg') return tostring(ok) .. ' ' .. e")), "false msg");
     // A position is added for a Lua caller, in the fork's "chunk(line): " form (luaL_where 0x0090DB80).
     EXPECT_EQ(FirstLine(Str("local ok, e = pcall(function() error('boom') end) return e")), "test(1): boom");
@@ -611,7 +613,7 @@ namespace
     EXPECT_TRUE(Contains(callGlobal, "attempt to call")) << callGlobal;
     EXPECT_TRUE(Contains(callGlobal, "nofunc")) << callGlobal;
     const std::string callLocal = ErrorOf("local fn\nreturn fn()");
-    EXPECT_EQ(faf_lua_tests::FirstLine(callLocal), "test(2): attempt to call local `fn' (a nil value)");
+    EXPECT_EQ(scfa_lua_tests::FirstLine(callLocal), "test(2): attempt to call local `fn' (a nil value)");
     const std::string callUpvalue = ErrorOf("local up local function f() return up() end return f()");
     // Fork wording: "upval", not 5.0's "upvalue" (getobjname 0x00912D50, `mov eax, 0D45544h ; "upval"`).
     EXPECT_TRUE(Contains(callUpvalue, "attempt to call upval `up' (a nil value)")) << callUpvalue;

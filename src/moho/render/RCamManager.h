@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -85,8 +87,8 @@ namespace moho
     fa::vector<CameraImpl*> mCams; // +0x00
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RCamManager) == 0x10, "RCamManager size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(RCamManager, mCams) == 0x00, "RCamManager::mCams offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(sizeof(RCamManager) == 0x10, "RCamManager size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(RCamManager, mCams) == 0x00, "RCamManager::mCams offset must be 0x00");
 
   /**
    * Address: 0x007AAC00 (FUN_007AAC00, ?CAM_GetManager@Moho@@YAPAVRCamManager@1@XZ)

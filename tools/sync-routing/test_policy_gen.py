@@ -266,6 +266,8 @@ class FileTests(unittest.TestCase):
         self.assertEqual(covered.get("RelayChatMessage"), "wrapped (SimOwnThunk)")
         self.assertEqual(covered.get("SendData"), "wrapped (FanOutThunk)")
         self.assertEqual(covered.get("PlayVOSoundThread"), "owned thread (AIBrain)")
+        # The recall status the router runs per view itself, which writes RecallRequest (Recall.lua).
+        self.assertEqual(covered.get("SyncCannotRequestRecall"), "run per view by the router (RunRecallStatus)")
 
     def test_static_writers(self):
         lua = {"lua/sim/a.lua": ["function F()", "  Sync.Ping = {}", "  if Sync.Ping == nil then end",

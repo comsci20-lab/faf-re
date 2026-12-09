@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // fa::list (src/legacy/containers/Vector.h, List.h) and fa::queue (Queue.h) against std::list
 // and std::queue.
 
@@ -19,8 +21,8 @@
 
 namespace
 {
-  using faf_container_tests::Tracked;
-  using faf_container_tests::Values;
+  using scfa_container_tests::Tracked;
+  using scfa_container_tests::Values;
 
   template <class List>
   [[nodiscard]] std::vector<int> ReverseValues(

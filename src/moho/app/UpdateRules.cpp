@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/UpdateRules.h"
 
 #include <algorithm>
@@ -73,13 +75,13 @@ namespace moho
   }
 
   std::expected<std::pair<std::string, std::string>, std::string> ManifestFile(
-    const faf::online::JsonNode& manifest,
+    const scfa::online::JsonNode& manifest,
     const std::string& field,
     const std::string& value
   )
   {
-    const faf::online::JsonNode* const files = manifest.Get("files");
-    if (files != nullptr && files->kind == faf::online::JsonNode::Kind::Object) {
+    const scfa::online::JsonNode* const files = manifest.Get("files");
+    if (files != nullptr && files->kind == scfa::online::JsonNode::Kind::Object) {
       for (const auto& [name, entry] : files->members) {
         std::string sha = entry.String("sha256");
         if (entry.String(field) == value && sha.size() == 64) {

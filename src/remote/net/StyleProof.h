@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -9,7 +11,7 @@
 // challenge the checking player just made up, so a proof only ever convinces that player,
 // that once: a copy made by anyone else doesn't check.
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   using StyleSeed = std::array<std::uint8_t, 32>;
   using StylePublicKey = std::array<std::uint8_t, 32>;
@@ -47,4 +49,4 @@ namespace faf::remote::net
     const StyleColor& color,
     const StyleSignature& signature
   ) noexcept;
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

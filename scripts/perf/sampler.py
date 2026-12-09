@@ -13,7 +13,7 @@ mCurTick (+0x900) and the entity count (*(Sim+0x984)+8) per window.
 
 usage: sampler.py <pid> <outdir> <seconds> [window_seconds]
 
-Tables come from build_symbols.py (env FAF_PERF_TABLES, default %TEMP%/faf_perf).
+Tables come from build_symbols.py (env SCFA_PERF_TABLES, default %TEMP%/scfa_perf).
 The target exe defaults to FAF's ForgedAlliance.exe (env FA_EXE), which must be the
 binary the fa_full_2026_03_26 export was made from. For a rebuilt main.exe, build the
 tables with build_symbols_pdb.py instead and point FA_EXE at that exe: its meta.json
@@ -30,7 +30,7 @@ import sys
 import time
 
 EXE = os.environ.get("FA_EXE", r"C:\ProgramData\FAForever\bin\ForgedAlliance.exe")
-TABLES = os.environ.get("FAF_PERF_TABLES", os.path.join(os.environ.get("TEMP", "."), "faf_perf"))
+TABLES = os.environ.get("SCFA_PERF_TABLES", os.path.join(os.environ.get("TEMP", "."), "scfa_perf"))
 SYMMAP = os.path.join(TABLES, "symmap.json")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CALLGRAPH = os.path.join(REPO, "decomp", "recovery", "disasm", "fa_full_2026_03_26", "_callgraph_index.sqlite")

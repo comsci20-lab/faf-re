@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdProblems.h"
 
 #include <map>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<EdProblem> ProblemRows(
     const std::vector<CheckIssue>& checks,
@@ -71,4 +73,4 @@ namespace faf::editor
     }
     return counts;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

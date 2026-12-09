@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -103,28 +105,28 @@ namespace moho
    */
   SSTIArmyConstantData* AssignArmyConstantData(const SSTIArmyConstantData& source, SSTIArmyConstantData* destination);
 
-  FAF_LAYOUT_ASSERT(sizeof(std::shared_ptr<CIntelGrid>) == 0x08, "shared_ptr<CIntelGrid> size must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(std::shared_ptr<CIntelGrid>) == 0x08, "shared_ptr<CIntelGrid> size must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyConstantData, mArmyName) == 0x04,
     "SSTIArmyConstantData::mArmyName offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyConstantData, mPlayerName) == 0x20,
     "SSTIArmyConstantData::mPlayerName offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyConstantData, mIsCivilian) == 0x3C,
     "SSTIArmyConstantData::mIsCivilian offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyConstantData, mVisionReconGrid) == 0x40,
     "SSTIArmyConstantData::mVisionReconGrid offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyConstantData, mVciReconGrid) == 0x78,
     "SSTIArmyConstantData::mVciReconGrid offset must be 0x78"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SSTIArmyConstantData) == 0x80, "SSTIArmyConstantData size must be 0x80");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIArmyConstantData) == 0x80, "SSTIArmyConstantData size must be 0x80");
 
   /**
    * VFTABLE: 0x00E17E5C
@@ -189,13 +191,13 @@ namespace moho
     gpg::RType::save_func_t mSaveCallback; // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntIdSerializer, mLoadCallback) == 0x0C,
     "EntIdSerializer::mLoadCallback offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntIdSerializer, mSaveCallback) == 0x10,
     "EntIdSerializer::mSaveCallback offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(EntIdSerializer) == 0x14, "EntIdSerializer size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(EntIdSerializer) == 0x14, "EntIdSerializer size must be 0x14");
 } // namespace moho

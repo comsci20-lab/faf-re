@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "Global.h"
+#include "platform/EnvNames.h"
 #include "gpg/core/profiling/Profiler.h"
 #include "lua/LuaArena.h"
 
 #include <Windows.h>
-#if FAFRE_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
+#if SCFA_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
 #include <cstdlib>
 #include <sys/mman.h>
 #endif
@@ -18,7 +21,7 @@
 #include <cwchar>
 #include <new>
 #include <utility>
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 #include <pthread.h>
 #endif
 
@@ -35,7 +38,7 @@ namespace
 {
   constexpr std::uint32_t kPageShift = 12u;
   constexpr std::uint32_t kPageSizeBytes = (1u << kPageShift);
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   constexpr std::uint32_t kMaxPageIndex = 0xC0000u;
   constexpr std::uint32_t kPageOwnerMapBytes = 0x3FF000u;
 #else
@@ -67,14 +70,14 @@ namespace
     std::int32_t count;
     std::int32_t lowWatermark;
   };
-  FAF_LAYOUT_ASSERT(sizeof(ThreadSmallBlockLane) == 0x0C, "ThreadSmallBlockLane size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(ThreadSmallBlockLane) == 0x0C, "ThreadSmallBlockLane size must be 0x0C");
 
   struct ThreadHeapCache
   {
     ThreadSmallBlockLane lanes[kSmallBlockClassCount];
     std::int32_t cachedBytes;
   };
-  FAF_LAYOUT_ASSERT(sizeof(ThreadHeapCache) == 0x214, "ThreadHeapCache size must be 0x214");
+  SCFA_LAYOUT_ASSERT(sizeof(ThreadHeapCache) == 0x214, "ThreadHeapCache size must be 0x214");
 
   struct HeapRecord
   {
@@ -89,23 +92,23 @@ namespace
     std::int32_t blocks;
     std::int32_t lowWatermark;
   };
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, recordTag) == 0x00, "HeapRecord::recordTag offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, reservedBase) == 0x04, "HeapRecord::reservedBase offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, allocation) == 0x08, "HeapRecord::allocation offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, sizePages) == 0x0C, "HeapRecord::sizePages offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, previous) == 0x10, "HeapRecord::previous offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, next) == 0x14, "HeapRecord::next offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, kind) == 0x18, "HeapRecord::kind offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, tail) == 0x1C, "HeapRecord::tail offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, blocks) == 0x20, "HeapRecord::blocks offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(HeapRecord, lowWatermark) == 0x24, "HeapRecord::lowWatermark offset must be 0x24");
-  FAF_LAYOUT_ASSERT(sizeof(HeapRecord) == 0x28, "HeapRecord size must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, recordTag) == 0x00, "HeapRecord::recordTag offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, reservedBase) == 0x04, "HeapRecord::reservedBase offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, allocation) == 0x08, "HeapRecord::allocation offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, sizePages) == 0x0C, "HeapRecord::sizePages offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, previous) == 0x10, "HeapRecord::previous offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, next) == 0x14, "HeapRecord::next offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, kind) == 0x18, "HeapRecord::kind offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, tail) == 0x1C, "HeapRecord::tail offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, blocks) == 0x20, "HeapRecord::blocks offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(HeapRecord, lowWatermark) == 0x24, "HeapRecord::lowWatermark offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(HeapRecord) == 0x28, "HeapRecord size must be 0x28");
 
   struct AllocatorLockToken
   {
     std::uint8_t hasLock;
   };
-  FAF_LAYOUT_ASSERT(sizeof(AllocatorLockToken) == 0x01, "AllocatorLockToken size must be 0x01");
+  SCFA_LAYOUT_ASSERT(sizeof(AllocatorLockToken) == 0x01, "AllocatorLockToken size must be 0x01");
 
   struct SmallBlockRequestLane
   {
@@ -113,7 +116,7 @@ namespace
     std::int32_t count;
     std::int32_t lowWatermark;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SmallBlockRequestLane) == 0x0C, "SmallBlockRequestLane size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SmallBlockRequestLane) == 0x0C, "SmallBlockRequestLane size must be 0x0C");
 
   /**
    * Address: 0x00957CF0 (FUN_00957CF0)
@@ -288,7 +291,7 @@ namespace
     return node;
   }
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   // x64 always allocates from a system heap. The engine allocator is the x86
   // binary's: its smallest size classes (4..28 bytes, step 4) cannot hold the
   // 8-byte free-list link a freed block carries, nor give the 16-byte
@@ -297,7 +300,7 @@ namespace
   // `malloc_0`/`free_0`/`msize`, so bypassing those three keeps allocation and
   // release on the same heap.
 
-  // FAF_HIGHMEM=1 (x64 port test mode). With a large-address-aware image,
+  // SCFA_HIGHMEM=1 (x64 port test mode). With a large-address-aware image,
   // every free region below 4 GB is reserved from the TLS callback, before
   // the CRT starts, and the engine's system heap is a private heap created
   // afterwards. Every later allocation, thread stack and DLL then lands
@@ -318,13 +321,13 @@ namespace
   [[nodiscard]] bool HighMemoryModeRequested() noexcept
   {
     char value[4] = {};
-    const DWORD written = ::GetEnvironmentVariableA("FAF_HIGHMEM", value, static_cast<DWORD>(sizeof(value)));
+    const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("HIGHMEM"), value, static_cast<DWORD>(sizeof(value)));
     return written == 1u && value[0] == '1';
   }
 
   [[nodiscard]] bool ImageIsLargeAddressAware() noexcept
   {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     // Engine addition (dedicated-server plan WPL.5): a 64-bit ELF process has the whole
     // address space.
     return true;
@@ -386,7 +389,7 @@ namespace
     gHighMemoryReservation.active = true;
   }
 
-  /// The heap the x64 allocator path draws from: the FAF_HIGHMEM private heap
+  /// The heap the x64 allocator path draws from: the SCFA_HIGHMEM private heap
   /// when that mode is active, the process heap otherwise.
   [[nodiscard]] HANDLE EngineSystemHeap() noexcept
   {
@@ -443,7 +446,7 @@ namespace
    * through per-thread free lists without a lock; whole batches pass through a per-class global
    * list under a lock. Whether a pointer is pooled is a range check, so blocks from the heap
    * (larger ones, or any allocated before the pool started) are freed where they came from.
-   * Pooled memory is kept for reuse, never returned to the system. `FAF_SMALLPOOL=0` turns the
+   * Pooled memory is kept for reuse, never returned to the system. `SCFA_SMALLPOOL=0` turns the
    * pool off, for comparisons.
    */
   namespace small_pool
@@ -536,8 +539,8 @@ namespace
     GlobalClassLists gGlobal[kClassCount];
     constinit thread_local ThreadLists tLists{};
 
-    /// `/smallpool 0` on the command line (read here, before anything else runs) or FAF_SMALLPOOL=0.
-    /// An AddressSanitizer build (FAF_ASAN) never pools: ASan can't see inside the pool's blocks.
+    /// `/smallpool 0` on the command line (read here, before anything else runs) or SCFA_SMALLPOOL=0.
+    /// An AddressSanitizer build (SCFA_ASAN) never pools: ASan can't see inside the pool's blocks.
     [[nodiscard]] bool TurnedOff() noexcept
     {
 #if defined(__SANITIZE_ADDRESS__)
@@ -548,7 +551,7 @@ namespace
 #endif
 #endif
       char value[4] = {};
-      const DWORD written = ::GetEnvironmentVariableA("FAF_SMALLPOOL", value, static_cast<DWORD>(sizeof(value)));
+      const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("SMALLPOOL"), value, static_cast<DWORD>(sizeof(value)));
       if (written == 1u && value[0] == '0') {
         return true;
       }
@@ -564,13 +567,13 @@ namespace
       return *cursor == L'0';
     }
 
-    /// Linux: the range is committed in 2 MB steps advised for huge pages, unless FAF_SMALLPOOL_HUGEPAGES=0. A
+    /// Linux: the range is committed in 2 MB steps advised for huge pages, unless SCFA_SMALLPOOL_HUGEPAGES=0. A
     /// 1 MB step got small pages: the kernel gives a huge one only where all 2 MB of it may be used.
     [[nodiscard]] bool HugePagesWanted() noexcept
     {
-#if FAFRE_PLATFORM_LINUX // transparent huge pages are a Linux feature
+#if SCFA_PLATFORM_LINUX // transparent huge pages are a Linux feature
       static const bool wanted = [] {
-        const char* const value = std::getenv("FAF_SMALLPOOL_HUGEPAGES");
+        const char* const value = std::getenv(SCFA_ENV("SMALLPOOL_HUGEPAGES"));
         return value == nullptr || value[0] != '0';
       }();
       return wanted;
@@ -588,7 +591,7 @@ namespace
       if (TurnedOff()) {
         return TRUE;
       }
-      // Top-down keeps the range above 4 GB, like everything else in FAF_HIGHMEM mode.
+      // Top-down keeps the range above 4 GB, like everything else in SCFA_HIGHMEM mode.
       const std::size_t alignment = HugePagesWanted() ? kHugePageBytes : 1u;
       void* const base =
         ::VirtualAlloc(nullptr, kReserveBytes + alignment - 1u, MEM_RESERVE | MEM_TOP_DOWN, PAGE_NOACCESS);
@@ -646,7 +649,7 @@ namespace
             (kReserveBytes - gCommittedBytes < stepBytes) ? kReserveBytes - gCommittedBytes : stepBytes;
           void* const commitStart = reinterpret_cast<void*>(gBase + gCommittedBytes);
           if (::VirtualAlloc(commitStart, commitBytes, MEM_COMMIT, PAGE_READWRITE) != nullptr) {
-#if FAFRE_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
+#if SCFA_PLATFORM_LINUX // madvise(MADV_HUGEPAGE) is Linux's transparent huge page advice
             if (HugePagesWanted()) {
               (void)::madvise(commitStart, commitBytes, MADV_HUGEPAGE);
             }
@@ -1397,8 +1400,8 @@ namespace
     (void)moduleHandle;
     (void)reserved;
 
-#if FAFRE_ARCH_64BIT
-    // Not in the binary: the x64 FAF_HIGHMEM test mode has to run before
+#if SCFA_ARCH_64BIT
+    // Not in the binary: the x64 SCFA_HIGHMEM test mode has to run before
     // the CRT allocates anything, and this callback is the first code the
     // loader runs in the image.
     if (reason == DLL_PROCESS_ATTACH) {
@@ -1410,7 +1413,7 @@ namespace
     }
   }
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   /**
    * Engine addition (dedicated-server plan WPL.5): an ELF image has no TLS callback
    * directory. A pthread key whose destructor runs `TlsCallback_1`'s thread-detach path
@@ -1793,7 +1796,7 @@ namespace
 
     if (request.head != nullptr) {
       gThreadHeapCache = ResetThreadHeapCache(reinterpret_cast<ThreadHeapCache*>(request.head));
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
       RegisterThreadHeapCacheExit(gThreadHeapCache);
 #endif
       if (hasLock != 0) {
@@ -1836,8 +1839,8 @@ namespace
  * Registering the real callback fixes both: the reason code is whatever Windows
  * passes, and every thread exit runs it.
  */
-#if FAFRE_PLATFORM_WINDOWS
-#if FAFRE_ARCH_X86
+#if SCFA_PLATFORM_WINDOWS
+#if SCFA_ARCH_X86
 #pragma comment(linker, "/INCLUDE:__tls_used")
 #pragma comment(linker, "/INCLUDE:_gAllocatorTlsCallbackEntry")
 #else // x64 C names carry no leading underscore
@@ -1849,7 +1852,7 @@ extern "C" const PIMAGE_TLS_CALLBACK gAllocatorTlsCallbackEntry = &TlsCallback_1
 #pragma const_seg()
 #endif // _WIN32 (POSIX: RegisterThreadHeapCacheExit)
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
 void gpg::LogHighMemoryReservation()
 {
   // Plan 7.1: Stage A keeps the image below 4 GB (static addresses still
@@ -1861,12 +1864,12 @@ void gpg::LogHighMemoryReservation()
     (reinterpret_cast<std::uintptr_t>(imageBase) < 0x100000000ull) ? "below" : "above"
   );
   gpg::Logf(
-    "mem: small-block pool %s (blocks up to %u bytes; /smallpool 0 or FAF_SMALLPOOL=0 turns it off)",
+    "mem: small-block pool %s (blocks up to %u bytes; /smallpool 0 or SCFA_SMALLPOOL=0 turns it off)",
     small_pool::Enabled() ? "on" : "off",
     static_cast<unsigned int>(small_pool::kMaxPooledBytes)
   );
   gpg::Logf(
-    "mem: tree node slabs %s (32 nodes per tree; /treeslabs 0 or FAF_TREESLABS=0 turns them off)",
+    "mem: tree node slabs %s (32 nodes per tree; /treeslabs 0 or SCFA_TREESLABS=0 turns them off)",
     fa::TreeSlabsEnabled() ? "on" : "off"
   );
 
@@ -1875,12 +1878,12 @@ void gpg::LogHighMemoryReservation()
   }
   if (!gHighMemoryReservation.active) {
     gpg::Warnf(
-      "FAF_HIGHMEM: skipped, the image is not large-address-aware (build with /p:FafX64LargeAddress=heap|full)"
+      "SCFA_HIGHMEM: skipped, the image is not large-address-aware (configure with -DSCFA_X64_LARGE_ADDRESS=heap|full)"
     );
     return;
   }
   gpg::Logf(
-    "FAF_HIGHMEM: reserved %llu MB below 4 GB in %u regions; engine heap %p",
+    "SCFA_HIGHMEM: reserved %llu MB below 4 GB in %u regions; engine heap %p",
     static_cast<unsigned long long>(gHighMemoryReservation.reservedBytes >> 20),
     static_cast<unsigned int>(gHighMemoryReservation.reservedRegions),
     static_cast<void*>(gHighMemoryReservation.engineHeap)
@@ -2018,7 +2021,7 @@ extern "C" void* __cdecl malloc_0(
   const std::uint32_t size
 )
 {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   void* block = (size <= small_pool::kMaxPooledBytes && small_pool::Enabled()) ? small_pool::Allocate(size) : nullptr;
   if (block == nullptr) {
     block = SystemHeapAlloc(size); // larger blocks, no pool, or the pool's range is used up
@@ -2031,7 +2034,7 @@ extern "C" void* __cdecl malloc_0(
     thread_local bool tInMem = false;
     if (!tInMem) {
       tInMem = true;
-      FAF_PROFILE_ALLOC(block, size);
+      SCFA_PROFILE_ALLOC(block, size);
       tInMem = false;
     }
   }
@@ -2095,7 +2098,7 @@ extern "C" void* __cdecl malloc_0(
     thread_local bool tInMem = false;
     if (!tInMem) {
       tInMem = true;
-      FAF_PROFILE_ALLOC(allocation, size);
+      SCFA_PROFILE_ALLOC(allocation, size);
       tInMem = false;
     }
   }
@@ -2126,12 +2129,12 @@ extern "C" void __cdecl free_0(
   thread_local bool tInMem = false;
   if (!tInMem) {
     tInMem = true;
-    FAF_PROFILE_FREE(ptr);
+    SCFA_PROFILE_FREE(ptr);
     tInMem = false;
   }
 #endif
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   // This has to come before `GetPageOwner`, which is only meaningful for
   // pages the engine allocator owns.
   if (gMemHook != nullptr) {
@@ -2204,7 +2207,7 @@ extern "C" size_t __cdecl msize(
     return 0;
   }
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   // `realloc_0` sizes its copy from this, so it has to answer for system-heap
   // blocks; `HeapSize` reports `(SIZE_T)-1` for a pointer it does not own.
   if (small_pool::Owns(memblock)) {
@@ -2391,7 +2394,7 @@ void* __cdecl operator new(
       return block;
     }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     if (_callnewh(size) == 0) {
       throw std::bad_alloc{};
     }
@@ -2529,7 +2532,7 @@ void gpg::GetHeapInfo(
     return;
   }
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   // On the x64 system heap the engine allocator never starts, and must not
   // be started here just to read its (empty) counters.
   FillSystemHeapStats(*outStats);
@@ -2619,9 +2622,9 @@ void gpg::SetThreadName(
   [[maybe_unused]] const char* const name
 )
 {
-  FAF_PROFILE_SET_THREAD_NAME(name);
+  SCFA_PROFILE_SET_THREAD_NAME(name);
 }
 
-#if FAFRE_PLATFORM_WINDOWS && !FAFRE_ARCH_64BIT
+#if SCFA_PLATFORM_WINDOWS && !SCFA_ARCH_64BIT
 #include "../../../../tests/memory/AllocatorBoundsNative.inl"
 #endif

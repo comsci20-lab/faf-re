@@ -50,11 +50,17 @@ env:
   LLVM_VERSION: "22.1.7"
   # Part of the Linux headless build's cache key, the same as the Replay parity workflow's.
   BUILD_CACHE: "v2"
-  # windows-x64-noserver is windows-x64 built without server mode (FAF_SERVER_MODE off, the -noserver preset): the two
+  # windows-x64-noserver is windows-x64 built without server mode (SCFA_SERVER_MODE off, the -noserver preset): the two
   # play the same replays on one platform, so the server's code compiled in is shown to change no game (plan WP16.2,
   # I1).
   DEFAULT_PLATFORMS: '["linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"]'
   DEFAULT_FLAGS: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}]'
+  # The spy (dedicated-server plan WPR.52): every replay played on linux-x64 with one sim worker also goes through the
+  # view bench with Lua routing and the spy (shard.py --spy-check), which fails a replay whose routed Sync reaches a
+  # player it shouldn't. Routing is the sim's Lua, the same on every build, so one build and flag set checks every
+  # replay; the spy adds about 60 % to those jobs' time (28053636 to beat 6000: 46 s plain, 74 s with it).
+  SPY_PLATFORM: linux-x64
+  SPY_SIMWORKERS: "1"
 
 jobs:
   # The commit to test, and the matrix: every core replay times every build and flag set.
@@ -100,6 +106,16 @@ jobs:
           mkdir -p cache/index &&
           python tools/parity-data/plan.py --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz --index cache/index
           --set core --slots 1 --budget-minutes 90 --out plan.json
+      # The Sync routing policy is reviewed per FAF release (plan WPR.5, WPR.52): a game version without its policy
+      # file and review report (tools/sync-routing/policy/<version>.tsv, .review.txt, from policy_gen.py generate on
+      # that version's replays) is one nobody checked the routing of, so the check stops here until it is done.
+      - run: |
+          for f in tools/sync-routing/policy/$GAME_VERSION.tsv tools/sync-routing/policy/$GAME_VERSION.review.txt; do
+            if [ ! -f "$f" ]; then
+              echo "::error::$f is missing: the Sync routing policy of game version $GAME_VERSION was not reviewed (tools/sync-routing/policy_gen.py generate)"
+              exit 1
+            fi
+          done
       - id: matrix
         env:
           PLATFORMS: ${{ inputs.platforms || env.DEFAULT_PLATFORMS }}
@@ -112,13 +128,19 @@ jobs:
           known = {"linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"}
           assert platforms and set(platforms) <= known, "platforms: %s" % platforms
           assert flags and all({"name", "simworkers"} <= set(f) for f in flags), "flags: %s" % flags
+          spy = (os.environ["SPY_PLATFORM"] in platforms and
+                 any(f["simworkers"] == int(os.environ["SPY_SIMWORKERS"]) for f in flags))
           shards = [s["shard"] for s in json.load(open("plan.json"))["shards"]]
           play = [{"platform": p, "flags": f, "shard": s} for p in platforms for f in flags for s in shards]
           print("platforms=" + json.dumps(platforms))
           print("flags=" + json.dumps(flags))
+          print("spy=" + ("on" if spy else "off"))
           print("play=" + json.dumps({"include": play}))
           EOF
       - run: |
+          if [ "${{ steps.matrix.outputs.spy }}" != on ]; then
+            echo "::warning::no spy in this run: it plays on $SPY_PLATFORM with /simworkers $SPY_SIMWORKERS only"
+          fi
           echo "Replay check of ${{ steps.commit.outputs.sha }}: core set, builds ${{ steps.matrix.outputs.platforms }}, flags ${{ steps.matrix.outputs.flags }}" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -271,9 +293,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
       - if: steps.built.outputs.cache-hit != 'true'
-        run: cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/FafDependencies.cmake
+        run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
       - if: steps.built.outputs.cache-hit != 'true'
         run: cmake --preset linux-clang-x64-release
       - if: steps.built.outputs.cache-hit != 'true'
@@ -301,7 +323,7 @@ jobs:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
           lookup-only: true
       - if: steps.have.outputs.cache-hit != 'true'
         shell: pwsh
@@ -309,14 +331,14 @@ jobs:
           New-Item -ItemType Directory -Force llvm-installer | Out-Null
           $exe = "LLVM-$env:LLVM_VERSION-win64.exe"
           Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/$exe" -OutFile "llvm-installer/$exe"
-          cmake -P cmake/FafDependencies.cmake
+          cmake -P cmake/ScfaDependencies.cmake
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
 
   build-windows:
     needs: [plan, windows-downloads]
@@ -345,7 +367,7 @@ jobs:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
           restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
       # Puts its Scripts folder on PATH, for the ninja pip installs.
       - if: steps.wanted.outputs.build == 'true'
@@ -380,7 +402,7 @@ jobs:
           retention-days: 3
 
   # The x86 headless for tests/replay_sets: no inlining and no folding, each function hooked by the
-  # recorder (tools/retail-recorder/README.md, FAF_CALL_HASH_BUILD in CMakeLists.txt). Built with no
+  # recorder (tools/retail-recorder/README.md, SCFA_CALL_HASH_BUILD in CMakeLists.txt). Built with no
   # secrets, like the other builds.
   build-call-hash:
     needs: [plan, windows-downloads]
@@ -397,7 +419,7 @@ jobs:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
           restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
       - uses: actions/setup-python@v7
         with:
@@ -414,7 +436,7 @@ jobs:
           python -m pip install --disable-pip-version-check ninja
       - shell: pwsh
         run: |
-          cmake --preset clang-x86-release -B build/call-hash -DFAF_CALL_HASH_BUILD=ON
+          cmake --preset clang-x86-release -B build/call-hash -DSCFA_CALL_HASH_BUILD=ON
           cmake --build build/call-hash --target headless
           New-Item -ItemType Directory -Force out/src | Out-Null
           Copy-Item build/call-hash/src/headless.exe, build/call-hash/src/headless.pdb out/src/
@@ -447,7 +469,7 @@ jobs:
           path: |
             dependencies/.downloads
             llvm-installer
-          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: windows-downloads-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
           restore-keys: windows-downloads-${{ env.LLVM_VERSION }}-
       - shell: pwsh
         run: |
@@ -560,6 +582,7 @@ jobs:
           --pack data/game --replays data/replays --maps data/maps --m28 data/m28 --work work
           --out results --minutes 100 --slots 1 --simworkers ${{ matrix.flags.simworkers }}
           --engine-args "$ENGINE_ARGS" --game-version "$GAME_VERSION"
+          ${{ (matrix.platform == env.SPY_PLATFORM && format('{0}', matrix.flags.simworkers) == env.SPY_SIMWORKERS) && '--spy-check' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.5): the platform services of
 // moho/misc/WinPlatform.cpp for the Linux build, which leaves that file out (it is built on
 // dbghelp, message boxes and the crash-report attachment list).
@@ -6,7 +8,7 @@
 // symbolised with dladdr(3); a message box is a line on stderr; the error-report attachments are
 // kept as on Windows but nothing sends them.
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 
 #include "moho/app/WinApp.h"
 

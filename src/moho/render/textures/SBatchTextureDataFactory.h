@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/render/textures/SBatchTextureData.h"
@@ -48,11 +50,11 @@ namespace moho
     [[nodiscard]] static std::shared_ptr<SBatchTextureData> FromImageBytes(const char* bytes, std::uint32_t size);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(ResourceFactory<SBatchTextureData>) == 0x0C,
     "ResourceFactory<SBatchTextureData> size must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SBatchTextureDataFactory) == 0x0C, "SBatchTextureDataFactory size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SBatchTextureDataFactory) == 0x0C, "SBatchTextureDataFactory size must be 0x0C");
 
   /**
    * Address: 0x0044A6C0 (FUN_0044A6C0)

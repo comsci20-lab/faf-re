@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // fa::mutex, fa::recursive_mutex, fa::condition and fa::thread (src/legacy/thread): the behaviour the
 // engine relied on from boost 1.34.1's versions of them.
 
@@ -126,7 +128,7 @@ TEST(
   }
   ASSERT_TRUE(WaitFor(done));
   waiter.join();
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   EXPECT_EQ(wakes, 1);
 #else
   EXPECT_GE(wakes, 1); // pthread_cond_wait may wake spuriously, as boost's POSIX build did

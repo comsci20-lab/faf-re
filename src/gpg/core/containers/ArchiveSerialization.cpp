@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "ArchiveSerialization.h"
 
 #include <cstddef>
@@ -307,7 +309,7 @@ namespace
     }
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(moho::SPathNeighbor) == 0x08, "SPathNeighbor size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::SPathNeighbor) == 0x08, "SPathNeighbor size must be 0x08");
 
   /**
    * Address: 0x0076D3C0 (FUN_0076D3C0, Moho::SPathNeighborTypeInfo::Init)
@@ -344,7 +346,7 @@ namespace
       Finish();
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(SPathNeighborTypeInfo) == 0x64, "SPathNeighborTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SPathNeighborTypeInfo) == 0x64, "SPathNeighborTypeInfo size must be 0x64");
 
   /**
    * Address: 0x0076D360 (FUN_0076D360, preregister_SPathNeighborTypeInfo)
@@ -461,15 +463,15 @@ namespace
     gpg::RType::load_func_t mLoadCallback; // +0x0C
     gpg::RType::save_func_t mSaveCallback; // +0x10
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(NavPathSerializer, mLoadCallback) == 0x0C,
     "NavPathSerializer::mLoadCallback offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(NavPathSerializer, mSaveCallback) == 0x10,
     "NavPathSerializer::mSaveCallback offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(NavPathSerializer) == 0x14, "NavPathSerializer size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(NavPathSerializer) == 0x14, "NavPathSerializer size must be 0x14");
 
   NavPathSerializer::NavPathSerializer()
     : mLoadCallback(&NavPathSerializer::Deserialize)

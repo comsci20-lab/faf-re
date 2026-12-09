@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/RSharedPointerType.h"
@@ -9,7 +11,7 @@ namespace moho
 
 namespace gpg
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RSharedPointerType<moho::CAniPose>) == 0x68,
     "RSharedPointerType<moho::CAniPose> size must be 0x68"
   );

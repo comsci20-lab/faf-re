@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -48,7 +50,7 @@ namespace moho
     std::int32_t endVertex = -1;      // +0x0C last referenced vertex; NumVertices = end - start + 1
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SD3DVertexRange) == 0x10, "SD3DVertexRange size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SD3DVertexRange) == 0x10, "SD3DVertexRange size must be 0x10");
 
   /**
    * What it does:
@@ -61,7 +63,7 @@ namespace moho
     std::int32_t indexCount = 0;     // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SD3DIndexRange) == 0x0C, "SD3DIndexRange size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SD3DIndexRange) == 0x0C, "SD3DIndexRange size must be 0x0C");
 
   /**
    * VFTABLE: 0x00E02214
@@ -827,39 +829,39 @@ namespace moho
     /// Hotspot + texture of the hardware cursor (`SetCursor`/`InitContext`). +0x258
     gpg::gal::CursorContext mCursorContext; // +0x258
   };
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mClearEnabled) == 0x0C, "CD3DDevice::mClearEnabled offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mInitialized) == 0x0D, "CD3DDevice::mInitialized offset must be 0x0D");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mViewport) == 0x10, "CD3DDevice::mViewport offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mShowingCursor) == 0x14, "CD3DDevice::mShowingCursor offset must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mClearEnabled) == 0x0C, "CD3DDevice::mClearEnabled offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mInitialized) == 0x0D, "CD3DDevice::mInitialized offset must be 0x0D");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mViewport) == 0x10, "CD3DDevice::mViewport offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mShowingCursor) == 0x14, "CD3DDevice::mShowingCursor offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDevice, mDrawViewportBackground) == 0x15,
     "CD3DDevice::mDrawViewportBackground offset must be 0x15"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mSoftwareVP) == 0x16, "CD3DDevice::mSoftwareVP offset must be 0x16");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mDirectDebug) == 0x17, "CD3DDevice::mDirectDebug offset must be 0x17");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mSceneStarted) == 0x18, "CD3DDevice::mSceneStarted offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mResources) == 0x1C, "CD3DDevice::mResources offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mSoftwareVP) == 0x16, "CD3DDevice::mSoftwareVP offset must be 0x16");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mDirectDebug) == 0x17, "CD3DDevice::mDirectDebug offset must be 0x17");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mSceneStarted) == 0x18, "CD3DDevice::mSceneStarted offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mResources) == 0x1C, "CD3DDevice::mResources offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDevice, mRenderTargetLocks) == 0x214,
     "CD3DDevice::mRenderTargetLocks offset must be 0x214"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDevice, mDepthStencilLocks) == 0x224,
     "CD3DDevice::mDepthStencilLocks offset must be 0x224"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDevice, mWriterLockContext1) == 0x234,
     "CD3DDevice::mWriterLockContext1 offset must be 0x234"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DDevice, mWriterLockContext2) == 0x23C,
     "CD3DDevice::mWriterLockContext2 offset must be 0x23C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mRenderTarget) == 0x244, "CD3DDevice::mRenderTarget offset must be 0x244");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mDepthStencil) == 0x24C, "CD3DDevice::mDepthStencil offset must be 0x24C");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mCurEffect) == 0x254, "CD3DDevice::mCurEffect offset must be 0x254");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DDevice, mCursorContext) == 0x258, "CD3DDevice::mCursorContext offset must be 0x258");
-  FAF_LAYOUT_ASSERT(sizeof(CD3DDevice) == 0x26C, "CD3DDevice size must be 0x26C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mRenderTarget) == 0x244, "CD3DDevice::mRenderTarget offset must be 0x244");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mDepthStencil) == 0x24C, "CD3DDevice::mDepthStencil offset must be 0x24C");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mCurEffect) == 0x254, "CD3DDevice::mCurEffect offset must be 0x254");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DDevice, mCursorContext) == 0x258, "CD3DDevice::mCursorContext offset must be 0x258");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DDevice) == 0x26C, "CD3DDevice size must be 0x26C");
 
   /**
    * Address: 0x00430910 (FUN_00430910, ?D3D_Exit@Moho@@YAXXZ)

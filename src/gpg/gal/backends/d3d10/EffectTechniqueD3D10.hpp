@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -129,18 +131,18 @@ namespace gpg::gal
     std::uint8_t beginEndPadding_[3]{};                // +0x29
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(EffectTechniqueD3D10, name_) == 0x04, "EffectTechniqueD3D10::name_ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(EffectTechniqueD3D10, name_) == 0x04, "EffectTechniqueD3D10::name_ offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(EffectTechniqueD3D10, dxEffect_) == 0x20,
     "EffectTechniqueD3D10::dxEffect_ offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EffectTechniqueD3D10, techniqueHandle_) == 0x24,
     "EffectTechniqueD3D10::techniqueHandle_ offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EffectTechniqueD3D10, beginEndActive_) == 0x28,
     "EffectTechniqueD3D10::beginEndActive_ offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(sizeof(EffectTechniqueD3D10) == 0x2C, "EffectTechniqueD3D10 size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(EffectTechniqueD3D10) == 0x2C, "EffectTechniqueD3D10 size must be 0x2C");
 } // namespace gpg::gal

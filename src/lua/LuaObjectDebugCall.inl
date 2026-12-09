@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: bytecode checks, runtime errors and calls (ldebug, ldo).
 
 [[nodiscard]] gpg::RRef BuildRefFromUserdata(
@@ -1121,9 +1123,9 @@ struct WrapFile
   std::uint8_t closeEnabled;
   std::uint8_t reserved[3];
 };
-FAF_LAYOUT_ASSERT(sizeof(WrapFile) == 0x8, "WrapFile size must be 0x8");
-FAF_LAYOUT_ASSERT(offsetof(WrapFile, stream) == 0x0, "WrapFile::stream offset must be 0x0");
-FAF_LAYOUT_ASSERT(offsetof(WrapFile, closeEnabled) == 0x4, "WrapFile::closeEnabled offset must be 0x4");
+SCFA_LAYOUT_ASSERT(sizeof(WrapFile) == 0x8, "WrapFile size must be 0x8");
+SCFA_LAYOUT_ASSERT(offsetof(WrapFile, stream) == 0x0, "WrapFile::stream offset must be 0x0");
+SCFA_LAYOUT_ASSERT(offsetof(WrapFile, closeEnabled) == 0x4, "WrapFile::closeEnabled offset must be 0x4");
 
 class WrapFileTypeInfo final : public gpg::RType
 {

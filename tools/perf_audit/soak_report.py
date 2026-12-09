@@ -4,7 +4,7 @@ import glob, json, os, re, statistics as st, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import perf_parse as pp
 
-LOGS = os.environ.get('FAF_LOGS', 'C:/ProgramData/FAForever/logs')
+LOGS = os.environ.get('SCFA_LOGS', 'C:/ProgramData/FAForever/logs')
 OUT = (os.environ.get('PERF_AUDIT_OUT', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')).replace(chr(92), '/')) + '/perf_out'
 
 

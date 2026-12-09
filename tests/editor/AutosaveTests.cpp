@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's autosave, recovery and backups (src/editor/doc/EdAutosave.cpp): the note an autosave keeps, when
 // one is due, backups of all of a map's files kept to a count, and Recover putting an autosave back after a backup.
 
@@ -9,16 +11,16 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::AutosaveDue;
-using faf::editor::AutosaveNote;
-using faf::editor::BackupMapFolder;
-using faf::editor::BackupsToRemove;
-using faf::editor::EdAutosaveEntry;
-using faf::editor::ListAutosaves;
-using faf::editor::MapFolderFiles;
-using faf::editor::ReadAutosaveNote;
-using faf::editor::RemoveAutosave;
-using faf::editor::RestoreAutosave;
+using scfa::editor::AutosaveDue;
+using scfa::editor::AutosaveNote;
+using scfa::editor::BackupMapFolder;
+using scfa::editor::BackupsToRemove;
+using scfa::editor::EdAutosaveEntry;
+using scfa::editor::ListAutosaves;
+using scfa::editor::MapFolderFiles;
+using scfa::editor::ReadAutosaveNote;
+using scfa::editor::RemoveAutosave;
+using scfa::editor::RestoreAutosave;
 
 namespace
 {
@@ -31,7 +33,7 @@ namespace
     TempFolder()
     {
       std::random_device random;
-      path = fs::temp_directory_path() / ("faf_autosave_test_" + std::to_string(random()));
+      path = fs::temp_directory_path() / ("scfa_autosave_test_" + std::to_string(random()));
       fs::create_directories(path);
     }
     ~TempFolder()

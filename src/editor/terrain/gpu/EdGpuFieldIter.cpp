@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // EDITOR GPU compute: GPU versions of the iterated stencil ops of the field engine that are not erosion solvers of
 // their own: settle, thermal_map (EdFieldEro2.cpp). Each op reads its options exactly like the CPU op, answers
 // Unsupported for what it does not handle (the CPU op then runs and reports bad input itself) and keeps the field on
@@ -9,7 +11,7 @@
 #include "editor/terrain/EdFieldUtil.h"
 #include "editor/terrain/gpu/EdGpuFieldCommon.h"
 
-namespace faf::editor::gpu::hk
+namespace scfa::editor::gpu::hk
 {
   using uint = std::uint32_t;
 #include "editor/terrain/gpu/field_glacier_params.hlsli"
@@ -18,9 +20,9 @@ namespace faf::editor::gpu::hk
 #include "editor/terrain/gpu/field_snowinit_params.hlsli"
 #include "editor/terrain/gpu/field_weather_params.hlsli"
 #include "editor/terrain/gpu/field_wind_params.hlsli"
-} // namespace faf::editor::gpu::hk
+} // namespace scfa::editor::gpu::hk
 
-namespace faf::editor::gpu
+namespace scfa::editor::gpu
 {
   using namespace fops;
 
@@ -62,17 +64,17 @@ namespace faf::editor::gpu
       PingPong pp;
       Field dep;
       MaskBind mb;
-      FAF_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
-      FAF_GPU_TRY(MakeField(ex, src->w, src->h, pp.f[1]));
-      FAF_GPU_TRY(MakeField(ex, src->w, src->h, dep));
-      FAF_GPU_TRY(FillBuffer(ex, dep.R(), 0u));
-      FAF_GPU_TRY(BindMask(ex, a, mb));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, src->w, src->h, pp.f[1]));
+      SCFA_GPU_TRY(MakeField(ex, src->w, src->h, dep));
+      SCFA_GPU_TRY(FillBuffer(ex, dep.R(), 0u));
+      SCFA_GPU_TRY(BindMask(ex, a, mb));
       p.hasMask = mb.has ? 1u : 0u;
       const auto ok =
         RunIterations(ex, static_cast<u32>(iterations), 60.0, [&](const u32) -> std::expected<void, std::string> {
         Bindings b;
         b.Srv(0, pp.Src().R()).Srv(1, mb.R()).Uav(0, pp.Dst().R()).Uav(1, dep.R());
-        FAF_GPU_TRY(DispatchGrid(ex, *k, p.w, p.h, p, b));
+        SCFA_GPU_TRY(DispatchGrid(ex, *k, p.w, p.h, p, b));
         pp.Flip();
         return {};
       });
@@ -81,10 +83,10 @@ namespace faf::editor::gpu
       std::map<std::string, Grid> all;
       all["height"] = Grid(src->w, src->h, src->cell, src->ox, src->oz);
       all["deposit"] = Grid(src->w, src->h, src->cell, src->ox, src->oz);
-      FAF_GPU_TRY(DownloadGrid(ex, pp.Src(), all["height"]));
+      SCFA_GPU_TRY(DownloadGrid(ex, pp.Src(), all["height"]));
       if (want == "deposit" || a.extra != nullptr) {
         Grid sum(src->w, src->h, src->cell, src->ox, src->oz);
-        FAF_GPU_TRY(DownloadGrid(ex, dep, sum));
+        SCFA_GPU_TRY(DownloadGrid(ex, dep, sum));
         const float sc = std::max(1e-4f, static_cast<float>(a.p.N("deposit_scale", 1.0)));
         for (std::size_t i = 0; i < sum.v.size(); ++i)
           all["deposit"].v[i] = Clamp01(sum.v[i] / sc);
@@ -133,13 +135,13 @@ namespace faf::editor::gpu
         p.w = static_cast<std::uint32_t>(w);
         p.h = static_cast<std::uint32_t>(h);
         const float zero = 0.0f;
-        FAF_GPU_TRY(MakeField(ex, w, h, share));
-        FAF_GPU_TRY(MakeField(ex, w, h, moved));
-        FAF_GPU_TRY(MakeBuffer(ex, 1, dummy));
-        FAF_GPU_TRY(UploadBuffer(ex, *dummy, &zero, 4));
-        FAF_GPU_TRY(MakeBuffer(ex, 1, dummyW1));
-        FAF_GPU_TRY(UploadBuffer(ex, *dummyW1, &zero, 4));
-        FAF_GPU_TRY(MakeBuffer(ex, 1, dummyW2));
+        SCFA_GPU_TRY(MakeField(ex, w, h, share));
+        SCFA_GPU_TRY(MakeField(ex, w, h, moved));
+        SCFA_GPU_TRY(MakeBuffer(ex, 1, dummy));
+        SCFA_GPU_TRY(UploadBuffer(ex, *dummy, &zero, 4));
+        SCFA_GPU_TRY(MakeBuffer(ex, 1, dummyW1));
+        SCFA_GPU_TRY(UploadBuffer(ex, *dummyW1, &zero, 4));
+        SCFA_GPU_TRY(MakeBuffer(ex, 1, dummyW2));
         return UploadBuffer(ex, *dummyW2, &zero, 4);
       }
 
@@ -159,7 +161,7 @@ namespace faf::editor::gpu
       {
         Bindings a;
         a.Srv(0, loose).Srv(1, Or(rock)).Srv(2, Or(tmap)).Srv(3, Or(rmask)).Uav(0, share.R()).Uav(1, moved.R());
-        FAF_GPU_TRY(DispatchGrid(ex, *ka, p.w, p.h, p, a));
+        SCFA_GPU_TRY(DispatchGrid(ex, *ka, p.w, p.h, p, a));
         Bindings b;
         b.Srv(0, loose)
           .Srv(1, Or(rock))
@@ -194,15 +196,15 @@ namespace faf::editor::gpu
       if (!Fits(ex, src->Count(), 10))
         return OpResult::Unsupported;
       Slider sl;
-      FAF_GPU_TRY(sl.Init(ex, w, h));
+      SCFA_GPU_TRY(sl.Init(ex, w, h));
       sl.p.cell = src->cell;
       sl.p.rate = std::max(0.0f, std::min(1.0f, static_cast<float>(a.p.N("rate", 0.5))));
       sl.p.talus = static_cast<float>(a.p.N("talus", 0.6));
       const bool needSums = want != "height" || a.extra != nullptr;
       PingPong pp;
       Field tm, rm, gain, lost;
-      FAF_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
-      FAF_GPU_TRY(MakeField(ex, w, h, pp.f[1]));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, pp.f[1]));
       if (tmap != nullptr) {
         // the talus of each cell: lo + (hi - lo) * map, as the CPU op forms it
         const float lo = std::max(0.0f, static_cast<float>(a.p.N("talus_lo", 0.35))),
@@ -210,21 +212,21 @@ namespace faf::editor::gpu
         std::vector<float> talus(src->Count());
         for (std::size_t i = 0; i < talus.size(); ++i)
           talus[i] = lo + (hi - lo) * Clamp01(tmap->v[i]);
-        FAF_GPU_TRY(MakeField(ex, w, h, tm));
-        FAF_GPU_TRY(UploadField(ex, tm, talus.data()));
+        SCFA_GPU_TRY(MakeField(ex, w, h, tm));
+        SCFA_GPU_TRY(UploadField(ex, tm, talus.data()));
         sl.tmap = &tm.R();
         sl.p.hasMap = 1;
       }
       if (mask != nullptr) {
-        FAF_GPU_TRY(UploadGrid(ex, *mask, rm));
+        SCFA_GPU_TRY(UploadGrid(ex, *mask, rm));
         sl.rmask = &rm.R();
         sl.p.hasMask = 1;
       }
       if (needSums) {
-        FAF_GPU_TRY(MakeField(ex, w, h, gain));
-        FAF_GPU_TRY(MakeField(ex, w, h, lost));
-        FAF_GPU_TRY(FillBuffer(ex, gain.R(), 0u));
-        FAF_GPU_TRY(FillBuffer(ex, lost.R(), 0u));
+        SCFA_GPU_TRY(MakeField(ex, w, h, gain));
+        SCFA_GPU_TRY(MakeField(ex, w, h, lost));
+        SCFA_GPU_TRY(FillBuffer(ex, gain.R(), 0u));
+        SCFA_GPU_TRY(FillBuffer(ex, lost.R(), 0u));
         sl.gain = &gain.R();
         sl.lost = &lost.R();
         sl.p.hasGain = 1;
@@ -232,7 +234,7 @@ namespace faf::editor::gpu
       }
       const auto ok =
         RunIterations(ex, static_cast<u32>(iterations), 60.0, [&](const u32) -> std::expected<void, std::string> {
-        FAF_GPU_TRY(sl.Step(ex, pp.Src().R(), pp.Dst().R()));
+        SCFA_GPU_TRY(sl.Step(ex, pp.Src().R(), pp.Dst().R()));
         pp.Flip();
         return {};
       });
@@ -242,11 +244,11 @@ namespace faf::editor::gpu
       all["height"] = Grid(w, h, src->cell, src->ox, src->oz);
       all["scree"] = Grid(w, h, src->cell, src->ox, src->oz);
       all["moved"] = Grid(w, h, src->cell, src->ox, src->oz);
-      FAF_GPU_TRY(DownloadGrid(ex, pp.Src(), all["height"]));
+      SCFA_GPU_TRY(DownloadGrid(ex, pp.Src(), all["height"]));
       if (needSums) {
         Grid g(w, h, src->cell, src->ox, src->oz), l(w, h, src->cell, src->ox, src->oz);
-        FAF_GPU_TRY(DownloadGrid(ex, gain, g));
-        FAF_GPU_TRY(DownloadGrid(ex, lost, l));
+        SCFA_GPU_TRY(DownloadGrid(ex, gain, g));
+        SCFA_GPU_TRY(DownloadGrid(ex, lost, l));
         const float sc = std::max(1e-4f, static_cast<float>(a.p.N("scree_scale", 1.0)));
         for (std::size_t i = 0; i < g.v.size(); ++i) {
           all["scree"].v[i] = Clamp01(g.v[i] / sc);
@@ -279,29 +281,29 @@ namespace faf::editor::gpu
         return OpResult::Unsupported;
       const int w = src->w, h = src->h;
       Slider sl;
-      FAF_GPU_TRY(sl.Init(ex, w, h));
+      SCFA_GPU_TRY(sl.Init(ex, w, h));
       sl.p.cell = src->cell;
       sl.p.rate = std::max(0.0f, std::min(1.0f, static_cast<float>(a.p.N("rate", 0.5))));
       sl.p.talus = std::max(0.0f, static_cast<float>(a.p.N("talus", 0.6)));
       PingPong pp;
       Field rm;
-      FAF_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
-      FAF_GPU_TRY(MakeField(ex, w, h, pp.f[1]));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, pp.f[1]));
       if (mask != nullptr) {
-        FAF_GPU_TRY(UploadGrid(ex, *mask, rm));
+        SCFA_GPU_TRY(UploadGrid(ex, *mask, rm));
         sl.rmask = &rm.R();
         sl.p.hasMask = 1;
       }
       const auto ok =
         RunIterations(ex, static_cast<u32>(iterations), 60.0, [&](const u32) -> std::expected<void, std::string> {
-        FAF_GPU_TRY(sl.Step(ex, pp.Src().R(), pp.Dst().R()));
+        SCFA_GPU_TRY(sl.Step(ex, pp.Src().R(), pp.Dst().R()));
         pp.Flip();
         return {};
       });
       if (!ok)
         return std::unexpected(ok.error());
       Grid g = NewGrid(shape);
-      FAF_GPU_TRY(DownloadGrid(ex, pp.Src(), g));
+      SCFA_GPU_TRY(DownloadGrid(ex, pp.Src(), g));
       out = std::move(g);
       return OpResult::Done;
     }
@@ -348,18 +350,18 @@ namespace faf::editor::gpu
       }
       PingPong soil, rock;
       Field lost;
-      FAF_GPU_TRY(MakeField(ex, w, h, soil.f[0]));
-      FAF_GPU_TRY(MakeField(ex, w, h, soil.f[1]));
-      FAF_GPU_TRY(MakeField(ex, w, h, rock.f[0]));
-      FAF_GPU_TRY(MakeField(ex, w, h, rock.f[1]));
-      FAF_GPU_TRY(UploadField(ex, soil.f[0], soilV.data()));
-      FAF_GPU_TRY(UploadField(ex, rock.f[0], rockV.data()));
-      FAF_GPU_TRY(MakeField(ex, w, h, lost));
-      FAF_GPU_TRY(FillBuffer(ex, lost.R(), 0u));
+      SCFA_GPU_TRY(MakeField(ex, w, h, soil.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, soil.f[1]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, rock.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, rock.f[1]));
+      SCFA_GPU_TRY(UploadField(ex, soil.f[0], soilV.data()));
+      SCFA_GPU_TRY(UploadField(ex, rock.f[0], rockV.data()));
+      SCFA_GPU_TRY(MakeField(ex, w, h, lost));
+      SCFA_GPU_TRY(FillBuffer(ex, lost.R(), 0u));
       Slider onSoil, onRock; // the soil slides over the rock (surface = rock + soil, capped by the soil), the rock as a
                              // layer of its own
-      FAF_GPU_TRY(onSoil.Init(ex, w, h));
-      FAF_GPU_TRY(onRock.Init(ex, w, h));
+      SCFA_GPU_TRY(onSoil.Init(ex, w, h));
+      SCFA_GPU_TRY(onRock.Init(ex, w, h));
       onSoil.p.cell = onRock.p.cell = src->cell;
       onSoil.p.rate = onRock.p.rate = rate;
       onSoil.p.talus = soilTalus;
@@ -376,12 +378,12 @@ namespace faf::editor::gpu
         RunIterations(ex, static_cast<u32>(iterations), 60.0, [&](const u32 it) -> std::expected<void, std::string> {
         Bindings b;
         b.Uav(0, rock.Src().R()).Uav(1, soil.Src().R());
-        FAF_GPU_TRY(DispatchGrid(ex, *kw, wp.w, wp.h, wp, b));
+        SCFA_GPU_TRY(DispatchGrid(ex, *kw, wp.w, wp.h, wp, b));
         onSoil.rock = &rock.Src().R();
-        FAF_GPU_TRY(onSoil.Step(ex, soil.Src().R(), soil.Dst().R()));
+        SCFA_GPU_TRY(onSoil.Step(ex, soil.Src().R(), soil.Dst().R()));
         soil.Flip();
         if (rockTalus > 0.0f && (it % static_cast<u32>(rockEvery)) == static_cast<u32>(rockEvery) - 1u) {
-          FAF_GPU_TRY(onRock.Step(ex, rock.Src().R(), rock.Dst().R()));
+          SCFA_GPU_TRY(onRock.Step(ex, rock.Src().R(), rock.Dst().R()));
           rock.Flip();
         }
         return {};
@@ -389,9 +391,9 @@ namespace faf::editor::gpu
       if (!ok)
         return std::unexpected(ok.error());
       Grid gSoil = LikeOf(*src), gRock = LikeOf(*src), gLost = LikeOf(*src);
-      FAF_GPU_TRY(DownloadGrid(ex, soil.Src(), gSoil));
-      FAF_GPU_TRY(DownloadGrid(ex, rock.Src(), gRock));
-      FAF_GPU_TRY(DownloadGrid(ex, lost, gLost));
+      SCFA_GPU_TRY(DownloadGrid(ex, soil.Src(), gSoil));
+      SCFA_GPU_TRY(DownloadGrid(ex, rock.Src(), gRock));
+      SCFA_GPU_TRY(DownloadGrid(ex, lost, gLost));
       std::map<std::string, Grid> all;
       all["height"] = LikeOf(*src);
       all["soil"] = LikeOf(*src);
@@ -452,18 +454,18 @@ namespace faf::editor::gpu
       Field ground, lost;
       PingPong snow;
       MaskBind mb;
-      FAF_GPU_TRY(UploadGrid(ex, *src, ground));
-      FAF_GPU_TRY(MakeField(ex, w, h, snow.f[0]));
-      FAF_GPU_TRY(MakeField(ex, w, h, snow.f[1]));
-      FAF_GPU_TRY(MakeField(ex, w, h, lost));
-      FAF_GPU_TRY(FillBuffer(ex, lost.R(), 0u));
-      FAF_GPU_TRY(BindMask(ex, a, mb));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, ground));
+      SCFA_GPU_TRY(MakeField(ex, w, h, snow.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, snow.f[1]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, lost));
+      SCFA_GPU_TRY(FillBuffer(ex, lost.R(), 0u));
+      SCFA_GPU_TRY(BindMask(ex, a, mb));
       ip.hasMask = mb.has ? 1u : 0u;
       Bindings bi;
       bi.Srv(0, ground.R()).Srv(1, mb.R()).Uav(0, snow.f[0].R());
-      FAF_GPU_TRY(DispatchGrid(ex, *ki, ip.w, ip.h, ip, bi));
+      SCFA_GPU_TRY(DispatchGrid(ex, *ki, ip.w, ip.h, ip, bi));
       Slider sl;
-      FAF_GPU_TRY(sl.Init(ex, w, h));
+      SCFA_GPU_TRY(sl.Init(ex, w, h));
       sl.p.cell = src->cell;
       sl.p.rate = std::max(0.0f, std::min(1.0f, static_cast<float>(a.p.N("rate", 0.5))));
       sl.p.talus = std::max(0.0f, static_cast<float>(a.p.N("snow_talus", 0.9)));
@@ -473,15 +475,15 @@ namespace faf::editor::gpu
       sl.lost = &lost.R();
       const auto ok =
         RunIterations(ex, static_cast<u32>(iterations), 60.0, [&](const u32) -> std::expected<void, std::string> {
-        FAF_GPU_TRY(sl.Step(ex, snow.Src().R(), snow.Dst().R()));
+        SCFA_GPU_TRY(sl.Step(ex, snow.Src().R(), snow.Dst().R()));
         snow.Flip();
         return {};
       });
       if (!ok)
         return std::unexpected(ok.error());
       Grid gSnow = LikeOf(*src), gLost = LikeOf(*src);
-      FAF_GPU_TRY(DownloadGrid(ex, snow.Src(), gSnow));
-      FAF_GPU_TRY(DownloadGrid(ex, lost, gLost));
+      SCFA_GPU_TRY(DownloadGrid(ex, snow.Src(), gSnow));
+      SCFA_GPU_TRY(DownloadGrid(ex, lost, gLost));
       std::map<std::string, Grid> all;
       all["height"] = LikeOf(*src);
       all["snow"] = LikeOf(*src);
@@ -549,17 +551,17 @@ namespace faf::editor::gpu
       }
       PingPong sand;
       Field rock, wear, take, vel;
-      FAF_GPU_TRY(MakeField(ex, w, h, sand.f[0]));
-      FAF_GPU_TRY(MakeField(ex, w, h, sand.f[1]));
-      FAF_GPU_TRY(MakeField(ex, w, h, rock));
-      FAF_GPU_TRY(UploadField(ex, sand.f[0], sandV.data()));
-      FAF_GPU_TRY(UploadField(ex, rock, rockV.data()));
-      FAF_GPU_TRY(MakeField(ex, w, h, wear));
-      FAF_GPU_TRY(FillBuffer(ex, wear.R(), 0u));
-      FAF_GPU_TRY(MakeField(ex, w, h, take));
-      FAF_GPU_TRY(MakeField(ex, w, h, vel));
+      SCFA_GPU_TRY(MakeField(ex, w, h, sand.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, sand.f[1]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, rock));
+      SCFA_GPU_TRY(UploadField(ex, sand.f[0], sandV.data()));
+      SCFA_GPU_TRY(UploadField(ex, rock, rockV.data()));
+      SCFA_GPU_TRY(MakeField(ex, w, h, wear));
+      SCFA_GPU_TRY(FillBuffer(ex, wear.R(), 0u));
+      SCFA_GPU_TRY(MakeField(ex, w, h, take));
+      SCFA_GPU_TRY(MakeField(ex, w, h, vel));
       Slider sl; // the sand slides at the angle of repose on the rock, always at rate 0.5 (as the CPU op)
-      FAF_GPU_TRY(sl.Init(ex, w, h));
+      SCFA_GPU_TRY(sl.Init(ex, w, h));
       sl.p.cell = src->cell;
       sl.p.rate = 0.5f;
       sl.p.talus = repose;
@@ -569,7 +571,7 @@ namespace faf::editor::gpu
         RunIterations(ex, static_cast<u32>(iterations), 60.0, [&](const u32) -> std::expected<void, std::string> {
         Bindings ba;
         ba.Srv(0, rock.R()).Srv(1, sand.Src().R()).Uav(0, take.R()).Uav(1, vel.R());
-        FAF_GPU_TRY(DispatchGrid(ex, *ka, p.w, p.h, p, ba));
+        SCFA_GPU_TRY(DispatchGrid(ex, *ka, p.w, p.h, p, ba));
         Bindings bb;
         bb.Srv(0, sand.Src().R())
           .Srv(1, take.R())
@@ -577,18 +579,18 @@ namespace faf::editor::gpu
           .Uav(0, sand.Dst().R())
           .Uav(1, rock.R())
           .Uav(2, wear.R());
-        FAF_GPU_TRY(DispatchGrid(ex, *kb, p.w, p.h, p, bb));
+        SCFA_GPU_TRY(DispatchGrid(ex, *kb, p.w, p.h, p, bb));
         sand.Flip();
-        FAF_GPU_TRY(sl.Step(ex, sand.Src().R(), sand.Dst().R()));
+        SCFA_GPU_TRY(sl.Step(ex, sand.Src().R(), sand.Dst().R()));
         sand.Flip();
         return {};
       });
       if (!ok)
         return std::unexpected(ok.error());
       Grid gSand = LikeOf(*src), gRock = LikeOf(*src), gWear = LikeOf(*src);
-      FAF_GPU_TRY(DownloadGrid(ex, sand.Src(), gSand));
-      FAF_GPU_TRY(DownloadGrid(ex, rock, gRock));
-      FAF_GPU_TRY(DownloadGrid(ex, wear, gWear));
+      SCFA_GPU_TRY(DownloadGrid(ex, sand.Src(), gSand));
+      SCFA_GPU_TRY(DownloadGrid(ex, rock, gRock));
+      SCFA_GPU_TRY(DownloadGrid(ex, wear, gWear));
       std::map<std::string, Grid> all;
       all["height"] = LikeOf(*src);
       all["sand"] = LikeOf(*src);
@@ -654,22 +656,22 @@ namespace faf::editor::gpu
       PingPong ice;
       std::unique_ptr<Resource> dmaxA, dmaxB, dummy;
       const float zero = 0.0f;
-      FAF_GPU_TRY(UploadGrid(ex, *src, bed));
-      FAF_GPU_TRY(MakeField(ex, w, h, ice.f[0]));
-      FAF_GPU_TRY(MakeField(ex, w, h, ice.f[1]));
-      FAF_GPU_TRY(FillBuffer(ex, ice.f[0].R(), 0u));
-      FAF_GPU_TRY(MakeField(ex, w, h, dif));
-      FAF_GPU_TRY(MakeField(ex, w, h, gsl));
-      FAF_GPU_TRY(MakeField(ex, w, h, cut));
-      FAF_GPU_TRY(FillBuffer(ex, cut.R(), 0u));
-      FAF_GPU_TRY(MakeBuffer(ex, 1, dmaxA));
-      FAF_GPU_TRY(MakeBuffer(ex, 1, dmaxB));
-      FAF_GPU_TRY(FillBuffer(ex, *dmaxA, 0u));
-      FAF_GPU_TRY(FillBuffer(ex, *dmaxB, 0u));
-      FAF_GPU_TRY(MakeBuffer(ex, 1, dummy));
-      FAF_GPU_TRY(UploadBuffer(ex, *dummy, &zero, 4));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, bed));
+      SCFA_GPU_TRY(MakeField(ex, w, h, ice.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, ice.f[1]));
+      SCFA_GPU_TRY(FillBuffer(ex, ice.f[0].R(), 0u));
+      SCFA_GPU_TRY(MakeField(ex, w, h, dif));
+      SCFA_GPU_TRY(MakeField(ex, w, h, gsl));
+      SCFA_GPU_TRY(MakeField(ex, w, h, cut));
+      SCFA_GPU_TRY(FillBuffer(ex, cut.R(), 0u));
+      SCFA_GPU_TRY(MakeBuffer(ex, 1, dmaxA));
+      SCFA_GPU_TRY(MakeBuffer(ex, 1, dmaxB));
+      SCFA_GPU_TRY(FillBuffer(ex, *dmaxA, 0u));
+      SCFA_GPU_TRY(FillBuffer(ex, *dmaxB, 0u));
+      SCFA_GPU_TRY(MakeBuffer(ex, 1, dummy));
+      SCFA_GPU_TRY(UploadBuffer(ex, *dummy, &zero, 4));
       if (accMask != nullptr) {
-        FAF_GPU_TRY(UploadGrid(ex, *accMask, acc));
+        SCFA_GPU_TRY(UploadGrid(ex, *accMask, acc));
       }
       const Resource& accR = accMask != nullptr ? acc.R() : *dummy;
       const auto ok =
@@ -678,7 +680,7 @@ namespace faf::editor::gpu
         Resource& nxt = (it & 1u) != 0u ? *dmaxA : *dmaxB;
         Bindings ba;
         ba.Srv(0, bed.R()).Srv(1, ice.Src().R()).Uav(0, dif.R()).Uav(1, gsl.R()).Uav(2, cur).Uav(3, nxt);
-        FAF_GPU_TRY(DispatchGrid(ex, *ka, p.w, p.h, p, ba));
+        SCFA_GPU_TRY(DispatchGrid(ex, *ka, p.w, p.h, p, ba));
         Bindings bb;
         bb.Srv(0, bed.R())
           .Srv(1, ice.Src().R())
@@ -688,15 +690,15 @@ namespace faf::editor::gpu
           .Srv(5, cur)
           .Uav(0, ice.Dst().R())
           .Uav(1, cut.R());
-        FAF_GPU_TRY(DispatchGrid(ex, *kb, p.w, p.h, p, bb));
+        SCFA_GPU_TRY(DispatchGrid(ex, *kb, p.w, p.h, p, bb));
         ice.Flip();
         return {};
       });
       if (!ok)
         return std::unexpected(ok.error());
       Grid gIce = LikeOf(*src), gCut = LikeOf(*src);
-      FAF_GPU_TRY(DownloadGrid(ex, ice.Src(), gIce));
-      FAF_GPU_TRY(DownloadGrid(ex, cut, gCut));
+      SCFA_GPU_TRY(DownloadGrid(ex, ice.Src(), gIce));
+      SCFA_GPU_TRY(DownloadGrid(ex, cut, gCut));
       std::map<std::string, Grid> all;
       all["height"] = LikeOf(*src);
       all["ice"] = LikeOf(*src);
@@ -730,4 +732,4 @@ namespace faf::editor::gpu
     };
     const Registrar gRegistrar;
   } // namespace
-} // namespace faf::editor::gpu
+} // namespace scfa::editor::gpu

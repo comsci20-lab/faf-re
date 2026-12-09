@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/VisionRenderer.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -69,6 +72,15 @@ namespace
    * 0x010C77A8), resolved lazily on the first fog-of-war frame.
    */
   moho::StatItem* sEngineStatVisionTotal = nullptr;
+
+  /**
+   * Engine addition (`ren_GpuFog`): how many vision cylinders `VisionRenderer::Init` has written. The
+   * GPU path keeps its own copy of the cylinder and compares this count, not the vertex buffer's
+   * address: `Init` frees the old buffer, and the new one, written with the next map's heights, can
+   * be allocated at the same address. A copy with the previous map's heights misses the terrain
+   * (fog everywhere) or meets it only in part.
+   */
+  std::atomic<std::uint64_t> sVisionCylinderGeneration{0U};
 
   /**
    * Address: 0x0081CCB0 (FUN_0081CCB0, sub_81CCB0)
@@ -174,6 +186,7 @@ namespace
     std::shared_ptr<gpg::gal::GpuProgram> mProgram;
     std::shared_ptr<gpg::gal::GpuBuffer> mCylinder;
     const gpg::gal::VertexBuffer* mCylinderSource = nullptr;
+    std::uint64_t mCylinderGeneration = ~0ULL; // sVisionCylinderGeneration of the copy
     const moho::VisionDB* mEmitterSource = nullptr;
     std::uint64_t mEmitterVersion = ~0ull;
     std::vector<moho::VisionDB::EmitterCircles> mEmitters;
@@ -211,6 +224,7 @@ namespace
       mProgram.reset();
       mCylinder.reset();
       mCylinderSource = nullptr;
+      mCylinderGeneration = ~0ULL;
       mEmitterStream.Reset();
       mEmitterBuffer = nullptr;
       mEmitterSource = nullptr;
@@ -264,7 +278,8 @@ namespace
     if (source == nullptr) {
       return false;
     }
-    if (source == mCylinderSource && mCylinder != nullptr) {
+    const std::uint64_t generation = sVisionCylinderGeneration.load(std::memory_order_acquire);
+    if (source == mCylinderSource && generation == mCylinderGeneration && mCylinder != nullptr) {
       return true;
     }
     // The cylinder exactly as `VisionRenderer::Init` wrote it: read back from the buffer the
@@ -284,6 +299,7 @@ namespace
     }
     source->Unlock();
     mCylinderSource = source;
+    mCylinderGeneration = generation;
     return mCylinder != nullptr;
   }
 
@@ -553,6 +569,7 @@ namespace moho
 
       mGeometry.mIndexBuffer->Unlock();
     }
+    sVisionCylinderGeneration.fetch_add(1U, std::memory_order_release); // engine addition, see the counter
   }
 
   /**

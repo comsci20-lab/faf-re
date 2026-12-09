@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -5,6 +7,7 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include "platform/EnvNames.h"
 
 #include <dbghelp.h>
 #include <intrin.h>
@@ -86,7 +89,7 @@ namespace gpg::diag
     }
 
     // ------------------------------------------------------------------
-    // Path resolution (beside the executable, like faf_diag.log)
+    // Path resolution (beside the executable, like scfa_diag.log)
     // ------------------------------------------------------------------
 
     void ResolveExeDir(
@@ -109,7 +112,7 @@ namespace gpg::diag
       (void)::strcpy_s(outDir, bytes, exePath);
     }
 
-    // `<exe dir>\faf_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed
+    // `<exe dir>\scfa_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed
     // assertion's report (the game goes on after one, so the crash after it
     // keeps it), and the dump beside it with the same stem.
     void NameReport(
@@ -124,7 +127,7 @@ namespace gpg::diag
         (void)::sprintf_s(
           path,
           bytes,
-          "%sfaf_crash_%04u%02u%02u_%02u%02u%02u%s%s",
+          "%sscfa_crash_%04u%02u%02u_%02u%02u%02u%s%s",
           exeDir,
           now.wYear,
           now.wMonth,
@@ -168,7 +171,7 @@ namespace gpg::diag
       sResolved = true;
       char exeDir[MAX_PATH * 2] = {};
       ResolveExeDir(exeDir, sizeof(exeDir));
-      (void)::sprintf_s(sPath, sizeof(sPath), "%sfaf_crash_latest.txt", exeDir);
+      (void)::sprintf_s(sPath, sizeof(sPath), "%sscfa_crash_latest.txt", exeDir);
     }
     return sPath;
   }
@@ -184,9 +187,9 @@ namespace gpg::diag
       std::FILE* const sink
     )
     {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       ReportLine(sink, "Arch      : x86");
-#elif FAFRE_ARCH_X64
+#elif SCFA_ARCH_X64
       ReportLine(sink, "Arch      : x64");
 #else
       ReportLine(sink, "Arch      : unknown");
@@ -494,12 +497,12 @@ namespace gpg::diag
         ReportLine(sink, "unavailable (no context record)");
         return;
       }
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       const CONTEXT* const c = context.exceptionInfo->ContextRecord;
       ReportLine(sink, "EAX=%08lX EBX=%08lX ECX=%08lX EDX=%08lX", c->Eax, c->Ebx, c->Ecx, c->Edx);
       ReportLine(sink, "ESI=%08lX EDI=%08lX EBP=%08lX ESP=%08lX", c->Esi, c->Edi, c->Ebp, c->Esp);
       ReportLine(sink, "EIP=%08lX EFLAGS=%08lX", c->Eip, c->EFlags);
-#elif FAFRE_ARCH_X64
+#elif SCFA_ARCH_X64
       const CONTEXT* const c = context.exceptionInfo->ContextRecord;
       ReportLine(sink, "RAX=%016llX RBX=%016llX RCX=%016llX RDX=%016llX", c->Rax, c->Rbx, c->Rcx, c->Rdx);
       ReportLine(sink, "RSI=%016llX RDI=%016llX RBP=%016llX RSP=%016llX", c->Rsi, c->Rdi, c->Rbp, c->Rsp);
@@ -523,12 +526,12 @@ namespace gpg::diag
     {
       std::uint32_t count = 0;
       STACKFRAME64 frame{};
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       const DWORD machine = IMAGE_FILE_MACHINE_I386;
       frame.AddrPC.Offset = context.Eip;
       frame.AddrStack.Offset = context.Esp;
       frame.AddrFrame.Offset = context.Ebp;
-#elif FAFRE_ARCH_X64
+#elif SCFA_ARCH_X64
       const DWORD machine = IMAGE_FILE_MACHINE_AMD64;
       frame.AddrPC.Offset = context.Rip;
       frame.AddrStack.Offset = context.Rsp;
@@ -605,7 +608,7 @@ namespace gpg::diag
         const std::uint32_t frameCount = CaptureThreadFrames(::GetCurrentThread(), contextCopy, frames);
         WriteThreadStackLines(sink, "fault", ::GetCurrentThreadId(), frames, frameCount);
       } else {
-        ReportLine(sink, "[fault] no SEH context; see faf_diag.log [STACK] records");
+        ReportLine(sink, "[fault] no SEH context; see scfa_diag.log [STACK] records");
       }
     }
 
@@ -753,7 +756,7 @@ namespace gpg::diag
       char exeDir[MAX_PATH * 2] = {};
       ResolveExeDir(exeDir, sizeof(exeDir));
       char pattern[MAX_PATH * 2] = {};
-      (void)::sprintf_s(pattern, sizeof(pattern), "%sfaf_crash_*.txt", exeDir);
+      (void)::sprintf_s(pattern, sizeof(pattern), "%sscfa_crash_*.txt", exeDir);
 
       // Fixed buffers: a pathological directory listing beyond this is cut.
       const char* names[64] = {};
@@ -973,10 +976,10 @@ namespace gpg::diag
     _EXCEPTION_POINTERS* const exceptionInfo
   )
   {
-    // FAF_MINIDUMP=0 disables; anything else (including unset) leaves the
+    // SCFA_MINIDUMP=0 disables; anything else (including unset) leaves the
     // dump on. Default-on per operator decision.
     char overrideValue[8]{};
-    const DWORD overrideLen = ::GetEnvironmentVariableA("FAF_MINIDUMP", overrideValue, sizeof(overrideValue));
+    const DWORD overrideLen = ::GetEnvironmentVariableA(SCFA_ENV("MINIDUMP"), overrideValue, sizeof(overrideValue));
     if (overrideLen != 0u && overrideLen < sizeof(overrideValue) && std::strcmp(overrideValue, "0") == 0) {
       return false;
     }
@@ -1004,9 +1007,9 @@ namespace gpg::diag
       ::RtlCaptureContext(&context);
       EXCEPTION_RECORD record{};
       record.ExceptionCode = 0xE0000001; // synthetic: engine fatal
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       record.ExceptionAddress = reinterpret_cast<PVOID>(context.Eip);
-#elif FAFRE_ARCH_X64
+#elif SCFA_ARCH_X64
       record.ExceptionAddress = reinterpret_cast<PVOID>(context.Rip);
 #else
       record.ExceptionAddress = nullptr;
@@ -1039,18 +1042,18 @@ namespace gpg::diag
   {
     struct SDumpOnErrorConfig
     {
-      int budget = 0;         // FAF_DUMP_ON_SIM_LUA_ERROR: dumps left to write
-      char ignore[1024] = {}; // FAF_DUMP_ON_SIM_LUA_ERROR_IGNORE: ';'-separated substrings
+      int budget = 0;         // SCFA_DUMP_ON_SIM_LUA_ERROR: dumps left to write
+      char ignore[1024] = {}; // SCFA_DUMP_ON_SIM_LUA_ERROR_IGNORE: ';'-separated substrings
     };
     static SDumpOnErrorConfig sConfig = [] {
       SDumpOnErrorConfig config{};
       char value[16] = {};
-      const DWORD length = ::GetEnvironmentVariableA("FAF_DUMP_ON_SIM_LUA_ERROR", value, sizeof(value));
+      const DWORD length = ::GetEnvironmentVariableA(SCFA_ENV("DUMP_ON_SIM_LUA_ERROR"), value, sizeof(value));
       if (length != 0u && length < sizeof(value)) {
         config.budget = std::atoi(value);
       }
       const DWORD ignoreLength =
-        ::GetEnvironmentVariableA("FAF_DUMP_ON_SIM_LUA_ERROR_IGNORE", config.ignore, sizeof(config.ignore));
+        ::GetEnvironmentVariableA(SCFA_ENV("DUMP_ON_SIM_LUA_ERROR_IGNORE"), config.ignore, sizeof(config.ignore));
       if (ignoreLength >= sizeof(config.ignore)) {
         config.ignore[0] = '\0';
       }
@@ -1084,7 +1087,7 @@ namespace gpg::diag
     (void)::sprintf_s(
       stem,
       sizeof(stem),
-      "%sfaf_luaerr_%04u%02u%02u_%02u%02u%02u_%d",
+      "%sscfa_luaerr_%04u%02u%02u_%02u%02u%02u_%d",
       exeDir,
       now.wYear,
       now.wMonth,
@@ -1115,6 +1118,6 @@ namespace gpg::diag
     const BOOL written =
       ::MiniDumpWriteDump(::GetCurrentProcess(), ::GetCurrentProcessId(), file, type, nullptr, nullptr, nullptr);
     (void)::CloseHandle(file);
-    gpg::Warnf("FAF_DUMP_ON_SIM_LUA_ERROR: %s %s", written != FALSE ? "wrote" : "failed to write", path);
+    gpg::Warnf("SCFA_DUMP_ON_SIM_LUA_ERROR: %s %s", written != FALSE ? "wrote" : "failed to write", path);
   }
 } // namespace gpg::diag

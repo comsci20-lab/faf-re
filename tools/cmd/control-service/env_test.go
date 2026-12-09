@@ -168,7 +168,8 @@ func (f *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		l := map[string]any{"id": id, "name": req["name"], "state": "lobby", "phase": "lobby", "kind": req["kind"],
 			"control": req["control"], "map": map[string]any{"id": req["map"]}, "options": map[string]any{},
-			"seats": seats, "observers": obs, "cpus": []int{1}, "usage": map[string]any{"cpu_cores": 0.1}}
+			"seats": seats, "observers": obs, "cpus": []int{1}, "usage": map[string]any{"cpu_cores": 0.1},
+			"hint": map[string]any{"min_connection_kbps": 165, "server_upload_kbps": 205, "max_players": 16}}
 		f.lobbies = append(f.lobbies, l)
 		f.status[id] = map[string]any{"phase": "lobby", "host": 0, "seats": []any{}}
 		f.write(w, 200, map[string]any{"ok": true, "lobby": l})

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -22,7 +24,7 @@ namespace moho
   class CSlaveManipulator;
   class CThrustManipulator;
   class CPathDebugger;
-  class CLobby;
+  class CMatchLobby;
   class CDiscoveryService;
   class CMauiBitmap;
   class CMauiBorder;
@@ -594,22 +596,22 @@ namespace moho
    * Address: 0x007CB720 (FUN_007CB720, func_GetCLobbyOpt)
    *
    * What it does:
-   * Converts one Lua `_c_object` payload to `CLobby*`; raises Lua errors for
+   * Converts one Lua `_c_object` payload to `CMatchLobby*`; raises Lua errors for
    * missing payload or wrong runtime type, and returns nullptr for destroyed
    * game objects.
    */
   [[nodiscard]]
-  CLobby* SCR_FromLua_CLobbyOpt(const LuaPlus::LuaObject& object, LuaPlus::LuaState* state);
+  CMatchLobby* SCR_FromLua_CMatchLobbyOpt(const LuaPlus::LuaObject& object, LuaPlus::LuaState* state);
 
   /**
    * Address: 0x007CB7E0 (FUN_007CB7E0, Moho::SCR_FromLua_CLobby)
    *
    * What it does:
-   * Converts one Lua `_c_object` payload to `CLobby*` and raises Lua errors
+   * Converts one Lua `_c_object` payload to `CMatchLobby*` and raises Lua errors
    * when payload is missing, destroyed, or of the wrong runtime type.
    */
   [[nodiscard]]
-  CLobby* SCR_FromLua_CLobby(const LuaPlus::LuaObject& object, LuaPlus::LuaState* state);
+  CMatchLobby* SCR_FromLua_CMatchLobby(const LuaPlus::LuaObject& object, LuaPlus::LuaState* state);
 
   /**
    * Address: 0x007B0E90 (FUN_007B0E90, Moho::SCR_FromLua_CameraImpl)
@@ -872,8 +874,8 @@ namespace moho
   [[nodiscard]]
   CScriptEvent* SCR_GetScriptEventFromLuaObject(const LuaPlus::LuaObject& object);
 
-  FAF_LAYOUT_ASSERT(sizeof(CScriptEvent) == 0x44, "CScriptEvent size must be 0x44");
-  FAF_LAYOUT_ASSERT(sizeof(CScriptEventTypeInfo) == 0x64, "CScriptEventTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CScriptEvent) == 0x44, "CScriptEvent size must be 0x44");
+  SCFA_LAYOUT_ASSERT(sizeof(CScriptEventTypeInfo) == 0x64, "CScriptEventTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC6220 (FUN_00BC6220, CScriptEvent startup type-info registration)

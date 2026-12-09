@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/graph/EdNodeGraph.h"
@@ -8,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   // The material editor's texture graph: node types that make images (textures, noise, math, blends, adjustments,
   // normals, the map's height and slope), evaluated on the CPU one image per node. Everything a pattern makes tiles
@@ -119,4 +121,4 @@ namespace faf::editor
     std::map<int, Cached> mCache;
     std::map<std::string, std::shared_ptr<TexImage>> mTextures;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

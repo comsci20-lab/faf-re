@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/core/UnitLuaPrivate.h"
 
 namespace
@@ -3434,6 +3436,9 @@ int moho::cfunc_UnitShowBoneL(
         (void)poseBone->SetVisibleRecur(true);
       } else {
         poseBone->mVisible = 1u;
+        if (poseBone->mPose != nullptr) {
+          poseBone->mPose->NoteBoneShown(); // engine addition (sim_PoseVisibilityToken)
+        }
       }
     }
   }

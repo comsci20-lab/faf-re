@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "legacy/thread/Mutex.h"
@@ -5,7 +7,7 @@
 
 #include <mutex>
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 #include <pthread.h>
 #endif
 
@@ -45,7 +47,7 @@ namespace fa
     {
       Mutex& mutex = *lock.mutex();
       typename Mutex::cv_state state{};
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       EnterWait();
       mutex.begin_wait(state);
       DoWait();
@@ -58,7 +60,7 @@ namespace fa
     }
 
   private:
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     void EnterWait();
     void DoWait();
 
@@ -73,7 +75,10 @@ namespace fa
 #endif
   };
 
-#if FAFRE_PLATFORM_WINDOWS
-  FAF_LAYOUT_ASSERT(sizeof(void*) != 4 || sizeof(condition) == 0x18, "fa::condition keeps boost::condition's x86 size");
+#if SCFA_PLATFORM_WINDOWS
+  SCFA_LAYOUT_ASSERT(
+    sizeof(void*) != 4 || sizeof(condition) == 0x18,
+    "fa::condition keeps boost::condition's x86 size"
+  );
 #endif
 } // namespace fa

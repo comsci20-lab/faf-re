@@ -1,7 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (dedicated-server plan WPL.5): the subset of <Windows.h> (and of the
-// MSVC CRT) that the shared simulation code uses, for the Linux build. cmake/FafPosix.cmake
+// MSVC CRT) that the shared simulation code uses, for the Linux build. cmake/ScfaPosix.cmake
 // puts this directory on the include path and platform/PosixCompat.h includes it in every
 // translation unit; Windows builds never see it. Types and constants have their Windows
 // sizes and values. The functions are implemented on POSIX in src/platform/posix/Win32Shim.cpp
@@ -10,7 +12,7 @@
 // CreateFile, interlocked operations on 32-bit values, the performance counter, the calling
 // thread's id.
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/Windows.h is for builds without the Windows SDK"
 #endif
 
@@ -564,7 +566,7 @@ BOOL CreateDirectoryA(const char* path, void* attributes);
 char* _fullpath(char* absolutePath, const char* relativePath, std::size_t maxLength);
 /// Plan WPR.23 (headless `--path-spelling`): from now on `file` gets one `requested<TAB>on disk` line
 /// for each path found on disk only by ignoring case, each once.
-void FAF_SetPathSpellingTrace(std::FILE* file);
+void SCFA_SetPathSpellingTrace(std::FILE* file);
 
 // Code pages: the ANSI and OEM code pages are UTF-8 here.
 #define CP_ACP 0u

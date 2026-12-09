@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the console commands
 // and variables of the client - UI, camera, input, rendering, window, device
 // options, selection and the user world's session - moved unchanged out of
@@ -73,7 +75,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/COGrid.h"
 #include "moho/sim/IdleUnitSelector.h"
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/terrain/splat/CWldSplat.h"
 #include "moho/sim/RRuleGameRules.h"

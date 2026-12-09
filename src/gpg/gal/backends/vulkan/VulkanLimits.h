@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: what DeviceVulkan checks against the device's limits before it makes its pipeline layouts and
 // GPU programs. Vulkan promises only its minimum limits (VkPhysicalDeviceLimits), which desktop GPUs exceed many
 // times over and a phone's GPU need not: per shader stage 16 sampled images, 16 samplers, 4 storage buffers and

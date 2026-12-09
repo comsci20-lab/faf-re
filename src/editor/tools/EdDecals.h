@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -11,7 +13,7 @@ namespace moho
   class IDecalManager;
 } // namespace moho
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** One decal's saved fields (what CWldTerrainDecal::DecalSave writes), for undo and for placing new ones. */
   struct DecalState
@@ -90,4 +92,4 @@ namespace faf::editor
 
   /** Every `.dds` under a `decals` folder of /env the file system can see, by biome, then name. */
   std::vector<DecalTexture> ListDecalTextures();
-} // namespace faf::editor
+} // namespace scfa::editor

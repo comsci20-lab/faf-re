@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include <mutex>
 
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/CRejoinFeed.h"
 #include "moho/sim/CWldSessionPrivate.h"
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include "remote/client/ServerConnect.h"
 #endif
 
@@ -352,7 +354,7 @@ namespace moho
       }
       sEarlySim.language = language;
 
-      FAF_BeginSession(sessionInfo->mIsReplay, moho::FAF_SessionScenarioText(*sessionInfo));
+      SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
       fa::auto_ptr<gpg::Stream> replayStream(nullptr);
       if (sessionInfo->mIsBeingRecorded) {
         const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
@@ -395,9 +397,9 @@ namespace moho
         sessionInfo->mLaunchInfo,
         sessionInfo->mSourceId
       );
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
       driver =
-        faf::remote::client::WrapForLoopback(driver, *rules, launchMap->GetBounds3D(), sessionInfo->mIsMultiplayer);
+        scfa::remote::client::WrapForLoopback(driver, *rules, launchMap->GetBounds3D(), sessionInfo->mIsMultiplayer);
 #endif
       sEarlySim.driver = driver;
     }
@@ -510,7 +512,7 @@ namespace moho
       // patches the sim applies - before the replay sink records it and before
       // the driver creates the sim.
       if (!simStartedEarly) {
-        FAF_BeginSession(sessionInfo->mIsReplay, moho::FAF_SessionScenarioText(*sessionInfo));
+        SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
       }
 
       // The replay sink, when this session records one. A sink that cannot be
@@ -588,11 +590,11 @@ namespace moho
           (void)marker;
         }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
         // Engine addition, server mode (plan WP2.8): a server session's client has no sim. Its driver makes every
         // beat from the server's views (remote/client/NetworkSimDriver.h); no rejoin restore, replay timeline,
         // recording (the server keeps the replay) or sim pacing.
-        const bool serverSession = faf::remote::client::HasServerLaunch();
+        const bool serverSession = scfa::remote::client::HasServerLaunch();
 #else
         constexpr bool serverSession = false;
 #endif
@@ -601,7 +603,7 @@ namespace moho
         IClientManager* const clientManager = sessionInfo->mClientManager;
         sessionInfo->mClientManager = nullptr;
         if (serverSession) {
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
           // The client's own map heights, as loaded: the server's terrain edits go on a copy of them.
           const CHeightField* heights = nullptr;
           if (
@@ -617,9 +619,9 @@ namespace moho
           }
           // Plan WP2.6: what the loaded rules hold goes to the server before the driver says the game is loaded.
           const fa::string& gameMods = sessionInfo->mLaunchInfo->mGameMods;
-          faf::remote::ReportServerContent(*wldSession->mRules, std::string(gameMods.c_str(), gameMods.size()));
+          scfa::remote::ReportServerContent(*wldSession->mRules, std::string(gameMods.c_str(), gameMods.size()));
           driver =
-            faf::remote::client::CreateServerSessionDriver(*wldSession->mRules, *sessionInfo->mLaunchInfo, heights);
+            scfa::remote::client::CreateServerSessionDriver(*wldSession->mRules, *sessionInfo->mLaunchInfo, heights);
           // The driver makes its own client manager, which the session's start never saw (a lockstep session's gets
           // the UI interface when it begins): chat the server relays reaches the UI through it (plan WP11.4).
           driver->GetClientManager()->SetUIInterface(&sCWldUiInterface);
@@ -639,11 +641,11 @@ namespace moho
             sessionInfo->mLaunchInfo,
             sessionInfo->mSourceId
           );
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
           // Engine addition, server mode: `/loopback` runs the session through the remote
           // driver, the lockstep driver standing in for its server (replays and single-player
           // sessions only). Without it, unchanged.
-          driver = faf::remote::client::WrapForLoopback(
+          driver = scfa::remote::client::WrapForLoopback(
             driver, *wldSession->mRules, launchMap->GetBounds3D(), wldSession->IsMultiplayer != 0
           );
 #endif
@@ -704,8 +706,8 @@ namespace moho
       ISTIDriver* driver = SIM_CreateDriver(
         static_cast<CClientManagerImpl*>(clientManager), nullptr, sessionInfo->mLaunchInfo, sessionInfo->mSourceId
       );
-#if FAF_SERVER_MODE
-      driver = faf::remote::client::WrapForLoopback(
+#if SCFA_SERVER_MODE
+      driver = scfa::remote::client::WrapForLoopback(
         driver, *session.mRules, launchMap->GetBounds3D(), session.IsMultiplayer != 0
       );
 #endif
@@ -826,7 +828,7 @@ namespace moho
      * Engine addition (the launcher's background battle): whether the user interface asks the load to wait before it
      * switches to the game's interface. The launcher is built over a loading battle in the user Lua state, and the
      * switch rebuilds the whole UI in the session's state, so while the player has a dialog open or is typing there
-     * the launcher's `FafreHoldLoadEnd()` answers true and the session waits (the sim not started), for at most
+     * the launcher's `ScfaHoldLoadEnd()` answers true and the session waits (the sim not started), for at most
      * `kMaxHoldSeconds` per session. No such global, or a script error, holds nothing.
      */
     [[nodiscard]] bool UiHoldsLoadEnd()
@@ -847,14 +849,14 @@ namespace moho
         return false;
       }
       try {
-        const LuaPlus::LuaObject hold = state->GetGlobal("FafreHoldLoadEnd"); // a raw read: no strict-globals error
+        const LuaPlus::LuaObject hold = state->GetGlobal("ScfaHoldLoadEnd"); // a raw read: no strict-globals error
         if (!hold.IsFunction()) {
           return false;
         }
         LuaPlus::LuaFunction<bool> holdFn(hold);
         return holdFn();
       } catch (const std::exception& error) {
-        gpg::Warnf("FafreHoldLoadEnd: %s", error.what());
+        gpg::Warnf("ScfaHoldLoadEnd: %s", error.what());
       } catch (...) {}
       return false;
     }

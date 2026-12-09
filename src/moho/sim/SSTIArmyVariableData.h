@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -27,9 +30,12 @@ namespace moho
     const SFootprint* mFootprint = nullptr; // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SArmyPathPreview, mCells) == 0x00, "SArmyPathPreview::mCells offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SArmyPathPreview, mFootprint) == 0x10, "SArmyPathPreview::mFootprint offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(SArmyPathPreview) == 0x14, "SArmyPathPreview size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SArmyPathPreview, mCells) == 0x00, "SArmyPathPreview::mCells offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SArmyPathPreview, mFootprint) == 0x10,
+    "SArmyPathPreview::mFootprint offset must be 0x10"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(SArmyPathPreview) == 0x14, "SArmyPathPreview size must be 0x14");
 
   /**
    * Address context:
@@ -57,34 +63,60 @@ namespace moho
   {
     static gpg::RType* sType;
 
-    SEconTotals mEconomyTotals;             // 0x000
+    SCFA_PACKED_PLACE(SEconTotals mEconomyTotals); // 0x000
+    SCFA_PACKED_PLACE(BVIntSet mNeutrals);         // 0x040
+    SCFA_PACKED_PLACE(BVIntSet mAllies);           // 0x060
+    SCFA_PACKED_PLACE(BVIntSet mEnemies);          // 0x080
+    SCFA_PACKED_PLACE(std::uint8_t mIsAlly);       // 0x0A0
+    SCFA_PACKED_PLACE(std::uint8_t mPad_00A1_00A8[0x07]{});
+    SCFA_PACKED_PLACE(BVIntSet mValidCommandSources);  // 0x0A8
+    SCFA_PACKED_PLACE(std::uint32_t mPlayerColorBgra); // 0x0C8
+    SCFA_PACKED_PLACE(std::uint32_t mArmyColorBgra);   // 0x0CC
+    SCFA_PACKED_PLACE(fa::string mArmyType);           // 0x0D0
+    SCFA_PACKED_PLACE(std::int32_t mFaction);          // 0x0EC
+    SCFA_PACKED_PLACE(std::uint8_t mUseWholeMap);      // 0x0F0
+    SCFA_PACKED_PLACE(std::uint8_t mPad_00F1_00F4[0x03]{});
+    SCFA_PACKED_PLACE(SArmyPathPreview mPathPreview); // 0x0F4
+    SCFA_PACKED_PLACE(std::uint8_t mShowScore);       // 0x108
+    SCFA_PACKED_PLACE(std::uint8_t mRuntimePad_0109_0110[0x07]{});
+    SCFA_PACKED_PLACE(EntityCategorySet mCategoryFilterSet); // 0x110
+    SCFA_PACKED_PLACE(std::uint8_t mIsOutOfGame);            // 0x138
+    SCFA_PACKED_PLACE(std::uint8_t mPad_0139_013C[0x03]{});
+    SCFA_PACKED_PLACE(Wm3::Vector2f mArmyStart);    // 0x13C
+    SCFA_PACKED_PLACE(std::int32_t mNoRushTimer);   // 0x144
+    SCFA_PACKED_PLACE(float mNoRushRadius);         // 0x148
+    SCFA_PACKED_PLACE(Wm3::Vector2f mNoRushOffset); // 0x14C
+    SCFA_PACKED_PLACE(float mHandicapValue);        // 0x154
+    SCFA_PACKED_PLACE(float mHandicapExtra);        // 0x158
+    SCFA_PACKED_PLACE(std::uint8_t mPad_015C_0160[0x04]{});
+    SCFA_RETAIL_PLACE(SEconTotals mEconomyTotals); // 0x000
     std::uint8_t mIsResourceSharingEnabled; // 0x038
     std::uint8_t mPad_0039_0040[0x07]{};
-    BVIntSet mNeutrals;   // 0x040
-    BVIntSet mAllies;     // 0x060
-    BVIntSet mEnemies;    // 0x080
-    std::uint8_t mIsAlly; // 0x0A0
-    std::uint8_t mPad_00A1_00A8[0x07]{};
-    BVIntSet mValidCommandSources;  // 0x0A8
-    std::uint32_t mPlayerColorBgra; // 0x0C8
-    std::uint32_t mArmyColorBgra;   // 0x0CC
-    fa::string mArmyType;           // 0x0D0
-    std::int32_t mFaction;          // 0x0EC
-    std::uint8_t mUseWholeMap;      // 0x0F0
-    std::uint8_t mPad_00F1_00F4[0x03]{};
-    SArmyPathPreview mPathPreview;           // 0x0F4
-    std::uint8_t mShowScore;                 // 0x108
-    std::uint8_t mRuntimePad_0109_0110[0x07]{};
-    EntityCategorySet mCategoryFilterSet; // 0x110
-    std::uint8_t mIsOutOfGame;            // 0x138
-    std::uint8_t mPad_0139_013C[0x03]{};
-    Wm3::Vector2f mArmyStart;    // 0x13C
-    std::int32_t mNoRushTimer;   // 0x144
-    float mNoRushRadius;         // 0x148
-    Wm3::Vector2f mNoRushOffset; // 0x14C
-    float mHandicapValue;        // 0x154
-    float mHandicapExtra;        // 0x158
-    std::uint8_t mPad_015C_0160[0x04]{};
+    SCFA_RETAIL_PLACE(BVIntSet mNeutrals);   // 0x040
+    SCFA_RETAIL_PLACE(BVIntSet mAllies);     // 0x060
+    SCFA_RETAIL_PLACE(BVIntSet mEnemies);    // 0x080
+    SCFA_RETAIL_PLACE(std::uint8_t mIsAlly); // 0x0A0
+    SCFA_RETAIL_PLACE(std::uint8_t mPad_00A1_00A8[0x07]{});
+    SCFA_RETAIL_PLACE(BVIntSet mValidCommandSources);  // 0x0A8
+    SCFA_RETAIL_PLACE(std::uint32_t mPlayerColorBgra); // 0x0C8
+    SCFA_RETAIL_PLACE(std::uint32_t mArmyColorBgra);   // 0x0CC
+    SCFA_RETAIL_PLACE(fa::string mArmyType);           // 0x0D0
+    SCFA_RETAIL_PLACE(std::int32_t mFaction);          // 0x0EC
+    SCFA_RETAIL_PLACE(std::uint8_t mUseWholeMap);      // 0x0F0
+    SCFA_RETAIL_PLACE(std::uint8_t mPad_00F1_00F4[0x03]{});
+    SCFA_RETAIL_PLACE(SArmyPathPreview mPathPreview); // 0x0F4
+    SCFA_RETAIL_PLACE(std::uint8_t mShowScore);       // 0x108
+    SCFA_RETAIL_PLACE(std::uint8_t mRuntimePad_0109_0110[0x07]{});
+    SCFA_RETAIL_PLACE(EntityCategorySet mCategoryFilterSet); // 0x110
+    SCFA_RETAIL_PLACE(std::uint8_t mIsOutOfGame);            // 0x138
+    SCFA_RETAIL_PLACE(std::uint8_t mPad_0139_013C[0x03]{});
+    SCFA_RETAIL_PLACE(Wm3::Vector2f mArmyStart);    // 0x13C
+    SCFA_RETAIL_PLACE(std::int32_t mNoRushTimer);   // 0x144
+    SCFA_RETAIL_PLACE(float mNoRushRadius);         // 0x148
+    SCFA_RETAIL_PLACE(Wm3::Vector2f mNoRushOffset); // 0x14C
+    SCFA_RETAIL_PLACE(float mHandicapValue);        // 0x154
+    SCFA_RETAIL_PLACE(float mHandicapExtra);        // 0x158
+    SCFA_RETAIL_PLACE(std::uint8_t mPad_015C_0160[0x04]{});
 
     /**
      * Address: 0x006FD390 (FUN_006FD390, Moho::SSTIArmyVariableData::SSTIArmyVariableData)
@@ -129,75 +161,75 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mEconomyTotals) == 0x000,
     "SSTIArmyVariableData::mEconomyTotals offset must be 0x000"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNeutrals) == 0x040,
     "SSTIArmyVariableData::mNeutrals offset must be 0x040"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mAllies) == 0x060,
     "SSTIArmyVariableData::mAllies offset must be 0x060"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mEnemies) == 0x080,
     "SSTIArmyVariableData::mEnemies offset must be 0x080"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mValidCommandSources) == 0x0A8,
     "SSTIArmyVariableData::mValidCommandSources offset must be 0x0A8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mArmyType) == 0x0D0,
     "SSTIArmyVariableData::mArmyType offset must be 0x0D0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mUseWholeMap) == 0x0F0,
     "SSTIArmyVariableData::mUseWholeMap offset must be 0x0F0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mPathPreview) == 0x0F4,
     "SSTIArmyVariableData::mPathPreview offset must be 0x0F4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mShowScore) == 0x108,
     "SSTIArmyVariableData::mShowScore offset must be 0x108"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mCategoryFilterSet) == 0x110,
     "SSTIArmyVariableData::mCategoryFilterSet offset must be 0x110"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mIsOutOfGame) == 0x138,
     "SSTIArmyVariableData::mIsOutOfGame offset must be 0x138"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mArmyStart) == 0x13C,
     "SSTIArmyVariableData::mArmyStart offset must be 0x13C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNoRushTimer) == 0x144,
     "SSTIArmyVariableData::mNoRushTimer offset must be 0x144"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNoRushRadius) == 0x148,
     "SSTIArmyVariableData::mNoRushRadius offset must be 0x148"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mNoRushOffset) == 0x14C,
     "SSTIArmyVariableData::mNoRushOffset offset must be 0x14C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mHandicapValue) == 0x154,
     "SSTIArmyVariableData::mHandicapValue offset must be 0x154"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIArmyVariableData, mHandicapExtra) == 0x158,
     "SSTIArmyVariableData::mHandicapExtra offset must be 0x158"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SSTIArmyVariableData) == 0x160, "SSTIArmyVariableData size must be 0x160");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIArmyVariableData) == 0x160, "SSTIArmyVariableData size must be 0x160");
 
   /**
    * VFTABLE: 0x00E17544
@@ -255,7 +287,7 @@ namespace moho
    */
   void register_SSTIArmyVariableDataTypeInfo();
 
-  FAF_LAYOUT_ASSERT(sizeof(SSTIArmyVariableDataTypeInfo) == 0x64, "SSTIArmyVariableDataTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIArmyVariableDataTypeInfo) == 0x64, "SSTIArmyVariableDataTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00700280 (FUN_00700280, func_CopyArmyData)

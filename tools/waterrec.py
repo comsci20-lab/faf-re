@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reads the captures of the water recorder (console: ren_WaterRec <count>, ren_WaterRecEvery <frames>; files rec_NNNNN.bin in
-FAF_WATERREC_DIR, default C:/ProgramData/FAForever/logs/waterrec) and turns them into things that can be read without a screenshot.
+SCFA_WATERREC_DIR, default C:/ProgramData/FAForever/logs/waterrec) and turns them into things that can be read without a screenshot.
 
   waterrec.py stats   <dir>                       one line per capture: time, weight, hulls, sources, height and foam extremes
   waterrec.py sheet   <dir> [-o out.png] [--n 12] [--range 0.25] [--scale 2]

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg::D3DErrorToString / D3DErrorToWideString (0x00B50FD8, 0x00B542F1): the DirectX error text
 // tables. Codes come from the SDK headers' macros, so a wrong code value in the table shows as a
 // wrong text. Expected texts come from the headers too: ddraw.h's comment above each DDERR_ code,

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdCodeEditor.h"
 #include "editor/ui/EdControls.h"
 
@@ -15,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -513,4 +515,4 @@ namespace faf::editor
     ImGui::PopFont();
     return changed;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // One peer link that behaves on the wire like a link of FAF's Java ICE adapter
@@ -39,17 +41,17 @@
 
 struct juice_agent;
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   class WebRtcChannel;
 }
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   class NetChannel;
 }
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   // PeerIceModule's IceState, with the strings it reports through
   // onIceConnectionStateChanged.
@@ -112,6 +114,17 @@ namespace faf::netlink
     // the lane would have had. Only where the game itself ends the link (native mode), never for a bridge relaying a
     // retail game.
     bool gameChannel = false;
+    // libjuice consent (RFC 7675): the link ends after 30 s without an answer to its consent checks. With this on,
+    // the peer's own authenticated checks count as well (libjuice consent_from_requests, local patch), so a lossy
+    // but working path is dropped only when both sides' checks fail for 30 s. Off: libjuice as released.
+    bool consentFromRequests = false;
+    // Issue #529: the offerer's watchdog ends the link after 10 s without an answer to its echoes (one a second, as
+    // FAF's Java ICE adapter does). With this on, any datagram the peer sends on the link counts as well, so a lossy
+    // link that still carries the game isn't ended because ten echoes in a row lost their request or their answer
+    // (at 16 % loss on each home connection about one in 1,000 seconds). Off: only echo answers count.
+    bool aliveFromData = false;
+    // Tests only: the answerer turns no echo around (its game datagrams still go).
+    bool testNoEchoAnswers = false;
   };
 
   // The prefix faf-netbridge and the engine use.
@@ -192,7 +205,7 @@ namespace faf::netlink
     void Tick();
     // Stops the link for good.
     void Close();
-    // No more restarts after a loss (GPGNet GameEnded).
+    // No more restarts after a loss (launcher link GameEnded).
     void SetGameEnded();
     // Issue #321: drop the connection and connect again, as after a loss. The
     // offerer offers again at once; the answerer waits for the peer's next
@@ -249,7 +262,7 @@ namespace faf::netlink
     std::string RemoteDescriptionLocked(const CandidatesMessage& remote, Clock::time_point now) const;
     void Run(Pending& p);
     void Log(Pending& out, std::string text);
-    // Through the test shaping when it is on (FAF_NETLINK_TEST_SHAPING), else
+    // Through the test shaping when it is on (SCFA_NETLINK_TEST_SHAPING), else
     // straight out.
     bool SendFramed(const char* framed, std::size_t size);
     bool SendFramedNow(const char* framed, std::size_t size);
@@ -284,6 +297,7 @@ namespace faf::netlink
     PathChoice::Mode mPeerMode = PathChoice::Mode::Auto; // the peer's pick, this attempt
     Clock::time_point mNextEcho{};
     std::atomic<std::int64_t> mLastEchoReplyMs{0};
+    std::atomic<std::int64_t> mLastHeardMs{0}; // any datagram from the peer (Options::aliveFromData)
     LinkStats mStats;
     std::atomic<std::uint64_t> mDataReceived{0};
     std::atomic<std::uint64_t> mInvalidReceived{0};
@@ -322,4 +336,4 @@ namespace faf::netlink
     std::optional<remote::net::ChannelKeys> mLaneKeys;
     bool mLaneKeyed = false;
   };
-} // namespace faf::netlink
+} // namespace scfa::netlink

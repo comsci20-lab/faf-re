@@ -1,9 +1,9 @@
 """Checks that the files of a release report that release's version, before anything is signed or published.
 
-usage: check_version.py --tag 2026.11.017 zips/faf-engine-*.zip zips/faf-engine-*.tar.gz
+usage: check_version.py --tag 2026.11.017 zips/scfa-engine-*.zip zips/scfa-engine-*.tar.gz
 
 Opens each package and reads the game's program in it (main_x64.exe, main.exe, ForgedAlliance), or takes a program
-given by itself. The version the program reports (gpg::diag::BuildVersion, cmake/FafBuildInfo.cmake) must be the tag
+given by itself. The version the program reports (gpg::diag::BuildVersion, cmake/ScfaBuildInfo.cmake) must be the tag
 itself. Any "-dirty" or "<tag>-<commit>" in it fails: such an exe counts as a development build, so it never updates
 itself (src/moho/app/LauncherUpdates.cpp, issue #525). A package with no program in it fails too, so a renamed exe can't
 pass unread.
@@ -19,7 +19,7 @@ import zipfile
 
 PROGRAMS = ("main_x64.exe", "main.exe", "ForgedAlliance")
 TAG = re.compile(r"\d{4}\.\d{2}\.\d{3,}(-nightly)?")
-# The label compiled into every build: "FAF-RE, Draiget & contributors, build 2026.11.016 x64" (BuildInfo.cpp).
+# The label compiled into every build: "scfa-re, Draiget & contributors, build 2026.11.016 x64" (BuildInfo.cpp).
 LABEL = re.compile(rb"Draiget & contributors, build ([^\s\0]+) [^\0]{1,40}\0")
 
 

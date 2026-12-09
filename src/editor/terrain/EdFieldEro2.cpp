@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // stage T7 erosion variants of the field engine (FAF Studio's docs/projects/editor/TERRAIN_GEN_DESIGN.md, section T7).
 // Engine independent; registered through RegisterOp. Every op takes `output` (the main result, default height) and puts
 // all the other results into the extra outputs by name (ed_field_op_multi), like the T3 solvers.
@@ -39,7 +41,7 @@
 #include <cmath>
 #include <map>
 
-namespace faf::editor::field
+namespace scfa::editor::field
 {
   using namespace t7;
 
@@ -797,4 +799,4 @@ namespace faf::editor::field
     };
     const Ero2OpRegistrar gEro2OpRegistrar{};
   } // namespace
-} // namespace faf::editor::field
+} // namespace scfa::editor::field

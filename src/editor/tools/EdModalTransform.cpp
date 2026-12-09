@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdModalTransform.h"
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -152,4 +154,4 @@ namespace faf::editor
     }
     return text;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

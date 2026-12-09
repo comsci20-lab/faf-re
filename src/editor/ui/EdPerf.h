@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF Studio's performance timing (perf.lua): while on, the time each section of the editor's frame takes, summed over
@@ -8,7 +10,7 @@
 #include <map>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdPerf
   {
@@ -57,4 +59,4 @@ namespace faf::editor
     double mElapsed = 0.0;
     int mFrames = 0;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

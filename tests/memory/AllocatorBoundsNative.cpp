@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // x86 allocator bounds on real reservations. The cases live in Global.cpp's own object
 // (AllocatorBoundsNative.inl). Each case reserves address space for the whole process, so ctest
 // runs one per process with --gtest_filter (tests/memory/CMakeLists.txt). A case that can't get
@@ -5,40 +7,40 @@
 
 #include <gtest/gtest.h>
 
-extern "C" int FafRunAllocatorBoundsCase(const char* mode);
+extern "C" int ScfaRunAllocatorBoundsCase(const char* mode);
 
 TEST(
   AllocatorBounds,
   Normal
 )
 {
-  EXPECT_EQ(FafRunAllocatorBoundsCase("normal"), 0);
+  EXPECT_EQ(ScfaRunAllocatorBoundsCase("normal"), 0);
 }
 TEST(
   AllocatorBounds,
   Low
 )
 {
-  EXPECT_EQ(FafRunAllocatorBoundsCase("low"), 0);
+  EXPECT_EQ(ScfaRunAllocatorBoundsCase("low"), 0);
 }
 TEST(
   AllocatorBounds,
   High
 )
 {
-  EXPECT_EQ(FafRunAllocatorBoundsCase("high"), 0);
+  EXPECT_EQ(ScfaRunAllocatorBoundsCase("high"), 0);
 }
 TEST(
   AllocatorBounds,
   Map
 )
 {
-  EXPECT_EQ(FafRunAllocatorBoundsCase("map"), 0);
+  EXPECT_EQ(ScfaRunAllocatorBoundsCase("map"), 0);
 }
 TEST(
   AllocatorBounds,
   Separate
 )
 {
-  EXPECT_EQ(FafRunAllocatorBoundsCase("separate"), 0);
+  EXPECT_EQ(ScfaRunAllocatorBoundsCase("separate"), 0);
 }

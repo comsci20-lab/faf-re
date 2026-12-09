@@ -1,4 +1,6 @@
-// Shared fixture for faf_lua_tests: a root Lua state opened the way the game opens its states
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Shared fixture for scfa_lua_tests: a root Lua state opened the way the game opens its states
 // (LuaState::Init with LIB_BASE: base, coroutine, table with FAF's additions, serialize, string,
 // math, debug), and helpers that compile and run a chunk and read its first result back.
 //
@@ -13,7 +15,7 @@
 #include "lua/LuaObject.h"
 #include "lua/LuaPrimitives.h"
 
-namespace faf_lua_tests
+namespace scfa_lua_tests
 {
   class LuaFixture : public ::testing::Test
   {
@@ -66,4 +68,4 @@ namespace faf_lua_tests
   {
     return text.contains(part);
   }
-} // namespace faf_lua_tests
+} // namespace scfa_lua_tests

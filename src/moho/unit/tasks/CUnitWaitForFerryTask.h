@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -132,16 +134,16 @@ namespace moho
     SNavGoal mMoveGoal;                // 0x3C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitWaitForFerryTask) == 0x60, "CUnitWaitForFerryTask size must be 0x60");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitWaitForFerryTask) == 0x60, "CUnitWaitForFerryTask size must be 0x60");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitWaitForFerryTask, mDispatch) == 0x30,
     "CUnitWaitForFerryTask::mDispatch offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitWaitForFerryTask, mFerryUnit) == 0x34,
     "CUnitWaitForFerryTask::mFerryUnit offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitWaitForFerryTask, mMoveGoal) == 0x3C,
     "CUnitWaitForFerryTask::mMoveGoal offset must be 0x3C"
   );

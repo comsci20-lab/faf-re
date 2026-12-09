@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Erosion window's library (src/editor/tools/EdErosionSuite.cpp): solvers, presets, the coarse run's scaling, and
 // the solvers run on height words.
 
@@ -12,14 +14,14 @@
 
 namespace
 {
-  using faf::editor::ErodeHeights;
-  using faf::editor::ErosionDefaults;
-  using faf::editor::ErosionOpValues;
-  using faf::editor::ErosionPresets;
-  using faf::editor::ErosionPresetValues;
-  using faf::editor::ErosionPreviewStep;
-  using faf::editor::ErosionSolvers;
-  using faf::editor::FindErosionSolver;
+  using scfa::editor::ErodeHeights;
+  using scfa::editor::ErosionDefaults;
+  using scfa::editor::ErosionOpValues;
+  using scfa::editor::ErosionPresets;
+  using scfa::editor::ErosionPresetValues;
+  using scfa::editor::ErosionPreviewStep;
+  using scfa::editor::ErosionSolvers;
+  using scfa::editor::FindErosionSolver;
 
   constexpr float kScale = 1.0f / 128.0f;
 
@@ -155,8 +157,8 @@ namespace
     MasksComeFromAFullRunScaledToOne
   )
   {
-    using faf::editor::ErosionMasks;
-    using faf::editor::ErosionNormalised;
+    using scfa::editor::ErosionMasks;
+    using scfa::editor::ErosionNormalised;
     // Scaled to mean + 3 deviations and clamped: a lone spike reaches 1, the rest stay small.
     std::vector<float> raw(100, 1.0f);
     raw[7] = 100.0f;

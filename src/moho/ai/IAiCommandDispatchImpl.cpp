@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/IAiCommandDispatchImpl.h"
 
 #include <algorithm>
@@ -944,7 +946,11 @@ int IAiCommandDispatchImpl::Execute()
       return static_cast<ETaskStatus>(1);
     }
 
+#if SCFA_ARCH_64BIT
+    if (!mUnit->QueueMayHaveCommands() || mCommandQueue->Finished()) { // sim_QueueHint: the unit's hint first
+#else
     if (mCommandQueue->Finished()) {
+#endif
       return static_cast<ETaskStatus>(1);
     }
 

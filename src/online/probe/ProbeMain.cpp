@@ -1,13 +1,15 @@
-// faf-online-probe: signs in to FAF's lobby with faf_online and prints what it sees (in-game launcher plan, WP2).
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// scfa-online-probe: signs in to FAF's lobby with scfa_online and prints what it sees (in-game launcher plan, WP2).
 // Engine addition, not recovered code. Prints no token and no unique_id.
 //
-//   faf-online-probe list [--seconds 15] [--games]
-//   faf-online-probe host --title <text> --map <folder> [--mod faf] [--password <text>] [--seconds 15]
-//   faf-online-probe join --uid <id> [--password <text>] [--seconds 15]
-//   faf-online-probe api [--path /data/featuredMod] [--out <file>]   (one signed-in GET of FAF's API)
+//   scfa-online-probe list [--seconds 15] [--games]
+//   scfa-online-probe host --title <text> --map <folder> [--mod faf] [--password <text>] [--seconds 15]
+//   scfa-online-probe join --uid <id> [--password <text>] [--seconds 15]
+//   scfa-online-probe api [--path /data/featuredMod] [--out <file>]   (one signed-in GET of FAF's API)
 //
 // Sign-in: --token-file <file> (a refresh token sealed for this user; default
-// %LOCALAPPDATA%\faf-re\online\probe.token), signing in by device code when it holds none; --import-plain-token <file>
+// %LOCALAPPDATA%\scfa-re\online\probe.token), signing in by device code when it holds none; --import-plain-token <file>
 // seals the refresh token kept in that plain file into --token-file and empties it; --access-token-file <file> uses
 // that access token as it is (a local FAF stack). --oauth <url>, --api <url>, --client-id <id> name another sign-in
 // server. Lobby: --user-service <url>, --ws <url> (skip /lobby/access), --uid-program <faf-uid.exe>, --test-unique-id
@@ -25,14 +27,14 @@
 #include <thread>
 
 #include "online/FafAuth.h"
-#include "online/FafLobby.h"
+#include "online/FafServerSession.h"
 #include "platform/Http.h"
 #include "platform/SecretStore.h"
 
 namespace
 {
-  using faf::online::FafAuth;
-  using faf::online::FafLobby;
+  using scfa::online::FafAuth;
+  using scfa::online::FafServerSession;
 
   std::string ReadFile(
     const std::filesystem::path& path
@@ -51,11 +53,11 @@ namespace
     // Windows: %LOCALAPPDATA%; Linux and macOS: $XDG_DATA_HOME, else ~/.local/share.
     for (const char* name : {"LOCALAPPDATA", "XDG_DATA_HOME"}) {
       if (const char* const folder = std::getenv(name); folder != nullptr && folder[0] != '\0') {
-        return std::filesystem::path(folder) / "faf-re" / "online" / "probe.token";
+        return std::filesystem::path(folder) / "scfa-re" / "online" / "probe.token";
       }
     }
     const char* const home = std::getenv("HOME");
-    return std::filesystem::path(home != nullptr ? home : ".") / ".local" / "share" / "faf-re" / "online" /
+    return std::filesystem::path(home != nullptr ? home : ".") / ".local" / "share" / "scfa-re" / "online" /
       "probe.token";
   }
 
@@ -70,7 +72,7 @@ namespace
   int Usage()
   {
     std::printf(
-      "usage: faf-online-probe list|host|join [--seconds N] [--games] [--title T --map M --mod faf] [--uid N]\n"
+      "usage: scfa-online-probe list|host|join [--seconds N] [--games] [--title T --map M --mod faf] [--uid N]\n"
       "       [--password P] [--token-file F | --import-plain-token F | --access-token-file F]\n"
       "       [--uid-program faf-uid.exe | --test-unique-id X] [--user-service URL] [--ws URL]\n"
       "       [--oauth URL] [--api URL] [--client-id ID] [--version V]\n"
@@ -110,15 +112,15 @@ int main(
     return found != options.end() ? found->second : fallback;
   };
 
-  faf::online::FafEndpoints endpoints;
+  scfa::online::FafEndpoints endpoints;
   endpoints.oauthUrl = option("--oauth", endpoints.oauthUrl);
   endpoints.apiUrl = option("--api", endpoints.apiUrl);
   endpoints.clientId = option("--client-id", endpoints.clientId);
   endpoints.scopes = "openid offline public_profile lobby";
-  endpoints.tokenDescription = "faf-online-probe login";
-  endpoints.approveWho = "faf-online-probe";
+  endpoints.tokenDescription = "scfa-online-probe login";
+  endpoints.approveWho = "scfa-online-probe";
 
-  faf::online::FafLobbySettings settings;
+  scfa::online::FafServerSessionSettings settings;
   settings.userServiceUrl = option("--user-service", settings.userServiceUrl);
   settings.webSocketUrl = option("--ws");
   settings.uidProgram = option("--uid-program");
@@ -129,7 +131,7 @@ int main(
   // --------------------------------------------------------------------------------------------------------
   FafAuth auth(endpoints);
   auth.SetLog(Print);
-  FafLobby::TokenSource tokens;
+  FafServerSession::TokenSource tokens;
   if (const std::string file = option("--access-token-file"); !file.empty()) {
     const std::string access = ReadFile(file);
     if (access.empty()) {
@@ -213,14 +215,14 @@ int main(
 
   // --- the lobby
   // ------------------------------------------------------------------------------------------------------
-  FafLobby lobby(settings);
+  FafServerSession lobby(settings);
   lobby.SetLog(Print);
   lobby.Connect(tokens);
   const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-  while (lobby.GetState() == FafLobby::State::Connecting && std::chrono::steady_clock::now() < until) {
+  while (lobby.GetState() == FafServerSession::State::Connecting && std::chrono::steady_clock::now() < until) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
-  if (lobby.GetState() != FafLobby::State::SignedIn) {
+  if (lobby.GetState() != FafServerSession::State::SignedIn) {
     std::printf("RESULT fail: %s\n", lobby.Message().c_str());
     lobby.Disconnect();
     return 1;
@@ -228,8 +230,8 @@ int main(
   std::printf("welcome: %s (id %s)\n", lobby.Login().c_str(), lobby.PlayerId().c_str());
 
   if (command == "host") {
-    faf::online::FafHostRequest request;
-    request.title = option("--title", "faf-online-probe test");
+    scfa::online::FafHostRequest request;
+    request.title = option("--title", "scfa-online-probe test");
     request.mapname = option("--map", "scmp_009");
     request.featuredMod = option("--mod", "faf");
     request.password = option("--password");
@@ -251,7 +253,7 @@ int main(
   const int seconds = std::max(1, std::atoi(option("--seconds", "15").c_str()));
   std::map<std::string, int> launches;
   const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
-  while (std::chrono::steady_clock::now() < end && lobby.GetState() == FafLobby::State::SignedIn) {
+  while (std::chrono::steady_clock::now() < end && lobby.GetState() == FafServerSession::State::SignedIn) {
     for (const auto& message : lobby.TakeMessages()) {
       const std::string name = message.String("command");
       if (name == "notice") {
@@ -296,7 +298,7 @@ int main(
     std::printf(" %s=%d", name.c_str(), count);
   }
   std::printf("\n");
-  const bool stillIn = lobby.GetState() == FafLobby::State::SignedIn;
+  const bool stillIn = lobby.GetState() == FafServerSession::State::SignedIn;
   lobby.Disconnect();
   std::printf(
     "RESULT %s: %s\n", stillIn ? "ok" : "fail", stillIn ? "signed in, listened, disconnected" : lobby.Message().c_str()

@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 #include <cstddef>
 #include <cstdint>
 
@@ -86,12 +88,12 @@ namespace moho
     SBuildTemplateInfo(const SBuildTemplateInfo& other);
     SBuildTemplateInfo& operator=(const SBuildTemplateInfo&) = default;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SBuildTemplateInfo) == 0x2C, "SBuildTemplateInfo size must be 0x2C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SBuildTemplateInfo) == 0x2C, "SBuildTemplateInfo size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SBuildTemplateInfo, mBuildOrder) == 0x0C,
     "SBuildTemplateInfo::mBuildOrder offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SBuildTemplateInfo, mBlueprintId) == 0x10,
     "SBuildTemplateInfo::mBlueprintId offset must be 0x10"
   );
@@ -140,11 +142,11 @@ namespace moho
     void SetHoveredEntity(UserEntity* entity) noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(MouseInfo) == 0x24, "MouseInfo size must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(MouseInfo, mMouseWorldPos) == 0x04, "MouseInfo::mMouseWorldPos offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(MouseInfo, mUnitHover) == 0x10, "MouseInfo::mUnitHover offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(WeakPtr<UserEntity>) == 0x08, "MouseInfo::mUnitHover must be the two-word weak link");
-  FAF_LAYOUT_ASSERT(offsetof(MouseInfo, mIsDragger) == 0x18, "MouseInfo::mIsDragger offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(MouseInfo) == 0x24, "MouseInfo size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(MouseInfo, mMouseWorldPos) == 0x04, "MouseInfo::mMouseWorldPos offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(MouseInfo, mUnitHover) == 0x10, "MouseInfo::mUnitHover offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(WeakPtr<UserEntity>) == 0x08, "MouseInfo::mUnitHover must be the two-word weak link");
+  SCFA_LAYOUT_ASSERT(offsetof(MouseInfo, mIsDragger) == 0x18, "MouseInfo::mIsDragger offset must be 0x18");
 
   enum ECommandMode : std::int32_t
   {
@@ -265,21 +267,21 @@ namespace moho
     std::int32_t mReserved5C;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CommandModeData) == 0x60, "CommandModeData size must be 0x60");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CommandModeData) == 0x60, "CommandModeData size must be 0x60");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CommandModeData, mMouseDragStart) == 0x0C,
     "CommandModeData::mMouseDragStart offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CommandModeData, mMouseDragEnd) == 0x30,
     "CommandModeData::mMouseDragEnd offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CommandModeData, mModifiers) == 0x54, "CommandModeData::mModifiers offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(offsetof(CommandModeData, mModifiers) == 0x54, "CommandModeData::mModifiers offset must be 0x54");
 
   // The binary RTTI names std::multimap<Moho::EntId,std::string>.
   // FUN_008992D0 uses unsigned key comparison (setb at 0x008992F5).
   using SSessionSaveNodeMap = fa::multimap<EntId, fa::string, std::less<std::uint32_t>>;
-  FAF_LAYOUT_ASSERT(sizeof(SSessionSaveNodeMap) == 0x0C, "SSessionSaveNodeMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SSessionSaveNodeMap) == 0x0C, "SSessionSaveNodeMap size must be 0x0C");
 
   struct SSessionSaveData
   {
@@ -318,8 +320,8 @@ namespace moho
     ~SSessionSaveData();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SSessionSaveData) == 0x0C, "SSessionSaveData size must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SSessionSaveData, mNodeMap) == 0x00, "SSessionSaveData::mNodeMap offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(sizeof(SSessionSaveData) == 0x0C, "SSessionSaveData size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SSessionSaveData, mNodeMap) == 0x00, "SSessionSaveData::mNodeMap offset must be 0x00");
 
   class CWldSession
   {
@@ -567,7 +569,7 @@ namespace moho
      */
     void ResetForNewReplaySim();
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     /**
      * Engine addition, server mode (plan WP4.4): a function `DoBeat` calls once the beat's
      * orphan and visibility walks are done, with the session and the beat; the oracle's golden
@@ -1209,70 +1211,79 @@ namespace moho
     char pad_0504[4];                                     // 0x0504
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CWldSession) >= 0x500 && sizeof(CWldSession) <= 0x540,
     "CWldSession size must remain in expected x86 range"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mSelectionBroadcaster) == 0x00,
     "CWldSession::mSelectionBroadcaster offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mPauseBroadcaster) == 0x08,
     "CWldSession::mPauseBroadcaster offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mWldMap) == 0x1C, "CWldSession::mWldMap offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mLaunchInfo) == 0x20, "CWldSession::mLaunchInfo offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mEntities) == 0x44, "CWldSession::mEntities offset must be 0x44");
-  FAF_LAYOUT_ASSERT(sizeof(fa::map<std::uint32_t, UserEntity*>) == 0x0C, "entity map size must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mWldMap) == 0x1C, "CWldSession::mWldMap offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mLaunchInfo) == 0x20, "CWldSession::mLaunchInfo offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mEntities) == 0x44, "CWldSession::mEntities offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(sizeof(fa::map<std::uint32_t, UserEntity*>) == 0x0C, "entity map size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mEntitySpatialDb) == 0x50,
     "CWldSession::mEntitySpatialDb offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SpatialDB<UserEntity>) == 0x90, "SpatialDB<UserEntity> size must be 0x90");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mExtraSelection) == 0xE0, "CWldSession::mExtraSelection offset must be 0xE0");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mBuildTemplates) == 0xF0, "CWldSession::mBuildTemplates offset must be 0xF0");
-  FAF_LAYOUT_ASSERT(sizeof(CWldSession::mBuildTemplates) == 0x2D0, "CWldSession::mBuildTemplates size must be 0x2D0");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialDB<UserEntity>) == 0x90, "SpatialDB<UserEntity> size must be 0x90");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWldSession, mExtraSelection) == 0xE0,
+    "CWldSession::mExtraSelection offset must be 0xE0"
+  );
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWldSession, mBuildTemplates) == 0xF0,
+    "CWldSession::mBuildTemplates offset must be 0xF0"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(CWldSession::mBuildTemplates) == 0x2D0, "CWldSession::mBuildTemplates size must be 0x2D0");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mBuildTemplateArg1) == 0x3C0,
     "CWldSession::mBuildTemplateArg1 offset must be 0x3C0"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mOrphans) == 0x42C, "CWldSession::mOrphans offset must be 0x42C");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mVizUpdates) == 0x438, "CWldSession::mVizUpdates offset must be 0x438");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mScenarioInfo) == 0x444, "CWldSession::mScenarioInfo offset must be 0x444");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mGameTick) == 0x458, "CWldSession::mGameTick offset must be 0x458");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mOrphans) == 0x42C, "CWldSession::mOrphans offset must be 0x42C");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mVizUpdates) == 0x438, "CWldSession::mVizUpdates offset must be 0x438");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mScenarioInfo) == 0x444, "CWldSession::mScenarioInfo offset must be 0x444");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mGameTick) == 0x458, "CWldSession::mGameTick offset must be 0x458");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mLastBeatWasTick) == 0x45C,
     "CWldSession::mLastBeatWasTick offset must be 0x45C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mTimeSinceLastTick) == 0x460,
     "CWldSession::mTimeSinceLastTick offset must be 0x460"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mPauseRequester) == 0x468,
     "CWldSession::mPauseRequester offset must be 0x468"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mReplayIsPaused) == 0x46C,
     "CWldSession::mReplayIsPaused offset must be 0x46C"
   );
   // FUN_00897220 allocates this with `operator new(0x508u)`. The offset asserts
   // above pin the interior; this pins the end.
-  FAF_LAYOUT_ASSERT(sizeof(CWldSession) == 0x508, "CWldSession size must be 0x508");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, FocusArmy) == 0x488, "CWldSession::FocusArmy offset must be 0x488");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mSelectionSize) == 0x4AC, "CWldSession::mSelectionSize offset must be 0x4AC");
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mSelection) == 0x4A0, "CWldSession::mSelection offset must be 0x4A0");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CWldSession) == 0x508, "CWldSession size must be 0x508");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, FocusArmy) == 0x488, "CWldSession::FocusArmy offset must be 0x488");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWldSession, mSelectionSize) == 0x4AC,
+    "CWldSession::mSelectionSize offset must be 0x4AC"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mSelection) == 0x4A0, "CWldSession::mSelection offset must be 0x4A0");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mShowInvalidBuildPlacementPreview) == 0x4D5,
     "CWldSession::mShowInvalidBuildPlacementPreview offset must be 0x4D5"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mOverlayFilters) == 0x4D8,
     "CWldSession::mOverlayFilters offset must be 0x4D8"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldSession, mEdgeFog) == 0x4EC, "CWldSession::mEdgeFog offset must be 0x4EC");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWldSession, mEdgeFog) == 0x4EC, "CWldSession::mEdgeFog offset must be 0x4EC");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSession, mPendingSaveData) == 0x4FC,
     "CWldSession::mPendingSaveData offset must be 0x4FC"
   );
@@ -1290,7 +1301,7 @@ namespace moho
     Exit = 8,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EWldFrameAction) == 0x4, "EWldFrameAction size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(EWldFrameAction) == 0x4, "EWldFrameAction size must be 0x4");
 
   /**
    * The world-session loader's callback registry holds **session listeners**,
@@ -1308,7 +1319,7 @@ namespace moho
    * listener was ever linked into a session's broadcaster lane.
    */
   using IWldTeardownCallback = ISessionListener;
-  FAF_LAYOUT_ASSERT(sizeof(IWldTeardownCallback) == 0x4, "IWldTeardownCallback size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(IWldTeardownCallback) == 0x4, "IWldTeardownCallback size must be 0x4");
 
   using WldTeardownCallbackVector = fa::vector<IWldTeardownCallback*>;
 

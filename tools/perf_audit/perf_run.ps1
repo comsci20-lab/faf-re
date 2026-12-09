@@ -10,10 +10,10 @@ $here = $PSScriptRoot.Replace([string][char]92, '/')
 $S = if ($env:PERF_AUDIT_OUT) { $env:PERF_AUDIT_OUT.Replace([string][char]92, '/') } else { "$here/out" }
 New-Item -ItemType Directory "$S/perf_out" -Force | Out-Null
 $bin = if ($env:PERF_BIN) { $env:PERF_BIN } else { 'C:/ProgramData/FAForever/bin_x64_perf' }
-$logs = if ($env:FAF_LOGS) { $env:FAF_LOGS } else { 'C:\ProgramData\FAForever\logs' }
-$fe = "$bin\fafengine"
+$logs = if ($env:SCFA_LOGS) { $env:SCFA_LOGS } else { 'C:\ProgramData\FAForever\logs' }
+$fe = "$bin\scfa"
 if (Test-Path $fe) { Remove-Item $fe -Recurse -Force }
-Copy-Item "$bin\fafengine_$Exe" $fe -Recurse
+Copy-Item "$bin\scfa_$Exe" $fe -Recurse
 $test = "$fe\lua\test"
 New-Item -ItemType Directory $test -Force | Out-Null
 # wait (up to $QuietWait s) until no other game process runs; then go on and record the contention (other sessions' headless games
@@ -35,21 +35,21 @@ if ($Scene -eq 'falls') { $sceneHeader = '' }
 Set-Content "$test\dynlights_test.lua" ($sceneHeader + (Get-Content $sceneFile -Raw)) -Encoding ascii
 $camHeader = "AB_START = $Start`nAB_HOLD = $Hold`nAB_TX = $Tx`nAB_TY = $Ty`nAB_TZ = $Tz`nAB_PAUSE_AT = $PauseAt`n"
 Set-Content "$test\dynlights_camera.lua" ($camHeader + (Get-Content "$here/$Steps" -Raw) + "`n" + (Get-Content "$here/perf_camera.lua" -Raw)) -Encoding ascii
-$env:FAF_CRASH_NO_DIALOG = '1'
-$env:FAF_GPU_PROFILE = "$Interval"
-$env:FAF_GAL_DUMP_DIR = $null; $env:FAF_GAL_DUMP_SECONDS = $null; $env:FAF_GAL_DUMP_MS = $null
-$env:FAF_NO_RENDER_ADDITIONS = $null
+$env:SCFA_CRASH_NO_DIALOG = '1'
+$env:SCFA_GPU_PROFILE = "$Interval"
+$env:SCFA_GAL_DUMP_DIR = $null; $env:SCFA_GAL_DUMP_SECONDS = $null; $env:SCFA_GAL_DUMP_MS = $null
+$env:SCFA_NO_RENDER_ADDITIONS = $null
 foreach ($kv in ($EnvExtra -split ';')) { if ($kv -match '^(\w+)=(.*)$') { Set-Item "env:$($Matches[1])" $Matches[2] } }
 $cacheEff = ''
 if ($CacheDir) {
   if ($CacheClear -eq 1) { Remove-Item $CacheDir -Recurse -Force -ErrorAction SilentlyContinue }
   New-Item -ItemType Directory "$CacheDir/effects" -Force | Out-Null
-  $env:FAF_SHADER_CACHE_DIR = $CacheDir
+  $env:SCFA_SHADER_CACHE_DIR = $CacheDir
   $ExtraArgs += @('/cachedir', "$CacheDir/effects")
 }
-elseif ($Cache -eq 'cold') { $cacheEff = "$S/perf_out/cache_cold_${Tag}_${Api}_$Exe"; Remove-Item $cacheEff -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $cacheEff -Force | Out-Null; $env:FAF_SHADER_CACHE_DIR = $cacheEff }
-elseif ($Cache -eq 'private') { $cacheEff = "$S/perf_out/cache_${Exe}_$Api"; New-Item -ItemType Directory $cacheEff -Force | Out-Null; $env:FAF_SHADER_CACHE_DIR = $cacheEff }
-else { $env:FAF_SHADER_CACHE_DIR = $null }
+elseif ($Cache -eq 'cold') { $cacheEff = "$S/perf_out/cache_cold_${Tag}_${Api}_$Exe"; Remove-Item $cacheEff -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $cacheEff -Force | Out-Null; $env:SCFA_SHADER_CACHE_DIR = $cacheEff }
+elseif ($Cache -eq 'private') { $cacheEff = "$S/perf_out/cache_${Exe}_$Api"; New-Item -ItemType Directory $cacheEff -Force | Out-Null; $env:SCFA_SHADER_CACHE_DIR = $cacheEff }
+else { $env:SCFA_SHADER_CACHE_DIR = $null }
 $log = "$logs\pf_${Tag}_${Api}_$Exe.log"
 Remove-Item $log -ErrorAction SilentlyContinue
 $prefsArgs = if ($Prefs) { @('/prefs', $Prefs) } else { @() }

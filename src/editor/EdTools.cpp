@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdMarkers.h"
 #include "editor/doc/EdSaveFile.h"
 #include "editor/doc/EdDocument.h"
@@ -27,7 +29,7 @@
 
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -3996,7 +3998,7 @@ namespace faf::editor
     );
     // The style.
     std::vector<const char*> styles;
-    for (const faf::editor::RecipeStyle& style : RecipeStyles()) {
+    for (const scfa::editor::RecipeStyle& style : RecipeStyles()) {
       styles.push_back(style.name);
     }
     int style = mRecipeStyle;
@@ -6151,4 +6153,4 @@ namespace faf::editor
       "edge square to resize; Delete, Ctrl+D, Ctrl+C / Ctrl+X / Ctrl+V take the picked areas."
     );
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): CDebugCanvas::Render,
 // which draws a sim debug canvas with the D3D primitive batcher and font, moved
 // unchanged out of Sim.cpp. The canvas and its Add* calls stay with the

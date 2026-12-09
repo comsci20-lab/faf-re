@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -10,7 +12,7 @@
 
 #include "server/EffectOpEncoder.h"
 
-namespace faf::server
+namespace scfa::server
 {
   /**
    * Plan WP9.2: which of the beat's effect ops each view gets. An effect goes to a view only while that player's client
@@ -265,4 +267,4 @@ namespace faf::server
     std::uint64_t mWithdrawn = 0;
     std::uint64_t mLights = 0;
   };
-} // namespace faf::server
+} // namespace scfa::server

@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Lua-to-engine-object converters (src/moho/script/CScriptEvent.cpp, SCR_FromLua_*): what each one does with a
 // value that is no game object. Every converter reads the value's `_c_object` (a table's field, or the value itself)
 // through SCR_ScriptObjectSlot and, when that is no CScriptObject userdata, raises retail's "Expected a game object.
 // (Did you call with '.' instead of ':'?)" (the text at the converters' first luaL_error, for example
 // SCR_FromLua_Unit 0x005936C0 and SCR_FromLua_CScriptEvent 0x004CBA60). Game runs only ever hand them real
 // objects, so these branches ran in no test or game before. Windows only: the list includes the UI types, which the
-// Linux build doesn't compile (cmake/FafPosix.cmake builds tests/lua/Lua*.cpp only).
+// Linux build doesn't compile (cmake/ScfaPosix.cmake builds tests/lua/Lua*.cpp only).
 
 #include <string>
 #include <type_traits>
@@ -16,8 +18,8 @@
 
 namespace
 {
-  using faf_lua_tests::Contains;
-  using faf_lua_tests::LuaFixture;
+  using scfa_lua_tests::Contains;
+  using scfa_lua_tests::LuaFixture;
 
   // Calls one converter with the object at stack index 1, whichever of the two signatures it has.
   template <auto Converter>
@@ -52,8 +54,8 @@ namespace
     {"CDecalHandleOpt", &Call<&moho::SCR_FromLua_CDecalHandleOpt>},
     {"CDiscoveryService", &Call<&moho::SCR_FromLua_CDiscoveryService>},
     {"CDiscoveryServiceOpt", &Call<&moho::SCR_FromLua_CDiscoveryServiceOpt>},
-    {"CLobby", &Call<&moho::SCR_FromLua_CLobby>},
-    {"CLobbyOpt", &Call<&moho::SCR_FromLua_CLobbyOpt>},
+    {"CLobby", &Call<&moho::SCR_FromLua_CMatchLobby>},
+    {"CLobbyOpt", &Call<&moho::SCR_FromLua_CMatchLobbyOpt>},
     {"CMauiBitmap", &Call<&moho::SCR_FromLua_CMauiBitmap>},
     {"CMauiBorder", &Call<&moho::SCR_FromLua_CMauiBorder>},
     {"CMauiControl", &Call<&moho::SCR_FromLua_CMauiControl>},

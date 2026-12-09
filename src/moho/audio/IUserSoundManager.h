@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -112,6 +114,6 @@ namespace moho
    */
   void USER_WithSound(std::function<void(IUserSoundManager*)> work);
 
-  FAF_LAYOUT_ASSERT(sizeof(IUserSoundManager) == 0x4, "IUserSoundManager size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(IUserSoundManager) == 0x4, "IUserSoundManager size must be 0x4");
   static_assert(std::is_polymorphic<IUserSoundManager>::value, "IUserSoundManager must remain polymorphic");
 } // namespace moho

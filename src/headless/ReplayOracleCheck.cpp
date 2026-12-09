@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayOracleCheck.h"
 
 #include <algorithm>
@@ -13,7 +15,7 @@
 
 // Engine addition, server mode: see ReplayOracleCheck.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -275,4 +277,4 @@ namespace faf::headless
     }
     return summary;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

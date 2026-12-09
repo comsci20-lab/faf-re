@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The path and command-line helpers of moho/misc/StartupHelpers.h: what the VFS, the save and replay folders and the
 // command line run through. Every expectation is read from the retail function at the address named beside it.
 
@@ -230,7 +232,7 @@ TEST(
   DirOfASystemPath
 )
 {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   EXPECT_EQ(Str(moho::FILE_Dir("C:\\games\\fa\\savegames\\a.SCFAsave")), "C:/games/fa/savegames");
   EXPECT_EQ(Str(moho::FILE_Dir("//server/share/a.SCFAsave")), "//server/share");
   EXPECT_THROW((void)moho::FILE_Dir("/maps/x/x_scenario.lua"), moho::XFileError);

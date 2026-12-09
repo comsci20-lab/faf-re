@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdDecalShape.h"
 
 #include <cmath>
@@ -7,7 +9,7 @@
 #include <cctype>
 #include <cmath>
 
-namespace faf::editor
+namespace scfa::editor
 {
   DecalFootprint DecalAround(
     const float cx,
@@ -288,4 +290,4 @@ namespace faf::editor
     }
     return out;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

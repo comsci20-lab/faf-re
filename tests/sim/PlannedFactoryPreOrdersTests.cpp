@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Planned factory pre-orders (ui_FactoryPreOrders, src/moho/sim/PlannedFactoryProxy.cpp): the client-only
 // unit ids, the command-stream guard, and the bookkeeping that needs no session (sites, builders, slots,
 // which new unit a planned factory is, kept orders). The engine paths (ISSUE_Command, selection, the beat

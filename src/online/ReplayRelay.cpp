@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher plan, WP4): the live replay relay (src/online/ReplayRelay.h).
 
 #include "online/ReplayRelay.h"
@@ -6,7 +8,7 @@
 
 #include "online/Json.h"
 
-namespace faf::online
+namespace scfa::online
 {
   namespace
   {
@@ -22,7 +24,7 @@ namespace faf::online
   )
     : mSettings(std::move(settings))
   {
-    (void)netbridge::SocketsInit();
+    (void)link::SocketsInit();
   }
 
   ReplayRelay::~ReplayRelay()
@@ -48,15 +50,15 @@ namespace faf::online
 
   std::expected<std::uint16_t, std::string> ReplayRelay::Listen()
   {
-    if (mListener == netbridge::kInvalidSocket) {
-      mListener = netbridge::ListenTcp("127.0.0.1", 0);
-      if (mListener == netbridge::kInvalidSocket) {
+    if (mListener == link::kInvalidSocket) {
+      mListener = link::ListenTcp("127.0.0.1", 0);
+      if (mListener == link::kInvalidSocket) {
         return std::unexpected(
-          "no replay listener on 127.0.0.1 (error " + std::to_string(netbridge::LastSocketError()) + ")"
+          "no replay listener on 127.0.0.1 (error " + std::to_string(link::LastSocketError()) + ")"
         );
       }
     }
-    return netbridge::LocalPort(mListener);
+    return link::LocalPort(mListener);
   }
 
   void ReplayRelay::Start(
@@ -86,8 +88,8 @@ namespace faf::online
     mStop = true;
     {
       std::lock_guard<std::mutex> lock(mDoneLock);
-      netbridge::CloseSocket(mListener); // ends a waiting accept
-      netbridge::CloseSocket(mGame);     // ends a waiting recv
+      link::CloseSocket(mListener); // ends a waiting accept
+      link::CloseSocket(mGame);     // ends a waiting recv
     }
     mSocket.Close();
     if (mThread.joinable()) {
@@ -168,13 +170,13 @@ namespace faf::online
 
   void ReplayRelay::Run()
   {
-    // In slices, so Stop is seen on every system (netbridge::WaitReadable).
+    // In slices, so Stop is seen on every system (link::WaitReadable).
     int ready = 0;
-    while (!mStop.load() && (ready = netbridge::WaitReadable(mListener, 200)) == 0) {}
-    const netbridge::SocketHandle game =
-      mStop.load() || ready < 0 ? netbridge::kInvalidSocket : ::accept(mListener, nullptr, nullptr);
-    netbridge::NoSigPipe(game);
-    if (game == netbridge::kInvalidSocket) {
+    while (!mStop.load() && (ready = link::WaitReadable(mListener, 200)) == 0) {}
+    const link::SocketHandle game =
+      mStop.load() || ready < 0 ? link::kInvalidSocket : ::accept(mListener, nullptr, nullptr);
+    link::NoSigPipe(game);
+    if (game == link::kInvalidSocket) {
       std::lock_guard<std::mutex> lock(mDoneLock);
       mDone = true;
       mDoneSignal.notify_all();
@@ -186,7 +188,7 @@ namespace faf::online
     }
     char buffer[65536];
     for (;;) {
-      const int waited = netbridge::WaitReadable(game, 200);
+      const int waited = link::WaitReadable(game, 200);
       if (waited == 0 && !mStop.load()) {
         continue;
       }
@@ -213,7 +215,7 @@ namespace faf::online
     mSocket.Close();
     {
       std::lock_guard<std::mutex> lock(mDoneLock);
-      netbridge::CloseSocket(mGame);
+      link::CloseSocket(mGame);
     }
     Log(
       std::string(allSent ? "sent " : "gave up after ") + std::to_string(mSent.load()) + " of " +
@@ -224,4 +226,4 @@ namespace faf::online
     mAllSent = allSent;
     mDoneSignal.notify_all();
   }
-} // namespace faf::online
+} // namespace scfa::online

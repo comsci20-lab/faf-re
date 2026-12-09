@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/misc/CZipFile.h"
 
 #include <zlib.h>
@@ -113,8 +115,11 @@ namespace
     return walks;
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(SZipCentralDirectoryFileHeader) == 0x2E, "SZipCentralDirectoryFileHeader size must be 0x2E");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    sizeof(SZipCentralDirectoryFileHeader) == 0x2E,
+    "SZipCentralDirectoryFileHeader size must be 0x2E"
+  );
+  SCFA_LAYOUT_ASSERT(
     sizeof(SZipEndOfCentralDirectoryRecord) == 0x16,
     "SZipEndOfCentralDirectoryRecord size must be 0x16"
   );
@@ -188,7 +193,11 @@ namespace
   )
   {
     try {
-      return std::make_unique<gpg::FileStream>(zipPath.c_str(), gpg::Stream::ModeReceive, 0x0Bu, 0x1000);
+      // 0x0B as retail, plus FILE_SHARE_DELETE (engine addition): a mounted archive can be renamed aside and replaced
+      // while it is open, and MountZipFile mounts the new file in its place (the launcher's live game-file update).
+      return std::make_unique<gpg::FileStream>(
+        zipPath.c_str(), gpg::Stream::ModeReceive, 0x0Bu | gpg::FileStream::kShareDeleteAttribute, 0x1000
+      );
     } catch (...) {
       return {};
     }
@@ -404,19 +413,19 @@ namespace moho
       cachedEntry.mEntry = parsedEntry;
       mEntries.push_back(cachedEntry);
 
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
       if (!mEntryByCanonicalPath.insert({parsedEntry->mName, newEntryIndex}).second) {
         gpg::Logf("%s: duplicate entries for %s.", archivePath, parsedEntry->mName.c_str());
       }
 #endif
     }
 
-#if !FAF_RETAIL_LAYOUT
+#if !SCFA_RETAIL_LAYOUT
     BuildEntryIndex(archivePath);
 #endif
   }
 
-#if !FAF_RETAIL_LAYOUT
+#if !SCFA_RETAIL_LAYOUT
   /**
    * What it does:
    * Sorts the entries' indices by name. As with the binary's map, the first entry of a name wins and
@@ -498,7 +507,7 @@ namespace moho
     const fa::string& canonicalPath
   ) const
   {
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
     const SZipFileNameIndexMap::const_iterator matched = mEntryByCanonicalPath.find(canonicalPath);
     return matched == mEntryByCanonicalPath.end() ? kInvalidEntryIndex : matched->second;
 #else
@@ -639,7 +648,7 @@ namespace moho
     // Engine addition: the binary keeps every file it decompressed for the whole session, so a texture's
     // bytes stay after its upload and a mesh file's after its geometry is built. On x64 a second read
     // decompresses again; x86 keeps the original behaviour.
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     bool gKeepEntryData = true;
 #else
     bool gKeepEntryData = false;

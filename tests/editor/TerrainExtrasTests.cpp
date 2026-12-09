@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Terrain extras: height files (.r32, 8-bit, TIFF), the resampling filters, the symmetry centre, the Gaea / World
 // Machine sheet and named masks.
 
@@ -9,7 +11,7 @@
 
 #include <filesystem>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -35,7 +37,7 @@ namespace faf::editor
     R32RoundTripAndEightBit
   )
   {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_editor_terrain_extras";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_editor_terrain_extras";
     std::filesystem::create_directories(folder);
     const HeightImage ramp = Ramp(17, 17);
     const auto wroteR32 = WriteHeightImage(folder / "ramp.r32", ramp);
@@ -133,4 +135,4 @@ namespace faf::editor
     EXPECT_EQ(FindNamedMask(files, "deposit"), "");
     EXPECT_EQ(FindNamedMask(files, ""), "");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

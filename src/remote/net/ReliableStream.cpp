@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/net/ReliableStream.h"
 
 #include <algorithm>
 #include <iterator>
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   namespace
   {
@@ -159,6 +161,19 @@ namespace faf::remote::net
       mLost.Remove(range.begin, range.begin + size);
       sent.push_back({range.begin, range.begin + size});
       mBytesResent += size;
+      if (mCopyGapUs != 0 && !mLostTimedOut.Empty()) {
+        // Issue #529: a resend of bytes the timeout counted lost gets one copy a gap later.
+        std::vector<StreamRange> notTimedOut;
+        mLostTimedOut.Missing(range.begin, range.begin + size, notTimedOut);
+        std::uint64_t outside = 0;
+        for (const StreamRange& part : notTimedOut) {
+          outside += part.end - part.begin;
+        }
+        if (outside < size) {
+          mCopyQueue.push_back({range.begin, range.begin + size, mNowUs + mCopyGapUs});
+          mLostTimedOut.Remove(range.begin, range.begin + size);
+        }
+      }
       budget -= header + static_cast<std::size_t>(size);
     }
 
@@ -239,6 +254,55 @@ namespace faf::remote::net
     }
   }
 
+  bool ReliableSender::CopyDue(
+    const std::uint64_t nowUs
+  ) const noexcept
+  {
+    const std::uint64_t prefix = mAcked.PrefixEnd();
+    return std::any_of(mCopyQueue.begin(), mCopyQueue.end(), [&](const Copy& c) {
+      return c.end > prefix && nowUs >= c.dueUs;
+    });
+  }
+
+  void ReliableSender::WriteCopies(
+    ByteWriter& out,
+    std::size_t budget,
+    std::vector<StreamRange>& sent,
+    const std::uint64_t nowUs
+  )
+  {
+    std::vector<StreamRange> missing;
+    for (auto it = mCopyQueue.begin(); it != mCopyQueue.end();) {
+      missing.clear();
+      mAcked.Missing(it->begin, it->end, missing);
+      if (missing.empty()) {
+        it = mCopyQueue.erase(it);
+        continue;
+      }
+      if (nowUs < it->dueUs) {
+        ++it;
+        continue;
+      }
+      std::size_t need = 0;
+      for (const StreamRange& part : missing) {
+        need += 1 + VarintSize(part.begin) + VarintSize(part.end - part.begin) +
+          static_cast<std::size_t>(part.end - part.begin);
+      }
+      if (need > budget) {
+        ++it; // whole ranges only: this one goes in a later datagram
+        continue;
+      }
+      for (const StreamRange& part : missing) {
+        const auto size = static_cast<std::size_t>(part.end - part.begin);
+        WriteChunk(out, part.begin, &mBuffer[static_cast<std::size_t>(part.begin - mBase)], size);
+        sent.push_back(part);
+        mBytesCopied += size;
+      }
+      budget -= need;
+      it = mCopyQueue.erase(it); // one copy each
+    }
+  }
+
   bool ReliableSender::HasPending() const noexcept
   {
     return !mLost.Empty() ||
@@ -253,12 +317,14 @@ namespace faf::remote::net
     for (const StreamRange& range : ranges) {
       mAcked.Add(range.begin, range.end);
       mLost.Remove(range.begin, range.end);
+      mLostTimedOut.Remove(range.begin, range.end);
     }
     Compact();
   }
 
   void ReliableSender::OnLost(
-    const std::vector<StreamRange>& ranges
+    const std::vector<StreamRange>& ranges,
+    const bool timedOut
   )
   {
     std::vector<StreamRange> missing;
@@ -267,6 +333,9 @@ namespace faf::remote::net
       mAcked.Missing(range.begin, range.end, missing);
       for (const StreamRange& part : missing) {
         mLost.Add(part.begin, part.end);
+        if (timedOut && mCopyGapUs != 0) {
+          mLostTimedOut.Add(part.begin, part.end);
+        }
       }
     }
   }
@@ -409,4 +478,4 @@ namespace faf::remote::net
     mMessages.pop_front();
     return true;
   }
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

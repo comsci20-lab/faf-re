@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -5,6 +7,7 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include "platform/EnvNames.h"
 
 #include <crtdbg.h>
 #include <csignal>
@@ -33,7 +36,7 @@ namespace gpg::diag
     // one thing that actually names the fault -- the CRT's own report text,
     // e.g. "HEAP CORRUPTION DETECTED: after Normal block (#NNNN)" or an
     // invalid-parameter expression -- is discarded. These two hooks copy it
-    // into faf_diag.log beside the other probes.
+    // into scfa_diag.log beside the other probes.
     //
     // `/heapcheck` additionally turns on _CRTDBG_CHECK_ALWAYS_DF, which
     // validates the whole CRT heap on every allocation and free.
@@ -41,7 +44,7 @@ namespace gpg::diag
     // Note this only covers the *CRT* heap. `gpg/core/utils/Global.cpp` replaces
     // `malloc`/`free` with the engine's own small-block allocator, so most engine
     // allocations never reach the CRT heap at all. The switch for that one is the
-    // environment variable FAF_HEAPWATCH=1, which makes the allocator's existing
+    // environment variable SCFA_HEAPWATCH=1, which makes the allocator's existing
     // stamp/validate probe watch every size class instead of the single stale
     // class it was pinned to. For an engine-side corruption that is the switch
     // that matters; this one is the backstop for whatever does reach the CRT.
@@ -60,7 +63,7 @@ namespace gpg::diag
       char exePath[MAX_PATH] = {};
       const DWORD written = ::GetModuleFileNameA(nullptr, exePath, static_cast<DWORD>(sizeof(exePath)));
       if (written == 0u || written >= sizeof(exePath)) {
-        (void)::strcpy_s(sPath, sizeof(sPath), "faf_diag.log");
+        (void)::strcpy_s(sPath, sizeof(sPath), "scfa_diag.log");
       } else {
         char* const lastSlash = std::strrchr(exePath, '\\');
         if (lastSlash != nullptr) {
@@ -68,7 +71,7 @@ namespace gpg::diag
         } else {
           exePath[0] = '\0';
         }
-        (void)::sprintf_s(sPath, sizeof(sPath), "%sfaf_diag.log", exePath);
+        (void)::sprintf_s(sPath, sizeof(sPath), "%sscfa_diag.log", exePath);
       }
     }
     return sPath;
@@ -292,10 +295,10 @@ namespace gpg::diag
       constexpr DWORD kCppException = 0xE06D7363u;
 
       // A C++ throw is an ordinary control-flow event in this engine, so it is
-      // opt-in (FAF_LOGTHROW=1) - useful for pinning the bad_alloc, far too noisy
+      // opt-in (SCFA_LOGTHROW=1) - useful for pinning the bad_alloc, far too noisy
       // by default.
       static int sThrowBudget = 0;
-      static const bool sLogThrows = ::GetEnvironmentVariableA("FAF_LOGTHROW", nullptr, 0) != 0u;
+      static const bool sLogThrows = ::GetEnvironmentVariableA(SCFA_ENV("LOGTHROW"), nullptr, 0) != 0u;
 
       static int sFaultBudget = 0;
 
@@ -384,11 +387,11 @@ namespace gpg::diag
     if (options.enableHeapCheck) {
       // _CRTDBG_CHECK_ALWAYS_DF walks every live block on every alloc and free.
       // On this engine that never gets past mounting the archives, so the
-      // interval is selectable: FAF_HEAPCHECK_EVERY=1/16/128/1024 (default
+      // interval is selectable: SCFA_HEAPCHECK_EVERY=1/16/128/1024 (default
       // 1024) still narrows an overrun to the allocations either side of it,
       // at a cost the run survives.
       char interval[16]{};
-      const DWORD intervalLen = ::GetEnvironmentVariableA("FAF_HEAPCHECK_EVERY", interval, sizeof(interval));
+      const DWORD intervalLen = ::GetEnvironmentVariableA(SCFA_ENV("HEAPCHECK_EVERY"), interval, sizeof(interval));
       int checkFlag = _CRTDBG_CHECK_EVERY_1024_DF;
       const char* checkName = "every 1024 allocations";
       if (intervalLen != 0U && intervalLen < sizeof(interval)) {

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition, server mode (plan WP11.6): `/sessionsummary` logs what a user session holds
@@ -11,8 +13,8 @@ namespace moho
   struct SSyncData;
 } // namespace moho
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   /** Called by `CWldSession::DoBeat` once a beat's packet is applied. */
   void NoteSessionBeat(moho::CWldSession& session, const moho::SSyncData& beat);
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

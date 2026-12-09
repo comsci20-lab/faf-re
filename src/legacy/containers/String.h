@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 
 #include <cstdint>
 #include <cstring>
@@ -51,7 +53,7 @@ namespace fa
 #pragma pack(push, 4)
   struct string
   {
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
     void* alVal = nullptr; // allocator word, never read
 #endif
 
@@ -706,7 +708,7 @@ namespace fa
      * member of this class - over memory it did not own, and `tidy` frees
      * on exactly that test, as does the binary's own emission of it
      * (FUN_008846B0). So the object could not exist in the type this
-     * models, and it is why the destructor had to stay a no-op: `CLobby`
+     * models, and it is why the destructor had to stay a no-op: `CMatchLobby`
      * builds its player names with `desired.substr(0, maxLen)`, the
      * temporary released the *source's* block, and the name that reached
      * `SNetCommandArg` pointed at freed memory while still passing
@@ -966,7 +968,7 @@ namespace fa
     }
   };
 #pragma pack(pop)
-  FAF_LAYOUT_ASSERT(sizeof(string) == 28, "MSVC8 string must be 28 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(string) == 28, "MSVC8 string must be 28 bytes on x86");
 
 #pragma pack(push, 4)
   /**
@@ -988,7 +990,7 @@ namespace fa
     ~scoped_string();
   };
 #pragma pack(pop)
-  FAF_LAYOUT_ASSERT(sizeof(scoped_string) == 28, "MSVC8 scoped string must be 28 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(scoped_string) == 28, "MSVC8 scoped string must be 28 bytes on x86");
 
   /** std::string_view + fa::string */
   [[nodiscard]] inline string operator+(std::string_view lhs, const string& rhs) noexcept;

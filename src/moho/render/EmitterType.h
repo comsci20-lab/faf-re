@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -16,5 +18,5 @@ namespace moho
    */
   enum EmitterType : std::int32_t;
 
-  FAF_LAYOUT_ASSERT(sizeof(EmitterType) == 0x4, "EmitterType size must be 4 bytes");
+  SCFA_LAYOUT_ASSERT(sizeof(EmitterType) == 0x4, "EmitterType size must be 4 bytes");
 } // namespace moho

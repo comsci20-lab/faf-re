@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -218,59 +220,62 @@ namespace moho
     [[nodiscard]] std::shared_ptr<RScmResource> GetMesh() const;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RMeshBlueprintLOD) == 0xCC, "RMeshBlueprintLOD size must be 0xCC");
-  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprintLOD, mMeshName) == 0x00, "RMeshBlueprintLOD::mMeshName offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(RMeshBlueprintLOD) == 0xCC, "RMeshBlueprintLOD size must be 0xCC");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(RMeshBlueprintLOD, mMeshName) == 0x00,
+    "RMeshBlueprintLOD::mMeshName offset must be 0x00"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mAlbedoName) == 0x1C,
     "RMeshBlueprintLOD::mAlbedoName offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mNormalsName) == 0x38,
     "RMeshBlueprintLOD::mNormalsName offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mSpecularName) == 0x54,
     "RMeshBlueprintLOD::mSpecularName offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mLookupName) == 0x70,
     "RMeshBlueprintLOD::mLookupName offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mSecondaryName) == 0x8C,
     "RMeshBlueprintLOD::mSecondaryName offset must be 0x8C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mShaderName) == 0xA8,
     "RMeshBlueprintLOD::mShaderName offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mLodCutoff) == 0xC4,
     "RMeshBlueprintLOD::mLodCutoff offset must be 0xC4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mScrolling) == 0xC8,
     "RMeshBlueprintLOD::mScrolling offset must be 0xC8"
   );
-  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprintLOD, mOcclude) == 0xC9, "RMeshBlueprintLOD::mOcclude offset must be 0xC9");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(RMeshBlueprintLOD, mOcclude) == 0xC9, "RMeshBlueprintLOD::mOcclude offset must be 0xC9");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprintLOD, mSilhouette) == 0xCA,
     "RMeshBlueprintLOD::mSilhouette offset must be 0xCA"
   );
 
-  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprint, mLods) == 0x60, "RMeshBlueprint::mLods offset must be 0x60");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(RMeshBlueprint, mLods) == 0x60, "RMeshBlueprint::mLods offset must be 0x60");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprint, mIconFadeInZoom) == 0x70,
     "RMeshBlueprint::mIconFadeInZoom offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(offsetof(RMeshBlueprint, mSortOrder) == 0x74, "RMeshBlueprint::mSortOrder offset must be 0x74");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(RMeshBlueprint, mSortOrder) == 0x74, "RMeshBlueprint::mSortOrder offset must be 0x74");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprint, mUniformScale) == 0x78,
     "RMeshBlueprint::mUniformScale offset must be 0x78"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RMeshBlueprint, mStraddleWater) == 0x7C,
     "RMeshBlueprint::mStraddleWater offset must be 0x7C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(RMeshBlueprint) == 0x80, "RMeshBlueprint size must be 0x80");
+  SCFA_LAYOUT_ASSERT(sizeof(RMeshBlueprint) == 0x80, "RMeshBlueprint size must be 0x80");
 } // namespace moho

@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/EffectOpRouter.h"
 
 #include <algorithm>
 #include <bit>
 
-namespace faf::server
+namespace scfa::server
 {
   using moho::EEffectOp;
 
@@ -333,4 +335,4 @@ namespace faf::server
     mNames.Finish(mOps, count, lane, beat.ticked);
     mOpsSent += count;
   }
-} // namespace faf::server
+} // namespace scfa::server

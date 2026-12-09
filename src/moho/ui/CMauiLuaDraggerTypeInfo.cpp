@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiLuaDraggerTypeInfo.h"
 
 #include <cstdlib>
@@ -92,7 +94,7 @@ const char* CMauiLuaDraggerTypeInfo::GetName() const
  */
 void CMauiLuaDraggerTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiLuaDragger) == 0x3C, "moho::CMauiLuaDragger is 0x3C bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiLuaDragger) == 0x3C, "moho::CMauiLuaDragger is 0x3C bytes on x86");
   size_ = sizeof(moho::CMauiLuaDragger);
   AddCScriptObjectBase(*this);
   gpg::RType::Init();

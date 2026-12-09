@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary.
@@ -67,7 +69,7 @@ namespace gpg::gal::d3d11
    * Engine addition: `ren_EffectFastScan`. Scan effect text with EffectScan.h (true, the default) or
    * with the std::regex patterns it replaced, which took about half of the time from process start
    * to the lobby. `/fxregex` turns it off before the first effect loads. With the environment
-   * variable FAF_FX_SCAN_VERIFY=1 each effect is translated both ways and any difference logged.
+   * variable SCFA_FX_SCAN_VERIFY=1 each effect is translated both ways and any difference logged.
    */
   extern bool gEffectFastScan;
 } // namespace gpg::gal::d3d11

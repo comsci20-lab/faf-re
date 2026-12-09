@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitPatrolTask.h"
 #include "gpg/core/profiling/Profiler.h"
 #include "moho/unit/tasks/CUnitPatrolTaskTypeInfo.h"
@@ -780,7 +782,7 @@ namespace moho
 
     // Refuel/repair platform handoff (only when not formation-bound).
     if (mFormationInstance == nullptr) {
-      FAF_PROFILE_ZONE_NAMED("Patrol::FindPlatform");
+      SCFA_PROFILE_ZONE_NAMED("Patrol::FindPlatform");
       if (Unit* const platform = unit->FindPlatform(); platform != nullptr) {
         if (IAiTransport* const platformTransport = platform->AiTransport; platformTransport != nullptr) {
           platformTransport->TransportResetReservation();
@@ -794,7 +796,7 @@ namespace moho
     // Best-enemy attack handoff.
     Entity* enemy = nullptr;
     {
-      FAF_PROFILE_ZONE_NAMED("Patrol::FindTarget");
+      SCFA_PROFILE_ZONE_NAMED("Patrol::FindTarget");
       enemy = FindTarget();
     }
     if (enemy != nullptr) {
@@ -812,7 +814,7 @@ namespace moho
     // Patrol reclaim/attack evaluation.
     Entity* reclaimCandidate = nullptr;
     {
-      FAF_PROFILE_ZONE_NAMED("Patrol::ReclaimEval");
+      SCFA_PROFILE_ZONE_NAMED("Patrol::ReclaimEval");
       reclaimCandidate = EvaluatePatrolReclaimAttack();
     }
     if (reclaimCandidate == nullptr) {

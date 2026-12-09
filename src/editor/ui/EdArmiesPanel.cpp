@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Armies panel (View > Armies): the lobby's player slots and the extra armies as cards, and the chosen army's
 // settings.
 
@@ -19,7 +21,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -546,4 +548,4 @@ namespace faf::editor
     }
     ImGui::End();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issue #259): platform/Net.h on Winsock. Every function is the Winsock call the
 // recovered moho/net code made before platform::net existed, with the same arguments.
 

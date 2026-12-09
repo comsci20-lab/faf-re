@@ -1,10 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/unit/core: helpers the pieces of the former Unit.cpp share.
 
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "platform/Interlocked.h"
-// Auto-generated from IDA VFTABLE/RTTI scan.
 #include "moho/unit/core/Unit.h"
 #include "gpg/core/profiling/Profiler.h"
 #include "legacy/math/X87Math.h"

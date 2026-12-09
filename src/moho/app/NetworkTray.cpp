@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/NetworkTray.h"
 
 #include "moho/console/CConCommand.h"
@@ -10,14 +12,14 @@ namespace moho
   {
     TConVar<bool> gTConVar_net_TrayIcon(
       "net_TrayIcon",
-      "1 (default): a tray icon while the game runs its own peer links (native or in-engine links), with their "
+      "1 (default): a tray icon while the game runs its own peer links (native mode), with their "
       "status, the network panel, reconnect, the log folder and diagnostics; 0 hides it.",
       &net_TrayIcon
     );
   } // namespace
 } // namespace moho
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -169,7 +171,7 @@ namespace moho
     )
     {
       std::string out;
-      out += std::string("faf-re ") + gpg::diag::BuildDescribe() + " (" + gpg::diag::BuildCommitShort() + ", " +
+      out += std::string("scfa-re ") + gpg::diag::BuildDescribe() + " (" + gpg::diag::BuildCommitShort() + ", " +
         gpg::diag::BuildArch() + ")\r\n";
       char when[64] = {};
       const std::time_t now = std::time(nullptr);
@@ -195,8 +197,8 @@ namespace moho
           static_cast<unsigned long long>(p.resends)
         );
         out += "peer " + PeerName(p) + ": " + p.state + ", attempts " + std::to_string(p.attempts) + ", " +
-          NETPANEL_PathText(p) + " (picked: " + faf::netlink::PathChoiceText(p.choice) + "), round trip " + RttText(p) +
-          ", lane " +
+          NETPANEL_PathText(p) + " (picked: " + scfa::netlink::PathChoiceText(p.choice) + "), round trip " +
+          RttText(p) + ", lane " +
           std::string(
                  p.gameChannel ? (p.gameChannelEncrypted ? "game channel, encrypted" : "game channel")
                    : p.onLane  ? (p.laneEncrypted ? "encrypted" : "plain")
@@ -380,7 +382,7 @@ namespace moho
       void RunWindow()
       {
         const HINSTANCE instance = ::GetModuleHandleW(nullptr);
-        static const wchar_t* const kClass = L"FafReNetworkTray";
+        static const wchar_t* const kClass = L"ScfaNetworkTray";
         WNDCLASSEXW wc{};
         wc.cbSize = sizeof(wc);
         wc.lpfnWndProc = &Tray::WndProc;
@@ -391,7 +393,7 @@ namespace moho
         // A hidden top-level window, not a message-only one: only top-level
         // windows hear TaskbarCreated when Explorer restarts.
         const HWND hwnd =
-          ::CreateWindowExW(0, kClass, L"faf-re network", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, this);
+          ::CreateWindowExW(0, kClass, L"scfa-re network", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, this);
         if (hwnd == nullptr) {
           gpg::Logf("NETLINK: no tray icon, CreateWindowEx failed (%lu)", ::GetLastError());
           return;
@@ -431,7 +433,7 @@ namespace moho
           RemoveIcon(hwnd);
           return;
         }
-        const std::wstring tip = Wide("faf-re " + StatusText(NETLINK_GetSnapshot()));
+        const std::wstring tip = Wide("scfa-re " + StatusText(NETLINK_GetSnapshot()));
         if (mShown && tip == mTip) {
           return;
         }

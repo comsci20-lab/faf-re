@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/core/PartSlab.h"
@@ -38,9 +40,9 @@ namespace moho
     std::uint8_t enabled; // +0x01
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CIntelToggleState) == 0x02, "CIntelToggleState size must be 0x02");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelToggleState, present) == 0x00, "CIntelToggleState::present offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelToggleState, enabled) == 0x01, "CIntelToggleState::enabled offset must be 0x01");
+  SCFA_LAYOUT_ASSERT(sizeof(CIntelToggleState) == 0x02, "CIntelToggleState size must be 0x02");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelToggleState, present) == 0x00, "CIntelToggleState::present offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelToggleState, enabled) == 0x01, "CIntelToggleState::enabled offset must be 0x01");
 
   /**
    * Runtime intel manager owned by Entity at +0x1D8.
@@ -53,7 +55,7 @@ namespace moho
   class CIntel
   {
   public:
-    FAF_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
+    SCFA_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
       static constexpr std::size_t kHandleCount = 9u;
 
     /**
@@ -186,14 +188,27 @@ namespace moho
       };
       CIntelToggleState mToggleStates[kToggleCount]; // +0x24
     };
+
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_IntelSettledSkip): what the last ForceUpdate left. While the position stays bit-equal and
+    /// the tick is before `mSettledDue` (the first tick an enabled handle's periodic refresh comes due), ForceUpdate
+    /// would change nothing. Valid only while nothing else touched a handle.
+    Wm3::Vec3f mSettledPos{};
+    std::int32_t mSettledDue = 0;
+    std::uint8_t mSettledValid = 0u;
+    void DropSettled() noexcept
+    {
+      mSettledValid = 0u;
+    }
+#endif
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CIntel, mIntelHandles) == 0x00, "CIntel::mIntelHandles offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CIntel, mJamming) == 0x24, "CIntel::mJamming offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(CIntel, mSpoof) == 0x26, "CIntel::mSpoof offset must be 0x26");
-  FAF_LAYOUT_ASSERT(offsetof(CIntel, mCloak) == 0x28, "CIntel::mCloak offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(CIntel, mRadarStealth) == 0x2A, "CIntel::mRadarStealth offset must be 0x2A");
-  FAF_LAYOUT_ASSERT(offsetof(CIntel, mSonarStealth) == 0x2C, "CIntel::mSonarStealth offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(CIntel, mToggleStates) == 0x24, "CIntel::mToggleStates offset must be 0x24");
-  FAF_LAYOUT_ASSERT(sizeof(CIntel) == 0x30, "CIntel size must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntel, mIntelHandles) == 0x00, "CIntel::mIntelHandles offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntel, mJamming) == 0x24, "CIntel::mJamming offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntel, mSpoof) == 0x26, "CIntel::mSpoof offset must be 0x26");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntel, mCloak) == 0x28, "CIntel::mCloak offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntel, mRadarStealth) == 0x2A, "CIntel::mRadarStealth offset must be 0x2A");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntel, mSonarStealth) == 0x2C, "CIntel::mSonarStealth offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntel, mToggleStates) == 0x24, "CIntel::mToggleStates offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(CIntel) == 0x30, "CIntel size must be 0x30");
 } // namespace moho

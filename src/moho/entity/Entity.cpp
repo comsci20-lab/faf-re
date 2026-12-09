@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/entity/EntityPrivate.h"
 #include "moho/entity/EntityMemoryManager.h"
@@ -975,6 +977,9 @@ namespace moho
     if (archive == nullptr) {
       return;
     }
+#if SCFA_ARCH_64BIT
+    NoteEntityColdChanged(); // sim_SyncEntityDelta: the loaded record goes out whole first
+#endif
 
     const gpg::RRef owner{};
 
@@ -1038,6 +1043,11 @@ namespace moho
     archive->ReadString(&mUniqueName);
 
     archive->Read(gpg::RTypeOf<EntitySetTemplate<Entity>>(), &mShooters, owner);
+#if SCFA_ARCH_64BIT
+    SetTaskHint(
+      kHintShooters | kHintScroller | kHintAttached | kHintChildren
+    ); // sim_HotHints and the like: anything loaded
+#endif
 
     (void)archive->ReadPointerOwned(&mMotor, &owner);
 
@@ -1260,8 +1270,8 @@ namespace moho
    */
   Entity::~Entity()
   {
-#if FAF_SERVER_MODE
-    faf::remote::ForgetUnderlayPath(static_cast<std::uint32_t>(id_));
+#if SCFA_SERVER_MODE
+    scfa::remote::ForgetUnderlayPath(static_cast<std::uint32_t>(id_));
 #endif
     if (SimulationRef != nullptr && SimulationRef->mEntityDB != nullptr) {
       (void)SimulationRef->mEntityDB->ReleaseId(static_cast<std::uint32_t>(id_));
@@ -1960,6 +1970,9 @@ namespace moho
   {
     static_cast<void>(allowExplicitPlaceholder);
 
+#if SCFA_ARCH_64BIT
+    NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
     if (meshResId.name.empty()) {
       mVarDat.mScmResource.reset();
       mVarDat.mMeshBlueprint = nullptr;
@@ -2012,6 +2025,9 @@ namespace moho
       // the slot was just tested null.
       delete std::exchange(mScroller, new CTextureScroller(this));
     }
+#if SCFA_ARCH_64BIT
+    SetTaskHint(kHintScroller); // sim_TaskTickHint
+#endif
 
     mScroller->SetScroller(definition);
   }
@@ -2077,21 +2093,57 @@ namespace moho
    */
   int Entity::TaskTick()
   {
-    if (CTextureScroller* const scroller = mScroller; scroller != nullptr) {
-      scroller->Tick();
+#if SCFA_ARCH_64BIT
+    // sim_TaskTickHint: the scroller and the attachment target (a line each) are read only when a bit says the entity
+    // may have one; a bit seen empty is cleared.
+    const bool taskHints = sim_TaskTickHint;
+    const std::uint8_t hints =
+      taskHints ? std::atomic_ref<std::uint8_t>(mShootersHint).load(std::memory_order_relaxed) : std::uint8_t{0xFFu};
+#else
+    constexpr bool taskHints = false;
+    constexpr std::uint8_t hints = 0xFFu;
+#endif
+    if ((hints & 2u) != 0u) {
+      if (CTextureScroller* const scroller = mScroller; scroller != nullptr) {
+        scroller->Tick();
+      } else if (taskHints) {
+#if SCFA_ARCH_64BIT
+        ClearTaskHint(kHintScroller);
+#endif
+      }
     }
 
-    if (Entity* const attachTarget = mAttachInfo.GetAttachTargetEntity(); attachTarget != nullptr) {
-      if (attachTarget->mLastTickProcessed == mLastTickProcessed) {
-        return -4;
-      }
+    if ((hints & 4u) != 0u) {
+      if (Entity* const attachTarget = mAttachInfo.GetAttachTargetEntity(); attachTarget != nullptr) {
+        if (attachTarget->mLastTickProcessed == mLastTickProcessed) {
+          return -4;
+        }
 
-      const VTransform attachedTransform = CalculateAttachedTransform();
-      SetPendingTransform(attachedTransform, 1.0f);
+        const VTransform attachedTransform = CalculateAttachedTransform();
+        SetPendingTransform(attachedTransform, 1.0f);
+      } else if (taskHints) {
+#if SCFA_ARCH_64BIT
+        std::atomic_ref<std::uint8_t>(mShootersHint)
+          .fetch_and(static_cast<std::uint8_t>(~kHintAttached), std::memory_order_seq_cst);
+        if (mAttachInfo.GetAttachTargetEntity() != nullptr) {
+          SetTaskHint(kHintAttached); // attached meanwhile: keep the bit (the next tick follows it)
+        }
+#endif
+      }
     }
 
     mLastTickProcessed = SimulationRef->mCurTick;
+#if SCFA_ARCH_64BIT
+    // sim_HotHints: no shooter was added since the set was last seen empty, so the prune walk has nothing to do.
+    if (!sim_HotHints || (hints & kHintShooters) != 0u || !taskHints) {
+      ProcessEntitiesShootingAtMe();
+      if (mShooters.mVec.begin() == mShooters.mVec.end()) {
+        ClearTaskHint(kHintShooters);
+      }
+    }
+#else
     ProcessEntitiesShootingAtMe();
+#endif
     return MotionTick();
   }
 
@@ -2249,6 +2301,9 @@ namespace moho
     }
 
     (void)mShooters.Add(shooter);
+#if SCFA_ARCH_64BIT
+    SetTaskHint(kHintShooters); // sim_HotHints
+#endif
   }
 
   /**
@@ -2296,6 +2351,32 @@ namespace moho
    * What it does:
    * Removes null/destroyed/dead shooter entries from the shooter container.
    */
+#if SCFA_ARCH_64BIT
+  bool sim_HotHints = true;
+  TConVar<bool> gTConVar_sim_HotHints(
+    "sim_HotHints",
+    "64-bit: per-step checks of a unit's shooter set, guarded-by set and reclaim/capture flags read hint bytes on a "
+    "line every walk reads anyway, and skip the other line while the hint says there is nothing to do (same sim).",
+    &sim_HotHints
+  );
+
+  bool sim_SyncAttachHint = true;
+  TConVar<bool> gTConVar_sim_SyncAttachHint(
+    "sim_SyncAttachHint",
+    "64-bit, with sim_TaskTickHint: an entity's sync record reads its attachment target, attached entities and "
+    "attachment ids only when hint bits say it may be attached or may have children (same packet).",
+    &sim_SyncAttachHint
+  );
+
+  bool sim_TaskTickHint = true;
+  TConVar<bool> gTConVar_sim_TaskTickHint(
+    "sim_TaskTickHint",
+    "64-bit: an entity's task tick reads its texture scroller and attachment target only when a hint bit (set when "
+    "either is given, and on a load) says it may have one (same sim).",
+    &sim_TaskTickHint
+  );
+#endif
+
   void Entity::ProcessEntitiesShootingAtMe()
   {
     auto& shooters = mShooters.mVec;
@@ -2547,6 +2628,9 @@ namespace moho
     createParams.mTickCreated = static_cast<std::uint32_t>(mTickCreated);
     (void)QueueCreateEntityParams(syncData, createParams);
     mInterfaceCreated = 1u;
+#if SCFA_ARCH_64BIT
+    NoteEntityColdChanged(); // sim_SyncEntityDelta: a new client entity gets a whole record first
+#endif
   }
 
   /**
@@ -2596,18 +2680,59 @@ namespace moho
     SSyncData* const syncData
   )
   {
+    SyncEntityRecord(syncData, true);
+  }
+
+  void Entity::SyncEntityRecord(
+    SSyncData* const syncData,
+    const bool mayBeShort
+  )
+  {
     constexpr std::uint32_t kInvalidEntityId = ToRaw(EEntityIdSentinel::Invalid);
 
-    Entity* const parent = mAttachInfo.GetAttachTargetEntity();
+#if SCFA_ARCH_64BIT
+    // sim_SyncAttachHint: no attachment target and no children or ids since the bits were last seen clear: the record
+    // gets the invalid parent id and an empty id list without reading the two lines that hold them.
+    const std::uint8_t attachHints = sim_SyncAttachHint && sim_TaskTickHint
+      ? static_cast<std::uint8_t>(
+          std::atomic_ref<std::uint8_t>(mShootersHint).load(std::memory_order_relaxed) & (kHintAttached | kHintChildren)
+        )
+      : static_cast<std::uint8_t>(kHintAttached | kHintChildren);
+    const bool attachLines = attachHints != 0u;
+#else
+    constexpr bool attachLines = true;
+#endif
+    Entity* const parent = attachLines ? mAttachInfo.GetAttachTargetEntity() : nullptr;
     mVarDat.mAttachmentParentRef = parent ? parent->id_ : kInvalidEntityId;
 
-    mVarDat.mAuxValueVector.resize(
-      mAttachedEntities.size(), SSTIEntityAttachInfo{std::bit_cast<std::int32_t>(kInvalidEntityId)}
-    );
-    for (std::size_t i = 0; i < mAttachedEntities.size(); ++i) {
-      Entity* const child = mAttachedEntities[i];
-      mVarDat.mAuxValueVector[i].mAttachedEntityId = std::bit_cast<std::int32_t>(child ? child->id_ : kInvalidEntityId);
+    // sim_SyncEntityDelta: no children and no ids to clear leaves the id list as it is.
+    if (attachLines && (!sim_SyncEntityDelta || !mAttachedEntities.empty() || !mVarDat.mAuxValueVector.empty())) {
+      mVarDat.mAuxValueVector.resize(
+        mAttachedEntities.size(), SSTIEntityAttachInfo{std::bit_cast<std::int32_t>(kInvalidEntityId)}
+      );
+      for (std::size_t i = 0; i < mAttachedEntities.size(); ++i) {
+        Entity* const child = mAttachedEntities[i];
+        mVarDat.mAuxValueVector[i].mAttachedEntityId =
+          std::bit_cast<std::int32_t>(child ? child->id_ : kInvalidEntityId);
+      }
     }
+#if SCFA_ARCH_64BIT
+    // sim_SyncEntityDelta: nothing the short record leaves out has changed since the last whole one.
+    if (attachLines && sim_SyncAttachHint && mAttachedEntities.empty() && mVarDat.mAuxValueVector.empty()) {
+      ClearTaskHint(kHintChildren); // sim_SyncAttachHint: seen empty
+    }
+    if (syncData != nullptr && SyncEntityDeltaForPacket()) {
+      const bool noIds = !attachLines || mAttachedEntities.empty();
+      if (mayBeShort && noIds && mEntityColdSent != 0u) {
+        QueueEntityHotUpdate(syncData, id_, mVarDat, mVarDat.mRequestRefreshUI);
+        return;
+      }
+      mEntityColdSent = (mayBeShort && noIds) ? 1u : 0u;
+      if (mEntityColdSent != 0u) {
+        CheckSyncEntityDelta(id_, mVarDat, true);
+      }
+    }
+#endif
     // The whole block goes to the client verbatim. It is a plain member now, so
     // this is an ordinary argument rather than the `(char*)this + 0x78` cast the
     // flattened spelling forced.
@@ -2656,6 +2781,9 @@ namespace moho
     }
 
     parentChildren.push_back(this);
+#if SCFA_ARCH_64BIT
+    parent->SetTaskHint(kHintChildren); // sim_SyncAttachHint
+#endif
 
     // 0x00679621-0x00679660. `[edi+40h]` is the CTask subobject's
     // `mOwnerThread` (Entity+0x34 + CTask+0x0C), the same field `SetMotor`
@@ -2680,6 +2808,10 @@ namespace moho
     }
 
     ApplyAttachInfo(mAttachInfo, attachInfo);
+#if SCFA_ARCH_64BIT
+    // sim_TaskTickHint: set after the target is in place; a tick that clears the bit reads the target again.
+    std::atomic_ref<std::uint8_t>(mShootersHint).fetch_or(kHintAttached, std::memory_order_seq_cst);
+#endif
     return true;
   }
 
@@ -3347,10 +3479,13 @@ namespace moho
     const RResId& underlayId
   )
   {
+#if SCFA_ARCH_64BIT
+    NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
     if (underlayId.name.empty()) {
       mVarDat.mUnderlayTexture.reset();
-#if FAF_SERVER_MODE
-      faf::remote::SetUnderlayPath(static_cast<std::uint32_t>(id_), std::string());
+#if SCFA_SERVER_MODE
+      scfa::remote::SetUnderlayPath(static_cast<std::uint32_t>(id_), std::string());
 #endif
       return;
     }
@@ -3368,9 +3503,9 @@ namespace moho
     // (CD3DBatchTexture.h sBatchTextureFromFile); without a client there is none.
     mVarDat.mUnderlayTexture = sBatchTextureFromFile != nullptr ? sBatchTextureFromFile(underlayPath.c_str(), 0u)
                                                                 : std::shared_ptr<CD3DBatchTexture>{};
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     // Engine addition, server mode: the path, for the frames (remote/UnderlayPaths.h).
-    faf::remote::SetUnderlayPath(static_cast<std::uint32_t>(id_), underlayPath);
+    scfa::remote::SetUnderlayPath(static_cast<std::uint32_t>(id_), underlayPath);
 #endif
 
     ListLinkBefore(&SimulationRef->mCoordEntities);
@@ -3393,6 +3528,9 @@ namespace moho
       return;
     }
 
+#if SCFA_ARCH_64BIT
+    NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
     mVarDat.mUnderlayTexture = underlayTexture;
   }
 

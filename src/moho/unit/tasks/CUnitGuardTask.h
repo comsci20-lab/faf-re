@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -326,68 +329,80 @@ namespace moho
   public:
     // 0x30 (mUnknown0030) and 0x34 (Listener<ECommandEvent>) now come from
     // the base-class chain declared above.
+    SCFA_PACKED_PLACE(bool mTrackGuardedUnit);             // +0x74 (v13a)
+    SCFA_PACKED_PLACE(bool mRefreshGuardedUnitFromNearby); // +0x75 (v13b)
+    SCFA_PACKED_PLACE(bool mDisableBestEnemySearch);       // +0x76 (v13c)
+    SCFA_PACKED_PLACE(bool mDisableReactionState);         // +0x77 (v13d)
+    SCFA_PACKED_PLACE(bool mPreferTransportRefuel);        // +0x78 (v14a)
+    SCFA_PACKED_PLACE(bool mAllowFerryBeaconRedirect);     // +0x79 (v14b)
+    SCFA_PACKED_PLACE(bool mUnknown7A);                    // +0x7A (v14c)
+    SCFA_PACKED_PLACE(std::uint8_t mPad007B);              // +0x7B
+    SCFA_PACKED_PLACE(WeakPtr<Unit> mSecondaryUnit);       // +0x7C
     CCommandTask* mCommandTask;               // +0x40
     WeakPtr<CUnitCommand> mPrimaryCommandRef; // +0x44
     WeakPtr<CUnitCommand> mCommandRef;        // +0x4C
     CAiTarget mTarget;                        // +0x54
-    bool mTrackGuardedUnit;                   // +0x74 (v13a)
-    bool mRefreshGuardedUnitFromNearby;       // +0x75 (v13b)
-    bool mDisableBestEnemySearch;             // +0x76 (v13c)
-    bool mDisableReactionState;               // +0x77 (v13d)
-    bool mPreferTransportRefuel;              // +0x78 (v14a)
-    bool mAllowFerryBeaconRedirect;           // +0x79 (v14b)
-    bool mUnknown7A;                          // +0x7A (v14c)
-    std::uint8_t mPad007B;                    // +0x7B
-    WeakPtr<Unit> mSecondaryUnit;             // +0x7C
+    SCFA_RETAIL_PLACE(bool mTrackGuardedUnit);             // +0x74 (v13a)
+    SCFA_RETAIL_PLACE(bool mRefreshGuardedUnitFromNearby); // +0x75 (v13b)
+    SCFA_RETAIL_PLACE(bool mDisableBestEnemySearch);       // +0x76 (v13c)
+    SCFA_RETAIL_PLACE(bool mDisableReactionState);         // +0x77 (v13d)
+    SCFA_RETAIL_PLACE(bool mPreferTransportRefuel);        // +0x78 (v14a)
+    SCFA_RETAIL_PLACE(bool mAllowFerryBeaconRedirect);     // +0x79 (v14b)
+    SCFA_RETAIL_PLACE(bool mUnknown7A);                    // +0x7A (v14c)
+    SCFA_RETAIL_PLACE(std::uint8_t mPad007B);              // +0x7B
+    SCFA_RETAIL_PLACE(WeakPtr<Unit> mSecondaryUnit);       // +0x7C
     Wm3::Vector3f mGuardDirection;            // +0x84 (v17)
     Wm3::Vector3f mGuardMoveAnchorPosition;   // +0x90 (v20)
     SNavGoal mGuardGoal;                      // +0x9C (v23)
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitGuardTask) == 0xC0, "CUnitGuardTask size must be 0xC0");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mCommandTask) == 0x40, "CUnitGuardTask::mCommandTask offset must be 0x40");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitGuardTask) == 0xC0, "CUnitGuardTask size must be 0xC0");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CUnitGuardTask, mCommandTask) == 0x40,
+    "CUnitGuardTask::mCommandTask offset must be 0x40"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mPrimaryCommandRef) == 0x44,
     "CUnitGuardTask::mPrimaryCommandRef offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mCommandRef) == 0x4C, "CUnitGuardTask::mCommandRef offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mTarget) == 0x54, "CUnitGuardTask::mTarget offset must be 0x54");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mCommandRef) == 0x4C, "CUnitGuardTask::mCommandRef offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mTarget) == 0x54, "CUnitGuardTask::mTarget offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mTrackGuardedUnit) == 0x74,
     "CUnitGuardTask::mTrackGuardedUnit offset must be 0x74"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mRefreshGuardedUnitFromNearby) == 0x75,
     "CUnitGuardTask::mRefreshGuardedUnitFromNearby offset must be 0x75"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mDisableBestEnemySearch) == 0x76,
     "CUnitGuardTask::mDisableBestEnemySearch offset must be 0x76"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mDisableReactionState) == 0x77,
     "CUnitGuardTask::mDisableReactionState offset must be 0x77"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mPreferTransportRefuel) == 0x78,
     "CUnitGuardTask::mPreferTransportRefuel offset must be 0x78"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mAllowFerryBeaconRedirect) == 0x79,
     "CUnitGuardTask::mAllowFerryBeaconRedirect offset must be 0x79"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mUnknown7A) == 0x7A, "CUnitGuardTask::mUnknown7A offset must be 0x7A");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mUnknown7A) == 0x7A, "CUnitGuardTask::mUnknown7A offset must be 0x7A");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mSecondaryUnit) == 0x7C,
     "CUnitGuardTask::mSecondaryUnit offset must be 0x7C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mGuardDirection) == 0x84,
     "CUnitGuardTask::mGuardDirection offset must be 0x84"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitGuardTask, mGuardMoveAnchorPosition) == 0x90,
     "CUnitGuardTask::mGuardMoveAnchorPosition offset must be 0x90"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mGuardGoal) == 0x9C, "CUnitGuardTask::mGuardGoal offset must be 0x9C");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitGuardTask, mGuardGoal) == 0x9C, "CUnitGuardTask::mGuardGoal offset must be 0x9C");
 } // namespace moho

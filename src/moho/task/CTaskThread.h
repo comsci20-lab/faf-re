@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <new>
 
 #include "gpg/core/reflection/Reflection.h"
 #include "platform/PlatformDefines.h"
@@ -32,11 +35,31 @@ namespace moho
     bool mStaged;       // 0x18
     // 0x19..0x1B: layout alignment bytes (no direct task-path field accesses recovered).
     std::uint8_t mAlignmentPad19[3];
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     // Engine addition (task_WalkAhead): the thread and its task that came a few places behind this one in the last
     // walk. Only the prefetch instruction gets them, so it does not matter whether they still exist.
     const void* mAheadThread = nullptr;
     const void* mAheadTask = nullptr;
+
+    /// Engine addition (sim_TaskThreadPool, 64-bit): threads come from one dense pool of cache-line blocks, so the
+    /// stage walk, which visits every thread each step, reads a few packed pages instead of blocks spread over the
+    /// heap.
+    [[nodiscard]] static void* operator new(std::size_t size);
+    [[nodiscard]] static void* operator new(std::size_t size, const std::nothrow_t&) noexcept;
+    static void operator delete(void* block) noexcept;
+    static void operator delete(void* block, const std::nothrow_t&) noexcept;
+    static void* operator new(
+      std::size_t,
+      void* where
+    ) noexcept
+    {
+      return where;
+    }
+    static void operator delete(
+      void*,
+      void*
+    ) noexcept
+    {}
 #endif
 
     /**
@@ -112,11 +135,11 @@ namespace moho
      */
     void MemberSerialize(gpg::WriteArchive* archive, int version, const gpg::RRef& ownerRef);
   };
-  FAF_LAYOUT_ASSERT(sizeof(CTaskThread) == 0x1C, "CTaskThread == 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mStage) == 0x0C, "CTaskThread::mStage offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mTaskTop) == 0x10, "CTaskThread::mTaskTop offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mPendingFrames) == 0x14, "CTaskThread::mPendingFrames offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(CTaskThread, mStaged) == 0x18, "CTaskThread::mStaged offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CTaskThread) == 0x1C, "CTaskThread == 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CTaskThread, mStage) == 0x0C, "CTaskThread::mStage offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CTaskThread, mTaskTop) == 0x10, "CTaskThread::mTaskTop offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CTaskThread, mPendingFrames) == 0x14, "CTaskThread::mPendingFrames offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CTaskThread, mStaged) == 0x18, "CTaskThread::mStaged offset must be 0x18");
 
   class CTaskThreadTypeInfo : public gpg::RType
   {
@@ -250,12 +273,12 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CTaskThreadTypeInfo) == 0x64, "CTaskThreadTypeInfo size must be 0x64");
-  FAF_LAYOUT_ASSERT(sizeof(CTaskStage) == 0x14, "CTaskStage size must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(CTaskStage, mThreads) == 0x00, "CTaskStage::mThreads offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CTaskStage, mStagedThreads) == 0x08, "CTaskStage::mStagedThreads offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CTaskStage, mActive) == 0x10, "CTaskStage::mActive offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(CTaskStageTypeInfo) == 0x64, "CTaskStageTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CTaskThreadTypeInfo) == 0x64, "CTaskThreadTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CTaskStage) == 0x14, "CTaskStage size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CTaskStage, mThreads) == 0x00, "CTaskStage::mThreads offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CTaskStage, mStagedThreads) == 0x08, "CTaskStage::mStagedThreads offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CTaskStage, mActive) == 0x10, "CTaskStage::mActive offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(CTaskStageTypeInfo) == 0x64, "CTaskStageTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC3020 (FUN_00BC3020, register_CTaskThreadTypeInfo)

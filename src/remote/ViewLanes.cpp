@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/ViewLanes.h"
 
 #include <algorithm>
@@ -16,7 +18,7 @@
 #include "remote/ArmyRecords.h"
 #include "remote/VisibilityOracle.h"
 
-namespace faf::remote
+namespace scfa::remote
 {
   wire::SFrameCodec MakeViewCodec(
     const float mapSizeX,
@@ -433,10 +435,34 @@ namespace faf::remote
       if (unit.whole) {
         if (unit.bones.empty()) {
           client.poseCopy.erase(unit.id);
+          client.coveredCopy.erase(unit.id);
         } else {
           client.poseCopy[unit.id] = unit.bones;
+          // Plan WP8.5: 1 covered now, 2 covered since the whole (the client's value is its own playback's, which
+          // this copy doesn't play): those bones' values aren't compared.
+          std::vector<std::uint8_t>& covered = client.coveredCopy[unit.id];
+          covered.assign(unit.bones.size(), 0u);
+          for (const std::uint16_t index : unit.covered) {
+            if (index < covered.size()) {
+              covered[index] = 1u;
+            }
+          }
         }
         continue;
+      }
+      if (!unit.covered.empty()) {
+        // Plan WP8.5: the bones whose covered flag flips.
+        std::vector<std::uint8_t>& covered = client.coveredCopy[unit.id];
+        if (const auto held = client.poseCopy.find(unit.id); held != client.poseCopy.end()) {
+          covered.resize(held->second.size(), 0u);
+        }
+        for (const std::uint16_t index : unit.covered) {
+          if (index < covered.size()) {
+            covered[index] = covered[index] == 1u ? 2u : 1u;
+          } else {
+            mPoseCheckOrphanChanges.fetch_add(1u, std::memory_order_relaxed);
+          }
+        }
       }
       const auto held = client.poseCopy.find(unit.id);
       for (std::size_t i = 0; i < unit.indices.size(); ++i) {
@@ -461,6 +487,7 @@ namespace faf::remote
     std::uint64_t differ = 0;
     for (auto it = client.poseCopy.begin(); it != client.poseCopy.end();) {
       if (!std::binary_search(client.poseUnitsNext.begin(), client.poseUnitsNext.end(), it->first)) {
+        client.coveredCopy.erase(it->first);
         it = client.poseCopy.erase(it);
       } else {
         ++it;
@@ -476,9 +503,22 @@ namespace faf::remote
       }
       const std::span<const wire::SPoseBone> sent = Poses().SentPose(id);
       const auto held = client.poseCopy.find(id);
-      const bool same = held == client.poseCopy.end()
-        ? sent.empty()
-        : std::equal(sent.begin(), sent.end(), held->second.begin(), held->second.end());
+      bool same = held == client.poseCopy.end() ? sent.empty() : sent.size() == held->second.size();
+      if (same && held != client.poseCopy.end()) {
+        // Every bone the client never played since the whole: the server's value. Plan WP8.5: the bones it plays
+        // are the server's covered ones (no list: none covered).
+        const std::span<const std::uint8_t> serverCovered = Poses().SentCovered(id);
+        const auto clientCovered = client.coveredCopy.find(id);
+        const auto stateAt = [](const auto& list, const std::size_t i) -> std::uint8_t {
+          return i < list.size() ? list[i] : 0u;
+        };
+        for (std::size_t i = 0; same && i < sent.size(); ++i) {
+          const std::uint8_t onClient =
+            clientCovered != client.coveredCopy.end() ? stateAt(clientCovered->second, i) : 0u;
+          same =
+            (onClient == 1u) == (stateAt(serverCovered, i) != 0u) && (onClient != 0u || sent[i] == held->second[i]);
+        }
+      }
       ++compared;
       differ += same ? 0u : 1u;
     }
@@ -692,4 +732,4 @@ namespace faf::remote
     }
     OnLanesEncoded(army, lanes);
   }
-} // namespace faf::remote
+} // namespace scfa::remote

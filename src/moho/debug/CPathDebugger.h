@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/lua/CScrLuaBinderFwd.h"
@@ -73,7 +75,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CPathDebugger>) == 0x08,
     "CScrLuaMetatableFactory<CPathDebugger> size must be 0x08"
   );
@@ -137,5 +139,5 @@ namespace moho
    */
   int cfunc_CPathDebuggerDestroyL(LuaPlus::LuaState* state);
 
-  FAF_LAYOUT_ASSERT(sizeof(CPathDebugger) == 0x34, "CPathDebugger size must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(CPathDebugger) == 0x34, "CPathDebugger size must be 0x34");
 } // namespace moho

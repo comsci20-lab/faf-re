@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The sound's mute reasons (moho::SND_MuteFor): the game's own mute while minimized and the map editor's while its
 // window isn't in front. The engines' "Global" volume is saved and silenced once when the first reason starts and given
 // back once when the last ends, so one reason's zero is never saved as the volume to give back.

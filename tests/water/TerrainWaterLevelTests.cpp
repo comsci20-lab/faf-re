@@ -1,10 +1,13 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the terrain water level map (src/moho/terrain/water/WaterLevelTexel.h, TerrainWaterLevelPatch): the
 // packing of a block's level and abyss, the depth formula the shader mirrors (zero above the water, the pixel's own
-// height), the patch refusing text it does not recognise, and, when FAF_STOCK_FX_DIR names a folder with FAF's stock
+// height), the patch refusing text it does not recognise, and, when SCFA_STOCK_FX_DIR names a folder with FAF's stock
 // terrain.fx, the patch of the real file: every read of the depth replaced, the helper before its first use, braces
 // balanced, no stacking.
 
 #include <cmath>
+#include "platform/EnvNames.h"
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -138,30 +141,30 @@ namespace
                     "float d = tex2D(UtilitySamplerC, position).g;\n";
     const TerrainWaterLevelPatchResult r = PatchTerrainWaterLevels(s);
     CHECK(r.patched && r.sites == 4);
-    CHECK(Count(s, "FafWaterDepth(tex2D(UtilitySamplerC, position).g, (position).xy, inV.mTexWT.z)") == 1);
+    CHECK(Count(s, "ScfaWaterDepth(tex2D(UtilitySamplerC, position).g, (position).xy, inV.mTexWT.z)") == 1);
     CHECK(
       Count(
         s,
-        "FafWaterDepth(tex2D( UtilitySamplerC, inV.mTexWT * TerrainScale).g, (inV.mTexWT * TerrainScale).xy, "
+        "ScfaWaterDepth(tex2D( UtilitySamplerC, inV.mTexWT * TerrainScale).g, (inV.mTexWT * TerrainScale).xy, "
         "inV.mTexWT.z)"
       ) == 1
     );
     CHECK(
       Count(
         s,
-        "FafWaterDepth(tex2D(UtilitySamplerC,pixel.mTexWT*TerrainScale).g, (pixel.mTexWT * TerrainScale).xy, "
+        "ScfaWaterDepth(tex2D(UtilitySamplerC,pixel.mTexWT*TerrainScale).g, (pixel.mTexWT * TerrainScale).xy, "
         "pixel.mTexWT.z)"
       ) == 1
     );
     CHECK(
       Count(
         s,
-        "FafWaterDepth(tex2Dproj( UtilitySamplerC, inV.mTexWT * TerrainScale).g, (inV.mTexWT * TerrainScale).xy, "
+        "ScfaWaterDepth(tex2Dproj( UtilitySamplerC, inV.mTexWT * TerrainScale).g, (inV.mTexWT * TerrainScale).xy, "
         "inV.mTexWT.z)"
       ) == 1
     );
-    CHECK(s.find("float FafWaterDepth(") < s.find("float3 ApplyWaterColor("));
-    CHECK(s.find("float4 fafWaterLevelParams;") < s.find("float FafWaterDepth("));
+    CHECK(s.find("float ScfaWaterDepth(") < s.find("float3 ApplyWaterColor("));
+    CHECK(s.find("float4 scfaWaterLevelParams;") < s.find("float ScfaWaterDepth("));
     std::string again = s;
     CHECK(!PatchTerrainWaterLevels(again).patched && again == s);
   }
@@ -172,7 +175,7 @@ namespace
   {
     std::string original;
     if (!ReadFile(dir + "/terrain.fx", original)) {
-      GTEST_SKIP() << "no terrain.fx in FAF_STOCK_FX_DIR";
+      GTEST_SKIP() << "no terrain.fx in SCFA_STOCK_FX_DIR";
     }
     std::string text = original;
     const TerrainWaterLevelPatchResult r = PatchTerrainWaterLevels(text);
@@ -182,11 +185,11 @@ namespace
     CHECK(r.patched);
     CHECK(r.sites == 12);
     CHECK(Braces(text) == Braces(original));
-    CHECK(Count(text, "FafWaterDepth(") == 13); // the twelve reads and the definition
-    // no read of the baked depth is left: every fetch of UtilitySamplerC is an argument of FafWaterDepth or the
+    CHECK(Count(text, "ScfaWaterDepth(") == 13); // the twelve reads and the definition
+    // no read of the baked depth is left: every fetch of UtilitySamplerC is an argument of ScfaWaterDepth or the
     // helper's own
     CHECK(Count(text, "UtilitySamplerC") == Count(original, "UtilitySamplerC") + 1);
-    CHECK(text.find("float FafWaterDepth(") < text.find("float3 ApplyWaterColor("));
+    CHECK(text.find("float ScfaWaterDepth(") < text.find("float3 ApplyWaterColor("));
     // the anchors of the shadow and light patches are untouched
     CHECK(Count(text, "float ComputeShadow( float4 vShadowCoord )") == 1);
     CHECK(Count(text, "// calculate the lit pixels\nfloat4 CalculateLighting(") == 1);
@@ -232,9 +235,9 @@ TEST(
   PatchesStockEffect
 )
 {
-  const char* const dir = std::getenv("FAF_STOCK_FX_DIR");
+  const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
   if (dir == nullptr || *dir == '\0') {
-    GTEST_SKIP() << "FAF_STOCK_FX_DIR not set: the stock terrain.fx checks are skipped";
+    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock terrain.fx checks are skipped";
   }
   TestStock(dir);
 }

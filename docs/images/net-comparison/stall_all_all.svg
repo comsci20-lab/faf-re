@@ -1,0 +1,93 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='358' viewBox='0 0 760 358' role='img' aria-label='Time the picture stood still, conditions on every home connection'>
+<rect width='760' height='358' rx='8' fill='#fcfcfb'/>
+<text x='16' y='26' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='15' font-weight='600' fill='#0b0b0b'>Time the picture stood still, conditions on every home connection</text>
+<text x='16' y='45' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='12' fill='#52514e'>mean of the players, 5 minutes each; 60 ms a minute is 0.1 % of play</text>
+<line x1='64' x2='736' y1='306.0' y2='306.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='310.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0</text>
+<line x1='64' x2='736' y1='255.5' y2='255.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='259.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>10,000</text>
+<line x1='64' x2='736' y1='205.0' y2='205.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='209.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>20,000</text>
+<line x1='64' x2='736' y1='154.5' y2='154.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='158.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>30,000</text>
+<line x1='64' x2='736' y1='104.0' y2='104.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='108.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>40,000</text>
+<text x='14' y='205.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle' transform='rotate(-90 14 205.0)'>ms per minute</text>
+<line x1='64' x2='736' y1='306' y2='306' stroke='#b9b8b2' stroke-width='1'/>
+<path d='M80.8,306.0 V306.0 Q80.8,305.9 80.9,305.9 H94.8 Q94.9,305.9 94.9,306.0 V306.0 Z' fill='#2a78d6'><title>Client-server: real views, lan: 10.7585</title></path>
+<text x='87.8' y='301.9' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>11</text>
+<path d='M96.9,306.0 V306.0 Q96.9,306.0 96.9,306.0 H111.0 Q111.0,306.0 111.0,306.0 V306.0 Z' fill='#9cc3ee'><title>Client-server: made-up beats too, lan: 0</title></path>
+<text x='103.9' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M113.0,306.0 V306.0 Q113.0,306.0 113.0,306.0 H127.0 Q127.0,306.0 127.0,306.0 V306.0 Z' fill='#eb6834'><title>Native ICE, lan: 0</title></path>
+<text x='120.0' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M129.0,306.0 V306.0 Q129.0,306.0 129.0,306.0 H143.1 Q143.1,306.0 143.1,306.0 V306.0 Z' fill='#1baf7a'><title>FAF retail, lan: 0</title></path>
+<text x='136.1' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M145.1,306.0 V306.0 Q145.1,306.0 145.1,306.0 H159.2 Q159.2,306.0 159.2,306.0 V306.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, lan: 0</title></path>
+<text x='152.2' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<text x='120.0' y='322' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>lan</text>
+<path d='M192.8,306.0 V306.0 Q192.8,305.9 192.9,305.9 H206.7 Q206.9,305.9 206.9,306.0 V306.0 Z' fill='#2a78d6'><title>Client-server: real views, good: 28.6817</title></path>
+<text x='199.8' y='301.9' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>29</text>
+<path d='M208.9,306.0 V306.0 Q208.9,306.0 208.9,306.0 H223.0 Q223.0,306.0 223.0,306.0 V306.0 Z' fill='#9cc3ee'><title>Client-server: made-up beats too, good: 0</title></path>
+<text x='215.9' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M225.0,306.0 V306.0 Q225.0,306.0 225.0,306.0 H239.0 Q239.0,306.0 239.0,306.0 V306.0 Z' fill='#eb6834'><title>Native ICE, good: 0</title></path>
+<text x='232.0' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M241.0,306.0 V306.0 Q241.0,306.0 241.0,306.0 H255.1 Q255.1,306.0 255.1,306.0 V306.0 Z' fill='#1baf7a'><title>FAF retail, good: 0</title></path>
+<text x='248.1' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M257.1,306.0 V306.0 Q257.1,306.0 257.1,306.0 H271.2 Q271.2,306.0 271.2,306.0 V306.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, good: 0</title></path>
+<text x='264.2' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<text x='232.0' y='322' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>good</text>
+<path d='M304.8,306.0 V306.0 Q304.8,305.8 305.0,305.8 H318.7 Q318.9,305.8 318.9,306.0 V306.0 Z' fill='#2a78d6'><title>Client-server: real views, typical: 40.3481</title></path>
+<text x='311.8' y='301.8' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>40</text>
+<path d='M320.9,306.0 V306.0 Q320.9,306.0 320.9,306.0 H335.0 Q335.0,306.0 335.0,306.0 V306.0 Z' fill='#9cc3ee'><title>Client-server: made-up beats too, typical: 0</title></path>
+<text x='327.9' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M337.0,306.0 V306.0 Q337.0,306.0 337.0,306.0 H351.0 Q351.0,306.0 351.0,306.0 V306.0 Z' fill='#eb6834'><title>Native ICE, typical: 0</title></path>
+<text x='344.0' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M353.0,306.0 V306.0 Q353.0,306.0 353.1,306.0 H367.1 Q367.1,306.0 367.1,306.0 V306.0 Z' fill='#1baf7a'><title>FAF retail, typical: 4.9496</title></path>
+<text x='360.1' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>5</text>
+<path d='M369.1,306.0 V306.0 Q369.1,306.0 369.1,306.0 H383.2 Q383.2,306.0 383.2,306.0 V306.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, typical: 0</title></path>
+<text x='376.2' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<text x='344.0' y='322' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>typical</text>
+<path d='M416.8,306.0 V306.0 Q416.8,302.6 420.2,302.6 H427.4 Q430.9,302.6 430.9,306.0 V306.0 Z' fill='#2a78d6'><title>Client-server: real views, wifi: 683.162</title></path>
+<text x='423.8' y='298.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>683</text>
+<path d='M432.9,306.0 V306.0 Q432.9,305.6 433.3,305.6 H446.6 Q447.0,305.6 447.0,306.0 V306.0 Z' fill='#9cc3ee'><title>Client-server: made-up beats too, wifi: 78.8886</title></path>
+<text x='439.9' y='301.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>79</text>
+<path d='M449.0,306.0 V306.0 Q449.0,306.0 449.0,306.0 H463.0 Q463.0,306.0 463.0,306.0 V306.0 Z' fill='#eb6834'><title>Native ICE, wifi: 0</title></path>
+<text x='456.0' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M465.0,306.0 V306.0 Q465.0,303.6 467.5,303.6 H476.7 Q479.1,303.6 479.1,306.0 V306.0 Z' fill='#1baf7a'><title>FAF retail, wifi: 481.529</title></path>
+<text x='472.1' y='299.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>482</text>
+<path d='M481.1,306.0 V306.0 Q481.1,306.0 481.1,306.0 H495.2 Q495.2,306.0 495.2,306.0 V306.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, wifi: 0</title></path>
+<text x='488.2' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<text x='456.0' y='322' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>wifi</text>
+<path d='M528.8,306.0 V306.0 Q528.8,303.6 531.2,303.6 H540.5 Q542.9,303.6 542.9,306.0 V306.0 Z' fill='#2a78d6'><title>Client-server: real views, bad: 466.393</title></path>
+<text x='535.8' y='299.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>466</text>
+<path d='M544.9,306.0 V306.0 Q544.9,305.8 545.0,305.8 H558.8 Q559.0,305.8 559.0,306.0 V306.0 Z' fill='#9cc3ee'><title>Client-server: made-up beats too, bad: 31.3867</title></path>
+<text x='551.9' y='301.8' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>31</text>
+<path d='M561.0,306.0 V306.0 Q561.0,306.0 561.0,306.0 H575.0 Q575.0,306.0 575.0,306.0 V306.0 Z' fill='#eb6834'><title>Native ICE, bad: 0</title></path>
+<text x='568.0' y='302.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>0</text>
+<path d='M577.0,306.0 V248.5 Q577.0,244.5 581.0,244.5 H587.1 Q591.1,244.5 591.1,248.5 V306.0 Z' fill='#1baf7a'><title>FAF retail, bad: 12,184</title></path>
+<text x='584.1' y='240.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>12,184</text>
+<path d='M593.1,306.0 V278.6 Q593.1,274.6 597.1,274.6 H603.2 Q607.2,274.6 607.2,278.6 V306.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, bad: 6,210</title></path>
+<text x='600.2' y='270.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>6,210</text>
+<text x='568.0' y='322' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>bad</text>
+<path d='M640.8,306.0 V306.0 Q640.8,303.4 643.4,303.4 H652.3 Q654.9,303.4 654.9,306.0 V306.0 Z' fill='#2a78d6'><title>Client-server: real views, worst: 518.368</title></path>
+<text x='647.8' y='299.4' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>518</text>
+<path d='M656.9,306.0 V306.0 Q656.9,305.8 657.1,305.8 H670.8 Q671.0,305.8 671.0,306.0 V306.0 Z' fill='#9cc3ee'><title>Client-server: made-up beats too, worst: 40.3554</title></path>
+<text x='663.9' y='301.8' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>40</text>
+<path d='M673.0,306.0 V300.8 Q673.0,296.8 677.0,296.8 H683.0 Q687.0,296.8 687.0,300.8 V306.0 Z' fill='#eb6834'><title>Native ICE, worst: 1,817</title></path>
+<text x='680.0' y='292.8' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>1,817</text>
+<path d='M689.0,306.0 V167.8 Q689.0,163.8 693.0,163.8 H699.1 Q703.1,163.8 703.1,167.8 V306.0 Z' fill='#1baf7a'><title>FAF retail, worst: 28,158</title></path>
+<text x='696.1' y='159.8' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>28,158</text>
+<path d='M705.1,306.0 V187.6 Q705.1,183.6 709.1,183.6 H715.2 Q719.2,183.6 719.2,187.6 V306.0 Z' fill='#6250d6'><title>Our engine + FAF&#39;s ICE adapter, worst: 24,243</title></path>
+<text x='712.2' y='179.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>24,243</text>
+<text x='680.0' y='322' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>worst</text>
+<line x1='64' x2='80' y1='66' y2='66' stroke='#2a78d6' stroke-width='3'/>
+<text x='85' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server: real views</text>
+<line x1='268.0' x2='284.0' y1='66' y2='66' stroke='#9cc3ee' stroke-width='3'/>
+<text x='289.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server: made-up beats too</text>
+<line x1='518.2' x2='534.2' y1='66' y2='66' stroke='#eb6834' stroke-width='3'/>
+<text x='539.2' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Native ICE</text>
+<line x1='623.2' x2='639.2' y1='66' y2='66' stroke='#1baf7a' stroke-width='3'/>
+<text x='644.2' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>FAF retail</text>
+<line x1='64' x2='80' y1='84' y2='84' stroke='#6250d6' stroke-width='3'/>
+<text x='85' y='88' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Our engine + FAF&#39;s ICE adapter</text>
+</svg>

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -30,7 +32,7 @@ namespace gpg
 namespace lua
 {
   /**
-   * FAF instrumentation (FAF_GPU_PROFILE), not in the binary: new blocks and grown
+   * FAF instrumentation (SCFA_GPU_PROFILE), not in the binary: new blocks and grown
    * bytes of one chosen Lua state (the UI's), counted in luaM_realloc on that state's
    * thread. `state` stays null unless the profiler is on, so without it the allocator
    * pays one pointer compare.
@@ -306,7 +308,7 @@ void luaM_growvector(
   }
 }
 
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
 // On x86 every accounted size is the real size, so x86 behaviour cannot drift.
 static_assert(kLuaX86Size<LuaPlus::TObject> == sizeof(LuaPlus::TObject));
 static_assert(kLuaX86Size<Node> == sizeof(Node));

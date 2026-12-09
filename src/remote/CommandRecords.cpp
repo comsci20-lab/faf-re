@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/CommandRecords.h"
 
 #include <algorithm>
@@ -13,7 +15,7 @@
 
 // Engine addition, server mode: see CommandRecords.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -284,4 +286,4 @@ namespace faf::remote
     }
     return shown;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

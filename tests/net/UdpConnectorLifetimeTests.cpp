@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The end of a UDP connector (moho/net/CNetUDPConnector.cpp). Destroy hands it to its own thread, which says goodbye
 // on every connection; the thread then lets go of the connector's last owner, which deletes it, as the binary's
 // does (Entry; FAF hot-patch: 0x00489F90 jumps to 0x0128C620 in .exxt, which releases the owner at 0x0128C88C), and
@@ -10,7 +12,7 @@
 #include "moho/net/CMessage.h"
 #include "moho/net/CNetUDPConnector.h"
 #include "moho/net/Common.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "moho/net/IMessageReceiver.h"
 #include "moho/net/INetConnection.h"
 #include "moho/net/INetConnector.h"
@@ -29,7 +31,7 @@
 #include <thread>
 #include <vector>
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
 #else
 #include <pthread.h>
@@ -144,14 +146,14 @@ TEST(
   ASSERT_TRUE(Pump(leaving, staying, made)) << "no connection made";
   // The staying side's stream ends first, so its own end, at the test's end, waits for no answer from one gone.
   incoming->Close();
-  const unsigned endOfStream = static_cast<unsigned>(ELobbyMsg::LOBMSG_ConnLostEof);
+  const unsigned endOfStream = static_cast<unsigned>(EMatchLobbyMsg::LOBMSG_ConnLostEof);
   const auto leavingHasItsEnd = [&] {
     return !atLeaving.types.empty() && atLeaving.types.back() == endOfStream;
   };
   ASSERT_TRUE(Pump(leaving, staying, leavingHasItsEnd)) << "the staying side's end did not arrive";
 
-  // As a lobby leaves (CLobby::~CLobby): the connection, then the connector. The receiver lets go first, as the
-  // connector's thread deletes the connection from Destroy on; the staying side is pumped alone from here.
+  // As a lobby leaves (CMatchLobby::~CMatchLobby): the connection, then the connector. The receiver lets go first, as
+  // the connector's thread deletes the connection from Destroy on; the staying side is pumped alone from here.
   outgoing->RemoveReceiver(0, 256, &atLeaving);
   outgoing->ScheduleDestroy();
   leaving->Push();
@@ -217,7 +219,7 @@ TEST(
   EXPECT_TRUE(PortFree(guestPort, kConnectorGoneWithin));
 }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 namespace
 {
   /// A connector made, destroyed at once and gone (its port bound again).
@@ -259,7 +261,7 @@ TEST(
 }
 #endif
 
-#if FAFRE_PLATFORM_LINUX && defined(__GLIBC__) // pthread_setattr_default_np is glibc's
+#if SCFA_PLATFORM_LINUX && defined(__GLIBC__) // pthread_setattr_default_np is glibc's
 namespace
 {
   /// In the death test's child: a connector whose thread cannot start, as every thread started from then on asks

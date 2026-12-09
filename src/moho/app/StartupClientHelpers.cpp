@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the client-only part of
 // moho/misc/StartupHelpers.cpp, moved unchanged: window and device options, the
 // movie manager and its volume, adapter, fidelity, shadow and anti-aliasing
@@ -7,6 +9,7 @@
 // bootstrap registers its user-set forms in the order StartupHelpers.cpp did.
 
 #include "moho/lua/CScrLuaInitForm.h"
+#include "platform/EnvNames.h"
 #include "moho/movie/sfd/IndependentSfdBackend.h"
 #include "moho/misc/StartupHelpers.h"
 #include "legacy/containers/AutoPtr.h"
@@ -40,14 +43,14 @@
 #include <Shlwapi.h>
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/Logging.h"
-#if FAFRE_PLATFORM_WINDOWS // the Direct3D 10 backend: Windows only (issue #255)
+#if SCFA_PLATFORM_WINDOWS // the Direct3D 10 backend: Windows only (issue #255)
 #include "gpg/gal/backends/d3d10/DeviceD3D10.hpp"
 #endif
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "platform/posix/SdlMovieSink.h" // movie sound on SDL3 (issue #255)
 #endif
 #include "gpg/gal/Device.hpp"
@@ -313,14 +316,14 @@ namespace
    * main loop's finite MsgWaitForMultipleObjectsEx timeout up to the ~15.6 ms
    * system tick and sc_FrameTimeClamp (10 ms) cannot hold. Once per process,
    * as the middleware's init-level guard made it. `/hrtimer 0` or
-   * FAF_HRTIMER=0 keeps the system tick.
+   * SCFA_HRTIMER=0 keeps the system tick.
    */
   void RaiseTimerResolution()
   {
     static const bool sRaised = [] {
       bool enabled = true;
       char value[4] = {};
-      const DWORD written = ::GetEnvironmentVariableA("FAF_HRTIMER", value, static_cast<DWORD>(sizeof(value)));
+      const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("HRTIMER"), value, static_cast<DWORD>(sizeof(value)));
       if (written == 1u && value[0] == '0') {
         enabled = false;
       } else {
@@ -1237,7 +1240,7 @@ void moho::CMovieManager::CreateDirectSound()
     return;
   }
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   // The Linux client (issue #255) has no DirectSound: the movie player's sound goes to an SDL3
   // audio stream (platform/posix/SdlMovieSink.cpp), and the device it is handed only says so.
   mDirectSound = platform::posix::MovieSoundDevice();
@@ -1304,7 +1307,7 @@ moho::CMovieManager::~CMovieManager()
 void moho::CMovieManager::ReleaseDirectSound()
 {
   ::ADXPC_SetupSoundDirectSound8(nullptr);
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   if (mPrimaryBuffer != nullptr) {
     mPrimaryBuffer->Release();
     mPrimaryBuffer = nullptr;

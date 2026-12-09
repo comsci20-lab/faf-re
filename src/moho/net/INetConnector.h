@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "Common.h"
@@ -125,5 +127,5 @@ namespace moho
     virtual SSendStampWindow SnapshotSendStamps(int32_t since) = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(INetConnector) == 0x4, "INetConnector size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(INetConnector) == 0x4, "INetConnector size must be 0x4");
 } // namespace moho

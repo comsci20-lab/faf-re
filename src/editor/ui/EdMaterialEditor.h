@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/graph/EdTextureGraph.h"
@@ -13,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The material editor (View > Material Editor), laid out as UE4's: a tab per open graph, a toolbar, a lit preview,
@@ -232,4 +234,4 @@ namespace faf::editor
   /** A lit preview of a stratum's albedo and normal maps: `mode` 0 a sphere, 1 a 2 x 2 plane; BGRA rows. */
   std::vector<std::uint32_t>
   RenderMaterialPreview(const TexImage* albedo, const TexImage* normal, int mode, int size, float yaw, float lightYaw);
-} // namespace faf::editor
+} // namespace scfa::editor

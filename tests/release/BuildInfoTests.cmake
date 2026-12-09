@@ -1,6 +1,6 @@
-# The version a build reports (cmake/FafBuildInfo.cmake), checked in a small git repository of its own (issue #525).
+# The version a build reports (cmake/ScfaBuildInfo.cmake), checked in a small git repository of its own (issue #525).
 #
-#   cmake -DFAF_ROOT=<checkout> -DWORK=<empty folder> -P tests/release/BuildInfoTests.cmake
+#   cmake -DSCFA_ROOT=<checkout> -DWORK=<empty folder> -P tests/release/BuildInfoTests.cmake
 
 cmake_minimum_required(VERSION 3.25)
 find_program(GIT git REQUIRED)
@@ -21,8 +21,8 @@ endfunction()
 
 # Runs the build step; `rc` is 0 when it went through.
 function(build_info expect rc)
-  execute_process(COMMAND "${CMAKE_COMMAND}" "-DFAF_SOURCE_DIR=${_repo}" "-DFAF_OUT=${_out}" -DFAF_ARCH=x64
-      -DFAF_CONFIG=Release "-DFAF_EXPECT_VERSION=${expect}" -P "${FAF_ROOT}/cmake/FafBuildInfo.cmake"
+  execute_process(COMMAND "${CMAKE_COMMAND}" "-DSCFA_SOURCE_DIR=${_repo}" "-DSCFA_OUT=${_out}" -DSCFA_ARCH=x64
+      -DSCFA_CONFIG=Release "-DSCFA_EXPECT_VERSION=${expect}" -P "${SCFA_ROOT}/cmake/ScfaBuildInfo.cmake"
     RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_VARIABLE _error)
   set(${rc} "${_rc}" PARENT_SCOPE)
   set(build_error "${_error}" PARENT_SCOPE)
@@ -36,7 +36,7 @@ function(check what shown numbers dirty)
     return()
   endif()
   file(READ "${_out}" _text)
-  foreach(_want "#define FAF_BUILD_SHOWN \"${shown}\"\n" "#define FAF_BUILD_VERSION_NUMBERS ${numbers}\n" "#define FAF_BUILD_DIRTY ${dirty}\n")
+  foreach(_want "#define SCFA_BUILD_SHOWN \"${shown}\"\n" "#define SCFA_BUILD_VERSION_NUMBERS ${numbers}\n" "#define SCFA_BUILD_DIRTY ${dirty}\n")
     if(NOT _text MATCHES "${_want}")
       message(SEND_ERROR "${what}: no ${_want} in:\n${_text}")
     endif()
@@ -64,7 +64,7 @@ endif()
 # A nightly of the same commit, which has the release's tag as well.
 build_info("2026.11.016-nightly" _rc)
 file(READ "${_out}" _text)
-if(NOT _rc EQUAL 0 OR NOT _text MATCHES "#define FAF_BUILD_SHOWN \"2026\\.11\\.016-nightly\"\n")
+if(NOT _rc EQUAL 0 OR NOT _text MATCHES "#define SCFA_BUILD_SHOWN \"2026\\.11\\.016-nightly\"\n")
   message(SEND_ERROR "a nightly of a release's commit was refused or has another name: ${build_error}\n${_text}")
 endif()
 build_info("2026.11.017" _rc)

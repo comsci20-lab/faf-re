@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -88,9 +90,12 @@ namespace moho
     BufferHandle mBuffer;                   // +0x1C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CD3DVertexStream::BufferHandle) == 0x08, "CD3DVertexStream::BufferHandle size must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mDevice) == 0x04, "CD3DVertexStream::mDevice offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mContext) == 0x08, "CD3DVertexStream::mContext offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mBuffer) == 0x1C, "CD3DVertexStream::mBuffer offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(sizeof(CD3DVertexStream) == 0x24, "CD3DVertexStream size must be 0x24");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(CD3DVertexStream::BufferHandle) == 0x08,
+    "CD3DVertexStream::BufferHandle size must be 0x08"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mDevice) == 0x04, "CD3DVertexStream::mDevice offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mContext) == 0x08, "CD3DVertexStream::mContext offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DVertexStream, mBuffer) == 0x1C, "CD3DVertexStream::mBuffer offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DVertexStream) == 0x24, "CD3DVertexStream size must be 0x24");
 } // namespace moho

@@ -1,0 +1,76 @@
+# The warnings the engine's own sources build with, on Windows and Linux.
+#
+# Warnings are on, none is an error, and each one silenced here says why. Add to
+# this list only for something the code does on purpose or something third-party
+# headers do on every include.
+#
+# Fixing a warning in a sim file is a sim change: read CONTRIBUTING.md's sim
+# parity rules first. A cast that quiets sign-compare can change a result, and a
+# virtual destructor that quiets delete-non-abstract-non-virtual-dtor changes a
+# vtable the binary's layout fixes.
+#
+# Not -Wall here: clang-cl reads it as -Weverything. /W3 turns on the same set on
+# Windows, and cmake/ScfaPosix.cmake adds -Wall for the GNU driver.
+
+set(SCFA_WARNING_OPTIONS
+  -Wextra
+  # The layout static_asserts use offsetof on recovered types that aren't
+  # standard layout, on purpose: the binary fixes those offsets.
+  -Wno-invalid-offsetof
+  # Third-party headers, on every include: boost 1.34's unqualified friend
+  # declarations, the 2.4 window library's flag enums, which it also needs at every sizer call.
+  -Wno-microsoft-unqualified-friend
+  -Wno-deprecated-enum-enum-conversion)
+
+# 64-bit builds declare the members every step reads first (platform/FieldOrder.h), x86 keeps the
+# binary's order. One constructor initializer list serves both orders, so on 64-bit it can't match
+# the declaration order; members are still initialized in declaration order.
+if(SCFA_ARCH_64BIT)
+  list(APPEND SCFA_WARNING_OPTIONS -Wno-reorder-ctor)
+endif()
+
+# Third-party headers read as system headers, so their warnings stay out of the
+# log. By include name, because /external:I would change the include search
+# order. Generated code doesn't change.
+# Wild Magic is named without a folder ("Wm3Vector3.h"); its .inl files follow their
+# header. An engine header under moho/math with a Wm3 name is included by path, so
+# it isn't caught.
+foreach(_scfa_third_party_prefix Wm3)
+  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    list(APPEND SCFA_WARNING_OPTIONS "/clang:--system-header-prefix=${_scfa_third_party_prefix}")
+  else()
+    list(APPEND SCFA_WARNING_OPTIONS "--system-header-prefix=${_scfa_third_party_prefix}")
+  endif()
+endforeach()
+
+# The platform macros (src/platform/PlatformDefines.h) are always defined to 0 or 1: a `#if` on one
+# that isn't defined would read 0 and silently drop that platform's code, so it is an error.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  list(APPEND SCFA_WARNING_OPTIONS "/clang:-Wundef-prefix=SCFA_PLATFORM_" "/clang:-Werror=undef-prefix")
+else()
+  list(APPEND SCFA_WARNING_OPTIONS "-Wundef-prefix=SCFA_PLATFORM_" "-Werror=undef-prefix")
+endif()
+
+# Sources with the application shell's event tables (src/platform/shell), relative to
+# src/. The table macros cast each handler to the one member-function type the tables
+# hold, as the 2.4 window library's did. Per source, so everything else keeps the warning.
+set(SCFA_SHELL_EVENT_TABLE_SOURCES
+  moho/app/WD3DViewport.cpp
+  moho/app/WRenViewport.cpp
+  moho/app/WSupComFrame.cpp
+  moho/ui/CMauiLuaDragger.cpp
+  moho/ui/UiMisc.cpp)
+set(SCFA_SHELL_EVENT_TABLE_OPTIONS -Wno-cast-function-type-mismatch)
+
+# FFmpeg 7.1.3 is a pinned submodule, compiled as released. These are what its own
+# sources do: raw demuxers it builds but we don't use (unused-function), INT64_MAX
+# as a double in its option tables (implicit-const-int-float-conversion), its own
+# deprecated codec fields (deprecated-declarations), a late declaration in demux.c
+# (declaration-after-statement) and an enum forward reference in hwcontext_stub.c
+# (microsoft-enum-forward-reference).
+set(SCFA_FFMPEG_WARNING_OPTIONS
+  -Wno-unused-function
+  -Wno-implicit-const-int-float-conversion
+  -Wno-deprecated-declarations
+  -Wno-declaration-after-statement
+  -Wno-microsoft-enum-forward-reference)

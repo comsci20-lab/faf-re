@@ -1,4 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/core/UnitPrivate2.h"
+
+#include <atomic>
 
 namespace
 {
@@ -460,6 +464,97 @@ SSTIUnitVariableData& SSTIUnitVariableData::AssignFrom(
   return *this;
 }
 
+#if SCFA_ARCH_64BIT
+namespace moho
+{
+  bool sim_SyncUnitDelta = true;
+  TConVar<bool> gTConVar_sim_SyncUnitDelta(
+    "sim_SyncUnitDelta",
+    "A unit whose name, orders, build queue, weapon infos, attributes, silo counts and linked ids did not change since "
+    "its last whole sync record sends only the rest (same client state, 64-bit).",
+    &sim_SyncUnitDelta
+  );
+  bool sim_SyncUnitDeltaCheck = false;
+  TConVar<bool> gTConVar_sim_SyncUnitDeltaCheck(
+    "sim_SyncUnitDeltaCheck",
+    "Check for sim_SyncUnitDelta: logs every short unit record whose unsent members differ from the last whole one.",
+    &sim_SyncUnitDeltaCheck
+  );
+
+  namespace
+  {
+    std::atomic<bool> sSyncUnitDeltaBlocked{false};
+  }
+
+  void BlockSyncUnitDelta() noexcept
+  {
+    sSyncUnitDeltaBlocked.store(true, std::memory_order_relaxed);
+  }
+
+  bool SyncUnitDeltaBlocked() noexcept
+  {
+    return sSyncUnitDeltaBlocked.load(std::memory_order_relaxed);
+  }
+
+  void SSTIUnitHotData::CaptureFrom(
+    const SSTIUnitVariableData& data
+  )
+  {
+    mUnitStates = data.mUnitStates;
+    mScriptbits = data.mScriptbits;
+    mCreationTick = data.mCreationTick;
+    mFuelRatio = data.mFuelRatio;
+    mShieldRatio = data.mShieldRatio;
+    mStunTicks = data.mStunTicks;
+    mJobType = data.mJobType;
+    mFireState = data.mFireState;
+    mWorkProgress = data.mWorkProgress;
+    mSelectionInheritorId = data.mSelectionInheritorId;
+    mProduced = data.mProduced;
+    mResourcesSpent = data.mResourcesSpent;
+    mMaintainenceCost = data.mMaintainenceCost;
+    mAutoMode = data.mAutoMode;
+    mAutoSurfaceMode = data.mAutoSurfaceMode;
+    mIsBusy = data.mIsBusy;
+    mIsPaused = data.mIsPaused;
+    mIsValidTarget = data.mIsValidTarget;
+    mRepeatQueue = data.mRepeatQueue;
+    mOverchargePaused = data.mOverchargePaused;
+    mPriorSharedPose = data.mPriorSharedPose;
+    mSharedPose = data.mSharedPose;
+  }
+
+  void SSTIUnitHotData::ApplyTo(
+    SSTIUnitVariableData& data
+  ) const
+  {
+    data.mUnitStates = mUnitStates;
+    data.mScriptbits = mScriptbits;
+    data.mCreationTick = mCreationTick;
+    data.mFuelRatio = mFuelRatio;
+    data.mShieldRatio = mShieldRatio;
+    data.mStunTicks = mStunTicks;
+    data.mJobType = mJobType;
+    data.mFireState = mFireState;
+    data.mWorkProgress = mWorkProgress;
+    data.mSelectionInheritorId = mSelectionInheritorId;
+    data.mProduced = mProduced;
+    data.mResourcesSpent = mResourcesSpent;
+    data.mMaintainenceCost = mMaintainenceCost;
+    data.mAutoMode = mAutoMode;
+    data.mAutoSurfaceMode = mAutoSurfaceMode;
+    data.mIsBusy = mIsBusy;
+    data.mIsPaused = mIsPaused;
+    data.mIsValidTarget = mIsValidTarget;
+    data.mRepeatQueue = mRepeatQueue;
+    data.mOverchargePaused = mOverchargePaused;
+    data.mDidRefresh = false;
+    data.mPriorSharedPose = mPriorSharedPose;
+    data.mSharedPose = mSharedPose;
+  }
+} // namespace moho
+#endif
+
 void SSTIUnitVariableData::AssignHeapMembersFrom(
   const SSTIUnitVariableData& other
 )
@@ -853,6 +948,9 @@ namespace moho
     // Guarded-position vector and guarded-by unit set.
     archive->Read(ResolveUnitSerializerType<Wm3::Vector3f>(), &GuardedPos, ownerRef);
     archive->Read(ResolveUnitSerializerType<EntitySetTemplate<Unit>>(), &GuardedByList, ownerRef);
+#if SCFA_ARCH_64BIT
+    mGuardedByHint = 1u; // sim_HotHints
+#endif
 
     // Formation instance (deleted through the reflection deleting-destructor slot).
     {
@@ -904,6 +1002,9 @@ namespace moho
       archive->ReadPointerOwned(&actor, &ownerRef);
       CAniActor* const prior = AniActor;
       AniActor = actor;
+#if SCFA_ARCH_64BIT
+      NotePoseLane(); // engine addition (sim_PoseLaneMirror): the loaded actor's poses are read by now
+#endif
       delete prior;
     }
 
@@ -1006,6 +1107,9 @@ namespace moho
       if (AiBuilder != nullptr) {
         AiBuilder->BuilderSetFactoryQueueDirty(factoryDirty);
       }
+#if SCFA_ARCH_64BIT
+      mQueueHint = 7u; // engine addition (sim_QueueHint): a loaded unit starts like a new one
+#endif
     }
 
     // Post-load fixups: re-occupy ground, re-mark the occupation rect on the

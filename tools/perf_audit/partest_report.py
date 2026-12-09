@@ -1,5 +1,5 @@
 import os
-LOGS = os.environ.get('FAF_LOGS', 'C:/ProgramData/FAForever/logs')
+LOGS = os.environ.get('SCFA_LOGS', 'C:/ProgramData/FAForever/logs')
 import sys, statistics as st
 import perf_parse as pp
 D = LOGS + '/pf_partest_%s_r%d_d3d12_%s.log'

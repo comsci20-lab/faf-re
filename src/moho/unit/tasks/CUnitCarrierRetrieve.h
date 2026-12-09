@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -131,12 +133,12 @@ namespace moho
     EntitySetTemplate<Unit> mTrackedUnits; // 0x38
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitCarrierRetrieve) == 0x60, "CUnitCarrierRetrieve size must be 0x60");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitCarrierRetrieve) == 0x60, "CUnitCarrierRetrieve size must be 0x60");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieve, mRetrievalComplete) == 0x30,
     "CUnitCarrierRetrieve::mRetrievalComplete offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieve, mTrackedUnits) == 0x38,
     "CUnitCarrierRetrieve::mTrackedUnits offset must be 0x38"
   );

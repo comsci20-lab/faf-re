@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Plan WP13.1, WP15.3: the replay log (server/ReplayLog.h): only bytes old enough are read, in order, and the tee
 // writes the same bytes to the replay file and the log.
 #include <gtest/gtest.h>
@@ -26,7 +28,7 @@ TEST(
   ReadsOnlyWhatIsOldEnough
 )
 {
-  faf::server::CReplayLog log;
+  scfa::server::CReplayLog log;
   log.Append("abc", 3u, 100u);
   log.Append("de", 2u, 200u);
   std::vector<std::uint8_t> out;
@@ -51,7 +53,7 @@ TEST(
   AClockThatStepsBackKeepsTheOrder
 )
 {
-  faf::server::CReplayLog log;
+  scfa::server::CReplayLog log;
   log.Append("x", 1u, 300u);
   log.Append("y", 1u, 100u); // taken as 300: a later byte is never older than an earlier one
   std::vector<std::uint8_t> out;
@@ -63,19 +65,19 @@ TEST(
 // Plan WP15.3: the live replay's address, as the engine's `gpgnet://` URIs are written.
 TEST(
   LiveReplay,
-  ReadsGpgNetAddresses
+  ReadsLauncherLinkAddresses
 )
 {
-  const auto full = faf::server::ParseGpgNetAddress("gpgnet://replay.example.org:15001/12345/live.scfareplay");
+  const auto full = scfa::server::ParseLauncherLinkAddress("gpgnet://replay.example.org:15001/12345/live.scfareplay");
   ASSERT_TRUE(full.has_value());
   EXPECT_EQ(full->host, "replay.example.org");
   EXPECT_EQ(full->port, 15001);
   EXPECT_EQ(full->path, "/12345/live.scfareplay");
-  const auto noPort = faf::server::ParseGpgNetAddress("gpgnet://192.0.2.5/9");
+  const auto noPort = scfa::server::ParseLauncherLinkAddress("gpgnet://192.0.2.5/9");
   ASSERT_TRUE(noPort.has_value());
   EXPECT_EQ(noPort->port, 15000); // the engine's default
   EXPECT_EQ(noPort->path, "/9");
-  EXPECT_EQ(faf::server::ParseGpgNetAddress("gpgnet://host")->path, "/");
+  EXPECT_EQ(scfa::server::ParseLauncherLinkAddress("gpgnet://host")->path, "/");
   for (const char* bad :
        {"http://host/x",
         "gpgnet://",
@@ -83,7 +85,7 @@ TEST(
         "gpgnet://host:0/x",
         "gpgnet://host:99999/x",
         "gpgnet://host:12a/x"}) {
-    EXPECT_FALSE(faf::server::ParseGpgNetAddress(bad).has_value()) << bad;
+    EXPECT_FALSE(scfa::server::ParseLauncherLinkAddress(bad).has_value()) << bad;
   }
 }
 
@@ -94,10 +96,10 @@ TEST(
 {
   auto file = std::make_unique<gpg::MemBufferStream>(64u);
   gpg::MemBufferStream* const fileView = file.get();
-  auto log = std::make_shared<faf::server::CReplayLog>();
+  auto log = std::make_shared<scfa::server::CReplayLog>();
   std::uint64_t now = 1000u;
   {
-    faf::server::CReplayTee tee(std::move(file), log, [&now] {
+    scfa::server::CReplayTee tee(std::move(file), log, [&now] {
       return now;
     });
     tee.Write("header", 6u);

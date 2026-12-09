@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Mission import (FAF Studio's missionimport.lua): a hand-written campaign `_script.lua` shown in the mission editor
@@ -12,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   struct ImportedFunction
   {
@@ -134,4 +136,4 @@ namespace faf::editor
 
   /** The dialogues of a `_strings.lua` (tables of lines with text, character, delay; and the plain strings). */
   [[nodiscard]] std::vector<MissionDialogue> ParseMissionStrings(const std::string& text);
-} // namespace faf::editor
+} // namespace scfa::editor

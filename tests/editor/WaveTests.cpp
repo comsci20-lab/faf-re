@@ -1,8 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's wave generators (src/editor/tools/EdWaves.cpp): the `.scmap`'s wave section and FAForeverMapEditor's
-// `.scmwaves`, read and written; wave pattern files; shore points and the waves made on them. With FAF_RETAIL_MAPS set
+// `.scmwaves`, read and written; wave pattern files; shore points and the waves made on them. With SCFA_RETAIL_MAPS set
 // to the game's maps folder, every retail map's wave section reads and writes back byte for byte.
 
 #include "editor/tools/EdWaves.h"
+#include "platform/EnvNames.h"
 #include "TestEnv.h"
 
 #include <gtest/gtest.h>
@@ -17,8 +20,8 @@
 
 namespace
 {
-  using faf::editor::ShorePoint;
-  using faf::editor::WaveRecord;
+  using scfa::editor::ShorePoint;
+  using scfa::editor::WaveRecord;
 
   WaveRecord Sample()
   {
@@ -50,21 +53,21 @@ namespace
   )
   {
     const std::vector<WaveRecord> waves = {Sample(), WaveRecord{}};
-    const std::string bytes = faf::editor::WaveRecordsToBytes(waves);
+    const std::string bytes = scfa::editor::WaveRecordsToBytes(waves);
     // A count, then per wave two strings with their ends and 17 floats.
     EXPECT_EQ(bytes.size(), 4u + waves[0].texture.size() + 1 + waves[0].ramp.size() + 1 + 68 + 2 + 68);
     std::vector<WaveRecord> again;
-    ASSERT_TRUE(faf::editor::WaveRecordsFromBytes(bytes, again));
+    ASSERT_TRUE(scfa::editor::WaveRecordsFromBytes(bytes, again));
     ASSERT_EQ(again.size(), 2u);
     EXPECT_TRUE(again[0] == waves[0]);
-    auto read = faf::editor::WavesFromScmwaves(faf::editor::WavesToScmwaves(waves));
+    auto read = scfa::editor::WavesFromScmwaves(scfa::editor::WavesToScmwaves(waves));
     ASSERT_TRUE(read) << read.error();
     again = std::move(*read);
     ASSERT_EQ(again.size(), 2u);
     EXPECT_TRUE(again[0] == waves[0]);
     EXPECT_TRUE(again[1] == waves[1]);
-    EXPECT_FALSE(faf::editor::WaveRecordsFromBytes(bytes.substr(0, bytes.size() - 1), again));
-    EXPECT_FALSE(faf::editor::WavesFromScmwaves("{ \"Units\": [] }"));
+    EXPECT_FALSE(scfa::editor::WaveRecordsFromBytes(bytes.substr(0, bytes.size() - 1), again));
+    EXPECT_FALSE(scfa::editor::WavesFromScmwaves("{ \"Units\": [] }"));
   }
 
   TEST(
@@ -72,10 +75,10 @@ namespace
     RetailMapsWaveSectionsRoundTrip
   )
   {
-    const std::string folderText = faf::editor::test::EnvText("FAF_RETAIL_MAPS");
+    const std::string folderText = scfa::editor::test::EnvText(SCFA_ENV("RETAIL_MAPS"));
     const char* const folder = folderText.empty() ? nullptr : folderText.c_str();
     if (folder == nullptr) {
-      GTEST_SKIP() << "FAF_RETAIL_MAPS is not set";
+      GTEST_SKIP() << "SCFA_RETAIL_MAPS is not set";
     }
     int maps = 0;
     std::size_t generators = 0;
@@ -96,8 +99,8 @@ namespace
         continue;
       }
       std::vector<WaveRecord> waves;
-      ASSERT_TRUE(faf::editor::WaveRecordsFromBytes(data.substr(texture - 4), waves)) << file;
-      const std::string bytes = faf::editor::WaveRecordsToBytes(waves);
+      ASSERT_TRUE(scfa::editor::WaveRecordsFromBytes(data.substr(texture - 4), waves)) << file;
+      const std::string bytes = scfa::editor::WaveRecordsToBytes(waves);
       EXPECT_EQ(data.compare(texture - 4, bytes.size(), bytes), 0) << file;
       ++maps;
       generators += waves.size();
@@ -144,9 +147,9 @@ patterns = {
     { name = 'no parameters' },
 }
 )";
-    const auto parsed = faf::editor::ParseWavePatterns(lua);
+    const auto parsed = scfa::editor::ParseWavePatterns(lua);
     ASSERT_TRUE(parsed) << parsed.error();
-    const std::vector<faf::editor::WavePattern>& patterns = *parsed;
+    const std::vector<scfa::editor::WavePattern>& patterns = *parsed;
     ASSERT_EQ(patterns.size(), 1u);
     EXPECT_EQ(patterns[0].name, "test break");
     EXPECT_EQ(patterns[0].ramp, "/env/common/decals/shoreline/ramp_waves_01.dds");
@@ -156,7 +159,7 @@ patterns = {
     EXPECT_FLOAT_EQ(patterns[0].scale[1], 2.4f);
     EXPECT_FLOAT_EQ(patterns[0].frameCount, 16.0f);
     EXPECT_NEAR(patterns[0].frameRate[0], 0.423f, 1e-5f);
-    EXPECT_FALSE(faf::editor::ParseWavePatterns("x = 1"));
+    EXPECT_FALSE(scfa::editor::ParseWavePatterns("x = 1"));
   }
 
   TEST(
@@ -173,14 +176,15 @@ patterns = {
         heights[static_cast<std::size_t>(z) * (size + 1) + x] = static_cast<float>(x);
       }
     }
-    const std::vector<ShorePoint> points = faf::editor::FindShorePoints(heights, size, size, 16.0f, 2.0f, 0.0f, 180.0f);
+    const std::vector<ShorePoint> points =
+      scfa::editor::FindShorePoints(heights, size, size, 16.0f, 2.0f, 0.0f, 180.0f);
     ASSERT_EQ(points.size(), static_cast<std::size_t>(size));
     EXPECT_FLOAT_EQ(points[0].x, 14.5f);
     EXPECT_NEAR(points[0].heading, 0.0f, 1e-6f);
     // A window that faces the other way finds none.
-    EXPECT_TRUE(faf::editor::FindShorePoints(heights, size, size, 16.0f, 2.0f, 180.0f, 45.0f).empty());
+    EXPECT_TRUE(scfa::editor::FindShorePoints(heights, size, size, 16.0f, 2.0f, 180.0f, 45.0f).empty());
     // Half of them, none closer than 3 to another.
-    const std::vector<ShorePoint> picked = faf::editor::PickShorePoints(points, 0.5f, 3.0f, 7U);
+    const std::vector<ShorePoint> picked = scfa::editor::PickShorePoints(points, 0.5f, 3.0f, 7U);
     EXPECT_LE(picked.size(), 16u);
     EXPECT_GE(picked.size(), 8u);
     for (std::size_t i = 0; i < picked.size(); ++i) {
@@ -189,7 +193,7 @@ patterns = {
       }
     }
     std::uint32_t seed = 1U;
-    const WaveRecord wave = faf::editor::MakeShoreWave(faf::editor::BuiltInWavePatterns()[0], points[0], 16.0f, seed);
+    const WaveRecord wave = scfa::editor::MakeShoreWave(scfa::editor::BuiltInWavePatterns()[0], points[0], 16.0f, seed);
     EXPECT_FLOAT_EQ(wave.position[1], 16.0f);
     // To the shore (+x), the texture a quarter turn from it, as the retail maps have them.
     EXPECT_GT(wave.velocity[0], 0.0f);

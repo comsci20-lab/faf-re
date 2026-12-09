@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #ifndef GPG_CORE_DIAGNOSTICS_PROBEWATCH_H
 #define GPG_CORE_DIAGNOSTICS_PROBEWATCH_H
 
@@ -27,7 +29,7 @@ namespace gpg::diag
    * watch - this reaches objects whose address only exists in registers.
    *
    * Arming: `/w <spec>` and `/p <spec>` command-line switches, console
-   * commands `faf_watch` / `faf_probe`, and the FADeepProbe-compatible Lua
+   * commands `scfa_watch` / `scfa_probe`, and the FADeepProbe-compatible Lua
    * request strings handled in lua (pcall(error, "FADeepProbe ...")).
    */
   bool ParseWatchSpec(const char* spec);         // "1a2b3000+474"

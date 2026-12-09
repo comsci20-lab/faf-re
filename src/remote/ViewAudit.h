@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -35,7 +37,7 @@
 // Each finding is an incident: the first few of each kind are logged in full (`view audit: ...`), then one line per
 // thousand; `Summary` is the game's total. With the switch off nothing is made and nothing runs.
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** `srv_ViewAudit`: read when a game's views are first built. `--view-audit` (server, headless) sets it. */
   [[nodiscard]] bool ViewAuditSwitchOn() noexcept;
@@ -149,4 +151,4 @@ namespace faf::remote
     std::atomic<std::uint64_t> mCommandIds{0};
     std::atomic<std::uint64_t> mArmyLanes{0};
   };
-} // namespace faf::remote
+} // namespace scfa::remote

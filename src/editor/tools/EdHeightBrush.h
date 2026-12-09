@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
 #include <memory>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The Tools panel's terrain brush modes, in its order. */
   enum class HeightBrushMode
@@ -384,4 +386,4 @@ namespace faf::editor
 
   /** The symmetry the brush really uses on a map of this size (the square-only modes fall back to None). */
   Symmetry EffectiveSymmetry(Symmetry symmetry, int width, int height);
-} // namespace faf::editor
+} // namespace scfa::editor

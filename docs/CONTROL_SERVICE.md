@@ -40,7 +40,7 @@ session_hours: 12
 poll_seconds: 2                           # how often each host is read
 player_hosting: true                      # signed-in players may ask for a game they host
 key_prefix: "faf-control:"                # Redis keys and channel
-faf_api: https://api.faforever.com       # players' profiles (below); this is the default
+scfa_api: https://api.faforever.com       # players' profiles (below); this is the default
 
 oidc:
   issuer: https://hydra.faforever.com/
@@ -178,7 +178,8 @@ Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
            {"kind": "human", "name": "Bo", "uid": 11, "team": 3, "faction": 3}],
  "observers": [{"uid": 20, "name": "Caster"}, {"uid": 4, "name": "Referee", "referee": true}],
  "options": {"Victory": "demoralization"}, "observer_delay_seconds": 120,
- "start_when_ready": 10, "lobby_minutes": 60, "cpus": "auto", "cores": 1}
+ "start_when_ready": 10, "lobby_minutes": 60, "cpus": "auto", "cores": 1,
+ "content_check": "refuse", "ui_mods": []}
 ```
 
 - `tournament`: whose lists apply and who may run it; leave it out for a lobby outside tournaments.
@@ -186,6 +187,7 @@ Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
 - `region`: only hosts of this region when picking.
 - `placement`: `load` (the default) tries the least loaded host first; `ping` the one with the lowest worst player ping ("Placement by the players' ping" above). Only without `host`.
 - Observers carry their FAF id here; the host gets their names.
+- `content_check` and `ui_mods`: the content policy, passed to the host (its `POST /api/v1/lobbies`, docs/SERVER_DASHBOARD.md). Every viewer of the lobby sees them.
 - The lobby is always organised (`control` `organiser`, `kind` `tournament`): nobody hosts it, and it starts from the ops or by its countdown. `force` is for admins only; `queue` isn't taken.
 
 ### A lobby as its viewer sees it

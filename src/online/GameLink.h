@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP4): the launcher's GPGNet side of one FAF match, as
+// Engine addition (in-game launcher plan, WP4): the launcher's launcher link side of one FAF match, as
 // docs/LAUNCHER_NATIVE_NETWORK.md asks of a launcher with no ICE adapter. A listener on 127.0.0.1 the game connects
 // to (its /gpgnet); on the game's GameState Idle, IceServers then CreateLobby (tools/seat native.go, faf-netbridge
 // Bridge::HandleGame); the lobby's messages for the game held until the game's GameState Lobby, as FAF's adapter
@@ -15,11 +17,11 @@
 #include <thread>
 #include <vector>
 
-#include "netbridge/GpgNet.h"
-#include "netbridge/Socket.h"
+#include "online/link/LinkWire.h"
+#include "online/link/LinkSocket.h"
 #include "online/Json.h"
 
-namespace faf::online
+namespace scfa::online
 {
   struct GameLinkSettings
   {
@@ -58,26 +60,27 @@ namespace faf::online
 
   private:
     void Run();
-    void Handle(const netbridge::GpgMessage& message);
-    void Write(const netbridge::GpgMessage& message);
+    void Handle(const link::LinkMessage& message);
+    void Write(const link::LinkMessage& message);
     void Log(const std::string& line) const;
 
     GameLinkSettings mSettings;
     ToLobby mToLobby;
     std::function<void(const char*)> mLog;
-    netbridge::SocketHandle mListener = netbridge::kInvalidSocket;
-    netbridge::SocketHandle mGame = netbridge::kInvalidSocket;
+    link::SocketHandle mListener = link::kInvalidSocket;
+    link::SocketHandle mGame = link::kInvalidSocket;
     std::thread mThread;
     std::atomic<bool> mStop{false};
     std::atomic<bool> mConnected{false};
     mutable std::mutex mLock; ///< mGame's sends, the state, the held messages
     std::string mGameState;
     bool mInLobby = false;
-    std::vector<netbridge::GpgMessage> mHeld;
+    std::vector<link::LinkMessage> mHeld;
   };
 
-  /** A lobby message for the game as GPGNet: its args' numbers as ints, the rest as strings. */
-  [[nodiscard]] netbridge::GpgMessage LobbyToGpg(const JsonNode& message);
-  /** A game's GPGNet message as the lobby takes it, the game's "/t" and "/n" as a tab and a newline (the adapter's). */
-  [[nodiscard]] JsonNode GpgToLobby(const netbridge::GpgMessage& message);
-} // namespace faf::online
+  /** A lobby message for the game as launcher link: its args' numbers as ints, the rest as strings. */
+  [[nodiscard]] link::LinkMessage LobbyToLink(const JsonNode& message);
+  /** A game's launcher link message as the lobby takes it, the game's "/t" and "/n" as a tab and a newline (the
+   * adapter's). */
+  [[nodiscard]] JsonNode LinkToLobby(const link::LinkMessage& message);
+} // namespace scfa::online

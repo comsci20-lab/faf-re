@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -49,28 +51,31 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SSTICommandConstantData, cmd) == 0x00, "SSTICommandConstantData::cmd offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SSTICommandConstantData, cmd) == 0x00,
+    "SSTICommandConstantData::cmd offset must be 0x00"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandConstantData, mFormationScriptIndex) == 0x04,
     "SSTICommandConstantData::mFormationScriptIndex offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandConstantData, origin) == 0x08,
     "SSTICommandConstantData::origin offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandConstantData, unk1) == 0x18,
     "SSTICommandConstantData::unk1 offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandConstantData, blueprint) == 0x1C,
     "SSTICommandConstantData::blueprint offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandConstantData, unk2) == 0x20,
     "SSTICommandConstantData::unk2 offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SSTICommandConstantData) == 0x3C, "SSTICommandConstantData size must be 0x3C");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTICommandConstantData) == 0x3C, "SSTICommandConstantData size must be 0x3C");
   /**
    * Address: 0x00552630 (FUN_00552630, preregister_SSTICommandConstantDataTypeInfo)
    *

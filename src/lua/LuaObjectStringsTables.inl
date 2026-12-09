@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: interned strings, pattern helpers and tables (lstring, ltable).
 
 /**
@@ -26,7 +28,7 @@ TString* luaS_newlstr(
     TString* const candidate = &object->ts;
     if (candidate->tt == LUA_TSTRING && candidate->len == length) {
       if (length == 0u || (source != nullptr && std::memcmp(source, candidate->str, length) == 0)) {
-        faf_lua51_gc_revive_string(state, object);
+        scfa_lua51_gc_revive_string(state, object);
         return candidate;
       }
     }
@@ -70,15 +72,15 @@ struct MatchState
   int level;                     // +0x0C captures open or finished
   Capture captures[MAXCAPTURES]; // +0x10
 };
-FAF_LAYOUT_ASSERT(offsetof(MatchState::Capture, init) == 0x0, "MatchState::Capture::init offset must be 0x0");
-FAF_LAYOUT_ASSERT(offsetof(MatchState::Capture, len) == 0x4, "MatchState::Capture::len offset must be 0x4");
-FAF_LAYOUT_ASSERT(sizeof(MatchState::Capture) == 0x8, "MatchState::Capture size must be 0x8");
-FAF_LAYOUT_ASSERT(offsetof(MatchState, srcInit) == 0x0, "MatchState::srcInit offset must be 0x0");
-FAF_LAYOUT_ASSERT(offsetof(MatchState, srcEnd) == 0x4, "MatchState::srcEnd offset must be 0x4");
-FAF_LAYOUT_ASSERT(offsetof(MatchState, state) == 0x8, "MatchState::state offset must be 0x8");
-FAF_LAYOUT_ASSERT(offsetof(MatchState, level) == 0xC, "MatchState::level offset must be 0xC");
-FAF_LAYOUT_ASSERT(offsetof(MatchState, captures) == 0x10, "MatchState::captures offset must be 0x10");
-FAF_LAYOUT_ASSERT(sizeof(MatchState) == 0x110, "MatchState size must be 0x110");
+SCFA_LAYOUT_ASSERT(offsetof(MatchState::Capture, init) == 0x0, "MatchState::Capture::init offset must be 0x0");
+SCFA_LAYOUT_ASSERT(offsetof(MatchState::Capture, len) == 0x4, "MatchState::Capture::len offset must be 0x4");
+SCFA_LAYOUT_ASSERT(sizeof(MatchState::Capture) == 0x8, "MatchState::Capture size must be 0x8");
+SCFA_LAYOUT_ASSERT(offsetof(MatchState, srcInit) == 0x0, "MatchState::srcInit offset must be 0x0");
+SCFA_LAYOUT_ASSERT(offsetof(MatchState, srcEnd) == 0x4, "MatchState::srcEnd offset must be 0x4");
+SCFA_LAYOUT_ASSERT(offsetof(MatchState, state) == 0x8, "MatchState::state offset must be 0x8");
+SCFA_LAYOUT_ASSERT(offsetof(MatchState, level) == 0xC, "MatchState::level offset must be 0xC");
+SCFA_LAYOUT_ASSERT(offsetof(MatchState, captures) == 0x10, "MatchState::captures offset must be 0x10");
+SCFA_LAYOUT_ASSERT(sizeof(MatchState) == 0x110, "MatchState size must be 0x110");
 
 [[nodiscard]] const char* luaI_classend(const char* p, MatchState* ms);
 [[nodiscard]] int match_class(int c1, int cl1);

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include <cstddef>
 #include "moho/serialization/PrefetchHandleBase.h"
 
@@ -39,8 +41,8 @@ namespace
     return gPrefetchTypeMap;
   }
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(moho::CPrefetchSet) == 0x10, "moho::CPrefetchSet size must be 0x10");
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CPrefetchSet) == 0x10, "moho::CPrefetchSet size must be 0x10");
 #endif
 
   /**

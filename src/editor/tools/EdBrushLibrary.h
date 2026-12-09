@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // The Terrain tool's brush library (FAF Studio's brushes.lua and stamp.lua): the procedural shapes rasterised on a
@@ -13,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The grid size shapes and images are read at: odd, so the middle of the brush (u = v = 0) is a grid sample. */
   inline constexpr int kShapeGridSize = 129;
@@ -67,4 +69,4 @@ namespace faf::editor
   };
   [[nodiscard]] std::vector<StampDab>
   StampDabsAlong(float x0, float z0, float x1, float z1, float spacing, float& travelled);
-} // namespace faf::editor
+} // namespace scfa::editor

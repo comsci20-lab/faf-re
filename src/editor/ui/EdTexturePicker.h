@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdTextureLibrary;
 
@@ -40,4 +42,4 @@ namespace faf::editor
     std::size_t mFoldersFor = 0; // the choices' count the folders were listed for
     float mTile = 96.0f;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

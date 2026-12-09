@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CNetTCPBuf.h"
 #include <algorithm>
 #include <cstring>
@@ -282,8 +284,8 @@ size_t CNetTCPBuf::Read(
   // What reaches `buf`: the buffer's bytes and those received straight into it. Engine addition, not in the binary,
   // whose count is the buffer's alone (0x00482F63 moves `buf` past a direct receive, not the count): there a read
   // with 2 KB or more left after the buffer's bytes comes back short though all of them have arrived, and its
-  // readers trust the count. BinaryReader::Read throws PrematureEOF (a GPGNet argument), and CMessage::Read reads
-  // the stream's next bytes over the uncounted ones (a live replay's message).
+  // readers trust the count. BinaryReader::Read throws PrematureEOF (a launcher link argument), and CMessage::Read
+  // reads the stream's next bytes over the uncounted ones (a live replay's message).
   size_t delivered = 0;
 
   if (len > bufferedSize) {

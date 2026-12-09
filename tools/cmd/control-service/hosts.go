@@ -156,8 +156,13 @@ type hostLobby struct {
 		Referee bool   `json:"referee"`
 		Watch   string `json:"watch"`
 	} `json:"observers"`
-	ObserverDelay float64 `json:"observer_delay_seconds"`
-	Exit          string  `json:"exit"`
+	ObserverDelay float64   `json:"observer_delay_seconds"`
+	Exit          string    `json:"exit"`
+	ContentCheck  string    `json:"content_check"`
+	UIMods        *[]string `json:"ui_mods"`
+	Hint          struct {
+		MinConnectionKBps int `json:"min_connection_kbps"`
+	} `json:"hint"`
 }
 
 func (s *LobbyState) parsed() hostLobby {

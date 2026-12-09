@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -69,7 +71,7 @@ namespace moho
     size_t GetCount(void* obj) const override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RWeakPtrType<UnitWeapon>) == 0x68, "RWeakPtrType<UnitWeapon> size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RWeakPtrType<UnitWeapon>) == 0x68, "RWeakPtrType<UnitWeapon> size must be 0x68");
 
   /**
    * Address: 0x00675AC0 (FUN_00675AC0, register_WeakPtr_UnitWeapon_Type_00)

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "IndependentSfdBackend.h"
 #include "DirectSoundMovieSink.h"
 #include "SfdMetadata.h"
@@ -16,7 +18,7 @@
 #include <stdexcept>
 #include <thread>
 #include <Windows.h>
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "platform/posix/NativePath.h"
 #endif
 
@@ -261,7 +263,7 @@ namespace moho::sfd
     const char* filename
   )
   {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
     // The engine's native paths keep Windows' backslashes and case-insensitive spelling; the header
     // reader and FFmpeg open the file directly (the Linux client, issue #255).
     const std::string posixFilename = platform::posix::NativePath(filename);

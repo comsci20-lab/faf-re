@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -51,8 +53,8 @@ namespace moho
     fa::vector<PrefetchHandleBase> mHandles; // +0x00
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CPrefetchSet, mHandles) == 0x00, "CPrefetchSet::mHandles offset must be 0x00");
-  FAF_LAYOUT_ASSERT(sizeof(CPrefetchSet) == 0x10, "CPrefetchSet size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CPrefetchSet, mHandles) == 0x00, "CPrefetchSet::mHandles offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(sizeof(CPrefetchSet) == 0x10, "CPrefetchSet size must be 0x10");
 
   template <>
   class CScrLuaMetatableFactory<CPrefetchSet> final : public CScrLuaObjectFactory
@@ -70,7 +72,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CPrefetchSet>) == 0x08,
     "CScrLuaMetatableFactory<CPrefetchSet> size must be 0x08"
   );

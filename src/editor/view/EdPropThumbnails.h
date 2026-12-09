@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -13,7 +15,7 @@ namespace moho
   class CD3DDynamicTextureSheet;
 }
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Pictures of prop models for the panels: each blueprint's mesh drawn into a small texture sheet by the game's own
@@ -74,4 +76,4 @@ namespace faf::editor
     std::map<std::string, Entry> mEntries;
     std::vector<std::string> mWanted;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

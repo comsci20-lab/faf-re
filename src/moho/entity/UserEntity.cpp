@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/entity/UserEntity.h"
 
 #include <algorithm>
@@ -352,6 +354,17 @@ namespace moho
    * Applies one replicated variable-data snapshot, refreshes mesh/pose and
    * spatial-db state, then updates fog-of-war vision handle tracking.
    */
+#if SCFA_ARCH_64BIT
+  void UserEntity::UpdateEntityHotData(
+    const SSTIEntityHotData& payload
+  )
+  {
+    SSTIEntityVariableData whole = mVariableData;
+    payload.ApplyTo(whole);
+    UpdateEntityData(whole);
+  }
+#endif
+
   void UserEntity::UpdateEntityData(
     const SSTIEntityVariableData& variableData
   )

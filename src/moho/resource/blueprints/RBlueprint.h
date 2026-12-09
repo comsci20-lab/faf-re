@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -35,11 +38,13 @@ namespace moho
     static gpg::RType* sPointerType;
 
     // +0x00 is gpg::RObject's vptr.
+    SCFA_PACKED_PLACE(fa::string mBlueprintId);        // +0x08
+    SCFA_PACKED_PLACE(std::int32_t mBlueprintOrdinal); // +0x5C
     RRuleGameRules* mOwner;         // +0x04
-    fa::string mBlueprintId;        // +0x08
+    SCFA_RETAIL_PLACE(fa::string mBlueprintId); // +0x08
     fa::string mDescription;        // +0x24
     fa::string mSource;             // +0x40
-    std::int32_t mBlueprintOrdinal; // +0x5C
+    SCFA_RETAIL_PLACE(std::int32_t mBlueprintOrdinal); // +0x5C
 
     /**
      * Address: 0x0050DD60 (FUN_0050DD60)
@@ -183,14 +188,14 @@ namespace moho
    */
   void register_RBlueprintTypeInfo();
 
-  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mOwner) == 0x04, "RBlueprint::mOwner offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mBlueprintId) == 0x08, "RBlueprint::mBlueprintId offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mDescription) == 0x24, "RBlueprint::mDescription offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(RBlueprint, mSource) == 0x40, "RBlueprint::mSource offset must be 0x40");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mOwner) == 0x04, "RBlueprint::mOwner offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mBlueprintId) == 0x08, "RBlueprint::mBlueprintId offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mDescription) == 0x24, "RBlueprint::mDescription offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(RBlueprint, mSource) == 0x40, "RBlueprint::mSource offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RBlueprint, mBlueprintOrdinal) == 0x5C,
     "RBlueprint::mBlueprintOrdinal offset must be 0x5C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(RBlueprint) == 0x60, "RBlueprint size must be 0x60");
-  FAF_LAYOUT_ASSERT(sizeof(RBlueprintTypeInfo) == 0x64, "RBlueprintTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(RBlueprint) == 0x60, "RBlueprint size must be 0x60");
+  SCFA_LAYOUT_ASSERT(sizeof(RBlueprintTypeInfo) == 0x64, "RBlueprintTypeInfo size must be 0x64");
 } // namespace moho

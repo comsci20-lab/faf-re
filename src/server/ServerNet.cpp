@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "platform/PlatformDefines.h"
 #include "server/ServerNet.h"
 #include "remote/SpeedLimit.h"
@@ -10,11 +12,11 @@
 #include <utility>
 
 #include "moho/console/CConCommand.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "remote/ServerClient.h"
 #include "remote/net/Datagram.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -26,7 +28,7 @@
 #include <time.h>
 #endif
 
-namespace faf::server
+namespace scfa::server
 {
   namespace
   {
@@ -65,7 +67,7 @@ namespace faf::server
     /** Plan WP10.13: the calling thread's CPU time, user and system; 0 when the system doesn't say. */
     [[nodiscard]] std::uint64_t ThreadCpuNs() noexcept
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       FILETIME created{};
       FILETIME exited{};
       FILETIME kernel{};
@@ -143,6 +145,13 @@ namespace faf::server
     , mLinks([&config] {
       remote::net::ChannelConfig channel;
       channel.congestionControl = config.congestionControl; // plan WP10.7
+      channel.reorderPersist = config.reorderPersist;       // issue #529
+      channel.timeoutCopyUs = static_cast<std::uint64_t>(std::max(0.0, config.timeoutCopyMs) * 1000.0); // issue #529
+      // Issue #529: repeats of the view stream while lossy (--view-repeats).
+      channel.reliableRepeats = config.viewRepeats;
+      channel.reliableRepeatMaxInFlight = static_cast<std::uint64_t>(std::max(0.0, config.viewRepeatMaxKb) * 1024.0);
+      channel.reliableRepeatHoldUs = static_cast<std::uint64_t>(std::max(0.0, config.viewRepeatHoldMs) * 1000.0);
+      channel.reliableRepeatMinLoss = std::max(0.0, config.viewRepeatMinLossPercent) / 100.0;
       return channel;
     }())
   {
@@ -392,7 +401,7 @@ namespace faf::server
     }
   }
 
-  std::vector<CServerNet::SLobbyMessage> CServerNet::TakeLobbyMessages()
+  std::vector<CServerNet::SMatchLobbyMessage> CServerNet::TakeLobbyMessages()
   {
     const std::scoped_lock lock(mNewsLock);
     return std::exchange(mLobbyIn, {});
@@ -543,7 +552,7 @@ namespace faf::server
   )
   {
     const std::scoped_lock lock(mViewLock);
-    mLobbyOut.push_back(SLobbyMessage{uid, CLobbyRelay::FrameFromServer(message)});
+    mLobbyOut.push_back(SMatchLobbyMessage{uid, CRoomRelay::FrameFromServer(message)});
   }
 
   void CServerNet::QueueLobbyAs(
@@ -553,7 +562,7 @@ namespace faf::server
   )
   {
     const std::scoped_lock lock(mViewLock);
-    mLobbyOut.push_back(SLobbyMessage{uid, CLobbyRelay::FrameFrom(from, message)});
+    mLobbyOut.push_back(SMatchLobbyMessage{uid, CRoomRelay::FrameFrom(from, message)});
   }
 
   bool CServerNet::RequestSubstitute(
@@ -582,13 +591,13 @@ namespace faf::server
 
   void CServerNet::SendLobby()
   {
-    std::vector<SLobbyMessage> sending;
+    std::vector<SMatchLobbyMessage> sending;
     {
       const std::scoped_lock lock(mViewLock);
       sending.swap(mLobbyOut);
     }
-    std::vector<SLobbyMessage> waiting;
-    for (SLobbyMessage& frame : sending) {
+    std::vector<SMatchLobbyMessage> waiting;
+    for (SMatchLobbyMessage& frame : sending) {
       const auto found = mSeats.find(frame.from);
       if (found == mSeats.end() || found->second.gone) {
         continue;
@@ -643,6 +652,7 @@ namespace faf::server
   )
   {
     WatchLobbyPresence(nowUs);
+    LogLinkStats(nowUs);
 
     // Plan WP17.2: the organiser's ejects and allowlist changes, and the seats as the control API reports them.
     std::vector<std::pair<std::int32_t, std::string>> ejects;
@@ -831,6 +841,21 @@ namespace faf::server
     std::sort(roster.entries.begin(), roster.entries.end(), [](const auto& a, const auto& b) {
       return a.index < b.index;
     });
+    // Issue #190: a seat out of the game (it left, or the server let it go) is ejected by every seat still in it. When
+    // a lockstep peer's connection ends, each client ejects it and tells the others (`CClientBase::Process`,
+    // `LOBMSG_ConnLost*`), so FAF's Connectivity dialog, open for a client that isn't connected while its `ejectedBy`
+    // differs from the clients still connected, doesn't open for a player who left.
+    std::vector<std::uint8_t> stillIn;
+    for (const remote::wire::SRosterEntry& entry : roster.entries) {
+      if (entry.connected) {
+        stillIn.push_back(entry.index);
+      }
+    }
+    for (remote::wire::SRosterEntry& entry : roster.entries) {
+      if (!entry.connected) {
+        entry.ejectedBy = stillIn;
+      }
+    }
     return roster;
   }
 
@@ -928,6 +953,56 @@ namespace faf::server
     Say(seat.name + " is out of the game: " + why);
   }
 
+  void CServerNet::LogLinkStats(
+    const std::uint64_t nowUs
+  )
+  {
+    if (mConfig.linkStatsSeconds <= 0.0) {
+      return;
+    }
+    if (mNextLinkStatsUs == 0u) {
+      mNextLinkStatsUs = nowUs + static_cast<std::uint64_t>(mConfig.linkStatsSeconds * 1e6);
+      return;
+    }
+    if (nowUs < mNextLinkStatsUs) {
+      return;
+    }
+    mNextLinkStatsUs = nowUs + static_cast<std::uint64_t>(mConfig.linkStatsSeconds * 1e6);
+    for (const auto& [uid, seat] : mSeats) {
+      const remote::net::ChannelStats* const stats = mLinks.StatsOf(uid);
+      if (stats == nullptr) {
+        continue;
+      }
+      char line[512];
+      std::snprintf(
+        line,
+        sizeof(line),
+        "link %d: rtt %.1f var %.1f min %.1f ms, sent %llu (reliable %llu, unreliable only %llu, ack only %llu, "
+        "keepalive %llu) lost %llu (spurious %llu), reorder allowance %u datagrams "
+        "%u/8 rtt (reset %llu times), timeouts %llu backoff %u, resent %llu copied %llu bytes",
+        uid,
+        static_cast<double>(stats->rttSmoothedUs) / 1000.0,
+        static_cast<double>(stats->rttVarUs) / 1000.0,
+        static_cast<double>(stats->rttMinUs) / 1000.0,
+        static_cast<unsigned long long>(stats->datagramsSent),
+        static_cast<unsigned long long>(stats->reliableDatagramsSent),
+        static_cast<unsigned long long>(stats->unreliableOnlySent),
+        static_cast<unsigned long long>(stats->ackOnlySent),
+        static_cast<unsigned long long>(stats->keepalivesSent),
+        static_cast<unsigned long long>(stats->datagramsLost),
+        static_cast<unsigned long long>(stats->spuriousLosses),
+        static_cast<unsigned>(stats->reorderThreshold),
+        static_cast<unsigned>(stats->reorderTimeEighths),
+        static_cast<unsigned long long>(stats->reorderResets),
+        static_cast<unsigned long long>(stats->rtoTimeouts),
+        static_cast<unsigned>(stats->rtoBackoff),
+        static_cast<unsigned long long>(stats->reliableBytesResent),
+        static_cast<unsigned long long>(stats->reliableBytesCopied)
+      );
+      Say(line);
+    }
+  }
+
   void CServerNet::Say(
     std::string line
   )
@@ -951,19 +1026,19 @@ namespace faf::server
       std::to_string(stats.addressLimited) + " handshakes past their address's limit, " +
       std::to_string(stats.handshakesLimited) + " past the server's, " + std::to_string(stats.badCookies) +
       " with a bad cookie; " + std::to_string(stats.refused) + " refused; " + std::to_string(mViewMismatches) +
-      " views reported damaged; lobby: " + std::to_string(mLobby.Count(ELobbyRelayVerdict::Forward)) + " relayed (" +
+      " views reported damaged; lobby: " + std::to_string(mLobby.Count(ERoomRelayVerdict::Forward)) + " relayed (" +
       std::to_string(mLobbyUndelivered) + " to no channel), " +
-      std::to_string(mLobby.Count(ELobbyRelayVerdict::ToServer)) + " for the server, dropped " +
-      std::to_string(mLobby.Count(ELobbyRelayVerdict::TooFast)) + " too fast, " +
-      std::to_string(mLobby.Count(ELobbyRelayVerdict::TooLarge)) + " too large, " +
-      std::to_string(mLobby.Count(ELobbyRelayVerdict::Closed)) + " after launch, " +
-      std::to_string(mLobby.Count(ELobbyRelayVerdict::EjectIgnored)) + " ejects of participants, " +
-      std::to_string(mLobby.Count(ELobbyRelayVerdict::Locked)) + " players' changes refused and " +
+      std::to_string(mLobby.Count(ERoomRelayVerdict::ToServer)) + " for the server, dropped " +
+      std::to_string(mLobby.Count(ERoomRelayVerdict::TooFast)) + " too fast, " +
+      std::to_string(mLobby.Count(ERoomRelayVerdict::TooLarge)) + " too large, " +
+      std::to_string(mLobby.Count(ERoomRelayVerdict::Closed)) + " after launch, " +
+      std::to_string(mLobby.Count(ERoomRelayVerdict::EjectIgnored)) + " ejects of participants, " +
+      std::to_string(mLobby.Count(ERoomRelayVerdict::Locked)) + " players' changes refused and " +
       std::to_string(mLobby.PlayerOptionsLimited()) + " cut to Ready in an organised lobby, " +
-      std::to_string(mLobby.Count(ELobbyRelayVerdict::EjectForwarded)) + " ejects by a player host relayed, " +
+      std::to_string(mLobby.Count(ERoomRelayVerdict::EjectForwarded)) + " ejects by a player host relayed, " +
       std::to_string(
-             mLobby.Count(ELobbyRelayVerdict::UnknownSender) + mLobby.Count(ELobbyRelayVerdict::UnknownTarget) +
-             mLobby.Count(ELobbyRelayVerdict::Malformed)
+             mLobby.Count(ERoomRelayVerdict::UnknownSender) + mLobby.Count(ERoomRelayVerdict::UnknownTarget) +
+             mLobby.Count(ERoomRelayVerdict::Malformed)
       ) +
       " malformed or misaddressed; " + std::to_string(mLobby.OptionsPinned()) +
       " relayed with the match's pinned options written back; " + std::to_string(mRostersSent) +
@@ -1242,26 +1317,28 @@ namespace faf::server
       // Plan WP2.13: to another participant with the sender written here, or to the server itself (uid 0).
       std::int32_t to = 0;
       std::span<const std::uint8_t> lobbyMessage;
-      const ELobbyRelayVerdict verdict =
+      const ERoomRelayVerdict verdict =
         mLobby.Take(uid, std::span<const std::uint8_t>(message).subspan(1), mNowUs, to, mLobbyFrame, lobbyMessage);
-      if (verdict == ELobbyRelayVerdict::Forward || verdict == ELobbyRelayVerdict::EjectForwarded) {
+      if (verdict == ERoomRelayVerdict::Forward || verdict == ERoomRelayVerdict::EjectForwarded) {
         if (!mLinks.SendReliable(to, mLobbyFrame.data(), mLobbyFrame.size())) {
           ++mLobbyUndelivered;
         }
-        // Plan WP17.1: a player-hosted lobby's host rejected a participant (`CLobby::KickPeer`): they're out of the
-        // match.
+        // Plan WP17.1: a player-hosted lobby's host rejected a participant (`CMatchLobby::KickPeer`): they're out of
+        // the match.
         // (`LOBMSG_DeletePeer` tells the others; it takes nobody out by itself.)
         if (
-          verdict == ELobbyRelayVerdict::EjectForwarded &&
-          lobbyMessage[0] == static_cast<std::uint8_t>(moho::ELobbyMsg::LOBMSG_Rejected)
+          verdict == ERoomRelayVerdict::EjectForwarded &&
+          lobbyMessage[0] == static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_Rejected)
         ) {
           if (const auto ejected = mSeats.find(to); ejected != mSeats.end() && !ejected->second.gone) {
             Remove(to, ejected->second, "ejected by the lobby's host, " + seat.name);
           }
         }
-      } else if (verdict == ELobbyRelayVerdict::ToServer) {
+      } else if (verdict == ERoomRelayVerdict::ToServer) {
         const std::scoped_lock lock(mNewsLock);
-        mLobbyIn.push_back(SLobbyMessage{uid, std::vector<std::uint8_t>(lobbyMessage.begin(), lobbyMessage.end())});
+        mLobbyIn.push_back(
+          SMatchLobbyMessage{uid, std::vector<std::uint8_t>(lobbyMessage.begin(), lobbyMessage.end())}
+        );
       }
       return; // the relay counts what it drops
     }
@@ -1362,10 +1439,11 @@ namespace faf::server
     case remote::net::ESeatMessage::CommandAnswer:
     case remote::net::ESeatMessage::ViewCheck:
     case remote::net::ESeatMessage::Compressed:
+    case remote::net::ESeatMessage::Closing:
       break; // the server's own to send
     case remote::net::ESeatMessage::CompressOffer:
       break; // the links take it (plan WP10.13); none reaches here
     }
     ++mBadMessages;
   }
-} // namespace faf::server
+} // namespace scfa::server

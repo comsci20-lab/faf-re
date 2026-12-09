@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "legacy/containers/Layout.h"
@@ -29,16 +31,16 @@ namespace moho
     std::int32_t mCachedDataOffset = -1;    // +0x30
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CZipFileEntry, mName) == 0x10, "CZipFileEntry::mName offset must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CZipFileEntry, mName) == 0x10, "CZipFileEntry::mName offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CZipFileEntry, mLocalHeaderOffset) == 0x2C,
     "CZipFileEntry::mLocalHeaderOffset offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CZipFileEntry, mCachedDataOffset) == 0x30,
     "CZipFileEntry::mCachedDataOffset offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CZipFileEntry) == 0x34, "CZipFileEntry size must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(CZipFileEntry) == 0x34, "CZipFileEntry size must be 0x34");
 
   struct SZipFileCachedEntry
   {
@@ -46,8 +48,8 @@ namespace moho
     std::shared_ptr<const char> mData{};     // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SZipFileCachedEntry, mData) == 0x08, "SZipFileCachedEntry::mData offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(SZipFileCachedEntry) == 0x10, "SZipFileCachedEntry size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SZipFileCachedEntry, mData) == 0x08, "SZipFileCachedEntry::mData offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SZipFileCachedEntry) == 0x10, "SZipFileCachedEntry size must be 0x10");
 
   /**
    * Zip entry names compare case-insensitively: every descent in the binary's
@@ -76,8 +78,8 @@ namespace moho
    */
   using SZipFileNameIndexMap = fa::map<fa::string, std::uint32_t, ZipEntryNameLess>;
 
-  FAF_LAYOUT_ASSERT(sizeof(SZipFileNameIndexMap) == 0x0C, "SZipFileNameIndexMap size must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SZipFileNameIndexMap) == 0x0C, "SZipFileNameIndexMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     sizeof(SZipFileNameIndexMap::value_type) == 0x20,
     "SZipFileNameIndexMap::value_type size must be 0x20"
   );
@@ -99,15 +101,15 @@ namespace moho
   };
 #pragma pack(pop)
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SZipLocalFileHeader, mFileNameLength) == 0x1A,
     "SZipLocalFileHeader::mFileNameLength offset must be 0x1A"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SZipLocalFileHeader, mExtraFieldLength) == 0x1C,
     "SZipLocalFileHeader::mExtraFieldLength offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SZipLocalFileHeader) == 0x1E, "SZipLocalFileHeader size must be 0x1E");
+  SCFA_LAYOUT_ASSERT(sizeof(SZipLocalFileHeader) == 0x1E, "SZipLocalFileHeader size must be 0x1E");
 
   /**
    * Engine addition (`res_ZipKeepOpen`): while one of these lives on a thread, that thread's
@@ -242,14 +244,14 @@ namespace moho
   private:
     [[nodiscard]] SZipFileCachedEntry& GetCachedEntryOrThrow(std::uint32_t entryIndex, const char* message) const;
     [[nodiscard]] const CZipFileEntry& GetEntryOrThrow(std::uint32_t entryIndex, const char* message) const;
-#if !FAF_RETAIL_LAYOUT
+#if !SCFA_RETAIL_LAYOUT
     void BuildEntryIndex(const char* archivePath);
 #endif
 
   public:
     fa::string mPath{};                         // +0x00
     fa::vector<SZipFileCachedEntry> mEntries{}; // +0x1C
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
     SZipFileNameIndexMap mEntryByCanonicalPath{}; // +0x2C
 #else
     // Engine change: entry indices sorted by name, in place of the binary's map. The map keeps a
@@ -258,11 +260,11 @@ namespace moho
 #endif
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CZipFile, mEntries) == 0x1C, "CZipFile::mEntries offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CZipFile, mEntries) == 0x1C, "CZipFile::mEntries offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CZipFile, mEntryByCanonicalPath) == 0x2C,
     "CZipFile::mEntryByCanonicalPath offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CZipFile) == 0x38, "CZipFile size must be 0x38");
+  SCFA_LAYOUT_ASSERT(sizeof(CZipFile) == 0x38, "CZipFile size must be 0x38");
 
 } // namespace moho

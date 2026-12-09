@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -167,8 +169,8 @@ namespace moho
     fa::vector<std::int32_t> mDecals{}; // +0x24
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CDecalGroup, mIndex) == 0x04, "CDecalGroup::mIndex offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CDecalGroup, mName) == 0x08, "CDecalGroup::mName offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CDecalGroup, mDecals) == 0x24, "CDecalGroup::mDecals offset must be 0x24");
-  FAF_LAYOUT_ASSERT(sizeof(CDecalGroup) == 0x34, "CDecalGroup size must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CDecalGroup, mIndex) == 0x04, "CDecalGroup::mIndex offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CDecalGroup, mName) == 0x08, "CDecalGroup::mName offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CDecalGroup, mDecals) == 0x24, "CDecalGroup::mDecals offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(CDecalGroup) == 0x34, "CDecalGroup size must be 0x34");
 } // namespace moho

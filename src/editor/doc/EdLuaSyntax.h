@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** What a piece of Lua text is, for colouring it (the Script Editor). */
   enum class LuaSpanKind
@@ -30,4 +32,4 @@ namespace faf::editor
   /** The text cut into coloured spans, in order and covering it (a span may run over lines: long comments and strings).
    */
   std::vector<LuaSpan> LuaSpans(const std::string& text);
-} // namespace faf::editor
+} // namespace scfa::editor

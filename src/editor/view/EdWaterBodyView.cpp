@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Water tool's water bodies in the view: the scenario's bodies filled over the heights and put on the map (so the
 // renderer draws them as the game does), their seeds, outlines and bounds drawn over the ground, and clicks that place
 // and move them.
@@ -16,7 +18,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/terrain/CWldTerrainRes.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -390,4 +392,4 @@ namespace faf::editor
     }
     ::ReleaseCapture();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

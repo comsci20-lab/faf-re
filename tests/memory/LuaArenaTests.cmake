@@ -1,8 +1,8 @@
-# Compile the actual allocator in isolation, not faf_engine; these are host tests.
+# Compile the actual allocator in isolation, not scfa_engine; these are host tests.
 # Each filter runs in a fresh process because the allocator owns global state.
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
   # The engine build has gtest_main; the standalone lua_arena/ project fetches the release
-  # cmake/FafDependencies.cmake pins (same archive, same SHA256).
+  # cmake/ScfaDependencies.cmake pins (same archive, same SHA256).
   if(NOT TARGET gtest_main)
     include(FetchContent)
     set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
@@ -19,8 +19,8 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
   endif()
   find_package(Threads REQUIRED)
 
-  # faf_lua_arena_host_test(<target> <source> <suite> <case>...): one executable, one CTest per case.
-  function(faf_lua_arena_host_test target source suite)
+  # scfa_lua_arena_host_test(<target> <source> <suite> <case>...): one executable, one CTest per case.
+  function(scfa_lua_arena_host_test target source suite)
     add_executable(${target} EXCLUDE_FROM_ALL ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${source})
     target_compile_features(${target} PRIVATE cxx_std_20)
     if(WIN32)
@@ -39,10 +39,10 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     endforeach()
   endfunction()
 
-  faf_lua_arena_host_test(faf_lua_arena_large_run_tests LuaArenaLargeRunTests.cpp LuaArenaLargeRun
+  scfa_lua_arena_host_test(scfa_lua_arena_large_run_tests LuaArenaLargeRunTests.cpp LuaArenaLargeRun
     FullCapacity FailedRequestOrder HostHeapFailure Oversize CrossThreadFree)
-  faf_lua_arena_host_test(faf_lua_arena_pressure_tests LuaArenaPressureTests.cpp LuaArenaPressure
+  scfa_lua_arena_host_test(scfa_lua_arena_pressure_tests LuaArenaPressureTests.cpp LuaArenaPressure
     RandomizedOccupancyOracle)
-  faf_lua_arena_host_test(faf_lua_arena_reuse_tests LuaArenaReuseTests.cpp LuaArenaReuse
+  scfa_lua_arena_host_test(scfa_lua_arena_reuse_tests LuaArenaReuseTests.cpp LuaArenaReuse
     FullCapacity MixedSizes OversizedRejected ConcurrentReuse)
 endif()

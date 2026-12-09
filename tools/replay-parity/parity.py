@@ -16,7 +16,7 @@ usage: parity.py [<command> [options]]    (see README.md next to this file)
   mode [gui|headless]        show or switch what plays the replays (takes effect for new games)
   run                        the runner itself, in the foreground
 
-Data lives in tmp/parity (FAF_PARITY_DATA overrides): parity.sqlite (pool and results),
+Data lives in tmp/parity (SCFA_PARITY_DATA overrides): parity.sqlite (pool and results),
 results.txt (one line per finished game), desyncs/<build>/, crashes/<build>/, logs/<build>/.
 The runner reads control.json every second, so `instances`, `pause` and `stop` only edit it.
 
@@ -70,17 +70,17 @@ from replayfile import (HL_ENDED_RE, HL_LOADED_RE, HL_PROGRESS_RE, HL_SUMMARY_RE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-DATA = os.environ.get("FAF_PARITY_DATA") or os.path.join(REPO, "tmp", "parity")
+DATA = os.environ.get("SCFA_PARITY_DATA") or os.path.join(REPO, "tmp", "parity")
 DB_PATH = os.path.join(DATA, "parity.sqlite")
 CONFIG_PATH = os.path.join(DATA, "config.json")
 CONTROL_PATH = os.path.join(DATA, "control.json")
 STATE_PATH = os.path.join(DATA, "state.json")
 PID_PATH = os.path.join(DATA, "runner.pid")
 HOOK_DIR = os.path.join(HERE, "hook")
-FAF_DIR = "C:/ProgramData/FAForever"
+SCFA_DIR = "C:/ProgramData/FAForever"
 LEGACY_RUN = os.path.join(REPO, "tools", "runs", "replay_20261013")
 LEGACY_VAULT = os.path.join(REPO, "tmp", "Supreme Commander Forged Alliance")
-UA = {"User-Agent": "faf-re-replay-parity/1.0"}
+UA = {"User-Agent": "scfa-re-replay-parity/1.0"}
 
 # docs/PR_REPLAY_CHECK.md: core set first, extended set next, everything else after.
 # One list for every game version: a run keeps the ids its version's corpus holds (plan.py). Game version 3835's first
@@ -101,8 +101,8 @@ DEFAULT_CONFIG = {
     # Built exe to test in each mode. The runner snapshots it (copy next to it, named by content
     # hash) and follows rebuilds: once the file changes and has been stable for a minute, new
     # games use the new build and the whole pool is queued again for it.
-    "exe": FAF_DIR + "/bin_x64/main_x64.exe",
-    "headless_exe": FAF_DIR + "/bin_x64/headless_x64.exe",
+    "exe": SCFA_DIR + "/bin_x64/main_x64.exe",
+    "headless_exe": SCFA_DIR + "/bin_x64/headless_x64.exe",
     "follow_exe": True,
     "args": ["/simworkers", "8"],
     "headless_args": ["/simworkers", "8"],
@@ -177,7 +177,7 @@ def write_json(path, value):
 
 def fa_path_values():
     try:
-        text = open(FAF_DIR + "/fa_path.lua", encoding="latin1").read()
+        text = open(SCFA_DIR + "/fa_path.lua", encoding="latin1").read()
     except OSError:
         return {}
     return dict(re.findall(r'^(\w+)\s*=\s*"([^"]*)"', text, re.M))

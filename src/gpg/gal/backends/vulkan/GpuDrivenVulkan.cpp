@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary (see GpuDrivenVulkan.h): DeviceVulkan's
 // GPU-driven members - buffers shaders read and compute shaders write,
 // engine-owned programs that pull their vertices from them, compute
@@ -84,7 +86,7 @@ namespace gpg::gal
       case GpuStencilOp::Keep:
         return VK_STENCIL_OP_KEEP;
       }
-      FAF_UNREACHABLE();
+      SCFA_UNREACHABLE();
     }
 
     [[nodiscard]] VkStencilOpState ToVulkan(
@@ -417,7 +419,7 @@ namespace gpg::gal
   std::uint32_t DeviceVulkan::GetGpuDrivenVerified() const
   {
     // Each passed its parity checks on Vulkan (docs/RENDERER_BACKENDS.md, GPU-driven paths):
-    // FAF_ICON_GPU_CHECK readback with selection changes (also under synchronization validation,
+    // SCFA_ICON_GPU_CHECK readback with selection changes (also under synchronization validation,
     // 0 differ), a paused same-process A/B against the path off (world, brackets, icons and minimap
     // pixel-identical) and the hovered-unit states against Direct3D 11, the last once CompactIconsCS
     // stopped racing the hovered record; projectile icons by a paused A/B of the 2k air fight at

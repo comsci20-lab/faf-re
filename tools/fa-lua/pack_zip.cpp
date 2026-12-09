@@ -1,4 +1,6 @@
-// faf_pack_zip: writes faf-re-lua.nx2 (cmake/FafLuaArchive.cmake).
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// scfa_pack_zip: writes scfa-lua.nx2 (cmake/ScfaLuaArchive.cmake).
 //
 // The engine's zip reader, like the shipped game's, skips every entry whose local header leaves the
 // sizes to a data descriptor (moho/misc/CZipFile.cpp), and that is what CMake's own zip writer
@@ -6,7 +8,7 @@
 // local header, in the order given, with one fixed time stamp, so the same files give the same
 // archive.
 //
-// usage: faf_pack_zip <archive> <folder> <entry>...   (entries are '/'-separated paths in <folder>)
+// usage: scfa_pack_zip <archive> <folder> <entry>...   (entries are '/'-separated paths in <folder>)
 
 #include <cstdint>
 #include <cstdio>
@@ -80,7 +82,7 @@ int main(
 )
 {
   if (argc < 4) {
-    std::fprintf(stderr, "usage: faf_pack_zip <archive> <folder> <entry>...\n");
+    std::fprintf(stderr, "usage: scfa_pack_zip <archive> <folder> <entry>...\n");
     return 2;
   }
   const std::filesystem::path folder = argv[2];
@@ -91,12 +93,12 @@ int main(
     const std::string name = argv[index];
     std::ifstream in(folder / std::filesystem::path(name), std::ios::binary);
     if (!in) {
-      std::fprintf(stderr, "faf_pack_zip: can't read %s\n", (folder / name).string().c_str());
+      std::fprintf(stderr, "scfa_pack_zip: can't read %s\n", (folder / name).string().c_str());
       return 1;
     }
     const std::string payload((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (body.size() + payload.size() > 0x7FFFFFFFu || count == 0xFFFFu) {
-      std::fprintf(stderr, "faf_pack_zip: too big for a zip without zip64\n");
+      std::fprintf(stderr, "scfa_pack_zip: too big for a zip without zip64\n");
       return 1;
     }
     const std::uint32_t crc = Crc32(payload);
@@ -133,7 +135,7 @@ int main(
   std::ofstream file(argv[1], std::ios::binary | std::ios::trunc);
   file.write(out.data(), static_cast<std::streamsize>(out.size()));
   if (!file) {
-    std::fprintf(stderr, "faf_pack_zip: can't write %s\n", argv[1]);
+    std::fprintf(stderr, "scfa_pack_zip: can't write %s\n", argv[1]);
     return 1;
   }
   return 0;

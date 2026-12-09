@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/EdLuaDebugger.h"
 
 #include <algorithm>
@@ -10,7 +12,7 @@
 #include "lua/luaplus/include/lauxlib.h"
 #include "moho/lua/CScrLuaInitForm.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -80,7 +82,7 @@ namespace faf::editor
       explicit CDebuggerInitForm(
         moho::CScrLuaInitFormSet& set
       )
-        : CScrLuaInitForm(set, "__faf_editor_debugger", "editor", "the map editor's script debugger")
+        : CScrLuaInitForm(set, "__scfa_editor_debugger", "editor", "the map editor's script debugger")
       {}
 
       void Run(
@@ -347,4 +349,4 @@ namespace faf::editor
     mPause = Pause{};
     mStepDepth = depth;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

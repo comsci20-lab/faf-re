@@ -5,17 +5,17 @@ description: >
   /connectserver /servertoken /serveruid on its command line next to /gpgnet (it then ignores the CreateLobby an
   unchanged ICE adapter sends). Each is handed its own connection string only. The server (match2net's seats 1001
   and 1002 with these tokens, no lobby) launches once both are in; both load and play from its views.
-  FAF_TEST_SERVER is the server's IPv4 host:port, FAF_TEST_TOKEN_1001 / FAF_TEST_TOKEN_1002 the seats' tokens,
-  FAF_SERVER_CLIENT_EXE a server-mode build (preset clang-x64-release-server).
+  SCFA_TEST_SERVER is the server's IPv4 host:port, SCFA_TEST_TOKEN_1001 / SCFA_TEST_TOKEN_1002 the seats' tokens,
+  SCFA_SERVER_CLIENT_EXE a server-mode build (preset clang-x64-release-server).
 timeout: 10m
 
 mode: server
 server:
-  address: '$FAF_TEST_SERVER'
+  address: '$SCFA_TEST_SERVER'
   delivery: gpgnet
 
 game:
-  exe: '$FAF_SERVER_CLIENT_EXE'
+  exe: '$SCFA_SERVER_CLIENT_EXE'
   init: init_faf.lua
   args: ['/d3d11']
   nosound: true
@@ -23,8 +23,8 @@ game:
   window: { width: 1280, height: 720 }
 
 players:
-  - { uid: 1001, name: Seat One, serverToken: '$FAF_TEST_TOKEN_1001' }
-  - { uid: 1002, name: Seat Two, serverToken: '$FAF_TEST_TOKEN_1002', serverDelivery: args }
+  - { uid: 1001, name: Seat One, serverToken: '$SCFA_TEST_TOKEN_1001' }
+  - { uid: 1002, name: Seat Two, serverToken: '$SCFA_TEST_TOKEN_1002', serverDelivery: args }
 
 steps:
   - start: all

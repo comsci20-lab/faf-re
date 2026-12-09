@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <math.h>
@@ -22,7 +24,7 @@
  * optimizer then keeps call results on the x87 stack and rounds follow-on
  * arithmetic to 24 bits, which broke log/log10 parity in the same test.
  */
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wignored-pragma-intrinsic"
 #pragma function(sqrt)

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/lights/LightEffectPatch.h"
 
 #include <algorithm>
@@ -310,7 +312,7 @@ float3 DynFieldTerrain(float3 worldPos, float3 normal)
     // back out of the water.
     constexpr const char* kWaterLightCode = R"HLSL(
 // ---- FAF dynamic lights on the water (LightEffectPatch): the light field at the water surface ----
-float3 FafWaterLights(float3 worldPos, float3 N, float3 V, float depth)
+float3 ScfaWaterLights(float3 worldPos, float3 N, float3 V, float depth)
 {
     float3 total = float3(0, 0, 0);
     if (dynFieldParams2.x > 0.5)
@@ -1090,7 +1092,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
           const size_t end = last + tail.size();
           const std::string var = s.substr(first, last - first);
           const std::string replacement = under
-            ? "FafSunUnder(" + s.substr(at, end - at) + " * DynFieldSunTerrain(" + var + ".mTexWT.xzy), " + var +
+            ? "ScfaSunUnder(" + s.substr(at, end - at) + " * DynFieldSunTerrain(" + var + ".mTexWT.xzy), " + var +
               ".mTexWT.xzy)"
             : "(" + s.substr(at, end - at) + " * DynFieldSunTerrain(" + var + ".mTexWT.xzy))";
           s.replace(at, end - at, replacement);
@@ -1114,7 +1116,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
           const size_t end = last + filterTail.size();
           const std::string var = s.substr(first, last - first);
           const std::string replacement = under
-            ? "FafSunUnder(" + s.substr(at, end - at) + " * DynFieldSunTerrain(" + var + ".mTexWT.xzy), " + var +
+            ? "ScfaSunUnder(" + s.substr(at, end - at) + " * DynFieldSunTerrain(" + var + ".mTexWT.xzy), " + var +
               ".mTexWT.xzy)"
             : "(" + s.substr(at, end - at) + " * DynFieldSunTerrain(" + var + ".mTexWT.xzy))";
           s.replace(at, end - at, replacement);
@@ -1129,7 +1131,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       if (CountOccurrences(s, line) == 1) {
         s.insert(
           s.find(line) + line.size(),
-          under ? "    shadow = FafSunUnder(shadow * DynFieldSunTerrain(worldTerrain.xzy), worldTerrain.xzy);\n"
+          under ? "    shadow = ScfaSunUnder(shadow * DynFieldSunTerrain(worldTerrain.xzy), worldTerrain.xzy);\n"
                 : "    shadow *= DynFieldSunTerrain(worldTerrain.xzy);\n"
         );
         ++patched;
@@ -1142,7 +1144,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
         s.insert(
           s.find(litAnchor),
           "// ---- FAF sun under water (LightEffectPatch) ----\n"
-          "float FafSunUnder(float sun, float3 p)\n"
+          "float ScfaSunUnder(float sun, float3 p)\n"
           "{\n"
           "    float depth = max(DynFieldWaterLevel(p, WaterElevation) - p.y, 0.0);\n"
           "    float transmit = exp(-depth * 0.12 / max(SunDirection.y, 0.25));\n"
@@ -1477,7 +1479,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
       "water = lerp(water, waveCrestColor, (1 - waterTexture.a) * (1 - waterTexture.b) * waveCrest);";
     if (
       CountOccurrences(source, kShader) != 1 || CountOccurrences(source, kCrest) != 1 ||
-      source.find("FafWaterLights") != npos
+      source.find("ScfaWaterLights") != npos
     ) {
       result.error = "HighFidelityPS or its wave crest line not found exactly once";
       return result;
@@ -1490,7 +1492,7 @@ float4 TerrainLightsPS( VS_OUTPUT inV ) : COLOR
     string text = source;
     const size_t crest = text.find(kCrest);
     text.insert(
-      crest + kCrest.size(), "\n    water += FafWaterLights(ViewPosition - inV.mViewVec, N, viewVector, waterDepth);"
+      crest + kCrest.size(), "\n    water += ScfaWaterLights(ViewPosition - inV.mViewVec, N, viewVector, waterDepth);"
     );
     // the terrain's shadow on the water: the sun reflection is cut where the shore blocks the sun
     constexpr string_view kSunLine = "sunReflection *= waterTexture.r;";

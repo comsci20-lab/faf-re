@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -36,7 +39,6 @@ namespace moho
     LAYER_Air = 16,
 
     LAYER_Orbit = 32,
-
   };
 
   enum EEntityAttribute : std::int32_t
@@ -68,10 +70,9 @@ namespace moho
     ENTATTR_RadarStealth = 11,
 
     ENTATTR_SonarStealth = 12,
-
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EEntityAttribute) == 0x04, "EEntityAttribute size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(EEntityAttribute) == 0x04, "EEntityAttribute size must be 0x04");
 
   /**
    * The eight intel lanes an entity publishes to the recon grid. Each word is a
@@ -80,17 +81,22 @@ namespace moho
    */
   struct SSTIIntelAttributes
   {
-    std::uint32_t vision;
-    std::uint32_t waterVision;
+    SCFA_PACKED_PLACE(std::uint32_t vision);
+    SCFA_PACKED_PLACE(std::uint32_t waterVision);
+    SCFA_PACKED_PLACE(std::uint32_t omni);
+    SCFA_PACKED_PLACE(std::uint32_t radarStealth);
+    SCFA_PACKED_PLACE(std::uint32_t cloak);
+    SCFA_RETAIL_PLACE(std::uint32_t vision);
+    SCFA_RETAIL_PLACE(std::uint32_t waterVision);
     std::uint32_t radar;
     std::uint32_t sonar;
-    std::uint32_t omni;
-    std::uint32_t radarStealth;
+    SCFA_RETAIL_PLACE(std::uint32_t omni);
+    SCFA_RETAIL_PLACE(std::uint32_t radarStealth);
     std::uint32_t sonarStealth;
-    std::uint32_t cloak;
+    SCFA_RETAIL_PLACE(std::uint32_t cloak);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SSTIIntelAttributes) == 0x20, "SSTIIntelAttributes size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIIntelAttributes) == 0x20, "SSTIIntelAttributes size must be 0x20");
 
   /**
    * Reflected payload wrapper for the engine's entity-intel attribute lanes.

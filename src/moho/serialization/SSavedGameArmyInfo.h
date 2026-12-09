@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -36,11 +38,11 @@ namespace moho
     fa::string mPlayerName; // +0x00
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSavedGameArmyInfo, mPlayerName) == 0x00,
     "SSavedGameArmyInfo::mPlayerName offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SSavedGameArmyInfo) == 0x1C, "SSavedGameArmyInfo size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(SSavedGameArmyInfo) == 0x1C, "SSavedGameArmyInfo size must be 0x1C");
 
   /**
    * VFTABLE: 0x00E8C7D0 (FA)
@@ -59,6 +61,6 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SSavedGameArmyInfoTypeInfo) == 0x64, "SSavedGameArmyInfoTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SSavedGameArmyInfoTypeInfo) == 0x64, "SSavedGameArmyInfoTypeInfo size must be 0x64");
 
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -12,7 +14,7 @@ namespace moho
     DXTFormat_DXT4 = 4,
     DXTFormat_DXT5 = 5,
   };
-  FAF_LAYOUT_ASSERT(sizeof(DXTFormat) == 0x4, "DXTFormat size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(DXTFormat) == 0x4, "DXTFormat size must be 0x4");
 
   /**
    * Address: 0x004047D0 (FUN_004047D0, Moho::DXT_EncodeAlphaBlock)

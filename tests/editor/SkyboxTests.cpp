@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's sky files (src/editor/doc/EdSkybox.cpp): FAForeverMapEditor's `.scmskybox`, read and written.
 
 #include "editor/doc/EdSkybox.h"
@@ -6,7 +8,7 @@
 
 namespace
 {
-  using faf::editor::SkyboxState;
+  using scfa::editor::SkyboxState;
 
   // As FAFME's ExportProceduralSkybox writes it (JsonUtility, pretty): one planet, two cirrus layers.
   const char* const kFafme = R"({
@@ -105,7 +107,7 @@ namespace
   )
   {
     SkyboxState sky;
-    auto read = faf::editor::SkyboxFromScmskybox(kFafme, sky);
+    auto read = scfa::editor::SkyboxFromScmskybox(kFafme, sky);
     ASSERT_TRUE(read) << read.error();
     // The sky's own Position and Scale, not the planet's.
     EXPECT_FLOAT_EQ(sky.position[0], 512.0f);
@@ -132,19 +134,19 @@ namespace
   )
   {
     SkyboxState sky;
-    auto read = faf::editor::SkyboxFromScmskybox(kFafme, sky);
+    auto read = scfa::editor::SkyboxFromScmskybox(kFafme, sky);
     ASSERT_TRUE(read) << read.error();
     sky.planets.push_back({});
     SkyboxState again;
-    read = faf::editor::SkyboxFromScmskybox(faf::editor::SkyboxToScmskybox(sky), again);
+    read = scfa::editor::SkyboxFromScmskybox(scfa::editor::SkyboxToScmskybox(sky), again);
     ASSERT_TRUE(read) << read.error();
     EXPECT_TRUE(again == sky);
     // No planets is a sky too.
     sky.planets.clear();
-    read = faf::editor::SkyboxFromScmskybox(faf::editor::SkyboxToScmskybox(sky), again);
+    read = scfa::editor::SkyboxFromScmskybox(scfa::editor::SkyboxToScmskybox(sky), again);
     ASSERT_TRUE(read) << read.error();
     EXPECT_TRUE(again == sky);
-    EXPECT_FALSE(faf::editor::SkyboxFromScmskybox("{ \"LightingMultiplier\": 1 }", again));
+    EXPECT_FALSE(scfa::editor::SkyboxFromScmskybox("{ \"LightingMultiplier\": 1 }", again));
   }
 
   TEST(
@@ -152,19 +154,19 @@ namespace
     RescaledToAnotherMapsSize
   )
   {
-    faf::editor::SkyboxState sky;
+    scfa::editor::SkyboxState sky;
     sky.position[0] = 256.0f;
     sky.position[2] = 256.0f;
     sky.scale = 2000.0f;
     sky.zenithHeight = 170.0f;
-    faf::editor::SkyboxPlanet planet;
+    scfa::editor::SkyboxPlanet planet;
     planet.position[0] = 356.0f;
     planet.position[1] = 50.0f;
     planet.position[2] = 256.0f;
     planet.scale[0] = 10.0f;
     planet.scale[1] = 10.0f;
     sky.planets.push_back(planet);
-    EXPECT_FLOAT_EQ(faf::editor::RescaleSkybox(sky, 1024.0f, 512.0f), 2.0f);
+    EXPECT_FLOAT_EQ(scfa::editor::RescaleSkybox(sky, 1024.0f, 512.0f), 2.0f);
     EXPECT_FLOAT_EQ(sky.position[0], 512.0f);
     EXPECT_FLOAT_EQ(sky.position[2], 256.0f);
     EXPECT_FLOAT_EQ(sky.scale, 4000.0f);

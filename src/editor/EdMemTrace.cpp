@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/EdMemTrace.h"
 
 #ifndef NOMINMAX
@@ -19,7 +21,7 @@
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/Logging.h"
 
-namespace faf::editor::memtrace
+namespace scfa::editor::memtrace
 {
   namespace
   {
@@ -297,4 +299,4 @@ namespace faf::editor::memtrace
     }
     --tInside;
   }
-} // namespace faf::editor::memtrace
+} // namespace scfa::editor::memtrace

@@ -1,0 +1,54 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='416' viewBox='0 0 760 416' role='img' aria-label='Delay after a click against time frozen: typical (40 ms, 0.5 % loss)'>
+<rect width='760' height='416' rx='8' fill='#fcfcfb'/>
+<text x='16' y='26' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='15' font-weight='600' fill='#0b0b0b'>Delay after a click against time frozen: typical (40 ms, 0.5 % loss)</text>
+<text x='16' y='45' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='12' fill='#52514e'>solid: bench; dashed and hollow: the model; lockstep along its order delay, client-server at its defaults</text>
+<line x1='64' x2='736' y1='364.0' y2='364.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='368.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0</text>
+<line x1='64' x2='736' y1='283.3' y2='283.3' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='287.3' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>200</text>
+<line x1='64' x2='736' y1='202.7' y2='202.7' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='206.7' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>400</text>
+<line x1='64' x2='736' y1='122.0' y2='122.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='126.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>600</text>
+<text x='14' y='243.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle' transform='rotate(-90 14 243.0)'>time frozen (ms a minute)</text>
+<text x='400.0' y='406' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>delay after a click, median (ms): order delay + 50 for lockstep</text>
+<line x1='64' x2='736' y1='364' y2='364' stroke='#b9b8b2' stroke-width='1'/>
+<text x='64.0' y='380' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>0</text>
+<text x='192.0' y='380' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>200</text>
+<text x='320.0' y='380' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>400</text>
+<text x='448.0' y='380' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>600</text>
+<text x='576.0' y='380' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>800</text>
+<text x='704.0' y='380' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>1,000</text>
+<line x1='64' x2='736' y1='339.8' y2='339.8' stroke='#52514e' stroke-width='1.5' stroke-dasharray='6 4'/>
+<text x='732' y='334.8' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0.1 % of play</text>
+<path d='M128.0,122.0 L144.0,122.0 L160.0,122.0 L176.0,173.0 L192.0,240.3 L208.0,307.5 L224.0,360.1 L240.0,364.0 L256.0,364.0 L272.0,364.0 L288.0,364.0 L304.0,364.0 L320.0,364.0 L336.0,364.0 L352.0,364.0 L368.0,364.0 L384.0,364.0 L400.0,364.0 L416.0,364.0 L432.0,364.0 L448.0,364.0 L464.0,364.0 L480.0,364.0 L496.0,364.0 L512.0,364.0 L528.0,364.0 L544.0,364.0 L560.0,364.0 L576.0,364.0 L592.0,364.0 L608.0,364.0 L624.0,364.0 L640.0,364.0 L656.0,364.0 L672.0,364.0 L688.0,364.0 L704.0,364.0 L720.0,364.0 L736.0,364.0' fill='none' stroke='#1baf7a' stroke-width='2' stroke-linejoin='round'><title>FAF retail</title></path>
+<path d='M128.0,122.0 L144.0,122.0 L160.0,122.0 L176.0,185.2 L192.0,247.1 L208.0,309.0 L224.0,360.2 L240.0,363.1 L256.0,363.2 L272.0,363.3 L288.0,363.4 L304.0,363.5 L320.0,363.6 L336.0,363.7 L352.0,363.8 L368.0,363.9 L384.0,364.0 L400.0,364.0 L416.0,364.0 L432.0,364.0 L448.0,364.0 L464.0,364.0 L480.0,364.0 L496.0,364.0 L512.0,364.0 L528.0,364.0 L544.0,364.0 L560.0,364.0 L576.0,364.0 L592.0,364.0 L608.0,364.0 L624.0,364.0 L640.0,364.0 L656.0,364.0 L672.0,364.0 L688.0,364.0 L704.0,364.0 L720.0,364.0 L736.0,364.0' fill='none' stroke='#1baf7a' stroke-width='2' stroke-linejoin='round' stroke-dasharray='5 3'><title>FAF retail (model)</title></path>
+<path d='M128.0,164.1 L144.0,260.9 L160.0,301.2 L176.0,341.5 L192.0,364.0 L208.0,364.0 L224.0,364.0 L240.0,364.0 L256.0,364.0 L272.0,364.0 L288.0,364.0 L304.0,364.0 L320.0,364.0 L336.0,364.0 L352.0,364.0 L368.0,364.0 L384.0,364.0 L400.0,364.0 L416.0,364.0 L432.0,364.0 L448.0,364.0 L464.0,364.0 L480.0,364.0 L496.0,364.0 L512.0,364.0 L528.0,364.0 L544.0,364.0 L560.0,364.0 L576.0,364.0 L592.0,364.0 L608.0,364.0 L624.0,364.0 L640.0,364.0 L656.0,364.0 L672.0,364.0 L688.0,364.0 L704.0,364.0 L720.0,364.0 L736.0,364.0' fill='none' stroke='#6250d6' stroke-width='2' stroke-linejoin='round'><title>Our engine + FAF&#39;s ICE adapter</title></path>
+<path d='M128.0,122.0 L144.0,199.4 L160.0,262.1 L176.0,326.1 L192.0,362.2 L208.0,362.5 L224.0,362.7 L240.0,362.9 L256.0,363.1 L272.0,363.3 L288.0,363.5 L304.0,363.7 L320.0,363.9 L336.0,364.0 L352.0,364.0 L368.0,364.0 L384.0,364.0 L400.0,364.0 L416.0,364.0 L432.0,364.0 L448.0,364.0 L464.0,364.0 L480.0,364.0 L496.0,364.0 L512.0,364.0 L528.0,364.0 L544.0,364.0 L560.0,364.0 L576.0,364.0 L592.0,364.0 L608.0,364.0 L624.0,364.0 L640.0,364.0 L656.0,364.0 L672.0,364.0 L688.0,364.0 L704.0,364.0 L720.0,364.0 L736.0,364.0' fill='none' stroke='#6250d6' stroke-width='2' stroke-linejoin='round' stroke-dasharray='5 3'><title>Our engine + FAF&#39;s ICE adapter (model)</title></path>
+<path d='M128.0,307.0 L144.0,359.7 L160.0,364.0 L176.0,364.0 L192.0,364.0 L208.0,364.0 L224.0,364.0 L240.0,364.0 L256.0,364.0 L272.0,364.0 L288.0,364.0 L304.0,364.0 L320.0,364.0 L336.0,364.0 L352.0,364.0 L368.0,364.0 L384.0,364.0 L400.0,364.0 L416.0,364.0 L432.0,364.0 L448.0,364.0 L464.0,364.0 L480.0,364.0 L496.0,364.0 L512.0,364.0 L528.0,364.0 L544.0,364.0 L560.0,364.0 L576.0,364.0 L592.0,364.0 L608.0,364.0 L624.0,364.0 L640.0,364.0 L656.0,364.0 L672.0,364.0 L688.0,364.0 L704.0,364.0 L720.0,364.0 L736.0,364.0' fill='none' stroke='#eb6834' stroke-width='2' stroke-linejoin='round'><title>Native ICE</title></path>
+<path d='M128.0,289.0 L144.0,360.8 L160.0,363.6 L176.0,363.9 L192.0,364.0 L208.0,364.0 L224.0,364.0 L240.0,364.0 L256.0,364.0 L272.0,364.0 L288.0,364.0 L304.0,364.0 L320.0,364.0 L336.0,364.0 L352.0,364.0 L368.0,364.0 L384.0,364.0 L400.0,364.0 L416.0,364.0 L432.0,364.0 L448.0,364.0 L464.0,364.0 L480.0,364.0 L496.0,364.0 L512.0,364.0 L528.0,364.0 L544.0,364.0 L560.0,364.0 L576.0,364.0 L592.0,364.0 L608.0,364.0 L624.0,364.0 L640.0,364.0 L656.0,364.0 L672.0,364.0 L688.0,364.0 L704.0,364.0 L720.0,364.0 L736.0,364.0' fill='none' stroke='#eb6834' stroke-width='2' stroke-linejoin='round' stroke-dasharray='5 3'><title>Native ICE (model)</title></path>
+<circle cx='212.7' cy='364.0' r='5' fill='#2a78d6' stroke='#2a78d6' stroke-width='2'><title>Client-server: 232, 0</title></circle>
+<circle cx='219.4' cy='364.0' r='5' fill='#fcfcfb' stroke='#2a78d6' stroke-width='2'><title>Client-server (model): 243, 0</title></circle>
+<circle cx='236.6' cy='364.0' r='5' fill='#9cc3ee' stroke='#9cc3ee' stroke-width='2'><title>Client-server, late game: 270, 0</title></circle>
+<circle cx='247.2' cy='363.8' r='5' fill='#fcfcfb' stroke='#9cc3ee' stroke-width='2'><title>Client-server, late game (model): 286, 1</title></circle>
+<line x1='64' x2='80' y1='66' y2='66' stroke='#1baf7a' stroke-width='3'/>
+<text x='85' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>FAF retail</text>
+<line x1='169.0' x2='185.0' y1='66' y2='66' stroke='#1baf7a' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='190.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>FAF retail (model)</text>
+<line x1='326.8' x2='342.8' y1='66' y2='66' stroke='#6250d6' stroke-width='3'/>
+<text x='347.8' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Our engine + FAF&#39;s ICE adapter</text>
+<line x1='64' x2='80' y1='84' y2='84' stroke='#6250d6' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='85' y='88' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Our engine + FAF&#39;s ICE adapter (model)</text>
+<line x1='353.79999999999995' x2='369.79999999999995' y1='84' y2='84' stroke='#eb6834' stroke-width='3'/>
+<text x='374.79999999999995' y='88' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Native ICE</text>
+<line x1='458.79999999999995' x2='474.79999999999995' y1='84' y2='84' stroke='#eb6834' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='479.79999999999995' y='88' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Native ICE (model)</text>
+<line x1='616.5999999999999' x2='632.5999999999999' y1='84' y2='84' stroke='#2a78d6' stroke-width='3'/>
+<text x='637.5999999999999' y='88' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server</text>
+<line x1='64' x2='80' y1='102' y2='102' stroke='#2a78d6' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='85' y='106' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server (model)</text>
+<line x1='241.6' x2='257.6' y1='102' y2='102' stroke='#9cc3ee' stroke-width='3'/>
+<text x='262.6' y='106' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server, late game</text>
+<line x1='439.0' x2='455.0' y1='102' y2='102' stroke='#9cc3ee' stroke-width='3' stroke-dasharray='5 3'/>
+<text x='460.0' y='106' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server, late game (model)</text>
+</svg>

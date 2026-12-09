@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -13,7 +15,7 @@
 // interns each name on first use and sends the new entry on the reliable stream before anything
 // that names it; the client adds entries strictly in id order. Ids are per session.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   class CNameTableWriter
   {
@@ -57,4 +59,4 @@ namespace faf::remote::wire
   private:
     std::vector<std::string> mNames;
   };
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

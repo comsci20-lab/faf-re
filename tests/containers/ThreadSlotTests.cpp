@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg::core::TssPtr (a value per thread, deleted when the thread ends; the log context's per-thread state) and
 // moho::THREAD_InvokeAsync (a callback queued to another thread, run in its next alertable wait).
 

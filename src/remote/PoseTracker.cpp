@@ -1,24 +1,34 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/PoseTracker.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
+#include <cmath>
 #include <cstdlib>
+#include <typeinfo>
 #include <utility>
 #include <cstring>
 #include <mutex>
 
 #include "moho/animation/CAniActor.h"
 #include "moho/animation/CAniPose.h"
+#include "moho/animation/CAniSkel.h"
+#include "moho/animation/CAnimationManipulator.h"
+#include "moho/resource/RScaResource.h"
+#include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/animation/PoseJobs.h"
 #include "moho/entity/Entity.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/unit/core/Unit.h"
+#include "remote/wire/SessionTables.h"
 
 // Engine addition, server mode: see PoseTracker.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -190,6 +200,32 @@ namespace faf::remote
     }
   }
 
+  void CPoseTracker::ReadWhole(
+    SUnit& unit,
+    const moho::CAniPose& pose
+  )
+  {
+    SHookState& state = *unit.hook;
+    const std::size_t bones = pose.mBones.size();
+    const void* const skeleton = pose.mSkeleton.get();
+    unit.skeleton = skeleton;
+    unit.reset = true;
+    unit.sent.clear();
+    unit.sent.reserve(bones);
+    state.raw.clear();
+    state.raw.reserve(bones);
+    for (const moho::CAniPoseBone& bone : pose.mBones) {
+      unit.sent.push_back(ReadBone(bone));
+      state.raw.push_back(RawBone(bone));
+    }
+    state.dirty.assign((bones + 63u) / 64u, 0u);
+    state.mirror = unit.sent;
+    state.pending.resize(bones);
+    state.skeleton = skeleton;
+    state.queued = false;
+    unit.covered.clear(); // plan WP8.5: `ReadUnitTracks` sizes it for a unit it reads
+  }
+
   void CPoseTracker::ReadUnit(
     SUnit& unit
   )
@@ -217,22 +253,7 @@ namespace faf::remote
     const std::size_t bones = pose->mBones.size();
     const void* const skeleton = pose->mSkeleton.get();
     if (skeleton != unit.skeleton || bones != unit.sent.size()) {
-      // New, or another skeleton: every bone, whole.
-      unit.skeleton = skeleton;
-      unit.reset = true;
-      unit.sent.clear();
-      unit.sent.reserve(bones);
-      state.raw.clear();
-      state.raw.reserve(bones);
-      for (const moho::CAniPoseBone& bone : pose->mBones) {
-        unit.sent.push_back(ReadBone(bone));
-        state.raw.push_back(RawBone(bone));
-      }
-      state.dirty.assign((bones + 63u) / 64u, 0u);
-      state.mirror = unit.sent;
-      state.pending.resize(bones);
-      state.skeleton = skeleton;
-      state.queued = false;
+      ReadWhole(unit, *pose); // new, or another skeleton: every bone, whole
       return;
     }
     std::size_t index = 0;
@@ -255,6 +276,440 @@ namespace faf::remote
     }
   }
 
+  namespace
+  {
+    /**
+     * Plan WP8.5: whether a bone the clients play is close enough to the server's: within 16 position steps (about
+     * 0.008 units) and 64 steps of each quaternion component (about 0.45 degrees), under a sixth of the 0.05 units /
+     * 2 degrees WP8.4 counts as visibly off. The clients' clock may then run a little apart from the server's for
+     * beats without a correction.
+     */
+    [[nodiscard]] bool PlaybackClose(
+      const wire::SPoseBone& played,
+      const wire::SPoseBone& now
+    ) noexcept
+    {
+      for (std::size_t i = 0; i < 3; ++i) {
+        if (std::llabs(static_cast<std::int64_t>(now.position[i]) - played.position[i]) > 16) {
+          return false;
+        }
+      }
+      for (std::size_t i = 0; i < 4; ++i) {
+        if (std::llabs(static_cast<std::int64_t>(now.rotation[i]) - played.rotation[i]) > 64) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /**
+     * Plan WP8.5: the step a new track starts with, the one `CAnimationManipulator`'s next update would take at the
+     * unit's speed now (its `AdvancedAnimationTime`, CAnimationManipulator.cpp, 0x0063FE34..0x0063FFC5): rate x 0.1,
+     * scaled by the goal unit's speed over its blueprint's MaxSpeed (times ten, at least 0.25 while turning), negative
+     * for a directional clip moving backwards; no step with motion scaling ignored (that update doesn't advance).
+     * A motion-scaled clip starting while its unit is still below its top speed also gets the ramp the unit's
+     * blueprint acceleration gives, up to the top speed's step. Only a first guess: the bones correct it.
+     */
+    [[nodiscard]] float EstimateStep(
+      const moho::CAnimationManipulator& animation,
+      float& ramp
+    )
+    {
+      ramp = 0.0f;
+      if (animation.mIgnoreMotionScaling) {
+        return 0.0f;
+      }
+      moho::Unit* const unit = animation.mGoal.GetObjectPtr();
+      float rate = animation.mRate;
+      if (unit == nullptr) {
+        return rate * 0.1f;
+      }
+      const Wm3::Vec3f velocity = unit->GetVelocity();
+      if (animation.mDirectionalAnim) {
+        const Wm3::Quatf& q = unit->GetTransform().orient_;
+        const float forwardX = 2.0f * (q.x * q.z + q.w * q.y);
+        const float forwardY = 2.0f * (q.y * q.z - q.w * q.x);
+        const float forwardZ = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
+        if (0.0f > (((velocity.y * forwardY) + (velocity.z * forwardZ)) + (velocity.x * forwardX))) {
+          rate = -rate;
+        }
+      }
+      const float maxSpeed = unit->GetBlueprint()->Physics.MaxSpeed;
+      if (!(maxSpeed > 0.0f)) {
+        return rate * 0.1f;
+      }
+      const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
+      float motionScale = speed / maxSpeed * 10.0f;
+      const bool turning = !(unit->mVarDat.mCurTransform.orient_ == unit->mVarDat.mLastTransform.orient_);
+      if (turning && !(motionScale > 0.25f)) {
+        motionScale = 0.25f;
+      }
+      const float step = (motionScale * rate) * 0.1f;
+      // Speeding up at the blueprint's acceleration: the motion scale grows by MaxAcceleration x 0.1 / MaxSpeed a
+      // tick, until the top speed's step (rate x 0.1).
+      const float acceleration = unit->GetBlueprint()->Physics.MaxAcceleration;
+      const float top = rate * 0.1f;
+      if (animation.mLooping && acceleration > 0.0f && std::fabs(step) < std::fabs(top) * 0.95f) {
+        const float grow = top * (acceleration * 0.1f / maxSpeed);
+        const float most = (top - step) / static_cast<float>(kTrackRampBeats);
+        ramp = std::fabs(grow) < std::fabs(most) ? grow : most;
+      }
+      return step;
+    }
+
+    [[nodiscard]] const moho::IAniManipulator* NodeManipulator(
+      const moho::TDatListItem<moho::IAniManipulator, void>* const node
+    )
+    {
+      // As CAniActor.cpp's `ListNodeToManipulator`: the list links each manipulator by its `mActorOrderLink`.
+      return moho::TDatListItem<moho::IAniManipulator, void>::owner_from_member_node<
+        moho::IAniManipulator,
+        &moho::IAniManipulator::mActorOrderLink>(const_cast<moho::TDatListItem<moho::IAniManipulator, void>*>(node));
+    }
+
+    /** An animation manipulator the clients can play: enabled, a clip with frames, every bone of the pose on. */
+    struct SLiveTrack
+    {
+      const moho::CAnimationManipulator* manipulator = nullptr;
+      float duration = 0.0f;
+    };
+
+    void LiveTracks(
+      const moho::CAniActor& actor,
+      const std::size_t bones,
+      std::vector<SLiveTrack>& out,
+      std::array<std::uint32_t, 3>& skipped // enabled animation manipulators left out: no frames, done, masked
+    )
+    {
+      out.clear();
+      skipped = {};
+      auto* const head =
+        static_cast<const moho::TDatListItem<moho::IAniManipulator, void>*>(&actor.mManipulatorsByPrecedence);
+      for (auto* node = actor.mManipulatorsByPrecedence.mNext; node != head; node = node->mNext) {
+        const moho::IAniManipulator* const manipulator = NodeManipulator(node);
+        if (
+          manipulator == nullptr || !manipulator->mEnabled ||
+          typeid(*manipulator) != typeid(moho::CAnimationManipulator)
+        ) {
+          continue;
+        }
+        const auto* const animation = static_cast<const moho::CAnimationManipulator*>(manipulator);
+        const moho::RScaResource* const resource = animation->mAnimationRef.get();
+        if (resource == nullptr || resource->mStart == nullptr) {
+          continue;
+        }
+        const float duration = AnimationDuration(resource);
+        // `ManipulatorUpdate` writes nothing without frames, nor once signalled with `mDisableOnSignal`
+        // (`UpdateTriggeredState`, 0x0063FB10: no rate, or a clip not looping at its end).
+        std::uint32_t frames = 0;
+        std::memcpy(&frames, resource->mStart + 0x08, sizeof(frames));
+        if (frames == 0u) {
+          ++skipped[0];
+          continue;
+        }
+        const float time = animation->mAnimationTime;
+        const bool signalled = animation->mRate == 0.0f ||
+          (!animation->mLooping &&
+           ((animation->mRate < 0.0f && time == 0.0f) || (animation->mRate > 0.0f && time == duration)));
+        if (signalled && animation->mDisableOnSignal) {
+          ++skipped[1];
+          continue;
+        }
+        bool everyBone = animation->mBoneMask.mBitCount >= bones;
+        for (std::uint32_t bone = 0; everyBone && bone < bones; ++bone) {
+          everyBone = animation->mBoneMask.TestBit(bone);
+        }
+        if (!everyBone) {
+          ++skipped[2];
+          continue; // its masked bones: as the lane's values
+        }
+        if (out.size() == wire::SUnitPose::kMaxTracks) {
+          break;
+        }
+        out.push_back({animation, duration});
+      }
+    }
+  } // namespace
+
+  bool CPoseTracker::PlaybackStill(
+    const std::span<const STrack> tracks
+  ) noexcept
+  {
+    return std::all_of(tracks.begin(), tracks.end(), [](const STrack& track) {
+      return track.sent.step == 0.0f && track.sent.ramp == 0.0f;
+    });
+  }
+
+  bool CPoseTracker::WantsTracks(
+    const SUnit& unit
+  ) const noexcept
+  {
+    if (mNames == nullptr || unit.unit == nullptr) {
+      return false;
+    }
+    if (!unit.tracks.empty()) {
+      return true;
+    }
+    const moho::CAniActor* const actor = unit.unit->AniActor;
+    if (actor == nullptr) {
+      return false;
+    }
+    auto* const head =
+      static_cast<const moho::TDatListItem<moho::IAniManipulator, void>*>(&actor->mManipulatorsByPrecedence);
+    for (auto* node = actor->mManipulatorsByPrecedence.mNext; node != head; node = node->mNext) {
+      const moho::IAniManipulator* const manipulator = NodeManipulator(node);
+      if (
+        manipulator != nullptr && manipulator->mEnabled && typeid(*manipulator) == typeid(moho::CAnimationManipulator)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void CPoseTracker::ReadUnitTracks(
+    SUnit& unit,
+    const std::uint32_t beat
+  )
+  {
+    // As `ReadUnit` up to the bones: a unit without a pose drops it, a new skeleton goes whole.
+    const bool hadTracks = !unit.tracks.empty();
+    unit.stillBefore = PlaybackStill(unit.tracks);
+    moho::CAniActor* const actor = unit.unit != nullptr ? unit.unit->AniActor : nullptr;
+    unit.actor = actor;
+    const moho::CAniPose* pose = nullptr;
+    if (actor != nullptr) {
+      moho::POSE_WaitFor(actor);
+      pose = actor->mPose.get();
+    }
+    const moho::CAniSkel* const skeleton = pose != nullptr ? pose->mSkeleton.get() : nullptr;
+    if (pose == nullptr || skeleton == nullptr) {
+      unit.reset = !unit.sent.empty() || unit.skeleton != nullptr;
+      unit.sent.clear();
+      unit.skeleton = nullptr;
+      unit.tracks.clear();
+      unit.covered.clear();
+      return;
+    }
+    if (unit.hook == nullptr) {
+      unit.hook = std::make_unique<SHookState>();
+    }
+    if (skeleton != unit.skeleton || pose->mBones.size() != unit.sent.size()) {
+      ReadWhole(unit, *pose);
+      unit.tracks.clear(); // a whole unit takes its tracks and covered bones as they are now
+    }
+    const std::size_t boneCount = unit.sent.size();
+    if (unit.covered.size() != boneCount) {
+      unit.covered.assign(boneCount, 0u);
+    }
+
+    // This beat's tracks: the actor's animation manipulators against the tracks the clients hold.
+    thread_local std::vector<SLiveTrack> live;
+    std::array<std::uint32_t, 3> skipped{};
+    LiveTracks(*actor, boneCount, live, skipped);
+    for (std::size_t i = 0; i < skipped.size(); ++i) {
+      if (skipped[i] != 0u) {
+        mSkippedTracks[i].fetch_add(skipped[i], std::memory_order_relaxed);
+      }
+    }
+    bool same = live.size() == unit.tracks.size();
+    for (std::size_t i = 0; same && i < live.size(); ++i) {
+      const STrack& track = unit.tracks[i];
+      same = track.binding.resource.get() == live[i].manipulator->mAnimationRef.get() &&
+        track.sent.looping == live[i].manipulator->mLooping &&
+        track.sent.overwrite == live[i].manipulator->mOverwriteMode;
+    }
+    bool changed = false;
+    if (!same) {
+      std::vector<STrack> next;
+      next.reserve(live.size());
+      for (const SLiveTrack& entry : live) {
+        const moho::CAnimationManipulator& animation = *entry.manipulator;
+        STrack& track = next.emplace_back();
+        const auto reuse = std::find_if(unit.tracks.begin(), unit.tracks.end(), [&](const STrack& old) {
+          return old.binding.resource.get() == animation.mAnimationRef.get();
+        });
+        track.binding = reuse != unit.tracks.end() ? reuse->binding : BindAnimation(animation.mAnimationRef, *skeleton);
+        track.sent.name = mNames->Name(animation.mAnimationRef->mFilename.c_str());
+        track.sent.looping = animation.mLooping;
+        track.sent.overwrite = animation.mOverwriteMode;
+        track.sent.time = animation.mAnimationTime;
+        // A track that played on in another list keeps its step (the list changed, not its pace); a new one starts
+        // at the step its manipulator takes at the unit's speed now.
+        if (reuse != unit.tracks.end()) {
+          track.sent.step = reuse->sent.step;
+          track.sent.ramp = reuse->sent.ramp;
+        } else {
+          track.sent.step = EstimateStep(animation, track.sent.ramp);
+        }
+        track.originBeat = beat;
+        track.lastActual = animation.mAnimationTime;
+        track.lastStep = track.sent.step;
+        wire::QuantizeTrackTiming(track.sent);
+      }
+      unit.tracks.swap(next);
+      changed = true;
+    }
+    const bool structural = changed;
+
+    // Every bone as the clients' playback gives it, against the actor's pose this beat. A bone their playback gives
+    // within the lane's tolerance (and with the flags they hold) is covered.
+    thread_local std::vector<wire::SPoseBone> actual;
+    actual.clear();
+    actual.reserve(boneCount);
+    for (const moho::CAniPoseBone& bone : pose->mBones) {
+      if (actual.size() == boneCount) {
+        break;
+      }
+      actual.push_back(ReadBone(bone));
+    }
+    thread_local std::vector<SPlayedTrack> played;
+    thread_local std::vector<moho::VTransform> playedBones;
+    thread_local std::vector<std::uint8_t> written;
+    thread_local std::vector<std::uint8_t> cover;
+    thread_local std::vector<wire::SPoseBone> quantised; // each written bone's playback, quantised (the last `play`)
+    const auto play = [&](std::vector<std::uint8_t>& out) {
+      played.clear();
+      for (const STrack& track : unit.tracks) {
+        played.push_back(
+          {&track.binding,
+           track.sent.looping,
+           track.sent.overwrite,
+           TrackTimeAt(
+             track.sent.time,
+             track.sent.step,
+             track.sent.ramp,
+             beat - track.originBeat,
+             track.sent.looping,
+             track.binding.duration
+           )}
+        );
+      }
+      playedBones.resize(boneCount);
+      written.assign(boneCount, 0u);
+      if (!played.empty()) {
+        PlayTracks(*skeleton, pose->mScale, played, playedBones, written);
+      }
+      out.assign(boneCount, 0u);
+      quantised.resize(boneCount);
+      std::size_t count = 0;
+      for (std::size_t i = 0; i < boneCount && i < actual.size(); ++i) {
+        // A covered bone's flags on the clients are visible and interpolated: only such a bone is covered.
+        const wire::SPoseBone& now = actual[i];
+        if (written[i] == 0u || !now.visible || now.skipInterp) {
+          continue;
+        }
+        const moho::VTransform& local = playedBones[i];
+        const float position[3] = {local.pos_.x, local.pos_.y, local.pos_.z};
+        const float rotation[4] = {local.orient_.x, local.orient_.y, local.orient_.z, local.orient_.w};
+        quantised[i] = wire::QuantizeBone(position, rotation, true, false);
+        if (PlaybackClose(quantised[i], now)) {
+          out[i] = 1u;
+          ++count;
+        }
+      }
+      return count;
+    };
+    std::size_t covered = play(cover);
+    // The tracks' timing is sent again only when the bones show it: when a bone their playback writes is off and
+    // playing every track from its manipulator's time this beat (and its step since the last) covers more of them.
+    // A clock the clients keep a little apart from the server's costs nothing while the bones agree.
+    bool missed = false;
+    for (std::size_t i = 0; i < boneCount && !missed; ++i) {
+      missed = written[i] != 0u && cover[i] == 0u;
+    }
+    if (missed && !unit.tracks.empty() && !changed) {
+      std::vector<STrack> kept = unit.tracks;
+      for (std::size_t i = 0; i < live.size(); ++i) {
+        STrack& track = unit.tracks[i];
+        const float actualTime = live[i].manipulator->mAnimationTime;
+        const float duration = live[i].duration;
+        float step = actualTime - track.lastActual;
+        if (track.sent.looping && duration > 0.0f) {
+          if (step > duration * 0.5f) {
+            step -= duration;
+          } else if (step < -duration * 0.5f) {
+            step += duration;
+          }
+        }
+        // While the step keeps changing (the unit speeding up or slowing down), the clients ramp it too; a step that
+        // only wobbles keeps none (a ramp there would carry the clock away).
+        const float ramp = step - track.lastStep;
+        track.sent.time = actualTime;
+        track.sent.step = step;
+        track.sent.ramp = std::fabs(ramp) > 0.02f ? ramp : 0.0f;
+        track.originBeat = beat;
+        wire::QuantizeTrackTiming(track.sent);
+      }
+      thread_local std::vector<std::uint8_t> retimed;
+      const std::size_t retimedCovered = play(retimed);
+      if (retimedCovered > covered) {
+        cover.swap(retimed);
+        covered = retimedCovered;
+        changed = true;
+      } else {
+        unit.tracks.swap(kept);
+        covered = play(cover); // the clients' playback (and its quantised bones) with the timing they keep
+      }
+    }
+    for (std::size_t i = 0; i < live.size() && i < unit.tracks.size(); ++i) {
+      STrack& track = unit.tracks[i];
+      const float actualTime = live[i].manipulator->mAnimationTime;
+      float step = actualTime - track.lastActual;
+      if (track.sent.looping && live[i].duration > 0.0f) {
+        if (step > live[i].duration * 0.5f) {
+          step -= live[i].duration;
+        } else if (step < -live[i].duration * 0.5f) {
+          step += live[i].duration;
+        }
+      }
+      if (!structural) {
+        track.lastStep = step;
+      }
+      track.lastActual = actualTime;
+    }
+    unit.tracksChanged = changed && !unit.reset && (hadTracks || !unit.tracks.empty());
+    unit.tracksTimingOnly = unit.tracksChanged && !structural;
+    mTrackChanges.fetch_add(unit.tracksChanged ? 1u : 0u, std::memory_order_relaxed);
+
+    // Every bone: covered, or sent when it moved from what the clients hold.
+    SHookState& state = *unit.hook;
+    std::size_t index = 0;
+    for (const moho::CAniPoseBone& bone : pose->mBones) {
+      if (index >= boneCount) {
+        break;
+      }
+      state.raw[index] = RawBone(bone);
+      const wire::SPoseBone& now = actual[index];
+      wire::SPoseBone& held = unit.sent[index];
+      const bool coverNow = cover[index] != 0u;
+      const bool wasCovered = unit.covered[index] != 0u;
+      if (coverNow != wasCovered && !unit.reset) {
+        unit.flips.push_back(static_cast<std::uint16_t>(index));
+      }
+      unit.covered[index] = coverNow ? 1u : 0u;
+      if (coverNow) {
+        // What the clients hold of it this beat: their playback, quantised (a bone that stops being covered goes as
+        // the difference from this).
+        held = quantised[index];
+      } else if (Moved(held, now) && !unit.reset) {
+        unit.differences.push_back(Difference(held, now));
+        held = now;
+        unit.changed.push_back(static_cast<std::uint16_t>(index));
+      } else if (unit.reset) {
+        held = now;
+      }
+      state.mirror[index] = held;
+      ++index;
+    }
+    std::fill(state.dirty.begin(), state.dirty.end(), 0u); // read whole: the hook's marks are taken
+    mTrackedUnits.fetch_add(unit.tracks.empty() ? 0u : 1u, std::memory_order_relaxed);
+    mCoveredBones.fetch_add(covered, std::memory_order_relaxed);
+    if (unit.tracks.empty() && covered == 0u) {
+      unit.covered.clear(); // nothing played: back to the plain lane
+    }
+  }
+
   void CPoseTracker::Refresh(
     const std::span<const std::uint32_t> ids,
     const std::span<moho::Entity* const> entities,
@@ -266,6 +721,9 @@ namespace faf::remote
       unit->changed.clear();
       unit->differences.clear();
       unit->reset = false;
+      unit->tracksChanged = false;
+      unit->tracksTimingOnly = false;
+      unit->flips.clear();
     }
     mTouched.clear();
     // Last beat's units merged with this beat's, both by id: a unit seen before keeps what its clients hold. Most
@@ -357,11 +815,21 @@ namespace faf::remote
         mWork.push_back({unit, false});
       }
     }
+    if (mNames != nullptr) {
+      // Plan WP8.5: a unit playing tracks is read every beat, also when no bone moved (its clients' playback did).
+      for (const std::unique_ptr<SUnit>& unit : mUnits) {
+        if ((!unit->tracks.empty() || !unit->covered.empty()) && unit->visited != stamp) {
+          unit->visited = stamp;
+          mWork.push_back({unit.get(), false});
+        }
+      }
+    }
+    mBeat = beat;
 
     std::atomic<std::size_t> changed{0};
     std::mutex lock;
     std::vector<SUnit*> reindex; // units whose index entry must follow their actor (few a beat)
-    const auto read = [this, &changed, &lock, &reindex](const std::size_t from, const std::size_t to) {
+    const auto read = [this, &changed, &lock, &reindex, beat](const std::size_t from, const std::size_t to) {
       std::size_t chunkChanged = 0;
       thread_local std::vector<SUnit*> chunkTouched;
       thread_local std::vector<SUnit*> chunkReindex;
@@ -369,13 +837,18 @@ namespace faf::remote
       chunkReindex.clear();
       for (std::size_t i = from; i < to; ++i) {
         SUnit& unit = *mWork[i].unit;
-        if (mWork[i].marked) {
+        if (mNames != nullptr && (WantsTracks(unit) || !unit.covered.empty())) {
+          if (mWork[i].marked && unit.hook != nullptr) {
+            unit.hook->queued = false;
+          }
+          ReadUnitTracks(unit, beat);
+        } else if (mWork[i].marked) {
           TakeMarks(unit);
         } else {
           ReadUnit(unit);
         }
         chunkChanged += unit.changed.size();
-        if (!unit.changed.empty() || unit.reset) {
+        if (!unit.changed.empty() || unit.reset || unit.tracksChanged || !unit.flips.empty()) {
           chunkTouched.push_back(&unit);
         }
         if (mHooked && unit.hook != nullptr && unit.hook->indexedUnder != (unit.sent.empty() ? nullptr : unit.actor)) {
@@ -409,6 +882,9 @@ namespace faf::remote
     }
     mChangedBones = changed.load(std::memory_order_relaxed);
     mTotalChangedBones += mChangedBones;
+    mTotalTrackedUnits += mTrackedUnits.exchange(0u, std::memory_order_relaxed);
+    mTotalCoveredBones += mCoveredBones.exchange(0u, std::memory_order_relaxed);
+    mTotalTrackChanges += mTrackChanges.exchange(0u, std::memory_order_relaxed);
     mTotalHookedUnits += marks;
     ++mBeats;
   }
@@ -420,6 +896,50 @@ namespace faf::remote
       posed += unit->sent.empty() ? 0u : 1u;
     }
     return posed;
+  }
+
+  bool CPoseTracker::FillPose(
+    const SUnit& unit,
+    const bool whole,
+    wire::SUnitPose& pose
+  ) const
+  {
+    pose.id = unit.id;
+    pose.whole = whole;
+    const auto addTracks = [&]() {
+      pose.hasTracks = true;
+      pose.tracks.reserve(unit.tracks.size());
+      for (const STrack& track : unit.tracks) {
+        wire::SPoseTrack& sent = pose.tracks.emplace_back(track.sent);
+        sent.beatsAgo = mBeat - track.originBeat;
+      }
+    };
+    if (whole) {
+      pose.bones = unit.sent; // empty: the client drops the unit's poses
+      if (!unit.sent.empty() && (!unit.tracks.empty() || !unit.covered.empty())) {
+        addTracks();
+        for (std::size_t i = 0; i < unit.covered.size(); ++i) {
+          if (unit.covered[i] != 0u) {
+            pose.covered.push_back(static_cast<std::uint16_t>(i));
+          }
+        }
+        if (pose.tracks.empty() && pose.covered.empty()) {
+          pose.hasTracks = false;
+        }
+      }
+      return true;
+    }
+    if (unit.changed.empty() && !unit.tracksChanged && unit.flips.empty()) {
+      return false;
+    }
+    pose.indices = unit.changed;
+    pose.bones = unit.differences;
+    if (unit.tracksChanged) {
+      addTracks();
+      pose.timingOnly = unit.tracksTimingOnly;
+    }
+    pose.covered = unit.flips;
+    return true;
   }
 
   bool CPoseTracker::EncodeView(
@@ -450,19 +970,13 @@ namespace faf::remote
         if (unit.sent.empty() && !(unit.reset && heldLastBeat && !fresh)) {
           continue; // no pose: nothing to send, unless a client holding one must drop it
         }
-        wire::SUnitPose& pose = lane.emplace_back();
-        pose.id = id;
-        pose.whole = true;
-        pose.bones = unit.sent; // empty: the client drops the unit's poses
+        (void)FillPose(unit, true, lane.emplace_back());
         continue;
       }
-      if (unit.changed.empty()) {
-        continue;
+      wire::SUnitPose pose;
+      if (FillPose(unit, false, pose)) {
+        lane.push_back(std::move(pose));
       }
-      wire::SUnitPose& pose = lane.emplace_back();
-      pose.id = id;
-      pose.indices = unit.changed;
-      pose.bones = unit.differences;
     }
     return wire::EncodePoseLane(lane, out);
   }
@@ -480,6 +994,21 @@ namespace faf::remote
       return {};
     }
     return (*found)->sent;
+  }
+
+  std::span<const std::uint8_t> CPoseTracker::SentCovered(
+    const std::uint32_t id
+  ) const noexcept
+  {
+    const auto found = std::lower_bound(
+      mUnits.begin(), mUnits.end(), id, [](const std::unique_ptr<SUnit>& unit, const std::uint32_t value) {
+      return unit->id < value;
+    }
+    );
+    if (found == mUnits.end() || (*found)->id != id) {
+      return {};
+    }
+    return (*found)->covered;
   }
 
   bool CPoseTracker::EncodeViewBudgeted(
@@ -503,11 +1032,19 @@ namespace faf::remote
     {
       wire::SUnitPose pose;
       std::size_t bytes = 0;
-      int rank = 2;     // 0: the client must drop the unit's pose; 1: owed past kOwedMaxBeats; 2: the rest
-      float key = 0.0f; // rank 1: -age; rank 2: the camera order
+      // 0: the client must drop the unit's pose; 1: it plays tracks while its client plays none of it; 2: owed past
+      // kOwedMaxBeats; 3: the rest
+      int rank = 3;
+      float key = 0.0f; // rank 2: -age; ranks 1 and 3: the camera order
       std::uint32_t since = 0;
       bool wasOwed = false;
+      bool clientStill = false; // its client's playback of it moves no bone (before this send)
     };
+    // Plan WP8.5: a unit whose client's playback moves none of its bones shows its limbs still until it goes (in a
+    // crowd, a walker that stops and starts again gets new tracks each time, or its tracks a step of 0 while it
+    // pauses), while one its client plays on only drifts a little without its changes: under `srv_PoseStillFirst`
+    // such units go first.
+    const bool stillFirst = PoseStillFirstSwitch();
     thread_local std::vector<SCandidate> candidates;
     thread_local std::vector<SOwedPose> owedNext;
     candidates.clear();
@@ -522,6 +1059,7 @@ namespace faf::remote
       }
       const bool wasOwed = owedAt < owed.size() && owed[owedAt].id == id;
       const std::uint32_t since = wasOwed ? owed[owedAt].since : beat;
+      const bool wasStill = wasOwed && owed[owedAt].still;
       while (unitAt < mUnits.size() && mUnits[unitAt]->id < id) {
         ++unitAt;
       }
@@ -538,6 +1076,8 @@ namespace faf::remote
       candidate.pose.id = id;
       candidate.since = since;
       candidate.wasOwed = wasOwed;
+      // What its client plays now: nothing for a unit new to it; as it last held it for an owed one; else last beat's.
+      candidate.clientStill = (whole && (fresh || !heldLastBeat)) || (wasOwed ? wasStill : unit.stillBefore);
       if (whole) {
         if (unit.sent.empty()) {
           if (!(unit.reset && heldLastBeat && !fresh)) {
@@ -546,21 +1086,17 @@ namespace faf::remote
           candidate.pose.whole = true; // the client drops the unit's poses: always goes
           candidate.rank = 0;
         } else {
-          candidate.pose.whole = true;
-          candidate.pose.bones = unit.sent;
+          (void)FillPose(unit, true, candidate.pose);
         }
-      } else {
-        if (unit.changed.empty()) {
-          continue;
-        }
-        candidate.pose.indices = unit.changed;
-        candidate.pose.bones = unit.differences;
+      } else if (!FillPose(unit, false, candidate.pose)) {
+        continue;
       }
       if (candidate.rank != 0) {
         const std::uint32_t age = beat - since;
-        candidate.rank = wasOwed && age >= kOwedMaxBeats ? 1 : 2;
+        const bool starts = candidate.clientStill && !PlaybackStill(unit.tracks);
+        candidate.rank = starts && stillFirst ? 1 : (wasOwed && age >= kOwedMaxBeats ? 2 : 3);
         candidate.key =
-          candidate.rank == 1 ? -static_cast<float>(age) : (heldIndex < priority.size() ? priority[heldIndex] : 0.0f);
+          candidate.rank == 2 ? -static_cast<float>(age) : (heldIndex < priority.size() ? priority[heldIndex] : 0.0f);
       }
       wire::BitWriter alone;
       if (!wire::EncodePoseLane(std::span<const wire::SUnitPose>(&candidate.pose, 1u), alone)) {
@@ -580,7 +1116,8 @@ namespace faf::remote
         spent += candidate.bytes;
         lane.push_back(std::move(candidate.pose));
       } else {
-        owedNext.push_back(SOwedPose{candidate.pose.id, candidate.since}); // its changes wait; it goes whole later
+        // Its changes wait; it goes whole later.
+        owedNext.push_back(SOwedPose{candidate.pose.id, candidate.since, candidate.clientStill});
       }
     }
     // Owed units with no change this beat stay owed (still held, still a unit with a pose).
@@ -614,4 +1151,4 @@ namespace faf::remote
     });
     return wire::EncodePoseLane(lane, out);
   }
-} // namespace faf::remote
+} // namespace scfa::remote

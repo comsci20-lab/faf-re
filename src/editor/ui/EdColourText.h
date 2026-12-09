@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Colours as the mockup's colour fields write them (#RRGGBB), for colours that may be brighter than white (the map's
@@ -11,7 +13,7 @@
 #include <string>
 #include <string_view>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The brightness a colour's hex leaves out: its brightest component when above 1, else 1. */
   [[nodiscard]] inline float ColourBrightness(
@@ -88,4 +90,4 @@ namespace faf::editor
     }
     return true;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

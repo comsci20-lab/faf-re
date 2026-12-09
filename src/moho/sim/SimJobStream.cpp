@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SimJobStream.h"
 
 #include <atomic>
@@ -29,6 +31,24 @@ namespace moho
     "Sim stream jobs are shown to the workers this many at a time (1 = each one at once); a wait "
     "or a close shows the rest first. Same jobs, same results. Read when the stream opens.",
     &sim_JobStreamPublishBatch
+  );
+
+  bool sim_JobStreamFinishAllSteal = true;
+  TConVar<bool> gTConVar_sim_JobStreamFinishAllSteal(
+    "sim_JobStreamFinishAllSteal",
+    "Finishing all sim stream jobs runs the ones no worker has taken yet on the sim thread first, "
+    "the newest first, and then waits for the workers' (0 = finishes them oldest first, waiting "
+    "while a worker runs one). Same jobs, same results. Read when the stream opens.",
+    &sim_JobStreamFinishAllSteal
+  );
+
+  int sim_WorkerSpinBackoff = 32;
+  TConVar<int> gTConVar_sim_WorkerSpinBackoff(
+    "sim_WorkerSpinBackoff",
+    "An idle sim stream worker waits up to this many pause instructions between two looks at the job counters, "
+    "doubling from one while it finds nothing (1 = look after every pause). Fewer looks leave the counters to the sim "
+    "thread that publishes jobs. Same jobs, same results. Read when the stream opens.",
+    &sim_WorkerSpinBackoff
   );
 
   namespace
@@ -85,6 +105,8 @@ namespace moho
     std::uint32_t written = 0;         // slots filled; `published` trails it by less than `publishBatch`
     std::uint32_t publishBatch = 1;    // sim_JobStreamPublishBatch, read when the stream opens
     bool prefetchSlots = false;        // sim_JobStreamPrefetch, read when the stream opens
+    bool finishAllSteals = false;      // sim_JobStreamFinishAllSteal, read when the stream opens
+    unsigned int spinBackoffMax = 1u;  // sim_WorkerSpinBackoff, read when the stream opens
 
     // Separate lines: the sim thread writes `published`, the workers fight over `next`.
     alignas(kCacheLine) std::atomic<std::uint32_t> published{0}; // jobs the workers may take
@@ -132,15 +154,17 @@ namespace moho
     void WorkerLoop()
     {
       unsigned int idleRounds = 0;
+      unsigned int pauses = 1u; // sim_WorkerSpinBackoff: pauses before the next look, doubling while idle
       for (;;) {
         std::uint32_t index = next.load(std::memory_order_acquire);
         if (index < published.load(std::memory_order_acquire)) {
           idleRounds = 0;
+          pauses = 1u;
           if (workerDelayTicks > 0) {
             SpinFor(workerDelayTicks);
           }
           if (next.compare_exchange_weak(index, index + 1u, std::memory_order_acq_rel)) {
-            FAF_PROFILE_ZONE_NAMED("SimStream Job");
+            SCFA_PROFILE_ZONE_NAMED("SimStream Job");
             (void)RunSlot(index);
           }
           continue;
@@ -148,8 +172,15 @@ namespace moho
         if (closing.load(std::memory_order_acquire)) {
           return;
         }
-        if (++idleRounds < kSpinRounds) {
-          platform::SpinPause();
+        if (idleRounds < kSpinRounds) {
+          // The rounds before sleeping count pauses, as before; only the looks between them thin out.
+          for (unsigned int i = 0; i < pauses; ++i) {
+            platform::SpinPause();
+          }
+          idleRounds += pauses;
+          if (pauses < spinBackoffMax) {
+            pauses *= 2u;
+          }
           continue;
         }
         idleRounds = 0;
@@ -218,6 +249,8 @@ namespace moho
       }
       publishBatch = sim_JobStreamPublishBatch > 1 ? static_cast<std::uint32_t>(sim_JobStreamPublishBatch) : 1u;
       prefetchSlots = sim_JobStreamPrefetch;
+      finishAllSteals = sim_JobStreamFinishAllSteal;
+      spinBackoffMax = sim_WorkerSpinBackoff > 1 ? static_cast<unsigned int>(sim_WorkerSpinBackoff) : 1u;
       closing.store(false, std::memory_order_relaxed);
       published.store(0u, std::memory_order_relaxed);
       next.store(0u, std::memory_order_relaxed);
@@ -248,7 +281,7 @@ namespace moho
         ++stats.mStolen;
         return; // no worker had taken it: ran here, as the serial code would have
       }
-      FAF_PROFILE_ZONE_NAMED("SimStream Wait");
+      SCFA_PROFILE_ZONE_NAMED("SimStream Wait");
       LARGE_INTEGER start{};
       LARGE_INTEGER end{};
       ::QueryPerformanceCounter(&start);
@@ -264,6 +297,23 @@ namespace moho
     {
       PublishWritten();
       const std::uint32_t end = written;
+      // The jobs no worker has claimed yet run here first, the newest first, while the workers claim theirs from the
+      // oldest on (`next`); only then does this thread wait, for the jobs the workers still run. Finishing the oldest
+      // first waited while a worker ran it, and left the jobs behind it to the workers as they came free.
+      if (finishAllSteals) {
+        for (std::uint32_t index = end; index > finishedPrefix && index > next.load(std::memory_order_acquire);
+             --index) {
+          if (RunSlot(index - 1u)) {
+            ++stats.mStolen;
+          }
+        }
+        // Every job from the claim index on has run by now. Moving the index past them spares the workers claiming
+        // each in turn, ahead of the jobs queued next and of Close, whose FinishAsync waits for them to reach the end.
+        std::uint32_t claim = next.load(std::memory_order_acquire);
+        while (claim < end && !next.compare_exchange_weak(claim, end, std::memory_order_acq_rel)) {
+          // A worker claimed one meanwhile; `claim` now holds the index it left.
+        }
+      }
       for (std::uint32_t index = finishedPrefix; index < end; ++index) {
         Finish(index);
       }

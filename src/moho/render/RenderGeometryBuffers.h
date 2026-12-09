@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -21,17 +23,17 @@ namespace moho
     void Reset() noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RenderGeometryBuffers, mVertexFormat) == 0x00,
     "RenderGeometryBuffers::mVertexFormat offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RenderGeometryBuffers, mVertexBuffer) == 0x08,
     "RenderGeometryBuffers::mVertexBuffer offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RenderGeometryBuffers, mIndexBuffer) == 0x10,
     "RenderGeometryBuffers::mIndexBuffer offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(RenderGeometryBuffers) == 0x18, "RenderGeometryBuffers size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(RenderGeometryBuffers) == 0x18, "RenderGeometryBuffers size must be 0x18");
 } // namespace moho

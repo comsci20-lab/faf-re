@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The stats tree (moho/misc/StatItem.h): army and unit statistics, kept in the sim and in its saves. Values,
 // their text forms, the per-tick pulse that publishes a value to the realtime slot, and the tree.
 

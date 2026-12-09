@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -21,7 +23,7 @@ namespace moho
     GIT_StructureHL = 7,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EGenericIconType) == 0x04, "EGenericIconType size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(EGenericIconType) == 0x04, "EGenericIconType size must be 0x04");
 
   /**
    * Owns reflected metadata for the `EGenericIconType` enum.
@@ -71,7 +73,7 @@ namespace moho
     void AddEnums();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EGenericIconTypeTypeInfo) == 0x78, "EGenericIconTypeTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EGenericIconTypeTypeInfo) == 0x78, "EGenericIconTypeTypeInfo size must be 0x78");
 
   /**
    * Address: 0x0085B120 (FUN_0085B120, static-init lane)

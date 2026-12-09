@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SimWorkerPool.h"
 #include "gpg/core/profiling/Profiler.h"
 
@@ -106,15 +108,15 @@ namespace moho
   SFpuControlState SFpuControlState::Capture() noexcept
   {
     SFpuControlState state{};
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     std::uint16_t controlWord = 0;
     __asm { fnstcw controlWord }
     state.mX87ControlWord = controlWord;
 #endif
-#if FAFRE_ARCH_X86 || FAFRE_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64
     state.mMxcsr = platform::ReadMxcsr() & platform::kMxcsrControlMask;
 #endif
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
     state.mFpcr = platform::ReadFpcr();
 #endif
     return state;
@@ -122,16 +124,16 @@ namespace moho
 
   void SFpuControlState::Apply() const noexcept
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     std::uint16_t controlWord = static_cast<std::uint16_t>(mX87ControlWord);
     __asm { fldcw controlWord }
 #endif
-#if FAFRE_ARCH_X86 || FAFRE_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64
     platform::WriteMxcsr(
       (platform::ReadMxcsr() & ~platform::kMxcsrControlMask) | (mMxcsr & platform::kMxcsrControlMask)
     );
 #endif
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
     platform::WriteFpcr(mFpcr);
 #endif
   }
@@ -190,7 +192,7 @@ namespace moho
         const std::size_t begin = chunk * grain;
         const std::size_t end = std::min(count, begin + grain);
         try {
-          FAF_PROFILE_ZONE_NAMED("SimWorker Task");
+          SCFA_PROFILE_ZONE_NAMED("SimWorker Task");
           fn(context, begin, end);
         } catch (...) {
           const std::lock_guard<std::mutex> errorLock(errorMutex);

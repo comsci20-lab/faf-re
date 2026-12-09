@@ -56,7 +56,7 @@ def read(path):
                 record = json.loads(line)
             except json.JSONDecodeError as error:
                 raise SystemExit(f"{path}:{number}: not JSON: {error}")
-            if record.get("format") == "faf-bot-obs":
+            if record.get("format") in ("scfa-bot-obs", "faf-bot-obs"):  # faf-bot-obs: recorded before 2026-12-08
                 header = record
             elif record.get("end"):
                 end = record

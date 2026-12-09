@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <chrono>
@@ -28,7 +30,7 @@ namespace moho
   struct SSyncData;
 } // namespace moho
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   struct SLoopbackOptions
   {
@@ -161,4 +163,4 @@ namespace faf::remote::client
     double mMaxBeatSeconds = 0.0;
     CSyncRebuilder mRebuilder;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

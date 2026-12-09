@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -28,7 +30,7 @@
 // sides each time), so whoever doesn't hold the token can neither join nor sit in the middle.
 // Someone who holds it can't read an earlier session either, as the exchange's secrets are gone.
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   inline constexpr std::uint8_t kHandshakeTag = 0xFB;
   // 2 (plan WP9.1 step 3): a `View` may carry lanes after the pose lane (the effects lane), which a client before it
@@ -148,4 +150,4 @@ namespace faf::remote::net
     PublicKey mPublic{};
     bool mHaveKeys = false;
   };
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

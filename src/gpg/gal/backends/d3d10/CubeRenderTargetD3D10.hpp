@@ -1,5 +1,5 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a skeleton for reverse-engineering; adjust as needed.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -58,10 +58,10 @@ namespace gpg
       CubeRenderTargetContext context_{}; // +0x04
     };
 
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CubeRenderTargetD3D10, context_) == 0x04,
       "CubeRenderTargetD3D10::context_ offset must be 0x04"
     );
-    FAF_LAYOUT_ASSERT(sizeof(CubeRenderTargetD3D10) == 0x10, "CubeRenderTargetD3D10 size must be 0x10");
+    SCFA_LAYOUT_ASSERT(sizeof(CubeRenderTargetD3D10) == 0x10, "CubeRenderTargetD3D10 size must be 0x10");
   } // namespace gal
 } // namespace gpg

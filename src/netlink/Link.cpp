@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "netlink/Link.h"
+#include "platform/EnvNames.h"
 #include "netlink/WebRtc.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/NetChannel.h"
@@ -16,7 +19,7 @@
 #include <shared_mutex>
 #include <sstream>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   namespace
   {
@@ -258,7 +261,7 @@ namespace faf::netlink
       std::thread mThread;
     };
 
-    // Tests only (issue #242): when FAF_NETLINK_TEST_SHAPING names a file, every
+    // Tests only (issue #242): when SCFA_NETLINK_TEST_SHAPING names a file, every
     // link delays, drops or holds back what it sends as the file's one line
     // says: "<latency us> <jitter us> <loss 0-1> <blocked 0|1> [<burst> [<only>]]".
     // Burst: losses come in runs of this many sends, loss stays the long-run share.
@@ -334,7 +337,7 @@ namespace faf::netlink
     private:
       TestShaping()
       {
-        if (const char* path = std::getenv("FAF_NETLINK_TEST_SHAPING"); path != nullptr) {
+        if (const char* path = std::getenv(SCFA_ENV("NETLINK_TEST_SHAPING")); path != nullptr) {
           mPath = path;
         }
       }
@@ -829,6 +832,7 @@ namespace faf::netlink
 
     juice_config_t config{};
     config.concurrency_mode = JUICE_CONCURRENCY_MODE_POLL;
+    config.consent_from_requests = mOptions.consentFromRequests;
     config.stun_server_host = mIn->stunHost.empty() ? nullptr : mIn->stunHost.c_str();
     config.stun_server_port = stunPort;
     config.turn_servers = mIn->turnServers.empty() ? nullptr : mIn->turnServers.data();
@@ -1182,6 +1186,7 @@ namespace faf::netlink
           SetStateLocked(p, LinkState::Connected);
           mNextEcho = now;
           mLastEchoReplyMs = SteadyMs();
+          mLastHeardMs = SteadyMs();
           mNextProbe = now;
         }
       }
@@ -1202,8 +1207,13 @@ namespace faf::netlink
             ++mStats.echoesSent;
           }
         }
-        if (SteadyMs() - mLastEchoReplyMs.load() > kEchoTimeoutMs) {
-          ConnectionLostLocked(p, "no echo answer for 10 s", now);
+        // With aliveFromData, whatever came last from the peer: an echo answer or any other datagram.
+        const std::int64_t heard =
+          mOptions.aliveFromData ? std::max(mLastEchoReplyMs.load(), mLastHeardMs.load()) : mLastEchoReplyMs.load();
+        if (SteadyMs() - heard > kEchoTimeoutMs) {
+          ConnectionLostLocked(
+            p, mOptions.aliveFromData ? "nothing from the peer for 10 s" : "no echo answer for 10 s", now
+          );
         }
       }
 
@@ -1605,6 +1615,8 @@ namespace faf::netlink
     if (size == 0) {
       return;
     }
+    // libjuice hands over only what came from the selected pair's remote address.
+    self->mLastHeardMs = SteadyMs();
     if (data[0] == 'd') {
       self->mDataReceived.fetch_add(1);
       if (self->mCallbacks.onData) {
@@ -1621,6 +1633,9 @@ namespace faf::netlink
         self->mEchoesAnswered.fetch_add(1);
         self->mLastEchoReplyMs = SteadyMs();
       } else {
+        if (self->mOptions.testNoEchoAnswers) {
+          return; // tests only: the echo watchdog's test
+        }
         // Turn around (PeerIceModule:539). Under test shaping the answer is
         // delayed and dropped like every other send, so the offerer's rtt
         // covers both directions.
@@ -1658,4 +1673,4 @@ namespace faf::netlink
       self->mInvalidReceived.fetch_add(1);
     }
   }
-} // namespace faf::netlink
+} // namespace scfa::netlink

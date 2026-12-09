@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CArmyImpl.h"
 #include "gpg/core/profiling/Profiler.h"
 
@@ -618,13 +620,13 @@ namespace
     unsigned int currentOrdinal;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CategoryRuleCursor) == 0x0C, "CategoryRuleCursor size must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CategoryRuleCursor, rules) == 0x00, "CategoryRuleCursor::rules offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CategoryRuleCursor) == 0x0C, "CategoryRuleCursor size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CategoryRuleCursor, rules) == 0x00, "CategoryRuleCursor::rules offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CategoryRuleCursor, categoryOrdinals) == 0x04,
     "CategoryRuleCursor::categoryOrdinals offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CategoryRuleCursor, currentOrdinal) == 0x08,
     "CategoryRuleCursor::currentOrdinal offset must be 0x08"
   );
@@ -1796,7 +1798,7 @@ namespace moho
     }
 
     {
-      FAF_PROFILE_ZONE_NAMED("Army::CleanUpPlatoons");
+      SCFA_PROFILE_ZONE_NAMED("Army::CleanUpPlatoons");
       CleanUpPlatoons();
     }
 
@@ -1806,12 +1808,12 @@ namespace moho
     // 0x006FFDC9 refreshes `mVarDat`, whose economy copy is taken only by the
     // constructor and by `CopyArmyVariableData` at sync time.
     {
-      FAF_PROFILE_ZONE_NAMED("Army::Economy");
+      SCFA_PROFILE_ZONE_NAMED("Army::Economy");
       ProcessArmyEconomy(*EconomyInfo);
     }
 
     if (Simulation != nullptr && Simulation->mCurTick > 10u && Stats != nullptr) {
-      FAF_PROFILE_ZONE_NAMED("Army::StatsUpdate");
+      SCFA_PROFILE_ZONE_NAMED("Army::StatsUpdate");
       Stats->Update();
     }
 
@@ -1819,7 +1821,7 @@ namespace moho
       Simulation != nullptr && static_cast<std::uint32_t>(mConstDat.mArmyIndex) == (Simulation->mCurTick % 30u) &&
       InfluenceMap != nullptr
     ) {
-      FAF_PROFILE_ZONE_NAMED("Army::InfluenceMap");
+      SCFA_PROFILE_ZONE_NAMED("Army::InfluenceMap");
       InfluenceMap->Update();
     }
 
@@ -1829,7 +1831,7 @@ namespace moho
     }
 
     if (AiBrain != nullptr) {
-      FAF_PROFILE_ZONE_NAMED("Army::AiStages");
+      SCFA_PROFILE_ZONE_NAMED("Army::AiStages");
       if (AiBrain->mAiThreadStage != nullptr) {
         AiBrain->mAiThreadStage->UserFrame();
       }

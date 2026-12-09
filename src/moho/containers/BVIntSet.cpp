@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "BVIntSet.h"
 
 #include <algorithm>
@@ -11,7 +13,7 @@
 #include "gpg/core/utils/Global.h"
 #include "moho/sim/SimBlockLane.h"
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
 namespace
 {
   const bool gSimBlockLaneWatchesUIntStorage = []() noexcept {

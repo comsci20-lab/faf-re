@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "String.h"
 
 #include <utility>
@@ -775,22 +777,18 @@ namespace
     }
 
     while (true) {
-      for (const char* scan = text;; scan = ++text) {
+      for (;; ++text) {
         const char patternChar = *pattern;
-        char scanChar = '\0';
         if (patternChar != '*' && patternChar != '?') {
-          scanChar = *scan;
-          if (scanChar != patternChar) {
-            while (scanChar != '\0') {
-              scanChar = *++scan;
-              text = scan;
-              if (scanChar == patternChar) {
-                break;
-              }
-            }
+          // 0x00938400-0x00938416: skip to the next character equal to the pattern's. The text's
+          // end is tested before each step, so when the pattern is used up (a star ended it) the
+          // scan stops on the terminator and the star takes the rest of the text (issue #530).
+          char scanChar = *text;
+          while (scanChar != patternChar) {
             if (scanChar == '\0') {
               return std::to_underlying(WildcardMatchStepResult::PrefixExhausted);
             }
+            scanChar = *++text;
           }
         }
 

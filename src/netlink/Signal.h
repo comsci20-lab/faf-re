@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Signalling of FAF's Java ICE adapter (java-ice-adapter 3.3.14,
@@ -14,7 +16,7 @@
 #include <string_view>
 #include <vector>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   // ice4j's CandidateType, written by Jackson as the enum name.
   enum class CandidateType
@@ -96,4 +98,4 @@ namespace faf::netlink
   // only takes the second, contract §2); stun: likewise. TURN over TCP or TLS
   // (transport=tcp, turns:) is skipped: libjuice relays over UDP only.
   std::vector<IceServer> ParseIceServers(const JsonValue& list);
-} // namespace faf::netlink
+} // namespace scfa::netlink

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (PR #396): RScmResource::GetSkeleton builds the skeleton on first use, and sim
 // workers reach it through effect ticks (CEffectManagerImpl, GetBoneWorldTransform) while the sim
 // thread does too. Several threads asking for one resource's skeleton at once must all get the

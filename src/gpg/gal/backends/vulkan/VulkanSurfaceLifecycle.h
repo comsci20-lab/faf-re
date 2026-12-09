@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: when DeviceVulkan::TestCooperativeLevel lets go of a head's window surface and takes the next, and
 // what it answers the engine, apart from the Vulkan calls that carry it out, so that
 // tests/vulkan/SurfaceLifecycleTests.cpp checks it without a device or a window. A desktop window keeps its surface

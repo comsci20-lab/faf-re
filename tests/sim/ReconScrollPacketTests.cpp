@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Tests scroll snapshots and payload ownership across entity update fill paths.
 #include <bit>
 #include <cstdint>

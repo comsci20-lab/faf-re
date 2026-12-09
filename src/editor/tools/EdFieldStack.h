@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/terrain/EdFieldCore.h"
@@ -6,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The Fields panel's model (FAF Studio's panels_fields.lua): the map's heights as a field, then field-library ops one
@@ -50,4 +52,4 @@ namespace faf::editor
 
   /** The parameters as one line ("radius=4 mode=soft"), for the steps list and the log. */
   [[nodiscard]] std::string ParamsText(const field::Params& params);
-} // namespace faf::editor
+} // namespace scfa::editor

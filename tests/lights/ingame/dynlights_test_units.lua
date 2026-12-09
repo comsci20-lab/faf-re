@@ -1,13 +1,13 @@
 -- In-game test of the lights that belong to entities (docs/DYNAMIC_LIGHTS.md, "In-game tests"): unit emission read from the unit textures, a
 -- Lua light on a bone of the commander, and a headlight on a vehicle. Copy this file as
--- <exe folder>/fafengine/lua/test/dynlights_test.lua (the name the sim hook looks for) instead of dynlights_test.lua to run it.
+-- <exe folder>/scfa/lua/test/dynlights_test.lua (the name the sim hook looks for) instead of dynlights_test.lua to run it.
 --
 --   t = 18 s   units appear in two rows around the commander: Aeon Harbinger, Aeon T3 power, UEF T3 power, Seraphim T3 power, Cybran PD
 --   t = 20 s   a UEF tank with a headlight, the commander with a blue bone light
 --   t = 46 s   everything is destroyed: the quiet frames after it are the control
 --   t = 60 s   done
 
-local Light = import('/fafengine/lua/dynlights/light.lua')
+local Light = import('/scfa/lua/dynlights/light.lua')
 
 -- the commander's blue bone light is a separate test: with it on, its glow covers the area the headlight lights
 local WITH_COMMANDER_LIGHT = false

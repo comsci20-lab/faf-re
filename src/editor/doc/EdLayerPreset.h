@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** One terrain layer as the `.scmap` keeps it: albedo and normal map paths and their sizes. */
   struct LayerSettings
@@ -37,4 +39,4 @@ namespace faf::editor
   std::string LayersToScmst(const std::string& shader, const std::vector<LayerSettings>& layers);
   [[nodiscard]] std::expected<void, std::string>
   LayersFromScmst(const std::string& text, std::string& shader, std::vector<LayerSettings>& layers);
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,7 +1,9 @@
-// faf_server_control: a client of the dedicated server's control API (plan WP17.2, research/WP17.2-control-api.md),
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// scfa_server_control: a client of the dedicated server's control API (plan WP17.2, research/WP17.2-control-api.md),
 // for operators and tests. Linux.
 //
-//   faf_server_control --server <ip:port> --key <file> --op <status|force_start|pause|resume|eject|allow|disallow>
+//   scfa_server_control --server <ip:port> --key <file> --op <status|force_start|pause|resume|eject|allow|disallow>
 //                      [--uid <n>] [--reason <text>] [--address <a.b.c.d>] [--options <Key=Value,...>] [--results
 //                      <army=victory|defeat|draw,...>] [--count <n>] [--token <text>] [--name <text>] [--watch
 //                      <seconds>] [--wrong-key]
@@ -33,7 +35,7 @@
 
 namespace
 {
-  using faf::server::CControlChannel;
+  using scfa::server::CControlChannel;
 
   [[nodiscard]] bool ReadExactly(
     const int socket,
@@ -142,18 +144,18 @@ int main(
       return 4;
     }
   }
-  faf::remote::net::SEndpoint at;
-  faf::server::ControlKey key{};
+  scfa::remote::net::SEndpoint at;
+  scfa::server::ControlKey key{};
   std::ifstream keyFile(keyPath);
   std::stringstream keyText;
   keyText << keyFile.rdbuf();
   if (
-    op.empty() || !faf::remote::net::ParseEndpoint(server, at) || !keyFile ||
-    !faf::server::ReadControlKey(keyText.str(), key)
+    op.empty() || !scfa::remote::net::ParseEndpoint(server, at) || !keyFile ||
+    !scfa::server::ReadControlKey(keyText.str(), key)
   ) {
     std::println(
       stderr,
-      "usage: faf_server_control --server <ip:port> --key <file> --op <op> [--uid n] [--reason text] [--watch s] "
+      "usage: scfa_server_control --server <ip:port> --key <file> --op <op> [--uid n] [--reason text] [--watch s] "
       "[--wrong-key]"
     );
     return 4;
@@ -171,16 +173,16 @@ int main(
     std::println("control: no connection to {}", server);
     return 2;
   }
-  faf::server::ControlNonce nonce{};
-  (void)faf::remote::net::FillRandom(nonce.data(), nonce.size());
-  CControlChannel channel(key, faf::server::EControlRole::Service, nonce);
-  faf::server::ControlNonce serverNonce{};
-  faf::server::ControlProof serverProof{};
+  scfa::server::ControlNonce nonce{};
+  (void)scfa::remote::net::FillRandom(nonce.data(), nonce.size());
+  CControlChannel channel(key, scfa::server::EControlRole::Service, nonce);
+  scfa::server::ControlNonce serverNonce{};
+  scfa::server::ControlProof serverProof{};
   if (!SendAll(socket, nonce.data(), nonce.size()) || !ReadExactly(socket, serverNonce.data(), serverNonce.size())) {
     std::println("control: the server closed the connection before its nonce");
     return 2;
   }
-  const faf::server::ControlProof proof = channel.Proof(serverNonce);
+  const scfa::server::ControlProof proof = channel.Proof(serverNonce);
   if (!SendAll(socket, proof.data(), proof.size()) || !ReadExactly(socket, serverProof.data(), serverProof.size())) {
     std::println("control: the server closed the connection during the handshake");
     return 2;

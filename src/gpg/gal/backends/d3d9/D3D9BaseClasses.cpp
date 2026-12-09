@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The abstract base classes' out-of-line members. Nothing here uses Direct3D 9, so the Vulkan
 // backend links this file too (the Linux client, issue #255).
 #include "gpg/gal/CubeRenderTarget.hpp"

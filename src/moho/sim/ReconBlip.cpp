@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/ReconBlip.h"
-#if FAF_SERVER_MODE
+#include "moho/console/CConCommand.h"
+#include <utility>
+#if SCFA_SERVER_MODE
 #include "remote/UnderlayPaths.h"
 #endif
 
@@ -826,6 +830,9 @@ ReconBlip::ReconBlip(
     if (sourceUnit) {
       // Address: 0x005BDDB0 (FUN_005BDDB0 -- a `boost::shared_ptr<RScmResource>` copy of the source entity's mesh,
       // retaining its count; formerly `CopyEntityMeshSharedRetained` here, which had no callers.)
+#if SCFA_ARCH_64BIT
+      NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
       mVarDat.mScmResource = sourceUnit->mVarDat.mScmResource;
       mVarDat.mMeshBlueprint = sourceUnit->mVarDat.mMeshBlueprint;
     }
@@ -836,6 +843,9 @@ ReconBlip::ReconBlip(
     mVarDat.mLayerMask = sourceUnit->mVarDat.mLayerMask;
   }
   mUnitConstDat.mFake = static_cast<std::uint8_t>(fake ? 1u : 0u);
+#if SCFA_ARCH_64BIT
+  mFakeHot = mUnitConstDat.mFake; // sim_BlipHotFlags
+#endif
 
   const std::size_t armyCount = (sim && sim->mArmiesList.begin())
     ? static_cast<std::size_t>(sim->mArmiesList.end() - sim->mArmiesList.begin())
@@ -1040,20 +1050,104 @@ void ReconBlip::Refresh()
   // the blip (Entity::SetStrategicUnderlay) at 0x005BF89A-0x005BF8B4; the prior
   // recovery omitted this, so blips never picked up the unit's strategic icon.
   SetStrategicUnderlay(sourceUnit->GetStrategicUnderlay());
-#if FAF_SERVER_MODE
-  faf::remote::CopyUnderlayPath(static_cast<std::uint32_t>(sourceUnit->id_), static_cast<std::uint32_t>(id_));
+#if SCFA_SERVER_MODE
+  // sim_BlipHotFlags: the copy does nothing without paths; asked first, the two ids (a line each) are not read.
+#if SCFA_ARCH_64BIT
+  const bool copyPath = !sim_BlipHotFlags || scfa::remote::HasUnderlayPaths();
+#else
+  const bool copyPath = true;
+#endif
+  if (copyPath) {
+    scfa::remote::CopyUnderlayPath(static_cast<std::uint32_t>(sourceUnit->id_), static_cast<std::uint32_t>(id_));
+  }
 #endif
 
   // The blip mirrors the source unit's sync payload: +0x0A is `mIsBusy`
   // (which the UI reads back as "attached and hidden"), and +0x208/+0x209 are
   // `mAttributes.mReclaimable` / `mAttributes.mCapturable`.
-  mUnitVarDat.mIsBusy = sourceUnit->mAttachInfo.HasAttachTarget();
-
-  const UnitAttributes& sourceAttributes = sourceUnit->GetAttributes();
-  mUnitVarDat.mAttributes.mReclaimable = sourceAttributes.mReclaimable;
-  mUnitVarDat.mAttributes.mCapturable = sourceAttributes.mCapturable;
+  const bool sourceBusy = sourceUnit->mAttachInfo.HasAttachTarget();
+#if SCFA_ARCH_64BIT
+  // sim_HotHints: the unit's reclaimable/capturable flags from its hint byte while valid (the writable attribute
+  // accessor clears it); refreshes of other armies may run at once, so the byte is accessed atomically.
+  std::uint8_t attrFlags = std::atomic_ref<std::uint8_t>(sourceUnit->mAttrFlagsHint).load(std::memory_order_relaxed);
+  if (!sim_HotHints || (attrFlags & 1u) == 0u) {
+    const UnitAttributes& attributes = std::as_const(*sourceUnit).GetAttributes();
+    attrFlags =
+      static_cast<std::uint8_t>(1u | (attributes.mReclaimable ? 2u : 0u) | (attributes.mCapturable ? 4u : 0u));
+    if (sim_HotHints) {
+      std::atomic_ref<std::uint8_t>(sourceUnit->mAttrFlagsHint).store(attrFlags, std::memory_order_relaxed);
+    }
+  }
+  const bool sourceReclaimable = (attrFlags & 2u) != 0u;
+  const bool sourceCapturable = (attrFlags & 4u) != 0u;
+#else
+  const UnitAttributes& sourceAttributes = std::as_const(*sourceUnit).GetAttributes();
+  const bool sourceReclaimable = sourceAttributes.mReclaimable;
+  const bool sourceCapturable = sourceAttributes.mCapturable;
+#endif
+#if SCFA_ARCH_64BIT
+  // sim_BlipRefreshShadow: the three values below are rewritten only when one changed (the same bytes either way).
+  const std::uint8_t shadow = static_cast<std::uint8_t>(
+    1u | (sourceBusy ? 2u : 0u) | (sourceReclaimable ? 4u : 0u) | (sourceCapturable ? 8u : 0u)
+  );
+  const bool writeCopies = !sim_BlipRefreshShadow || mRefreshShadow != shadow;
+  mRefreshShadow = sim_BlipRefreshShadow ? shadow : 0u;
+  if (writeCopies) {
+    RefreshUnitDataCopies(sourceBusy, sourceReclaimable, sourceCapturable);
+  }
+#else
+  RefreshUnitDataCopies(sourceBusy, sourceReclaimable, sourceCapturable);
+#endif
   mVarDat.mIsBeingBuilt = sourceUnit->IsBeingBuilt() ? 1u : 0u;
 }
+
+void ReconBlip::RefreshUnitDataCopies(
+  const bool sourceBusy,
+  const bool sourceReclaimable,
+  const bool sourceCapturable
+)
+{
+  mUnitVarDat.mIsBusy = sourceBusy;
+#if SCFA_ARCH_64BIT
+  // sim_SyncUnitDelta: the flags are part of the whole record only; a change sends one.
+  if (
+    mUnitVarDat.mAttributes.mReclaimable != sourceReclaimable || mUnitVarDat.mAttributes.mCapturable != sourceCapturable
+  ) {
+    mSyncColdSent = 0u;
+  }
+#endif
+  mUnitVarDat.mAttributes.mReclaimable = sourceReclaimable;
+  mUnitVarDat.mAttributes.mCapturable = sourceCapturable;
+}
+
+#if SCFA_ARCH_64BIT
+bool moho::sim_BlipRefreshShadow = true;
+moho::TConVar<bool> gTConVar_sim_BlipRefreshShadow(
+  "sim_BlipRefreshShadow",
+  "64-bit: a recon blip's refresh rewrites its busy, reclaimable and capturable copies only when one changed (same "
+  "sim).",
+  &moho::sim_BlipRefreshShadow
+);
+#endif
+
+#if SCFA_ARCH_64BIT
+bool moho::sim_BlipHotFlags = true;
+moho::TConVar<bool> gTConVar_sim_BlipHotFlags(
+  "sim_BlipHotFlags",
+  "64-bit: a recon blip keeps its fake flag and whether its unit name is empty beside its source link, so the recon "
+  "checks read no further line for them; and the per-step refresh skips the server's underlay path copy (two ids) "
+  "when there are no paths (same sim).",
+  &moho::sim_BlipHotFlags
+);
+#endif
+
+bool moho::sim_BlipRefreshPrefetch = true;
+moho::TConVar<bool> gTConVar_sim_BlipRefreshPrefetch(
+  "sim_BlipRefreshPrefetch",
+  "The per-step refresh of the recon blips asks for the next blips' and their units' lines while the current one is "
+  "refreshed (same sim).",
+  &moho::sim_BlipRefreshPrefetch
+);
 
 ReconBlip::ERefreshReach ReconBlip::RefreshReach() const
 {
@@ -1067,8 +1161,8 @@ ReconBlip::ERefreshReach ReconBlip::RefreshReach() const
   if (ListIsSingleton() || mVarDat.mUnderlayTexture.get() != sourceUnit->mVarDat.mUnderlayTexture.get()) {
     return ERefreshReach::Shared;
   }
-#if FAF_SERVER_MODE
-  if (faf::remote::HasUnderlayPaths()) {
+#if SCFA_SERVER_MODE
+  if (scfa::remote::HasUnderlayPaths()) {
     return ERefreshReach::Shared;
   }
 #endif
@@ -1084,8 +1178,12 @@ void ReconBlip::SetReconFlags(
   if (record == nullptr) {
     return;
   }
+  const bool changed = record->mReconFlags != flags;
   record->mReconFlags = flags;
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
+  if (changed) {
+    ClearReconSynced(armyIndex); // sim_ReconRefreshSkip: other fields of the record are written for these flags
+  }
   if (armyIndex < 32) {
     const std::uint32_t bit = 1u << armyIndex;
     std::atomic_ref known(mKnownByArmies);
@@ -1100,8 +1198,12 @@ void ReconBlip::SetReconFlags(
 
 void ReconBlip::RebuildKnownByArmies() noexcept
 {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
+  mFakeHot = mUnitConstDat.mFake; // sim_BlipHotFlags: the loaded flag
+  mNameKnownEmpty = 0u;
   mKnownByArmies = 0u;
+  mReconSynced = 0u;
+  mSumValid = 0u;
   const std::ptrdiff_t count = mReconDat.end() - mReconDat.begin();
   for (std::ptrdiff_t army = 0; army < count && army < 32; ++army) {
     if (mReconDat.begin()[army].mReconFlags != 0u) {
@@ -1191,7 +1293,28 @@ EReconFlags ReconBlip::GetFlags(
 
 bool ReconBlip::IsFake() const noexcept
 {
+#if SCFA_ARCH_64BIT
+  return (sim_BlipHotFlags ? mFakeHot : mUnitConstDat.mFake) != 0u;
+#else
   return mUnitConstDat.mFake != 0u;
+#endif
+}
+
+void ReconBlip::PrefetchRefresh() const noexcept
+{
+  __builtin_prefetch(&mCreator);
+  __builtin_prefetch(&mJamOffset);
+}
+
+void ReconBlip::PrefetchRefreshSource() const noexcept
+{
+  if (const Unit* const sourceUnit = mCreator.GetObjectPtr(); sourceUnit != nullptr) {
+    __builtin_prefetch(&sourceUnit->DestroyQueuedFlag);
+    __builtin_prefetch(&sourceUnit->mPendingTransform);
+    __builtin_prefetch(&sourceUnit->mVarDat.mCurTransform);
+    __builtin_prefetch(&sourceUnit->mVarDat.mCurImpactValue);
+  }
+  __builtin_prefetch(&mPendingTransform, 1);
 }
 
 /**
@@ -1215,6 +1338,9 @@ void ReconBlip::CreateInterface(
   createParams.mConstDat.mFake = mUnitConstDat.mFake;
   (void)QueueCreateUnitParams(syncData, createParams);
   mInterfaceCreated = 1u;
+#if SCFA_ARCH_64BIT
+  mSyncColdSent = 0u; // sim_SyncUnitDelta: a new client unit gets a whole record first
+#endif
 }
 
 /**
@@ -1250,6 +1376,9 @@ void ReconBlip::SyncInterface(
     // 0x005BF01F are both Entity::IntelAttributes.
     const std::uint32_t creatorVisionRange =
       static_cast<Entity*>(creator)->mVarDat.mIntelAttributes.GetRange(ENTATTR_Vision);
+#if SCFA_ARCH_64BIT
+    NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
     mVarDat.mIntelAttributes.SetIntelRadius(ENTATTR_Vision, static_cast<int>(creatorVisionRange));
   }
 
@@ -1258,6 +1387,41 @@ void ReconBlip::SyncInterface(
   const std::int32_t creatorStunTicks =
     creatorAlive ? static_cast<std::int32_t>(creator->mUnitVarDat.mStunTicks != 0) : 0;
 
+#if SCFA_ARCH_64BIT
+  // sim_SyncUnitDelta: nothing the short record leaves out has changed since the last whole one.
+  if (syncData != nullptr && mSyncColdSent != 0u && !varData.mDidRefresh && SyncUnitDeltaForPacket()) {
+    SUnitHotUpdateEntry& hot = syncData->mUnitHotUpdates.emplace_back();
+    hot.mEntityId = id_;
+    hot.mReconFlags = static_cast<std::int32_t>(reconInfo.mReconFlags);
+    hot.mData.CaptureFrom(varData);
+    hot.mData.mSharedPose = reconInfo.mPose;
+    hot.mData.mPriorSharedPose = reconInfo.mPriorPose;
+    if (creatorAlive) {
+      hot.mData.mStunTicks = creatorStunTicks;
+    }
+    CheckSyncUnitDelta(id_, varData, false);
+  } else {
+    if (syncData != nullptr && SyncUnitDeltaForPacket()) {
+      mSyncColdSent = 1u;
+      CheckSyncUnitDelta(id_, varData, true);
+    }
+    QueueBlipWholeUnitRecord(syncData, varData, reconInfo, creatorAlive, creatorStunTicks);
+  }
+#else
+  QueueBlipWholeUnitRecord(syncData, varData, reconInfo, creatorAlive, creatorStunTicks);
+#endif
+
+  SyncInterfaceTail(syncData, creator, reconInfo);
+}
+
+void ReconBlip::QueueBlipWholeUnitRecord(
+  SSyncData* const syncData,
+  SSTIUnitVariableData& varData,
+  SPerArmyReconInfo& reconInfo,
+  const bool creatorAlive,
+  const std::int32_t creatorStunTicks
+)
+{
   // sim_ParallelSync finishes the copy, and these overrides, on workers after the walk.
   const SUnitUpdateOverrides overrides{&reconInfo.mPriorPose, &reconInfo.mPose, creatorAlive, creatorStunTicks};
   SUnitVariableUpdateEntry* entry = QueueUnitVariableUpdateDeferred(syncData, id_, varData, overrides);
@@ -1270,8 +1434,16 @@ void ReconBlip::SyncInterface(
     }
   }
   SetUnitUpdateReconFlags(entry, static_cast<std::int32_t>(reconInfo.mReconFlags));
+}
 
-  Entity::SyncInterface(syncData);
+void ReconBlip::SyncInterfaceTail(
+  SSyncData* const syncData,
+  Unit* const creator,
+  SPerArmyReconInfo& reconInfo
+)
+{
+  // sim_SyncEntityDelta: whole, as the recon data below is written over it.
+  Entity::SyncEntityRecord(syncData, false);
 
   // Only an active real contact in current line of sight publishes creator scroll.
   // Jammer contacts may be visible while their creator is not; keep their endpoints.

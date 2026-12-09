@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/NetworkPanel.h"
 
 #include <algorithm>
@@ -25,6 +27,7 @@
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "moho/render/font/MsdfFontRegistry.h"
 #include "moho/render/textures/CD3DBatchTexture.h"
+#include "remote/client/ServerConnect.h"
 #include "remote/client/ServerLaneMeter.h"
 
 namespace moho
@@ -33,7 +36,7 @@ namespace moho
 
   namespace
   {
-    namespace nl = faf::netlink;
+    namespace nl = scfa::netlink;
     using Clock = std::chrono::steady_clock;
 
     TConVar<bool> gTConVar_net_ShowPanel(
@@ -312,16 +315,16 @@ namespace moho
       Builder& b
     )
     {
-      using faf::remote::client::CServerLaneMeter;
-      using faf::remote::client::EServerLane;
-      const faf::remote::client::SServerLaneSnapshot lanes = CServerLaneMeter::Get().Snapshot();
+      using scfa::remote::client::CServerLaneMeter;
+      using scfa::remote::client::EServerLane;
+      const scfa::remote::client::SServerLaneSnapshot lanes = CServerLaneMeter::Get().Snapshot();
       if (!lanes.active) {
         return false;
       }
       char text[160];
       double rate = 0.0;
       std::uint64_t total = 0;
-      for (std::size_t lane = 0; lane < faf::remote::client::kServerLaneCount; ++lane) {
+      for (std::size_t lane = 0; lane < scfa::remote::client::kServerLaneCount; ++lane) {
         rate += lanes.perSecond[lane];
         total += lanes.total[lane];
       }
@@ -335,16 +338,45 @@ namespace moho
         static_cast<double>(total) / 1048576.0
       );
       b.Text(text, kHeading);
+      // Issue #529: the link itself, and a busy line said in plain words with its cure. The server
+      // session (src/remote/client/ServerConnect.cpp) is built only in server mode.
+#if SCFA_SERVER_MODE
+      if (const auto link = scfa::remote::ServerSessionLinkView()) {
+        b.NewLine();
+        std::snprintf(
+          text,
+          sizeof(text),
+          "  link: round trip %.0f ms (lowest %.0f), loss %.1f%%, reconnected %u times",
+          link->rttMs,
+          link->rttMinMs,
+          link->lossPercent,
+          static_cast<unsigned>(link->reconnects)
+        );
+        b.Text(text, kDim);
+        if (link->queueing) {
+          b.NewLine();
+          std::snprintf(
+            text,
+            sizeof(text),
+            "  The round trip is %.0f ms over its lowest: a queue on the way, most often another download at home.",
+            link->queueMs
+          );
+          b.Text(text, kBad);
+          b.NewLine();
+          b.Text("  If so, a router with smart queue management (SQM: fq_codel or cake) removes the wait.", kBad);
+        }
+      }
+#endif
       b.NewLine();
       std::snprintf(text, sizeof(text), "  %-10s %10s %10s %7s", "lane", "KB/s", "MB", "share");
       b.Text(text, kDim);
-      for (std::size_t lane = 0; lane < faf::remote::client::kServerLaneCount; ++lane) {
+      for (std::size_t lane = 0; lane < scfa::remote::client::kServerLaneCount; ++lane) {
         b.NewLine();
         std::snprintf(
           text,
           sizeof(text),
           "  %-10s %10.1f %10.2f %6.1f%%",
-          faf::remote::client::ServerLaneName(static_cast<EServerLane>(lane)),
+          scfa::remote::client::ServerLaneName(static_cast<EServerLane>(lane)),
           lanes.perSecond[lane] / 1024.0,
           static_cast<double>(lanes.total[lane]) / 1048576.0,
           total != 0u ? 100.0 * static_cast<double>(lanes.total[lane]) / static_cast<double>(total) : 0.0
@@ -363,7 +395,7 @@ namespace moho
       );
       b.Text(text, kDim);
       // Plan WP10.9, WPR.14: the view buffer: how far behind the views the display runs, and what late views cost.
-      const faf::remote::client::SServerInterpSnapshot& interp = lanes.interp;
+      const scfa::remote::client::SServerInterpSnapshot& interp = lanes.interp;
       b.NewLine();
       if (interp.on) {
         std::snprintf(
@@ -709,9 +741,9 @@ namespace moho
     const float top
   )
   {
-    using faf::remote::client::CServerLaneMeter;
-    using faf::remote::client::EServerLane;
-    const faf::remote::client::SServerLaneSnapshot lanes = CServerLaneMeter::Get().Snapshot();
+    using scfa::remote::client::CServerLaneMeter;
+    using scfa::remote::client::EServerLane;
+    const scfa::remote::client::SServerLaneSnapshot lanes = CServerLaneMeter::Get().Snapshot();
     if (batcher == nullptr || !lanes.active) {
       return;
     }
@@ -729,12 +761,12 @@ namespace moho
     char text[96];
     std::snprintf(text, sizeof(text), "server %.1f KB/s", rate / 1024.0);
     lines.emplace_back(text);
-    for (std::size_t lane = 0; lane < faf::remote::client::kServerLaneCount; ++lane) {
+    for (std::size_t lane = 0; lane < scfa::remote::client::kServerLaneCount; ++lane) {
       std::snprintf(
         text,
         sizeof(text),
         "%s %.1f KB/s",
-        faf::remote::client::ServerLaneName(static_cast<EServerLane>(lane)),
+        scfa::remote::client::ServerLaneName(static_cast<EServerLane>(lane)),
         lanes.perSecond[lane] / 1024.0
       );
       lines.emplace_back(text);

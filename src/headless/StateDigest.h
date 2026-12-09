@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +9,7 @@ namespace moho
   struct SSyncData;
 }
 
-namespace faf::headless
+namespace scfa::headless
 {
   /**
    * Engine addition (plan N4, WP16.1): a digest of what the sim published in one beat, independent of
@@ -18,4 +20,4 @@ namespace faf::headless
    * its replay played back elsewhere compare beat by beat.
    */
   [[nodiscard]] std::uint64_t DigestPublishedState(const moho::SSyncData& packet);
-} // namespace faf::headless
+} // namespace scfa::headless

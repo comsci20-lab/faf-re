@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -39,7 +43,7 @@ namespace moho
     std::int32_t frameIndex{0};
     float value{0.0f};
   };
-  FAF_LAYOUT_ASSERT(sizeof(StatSamplePoint) == 0x08, "StatSamplePoint size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(StatSamplePoint) == 0x08, "StatSamplePoint size must be 0x08");
 
   struct StatSampleBuffer
   {
@@ -52,7 +56,7 @@ namespace moho
     [[nodiscard]] std::size_t Size() const noexcept;
     ~StatSampleBuffer() noexcept;
   };
-  FAF_LAYOUT_ASSERT(sizeof(StatSampleBuffer) == 0x0C, "StatSampleBuffer size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(StatSampleBuffer) == 0x0C, "StatSampleBuffer size must be 0x0C");
 
   struct CTimeStamp
   {
@@ -102,22 +106,26 @@ namespace moho
     std::int64_t ftime{0};   // +0x08
     std::uint16_t millis{0}; // +0x10
   };
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, year) == 0x00, "CTimeStamp::SInfo::year offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, month) == 0x02, "CTimeStamp::SInfo::month offset must be 0x02");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, day) == 0x03, "CTimeStamp::SInfo::day offset must be 0x03");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, hour) == 0x04, "CTimeStamp::SInfo::hour offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, minute) == 0x05, "CTimeStamp::SInfo::minute offset must be 0x05");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, second) == 0x06, "CTimeStamp::SInfo::second offset must be 0x06");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, weekDay) == 0x07, "CTimeStamp::SInfo::weekDay offset must be 0x07");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, yearDay) == 0x08, "CTimeStamp::SInfo::yearDay offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(CTimeStamp::SInfo) == 0x0A, "CTimeStamp::SInfo size must be 0x0A");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp, time) == 0x00, "CTimeStamp::time offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp, ftime) == 0x08, "CTimeStamp::ftime offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CTimeStamp, millis) == 0x10, "CTimeStamp::millis offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, year) == 0x00, "CTimeStamp::SInfo::year offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, month) == 0x02, "CTimeStamp::SInfo::month offset must be 0x02");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, day) == 0x03, "CTimeStamp::SInfo::day offset must be 0x03");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, hour) == 0x04, "CTimeStamp::SInfo::hour offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, minute) == 0x05, "CTimeStamp::SInfo::minute offset must be 0x05");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, second) == 0x06, "CTimeStamp::SInfo::second offset must be 0x06");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, weekDay) == 0x07, "CTimeStamp::SInfo::weekDay offset must be 0x07");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp::SInfo, yearDay) == 0x08, "CTimeStamp::SInfo::yearDay offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CTimeStamp::SInfo) == 0x0A, "CTimeStamp::SInfo size must be 0x0A");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp, time) == 0x00, "CTimeStamp::time offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp, ftime) == 0x08, "CTimeStamp::ftime offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CTimeStamp, millis) == 0x10, "CTimeStamp::millis offset must be 0x10");
 
   class StatItem : public TDatTreeItem<StatItem>
   {
   public:
+    SCFA_TYPE_POOLED(
+      StatItem
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Engine addition: atomic add on the primary lane, returning the value before it.
      */
@@ -314,6 +322,9 @@ namespace moho
     void DetachSelfNode();
 
   public:
+    SCFA_PACKED_PLACE(fa::string mName);                          // +0x74
+    SCFA_PACKED_PLACE(EStatType mType{EStatType::kNone});         // +0x90
+    SCFA_PACKED_PLACE(volatile std::int32_t mUseRealtimeSlot{0}); // +0x94
     std::uint32_t mTreeMeta; // +0x20
 
     // Numeric slot used when `useRealtimeValue == false`.
@@ -330,16 +341,16 @@ namespace moho
     std::uint32_t mSampleTag{0};     // +0x64
     StatSampleBuffer mSampleHistory; // +0x68..+0x73
 
-    fa::string mName; // +0x74
+    SCFA_RETAIL_PLACE(fa::string mName); // +0x74
 
-    EStatType mType{EStatType::kNone};         // +0x90
-    volatile std::int32_t mUseRealtimeSlot{0}; // +0x94
+    SCFA_RETAIL_PLACE(EStatType mType{EStatType::kNone});         // +0x90
+    SCFA_RETAIL_PLACE(volatile std::int32_t mUseRealtimeSlot{0}); // +0x94
     mutable fa::mutex mLock;                   // +0x98
   };
-  FAF_LAYOUT_ASSERT(offsetof(StatItem, mSampleTag) == 0x64, "StatItem::mSampleTag offset must be 0x64");
-  FAF_LAYOUT_ASSERT(offsetof(StatItem, mSampleHistory) == 0x68, "StatItem::mSampleHistory offset must be 0x68");
-  FAF_LAYOUT_ASSERT(offsetof(StatItem, mName) == 0x74, "StatItem::mName offset must be 0x74");
-  FAF_LAYOUT_ASSERT(sizeof(StatItem) == 0xA0u, "StatItem size must be 0xA0");
+  SCFA_LAYOUT_ASSERT(offsetof(StatItem, mSampleTag) == 0x64, "StatItem::mSampleTag offset must be 0x64");
+  SCFA_LAYOUT_ASSERT(offsetof(StatItem, mSampleHistory) == 0x68, "StatItem::mSampleHistory offset must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(StatItem, mName) == 0x74, "StatItem::mName offset must be 0x74");
+  SCFA_LAYOUT_ASSERT(sizeof(StatItem) == 0xA0u, "StatItem size must be 0xA0");
 
   /**
    * VFTABLE: 0x00E01134
@@ -406,7 +417,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(StatItemTypeInfo) == 0x64, "StatItemTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(StatItemTypeInfo) == 0x64, "StatItemTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E01084
@@ -444,7 +455,7 @@ namespace moho
      */
     void AddEnums();
   };
-  FAF_LAYOUT_ASSERT(sizeof(EStatTypeTypeInfo) == 0x78, "EStatTypeTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EStatTypeTypeInfo) == 0x78, "EStatTypeTypeInfo size must be 0x78");
 
   /**
    * VFTABLE: 0x00E010B4
@@ -482,7 +493,7 @@ namespace moho
      */
     void AddEnums();
   };
-  FAF_LAYOUT_ASSERT(sizeof(EPulseModeTypeInfo) == 0x78, "EPulseModeTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EPulseModeTypeInfo) == 0x78, "EPulseModeTypeInfo size must be 0x78");
 
   /**
    * VFTABLE: 0x00E01054
@@ -515,7 +526,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(StatsRType<StatItem>) == 0x64, "StatsRType<StatItem> size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(StatsRType<StatItem>) == 0x64, "StatsRType<StatItem> size must be 0x64");
 
   /**
    * Unit stat-tree lookup helpers used by Unit::GetStat* wrappers.

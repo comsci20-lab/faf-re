@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // CZipFile reads an entry whose data starts at or past 2 GiB, as the binary does (PR #291).
 //
 // The binary's ReadZipDirectory (0x0046C960) keeps an entry's data offset as 32 unsigned bits: it
@@ -6,7 +8,7 @@
 // before the entry takes no disk space, and reads the entry twice: once through its local header and
 // once from the cached offset.
 //
-// usage: faf_zip_offset_tests
+// usage: scfa_zip_offset_tests
 
 #include <Windows.h>
 #include <winioctl.h>
@@ -121,7 +123,7 @@ namespace
     void SetUp() override
     {
       mPath = std::filesystem::temp_directory_path() /
-        ("faf_zip_offset_" + std::to_string(GetCurrentProcessId()) + "_" + std::to_string(GetParam()) + ".zip");
+        ("scfa_zip_offset_" + std::to_string(GetCurrentProcessId()) + "_" + std::to_string(GetParam()) + ".zip");
       // Every read goes to the archive, so the second one seeks from the cached offset.
       moho::CZipFile::SetKeepEntryData(false);
     }
@@ -129,7 +131,7 @@ namespace
     void TearDown() override
     {
       // Back to the build's default (CZipFile.cpp: x86 keeps the bytes, as the binary does; x64 doesn't).
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       moho::CZipFile::SetKeepEntryData(true);
 #else
       moho::CZipFile::SetKeepEntryData(false);

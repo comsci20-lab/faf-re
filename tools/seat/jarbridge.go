@@ -51,7 +51,7 @@ func (s *Seat) startJarBridge(ctx context.Context, bind string, jarPort int) (in
 		return 0, err
 	}
 	b := &jarBridge{s: s, bind: bind, jarPort: jarPort, ln: ln, peers: map[int]*net.UDPConn{},
-		shaper: newLinkShaper(os.Getenv("FAF_NETLINK_TEST_SHAPING"))}
+		shaper: newLinkShaper(os.Getenv("SCFA_NETLINK_TEST_SHAPING"))}
 	s.mu.Lock()
 	s.bridge = b
 	s.mu.Unlock()
@@ -211,7 +211,7 @@ func (b *jarBridge) peerSocket(addr string) (string, error) {
 	return c.LocalAddr().String(), nil
 }
 
-// linkShaper reads the FAF_NETLINK_TEST_SHAPING file as netlink's TestShaping
+// linkShaper reads the SCFA_NETLINK_TEST_SHAPING file as netlink's TestShaping
 // does (src/netlink/Link.cpp): "<latency us> <jitter us> <loss 0-1> <blocked 0|1>",
 // at most every 100 ms.
 type linkShaper struct {

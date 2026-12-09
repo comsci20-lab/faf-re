@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/CDamage.h"
 
 #include <cmath>
@@ -87,14 +89,14 @@ namespace
     DamageShieldListSentinelNode* prev;
     std::uint32_t valueLane;
   };
-  FAF_LAYOUT_ASSERT(sizeof(DamageShieldListSentinelNode) == 0x0C, "DamageShieldListSentinelNode size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(DamageShieldListSentinelNode) == 0x0C, "DamageShieldListSentinelNode size must be 0x0C");
 
   struct DamagePairSeed
   {
     std::uint32_t first;
     std::uint32_t second;
   };
-  FAF_LAYOUT_ASSERT(sizeof(DamagePairSeed) == 0x08, "DamagePairSeed size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(DamagePairSeed) == 0x08, "DamagePairSeed size must be 0x08");
 
   struct DamageLinkedPairNode
   {
@@ -103,7 +105,7 @@ namespace
     std::uint32_t payload0;
     std::uint32_t payload1;
   };
-  FAF_LAYOUT_ASSERT(sizeof(DamageLinkedPairNode) == 0x10, "DamageLinkedPairNode size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(DamageLinkedPairNode) == 0x10, "DamageLinkedPairNode size must be 0x10");
 
 } // namespace
 
@@ -518,7 +520,7 @@ namespace moho
     Shield* shield;
     float absorption;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SShieldDamageEntry) == 0x08, "SShieldDamageEntry must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SShieldDamageEntry) == 0x08, "SShieldDamageEntry must be 0x08");
 
   /**
    * Address: 0x00736EB0 (FUN_00736EB0, Moho::SIM_DoDamage)

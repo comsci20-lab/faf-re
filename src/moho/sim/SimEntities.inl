@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Sim.cpp, included there: unit creation and running Lua in the sim.
 
 /**
@@ -506,7 +508,7 @@ void Sim::ExecuteLuaInSim(
     return;
   }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   const SSyncRoutingCommand routingCommand(*this);
 #endif
   try {
@@ -562,7 +564,7 @@ void Sim::LuaSimCallback(
     }
   }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   const SSyncRoutingCommand routingCommand(*this);
 #endif
   // A script error is logged, not propagated: the binary's only handler here is

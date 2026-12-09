@@ -1,24 +1,26 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "PlatformDefines.h"
 
 // Engine addition (the macOS and Android ports): every thread this code starts goes through
-// platform/posix/FpEnvPosix.cpp's faf_pthread_create on macOS and Android, std::thread's included
+// platform/posix/FpEnvPosix.cpp's scfa_pthread_create on macOS and Android, std::thread's included
 // (libc++ starts it with an inline call to pthread_create in our own objects), for Linux's 8 MB
 // stack. macOS gives a new thread 512 KB, and saving the sim needs more; bionic gives about 1 MB,
 // half the x86 binary's 2 MB and a quarter of the 4 MB the x64 build reserves for its wider frames
 // (/STACK, src/CMakeLists.txt). A macro, as Apple's linker has no --wrap; on Android x86_64 the call
 // goes on through FpEnvPosix.cpp's --wrap of pthread_create.
-#if FAFRE_PLATFORM_MACOS || FAFRE_PLATFORM_ANDROID // default thread stacks: macOS 512 KB, bionic 1 MB
-#define pthread_create faf_pthread_create
+#if SCFA_PLATFORM_MACOS || SCFA_PLATFORM_ANDROID // default thread stacks: macOS 512 KB, bionic 1 MB
+#define pthread_create scfa_pthread_create
 #endif
 
 // Engine addition (dedicated-server plan WPL.5): the Windows names the shared simulation
 // code uses from <Windows.h> and the MSVC CRT, for builds without them (Linux). The Linux
-// build force-includes this header (cmake/FafPosix.cmake); Windows builds never see it.
+// build force-includes this header (cmake/ScfaPosix.cmake); Windows builds never see it.
 // Each name means what it means on Windows.
 
-#if !FAFRE_PLATFORM_WINDOWS && defined(__cplusplus)
+#if !SCFA_PLATFORM_WINDOWS && defined(__cplusplus)
 
 #include <cstddef>
 #include <cstdint>

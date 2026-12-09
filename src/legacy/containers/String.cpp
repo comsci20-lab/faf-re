@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "String.h"
 
 #include <algorithm>
@@ -121,7 +123,7 @@ void fa::string::eos(
  * Address: 0x008846B0 (FUN_008846B0, tidy(true, 0) destructor-path emission)
  * Address: 0x007B7DB0 (FUN_007B7DB0, another `tidy(true, 0)` specialized
  *          emission, same shape as FUN_008846B0. 11 real callers across
- *          moho/net/CGpgNetInterface.cpp -- every `SNetCommandArg`/
+ *          moho/net/LauncherLink.cpp -- every `SNetCommandArg`/
  *          `SNetCommand` string-payload reset/construct/rollback path
  *          reaches it through normal `fa::string` member operations.)
  *

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -47,8 +49,11 @@ namespace moho
     fa::string mSourceText;     // +0x24
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(ScrFileLine, mMarkerState) == 0x04, "ScrFileLine::mMarkerState offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(ScrFileLine, mLineNumberText) == 0x08, "ScrFileLine::mLineNumberText offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(ScrFileLine, mSourceText) == 0x24, "ScrFileLine::mSourceText offset must be 0x24");
-  FAF_LAYOUT_ASSERT(sizeof(ScrFileLine) == 0x40, "ScrFileLine size must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(ScrFileLine, mMarkerState) == 0x04, "ScrFileLine::mMarkerState offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(ScrFileLine, mLineNumberText) == 0x08,
+    "ScrFileLine::mLineNumberText offset must be 0x08"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(ScrFileLine, mSourceText) == 0x24, "ScrFileLine::mSourceText offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(ScrFileLine) == 0x40, "ScrFileLine size must be 0x40");
 } // namespace moho

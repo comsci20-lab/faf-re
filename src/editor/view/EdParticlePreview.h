@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/doc/EdEmitter.h"
@@ -11,7 +13,7 @@ namespace moho
   class CParticleTexture;
 }
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The particle editor's live preview: an emitter blueprint emitting at a point of the map without a sim. Each frame
@@ -104,4 +106,4 @@ namespace faf::editor
     std::uint64_t mEmitted = 0;
     std::mt19937 mRandom{12345u};
   };
-} // namespace faf::editor
+} // namespace scfa::editor

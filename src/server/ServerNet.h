@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -16,7 +18,7 @@
 #include "remote/FocusAndCameras.h"
 #include "remote/SeatRoster.h"
 #include "remote/net/GameLinks.h"
-#include "server/LobbyRelay.h"
+#include "server/RoomRelay.h"
 #include "server/SeatIntake.h"
 
 // Engine addition, dedicated server (plan WP1.1, WP3.5, WP10.1, WP10.5): the players' network. Its own
@@ -31,12 +33,12 @@ namespace moho
   class CClientManagerImpl;
 }
 
-namespace faf::remote
+namespace scfa::remote
 {
   class CServerClient;
 }
 
-namespace faf::server
+namespace scfa::server
 {
   struct SServerNetConfig
   {
@@ -66,8 +68,37 @@ namespace faf::server
      * that. 0: only the channel's timeout.
      */
     double lobbyAwaySeconds = 6.0;
+    /**
+     * Issue #529 (`--link-stats <s>`): every this many seconds, a line per player with its channel's round trip, loss
+     * detection (reordering allowance, losses that turned out not to be) and timeouts. 0: none.
+     */
+    double linkStatsSeconds = 0.0;
+    /** Issue #529 (`--reorder-persist <n>`): each player's `ChannelConfig::reorderPersist`. */
+    std::uint32_t reorderPersist = remote::net::ChannelConfig{}.reorderPersist;
+    /**
+     * Issue #529 (`--timeout-copy-ms <ms>`): each player's `ChannelConfig::timeoutCopyUs`, in ms; 0: no copies. 20 by
+     * default: in the lab's 5-minute games it froze the picture 9 against 122 ms a minute on the worst network and 381
+     * against 540 at 8 % loss in runs of 4.
+     */
+    double timeoutCopyMs = 20.0;
+    /**
+     * Issue #529 (`--view-repeats <n>`, `--view-repeat-max-kb <kb>`, `--view-repeat-hold-ms <ms>`,
+     * `--view-repeat-min-loss <percent>`): each player's `ChannelConfig::reliableRepeats`, `reliableRepeatMaxInFlight`,
+     * `reliableRepeatHoldUs` and `reliableRepeatMinLoss`. Each new range of the view stream goes again up to n times
+     * while unacked (30 ms after it was sent, then 60 ms later, 120 ...), as native ICE's game channel does, but only
+     * while no more than the cap is in flight, for the hold after the channel starts and after each datagram counted
+     * lost, and while the recent loss is at least the given share, so a clean link sends no repeats. Defaults 2, 64 KB,
+     * 10 s and 1 %: on the bench's lossy networks orders reached the screen 12-54 ms sooner on wifi and 94-317 ms
+     * sooner on bad and worse (median) and the picture froze less (the worst network late in a game 512 against 142 ms
+     * a minute), at 2.5-3 times the server's bytes to that player while it loses; the typical network late in a game
+     * 123 against 105 KB/s. 0 repeats: none.
+     */
+    std::uint32_t viewRepeats = 2;
+    double viewRepeatMaxKb = 64.0;
+    double viewRepeatHoldMs = 10000.0;
+    double viewRepeatMinLossPercent = 1.0;
     /** Plan WP17.1: the match file's `MatchLobbyControl`: organised (WPR.49's rules) or player-hosted. */
-    ELobbyControl lobbyControl = ELobbyControl::Organiser;
+    ERoomControl lobbyControl = ERoomControl::Organiser;
     /**
      * Plan WP17.8: the match file's `MatchUiMods`, the UI mods a player may run (empty: none); unset: any. A player who
      * runs another is judged under `MatchContentCheck` (warned, or out of the game), as reported by their game.
@@ -144,18 +175,18 @@ namespace faf::server
     [[nodiscard]] std::vector<SPresence> TakePresence();
 
     /**
-     * Plan WP2.13: lobby messages between participants are relayed on the network thread (`CLobbyRelay`); one for
+     * Plan WP2.13: lobby messages between participants are relayed on the network thread (`CRoomRelay`); one for
      * the server itself (uid 0) waits here. From any thread.
      */
-    struct SLobbyMessage
+    struct SMatchLobbyMessage
     {
       std::int32_t from = 0;
       std::vector<std::uint8_t> message;
     };
-    [[nodiscard]] std::vector<SLobbyMessage> TakeLobbyMessages();
+    [[nodiscard]] std::vector<SMatchLobbyMessage> TakeLobbyMessages();
     /** A lobby signal from the server to a participant, in order, once they've joined. From any thread. */
     void QueueLobbyFromServer(std::int32_t uid, const std::vector<std::uint8_t>& message);
-    /** Plan WP17.2: a lobby message to `uid` in `from`'s name (`CLobbyRelay::FrameFrom`), queued like the server's own.
+    /** Plan WP17.2: a lobby message to `uid` in `from`'s name (`CRoomRelay::FrameFrom`), queued like the server's own.
      */
     void QueueLobbyAs(std::int32_t uid, std::int32_t from, const std::vector<std::uint8_t>& message);
     /** Plan WP17.2: a new set of pinned options while the lobby is open; applied on the network thread. */
@@ -264,7 +295,7 @@ namespace faf::server
     {
       mLobbyHost.store(uid, std::memory_order_relaxed);
     }
-    /** Before `Start` (plan WPR.49): the game options the match pins (`CLobbyRelay::PinOptions`). */
+    /** Before `Start` (plan WPR.49): the game options the match pins (`CRoomRelay::PinOptions`). */
     void PinLobbyOptions(
       SPinnedOptions pinned
     )
@@ -376,6 +407,7 @@ namespace faf::server
     void NoteJudged(std::int32_t uid, const SSeat& seat);
     void Tick(std::uint64_t nowUs);
     void Remove(std::int32_t uid, SSeat& seat, const std::string& why);
+    void LogLinkStats(std::uint64_t nowUs);
     void Say(std::string line);
     void SendViews();
     void SendLobby();
@@ -401,6 +433,7 @@ namespace faf::server
     std::int32_t mBeatSent = -1;
     std::uint64_t mStartUs = 0;
     std::uint64_t mNowUs = 0;
+    std::uint64_t mNextLinkStatsUs = 0; // issue #529, `--link-stats`
     bool mJoinWaitOver = false;
     std::vector<std::int32_t> mGone;     // under mNewsLock
     std::vector<std::int32_t> mReturned; // likewise
@@ -461,16 +494,16 @@ namespace faf::server
     };
     std::vector<SSubstitute> mSubstitutes; // likewise
 
-    CLobbyRelay mLobby;                    // on the network thread
+    CRoomRelay mLobby;                     // on the network thread
     std::vector<std::uint8_t> mLobbyFrame; // the frame being relayed
     std::atomic<bool> mCloseLobby{false};
     std::atomic<std::int32_t> mLobbyHost{0};
     std::uint64_t mLobbyUndelivered = 0;    // relayed to a participant with no channel
-    std::vector<SLobbyMessage> mLobbyIn;    // for the host; under mNewsLock
+    std::vector<SMatchLobbyMessage> mLobbyIn; // for the host; under mNewsLock
     std::vector<std::int32_t> mLobbyLeft;   // likewise
     std::vector<std::int32_t> mLobbyJoined; // likewise
     std::vector<SPresence> mLobbyPresence;  // likewise
-    std::vector<SLobbyMessage> mLobbyOut;   // from the host, `from` being the participant it's for; under mViewLock
+    std::vector<SMatchLobbyMessage> mLobbyOut; // from the host, `from` being the participant it's for; under mViewLock
 
     // Plan WP2.6. Set from any thread under mNewsLock; the network thread takes it over once.
     bool mContentSet = false; // under mNewsLock
@@ -480,4 +513,4 @@ namespace faf::server
     remote::EContentCheck mContentMode = remote::EContentCheck::Off;
     remote::SContentReport mContentExpected;
   };
-} // namespace faf::server
+} // namespace scfa::server

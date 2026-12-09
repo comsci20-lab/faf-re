@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: the Direct3D 11 gal device.
 
 #include "DeviceD3D11.h"
+#include "platform/EnvNames.h"
 
 #include <algorithm>
 #include <cctype>
@@ -591,10 +594,10 @@ namespace gpg::gal
         gpg::Logf("D3D11: %s: %s", sourceName, note.c_str());
       }
       translated = std::move(result.source);
-      // Diagnostics: FAF_EFFECT_DUMP_DIR=dir writes the text handed to D3DCompile (as the D3D12 and Vulkan layers do
+      // Diagnostics: SCFA_EFFECT_DUMP_DIR=dir writes the text handed to D3DCompile (as the D3D12 and Vulkan layers do
       // for theirs).
       if (
-        const char* const dumpDirectory = std::getenv("FAF_EFFECT_DUMP_DIR");
+        const char* const dumpDirectory = std::getenv(SCFA_ENV("EFFECT_DUMP_DIR"));
         dumpDirectory != nullptr && dumpDirectory[0] != '\0'
       ) {
         const std::string name = sourceName;
@@ -856,10 +859,10 @@ namespace gpg::gal
     mCurThreadId = static_cast<int>(::GetCurrentThreadId());
     mLog.clear();
 
-    // Diagnostics: FAF_GAL_FAIL_SETUP=1 makes device creation fail, to exercise
+    // Diagnostics: SCFA_GAL_FAIL_SETUP=1 makes device creation fail, to exercise
     // the fallback to Direct3D 9 in CScApp::CreateDevice.
-    if (const char* const fail = std::getenv("FAF_GAL_FAIL_SETUP"); fail != nullptr && fail[0] == '1') {
-      ThrowError("DeviceD3D11.cpp", __LINE__, "device creation failed on request (FAF_GAL_FAIL_SETUP)");
+    if (const char* const fail = std::getenv(SCFA_ENV("GAL_FAIL_SETUP")); fail != nullptr && fail[0] == '1') {
+      ThrowError("DeviceD3D11.cpp", __LINE__, "device creation failed on request (SCFA_GAL_FAIL_SETUP)");
     }
 
     CheckHresult("DeviceD3D11.cpp", __LINE__, mFactory.Create());
@@ -1285,13 +1288,13 @@ namespace gpg::gal
   {
     // A vertex shader that declares exactly the layout's elements, so its
     // input signature always matches the layout.
-    std::string source = "struct FafInput\n{\n";
+    std::string source = "struct ScfaInput\n{\n";
     std::size_t index = 0U;
     for (const D3D11_INPUT_ELEMENT_DESC& element : d3d11::VertexLayoutElements(formatCode)) {
       source += "  " + ElementType(element.Format) + " e" + std::to_string(index++) + " : " + element.SemanticName +
         std::to_string(element.SemanticIndex) + ";\n";
     }
-    source += "};\nfloat4 main(FafInput input) : SV_Position { return float4(0, 0, 0, 1); }\n";
+    source += "};\nfloat4 main(ScfaInput input) : SV_Position { return float4(0, 0, 0, 1); }\n";
 
     const char* const profile = (mFeatureLevel >= D3D_FEATURE_LEVEL_11_0) ? "vs_5_0"
       : (mFeatureLevel >= D3D_FEATURE_LEVEL_10_1)                         ? "vs_4_1"
@@ -1301,7 +1304,7 @@ namespace gpg::gal
     if (
       FAILED(
         ::D3DCompile(
-          source.data(), source.size(), "FafInputSignature", nullptr, nullptr, "main", profile, 0U, 0U, &code, &errors
+          source.data(), source.size(), "ScfaInputSignature", nullptr, nullptr, "main", profile, 0U, 0U, &code, &errors
         )
       )
     ) {
@@ -1986,24 +1989,24 @@ namespace gpg::gal
 
   void DeviceD3D11::DumpBackBufferIfDue()
   {
-    // Diagnostics: with FAF_GAL_DUMP_DIR set, head 0's back buffer is written
-    // there as a PNG every FAF_GAL_DUMP_SECONDS (default 10) seconds. It shows
+    // Diagnostics: with SCFA_GAL_DUMP_DIR set, head 0's back buffer is written
+    // there as a PNG every SCFA_GAL_DUMP_SECONDS (default 10) seconds. It shows
     // what the device drew, independent of how the window is composited.
-    static const char* const directory = std::getenv("FAF_GAL_DUMP_DIR");
+    static const char* const directory = std::getenv(SCFA_ENV("GAL_DUMP_DIR"));
     if (directory == nullptr || directory[0] == 0 || mHeadOutputContexts.empty()) {
       return;
     }
-    // FAF_GAL_DUMP_MS (diagnostics): an interval in milliseconds, which also numbers the files 0, 1, 2, ... instead of
+    // SCFA_GAL_DUMP_MS (diagnostics): an interval in milliseconds, which also numbers the files 0, 1, 2, ... instead of
     // by the second.
     static const long intervalMs = [] {
-      const char* const milliseconds = std::getenv("FAF_GAL_DUMP_MS");
+      const char* const milliseconds = std::getenv(SCFA_ENV("GAL_DUMP_MS"));
       return (milliseconds != nullptr) ? std::strtol(milliseconds, nullptr, 10) : 0L;
     }();
     static const DWORD interval = [] {
       if (intervalMs > 0L) {
         return static_cast<DWORD>(intervalMs);
       }
-      const char* const seconds = std::getenv("FAF_GAL_DUMP_SECONDS");
+      const char* const seconds = std::getenv(SCFA_ENV("GAL_DUMP_SECONDS"));
       const long value = (seconds != nullptr) ? std::strtol(seconds, nullptr, 10) : 10L;
       return static_cast<DWORD>((value > 0L) ? value * 1000L : 10000L);
     }();
@@ -2033,7 +2036,7 @@ namespace gpg::gal
     const char* const label
   )
   {
-    static const char* const directory = std::getenv("FAF_GAL_DUMP_DIR");
+    static const char* const directory = std::getenv(SCFA_ENV("GAL_DUMP_DIR"));
     if (directory == nullptr || directory[0] == 0 || outputContext_.surface == nullptr) {
       return;
     }
@@ -2141,11 +2144,11 @@ namespace gpg::gal
     ++mFrameIndex;
     {
       static const long start = [] {
-        const char* const value = std::getenv("FAF_GAL_TRACE_START");
+        const char* const value = std::getenv(SCFA_ENV("GAL_TRACE_START"));
         return (value != nullptr) ? std::strtol(value, nullptr, 10) : -1L;
       }();
       static const long frames = [] {
-        const char* const value = std::getenv("FAF_GAL_TRACE_FRAMES");
+        const char* const value = std::getenv(SCFA_ENV("GAL_TRACE_FRAMES"));
         return (value != nullptr) ? std::strtol(value, nullptr, 10) : 1L;
       }();
       mTracing =
@@ -2398,13 +2401,13 @@ namespace gpg::gal
 
   void DeviceD3D11::CreateClearResources()
   {
-    static constexpr char kSource[] = "cbuffer FafClear : register(b0) { float4 faf_color; float4 faf_depth; };\n"
+    static constexpr char kSource[] = "cbuffer ScfaClear : register(b0) { float4 scfa_color; float4 scfa_depth; };\n"
                                       "float4 VSMain(uint id : SV_VertexID) : SV_Position\n"
                                       "{\n"
                                       "    float2 p = float2((id << 1) & 2, id & 2);\n"
-                                      "    return float4(p * float2(2, -2) + float2(-1, 1), faf_depth.x, 1);\n"
+                                      "    return float4(p * float2(2, -2) + float2(-1, 1), scfa_depth.x, 1);\n"
                                       "}\n"
-                                      "float4 PSMain() : SV_Target { return faf_color; }\n";
+                                      "float4 PSMain() : SV_Target { return scfa_color; }\n";
 
     ComPtr<ID3DBlob> code;
     ComPtr<ID3DBlob> errors;
@@ -2412,7 +2415,7 @@ namespace gpg::gal
       "DeviceD3D11.cpp",
       __LINE__,
       ::D3DCompile(
-        kSource, sizeof(kSource) - 1U, "FafClear", nullptr, nullptr, "VSMain", "vs_4_0", 0U, 0U, &code, &errors
+        kSource, sizeof(kSource) - 1U, "ScfaClear", nullptr, nullptr, "VSMain", "vs_4_0", 0U, 0U, &code, &errors
       )
     );
     CheckHresult(
@@ -2425,7 +2428,7 @@ namespace gpg::gal
       "DeviceD3D11.cpp",
       __LINE__,
       ::D3DCompile(
-        kSource, sizeof(kSource) - 1U, "FafClear", nullptr, nullptr, "PSMain", "ps_4_0", 0U, 0U, &code, &errors
+        kSource, sizeof(kSource) - 1U, "ScfaClear", nullptr, nullptr, "PSMain", "ps_4_0", 0U, 0U, &code, &errors
       )
     );
     CheckHresult(

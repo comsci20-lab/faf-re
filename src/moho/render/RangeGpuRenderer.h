@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition, not in the shipped binary.
@@ -58,6 +60,7 @@ namespace moho
     std::shared_ptr<gpg::gal::GpuProgram> mProgram;
     std::shared_ptr<gpg::gal::GpuBuffer> mCylinder;
     const gpg::gal::VertexBuffer* mCylinderSource = nullptr;
+    std::uint64_t mCylinderGeneration = ~0ULL; // RangeRenderer::TemplateGeneration of the copy
     gpg::gal::GpuBuffer* mPayloadBuffer = nullptr;
     GpuArrayStream mPayloadStream{"RangePayloads", sizeof(SRangeExtractionPayload)};
   };

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -100,19 +102,19 @@ namespace moho
     SurfaceHandle mSurface;                             // +0x20
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CD3DRenderTarget::SurfaceHandle) == 0x08,
     "CD3DRenderTarget::SurfaceHandle size must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DRenderTarget, mLink) == 0x04, "CD3DRenderTarget::mLink offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DRenderTarget, mLink) == 0x04, "CD3DRenderTarget::mLink offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DRenderTarget, mOwnerDevice) == 0x0C,
     "CD3DRenderTarget::mOwnerDevice offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DRenderTarget, mRenderTargetContext) == 0x10,
     "CD3DRenderTarget::mRenderTargetContext offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CD3DRenderTarget, mSurface) == 0x20, "CD3DRenderTarget::mSurface offset must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(CD3DRenderTarget) == 0x28, "CD3DRenderTarget size must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(CD3DRenderTarget, mSurface) == 0x20, "CD3DRenderTarget::mSurface offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DRenderTarget) == 0x28, "CD3DRenderTarget size must be 0x28");
 } // namespace moho

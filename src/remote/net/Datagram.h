@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <bitset>
@@ -20,7 +22,7 @@
 // A 32-bit sequence lasts 497 days at 100 datagrams a second; a channel that reaches the
 // end fails instead of wrapping.
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   inline constexpr std::uint8_t kDatagramTag = 0xFC;
   inline constexpr std::size_t kHeaderSize = 16;
@@ -159,4 +161,4 @@ namespace faf::remote::net
     std::size_t mPos = 0;
     bool mFailed = false;
   };
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

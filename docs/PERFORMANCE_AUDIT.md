@@ -65,9 +65,9 @@ up to 14 ms, 25 to 40 ms in a live switch; now on a worker thread, 7.8).
 
 **Machine.** AMD Ryzen 7 5800X3D (8 cores, 16 threads), Radeon RX 7900 XTX (24 GB; Direct3D 12 driver 32.0.32015.7029, Vulkan 1.4.359 on the AMD proprietary driver 26.10.1, Direct3D 11 on the same driver), Windows 11 Pro 10.0.26100, 1600x900 windowed, vsync off, `sc_FrameTimeClamp 0`, `ren_FpsLimit 0` (the loop runs flat out; a frame of 0.5 ms is 2000 FPS). The user's own `Game.prefs` was never changed: the runs read copies (`Game_perf_*.prefs`, made by `tools/perf_audit/mk_prefs.py` from a copy of `Game_tsuser.prefs`).
 
-**Builds.** `perf.exe`: branch `perf/audit` (the stack `visuals-all` at 64499d718 on upstream 432a9df09). `perfbase.exe`: upstream 432a9df09 itself, built with the same compiler and preset (clang-cl, Ninja, `clang-x64-release`) in its own worktree. Both run from one folder (`bin_x64_perf`) with the data folder `fafengine` of their own tree swapped in before each run (plus the same two test hooks), the same maps, the same seed.
+**Builds.** `perf.exe`: branch `perf/audit` (the stack `visuals-all` at 64499d718 on upstream 432a9df09). `perfbase.exe`: upstream 432a9df09 itself, built with the same compiler and preset (clang-cl, Ninja, `clang-x64-release`) in its own worktree. Both run from one folder (`bin_x64_perf`) with the data folder `scfa` of their own tree swapped in before each run (plus the same two test hooks), the same maps, the same seed.
 
-**Measurement.** `FAF_GPU_PROFILE=<frames>` (120 to 500 frames per window, the engine's own per-pass GPU timestamps and CPU scopes). One window gives `ms/frame wall`, GPU ms (the `Frame` region: first to last timestamp of the frame), render-thread CPU ms (`Frame` CPU), frame wall p50/p99/max and the same for each pass. A step of a test lasts 3 s (10 s for the parity runs), the first 1.2 s of each step are dropped (a switch rebuilds effects), the step's value is the median of its windows. A feature is measured in the same session as its reference: `off, level 1, level 2, ..., off` repeated three times; the table shows the median of the three differences to the `off` step that precedes it and the range of the three. Everything else is at its off value while a feature is measured. Process private bytes, the GPU counter `GPU Process Memory` and `ren_Info` give memory.
+**Measurement.** `SCFA_GPU_PROFILE=<frames>` (120 to 500 frames per window, the engine's own per-pass GPU timestamps and CPU scopes). One window gives `ms/frame wall`, GPU ms (the `Frame` region: first to last timestamp of the frame), render-thread CPU ms (`Frame` CPU), frame wall p50/p99/max and the same for each pass. A step of a test lasts 3 s (10 s for the parity runs), the first 1.2 s of each step are dropped (a switch rebuilds effects), the step's value is the median of its windows. A feature is measured in the same session as its reference: `off, level 1, level 2, ..., off` repeated three times; the table shows the median of the three differences to the `off` step that precedes it and the range of the three. Everything else is at its off value while a feature is measured. Process private bytes, the GPU counter `GPU Process Memory` and `ren_Info` give memory.
 
 **Scenes** (map `adaptive_acid_lakes`, seed 7, no AI, the test hooks of `tests/featab` create the content):
 
@@ -77,7 +77,7 @@ up to 14 ms, 25 to 40 ms in a live switch; now on a worker thread, 7.8).
 | battle | `battlestill`: 80 against 80 mobile units (T2 to experimentals, all factions), immortal and standing, firing at each other all the time (a steady particle, beam and light load) | zoom 70 |
 | battle (parity) | `soak`: the same units walking into each other, structures, trees, a nuke every 25 s | zoom 70 |
 | nuke | a strategic missile, game paused at the explosion | zoom 60 |
-| river | map `faf_re_waterrivers` with `sim_FixWaterBodies` and `sim_FixRivers`, camera at the falls | zoom 38 |
+| river | map `scfa_re_waterrivers` with `sim_FixWaterBodies` and `sim_FixRivers`, camera at the falls | zoom 38 |
 | strategic | the battle scene from zoom 420 (strategic icons) | |
 
 **Caveats.** Other sessions of this workspace ran headless (CPU-only) games during the whole audit: no other game used the GPU, so the GPU columns are not shared; the CPU columns of single runs moved by up to 20 % with that load (the parity tables take medians over repeated runs that alternate the two builds). Windows and the driver were not restarted. Frame times in the parity runs are very small (0.3 to 5 ms), which is the point: fixed per-frame costs show up clearly; a real game spends most of its time in the sim.
@@ -325,7 +325,7 @@ Where the memory of the default configuration goes (Direct3D 12, lake, settled, 
 |---|---|---|---|---|
 | baseline, defaults | 1080 | 544 | 14.8 | 17.6 |
 | ours, defaults | 1158 | 614 | 18.2 | 20.4 |
-| ours, FAF_NO_RENDER_ADDITIONS=1 | 1135 | 601 | 18.2 | 20.4 |
+| ours, SCFA_NO_RENDER_ADDITIONS=1 | 1135 | 601 | 18.2 | 20.4 |
 | ours, /noparticlelowres (particle.fx unpatched) | 1134 | 601 | 18.2 | 20.4 |
 | ours, ren_WaterSim=0 at startup | 1152 | 570 | 16.2 | 19.1 |
 | ours, water features off + /noparticlelowres | 1085 | 557 | 16.2 | 19.1 |
@@ -663,7 +663,7 @@ Everything off: GPU 0.96 ms, CPU 0.46 ms per frame, frame wall p99 1.32 ms. Diff
 | Configurations | everything at Ultra | +1.17 | +0.20 |  |
 | Configurations | Ultra + ray tracing | +2.14 | +0.22 |  |
 
-#### 5.2.4 River map (`faf_re_waterrivers`), camera at the falls
+#### 5.2.4 River map (`scfa_re_waterrivers`), camera at the falls
 
 Everything off: GPU 1.25 ms, CPU 1.17 ms per frame, frame wall p99 1.83 ms. Differences are to the off step before; GPU ms with the range of the three repeats where it is wider than 0.02 ms.
 
@@ -1088,7 +1088,7 @@ paused nuke frames cannot be compared byte for byte: the pause lands on another 
 The logs of the three APIs have no warning the baseline's does not have.
 
 What changes for a player: with Soft Particles Off and no Large Particle Quality that can run, the muzzle-flash depth pull
-(`FAF_FLASH_PULL`) that the patched vertex shader carried is gone with the patch (upstream has none).
+(`SCFA_FLASH_PULL`) that the patched vertex shader carried is gone with the patch (upstream has none).
 
 ### 7.6 Water: a body that has not moved is only kept (Stack PR: water)
 
@@ -1103,7 +1103,7 @@ alone), so the simulation gets exactly what it got: the sources per 240 frames a
 (the falls' own, no body emitted any). `ren_WaterBodyHold 0` works every body out every frame as before. A moving body (a unit,
 a hull) goes through the old path unchanged. New profile scope `WaterStep` (the CPU side of `StepWaterSimulation`).
 
-River map (`faf_re_waterrivers`), default configuration, Direct3D 12, same session, the switch flipped every 8 s (two repeats; ms,
+River map (`scfa_re_waterrivers`), default configuration, Direct3D 12, same session, the switch flipped every 8 s (two repeats; ms,
 per frame of the render thread):
 
 | view | `WaterFeed` CPU, hold off -> on | frame CPU, hold off -> on |
@@ -1157,7 +1157,7 @@ decode and the colour summary) on the render thread: 13 to 14 frames in the 80 a
 cache once a frame in `TrimTextureCache`, where no feed holds a pointer into it, and the worker owns nothing else. While a
 texture is pending a mesh has no glow (`GlowOf` asks again next frame; its analysis is cached only when the textures are
 there), and an effect source gives no light for that beat (a light made with a guessed colour would keep it for its whole life; the
-next beat, 0.1 s later, has the texture). `FAF_LIGHT_TEXTURES_SYNC=1` reads on the render thread as before. Render only; nothing
+next beat, 0.1 s later, has the texture). `SCFA_LIGHT_TEXTURES_SYNC=1` reads on the render thread as before. Render only; nothing
 the simulation sees.
 
 Direct3D 12, 80 against 80 firing units, lights switched on to Ultra in the running game, three runs of each build alternated
@@ -1171,7 +1171,7 @@ Direct3D 12, 80 against 80 firing units, lights switched on to Ultra in the runn
 The worker needed 15 to 16 batches, none more than 23 ms of its own time. Over the held steps the longest frame is 19 to 21 ms
 before and 20 to 23 ms after, no change (a 64 ms frame in one of the earlier runs of the audit's build, a switch back to Ultra, did
 not occur again in the runs of the new one). The paused frames of the battle are the same
-to the pixel at the same pause tick with and without the worker (`FAF_LIGHT_TEXTURES_SYNC=1`), on Direct3D 12 (59 frames, 0.12 % of the
+to the pixel at the same pause tick with and without the worker (`SCFA_LIGHT_TEXTURES_SYNC=1`), on Direct3D 12 (59 frames, 0.12 % of the
 pixels: the HUD clock) and Vulkan (the Vulkan run against the audit's build as well).
 
 ### 7.9 Dynamic lights: the pool is ranked through compact keys (Stack PR: lights)
@@ -1180,7 +1180,7 @@ pixels: the HUD clock) and Vulkan (the Vulkan run against the audit's build as w
 key (a 64-byte record) every frame and sorted that vector: an allocation of the pool's size and a sort that moves 64 bytes at a time. It now
 builds the lights once into a vector that lives from frame to frame and sorts 16-byte keys (power, birth, serial, index) that point
 into it; the comparison is the same, and the serial makes the order total, so the lights that come out are the same ones in the same
-order (`faf_light_tests`: 94,649 checks of the collector, grid and the rest pass). Direct3D 12, 80 against 80, Ultra, `LightsCollect` CPU
+order (`scfa_light_tests`: 94,649 checks of the collector, grid and the rest pass). Direct3D 12, 80 against 80, Ultra, `LightsCollect` CPU
 in the held step, three runs of each build alternated: 0.76 / 0.76 / 0.71 ms before, 0.72 / 0.66 / 0.68 after (-0.08 ms, 11 %); the same in the
 paired runs of the first set (0.78 to 0.83 before, 0.70 to 0.76 after). The frame's GPU time is unchanged. The paused battle frames
 with Ultra lights are the same as before to the pixel at the same tick (7.7). `TerrainContext` (+0.24 ms) is the terrain's own

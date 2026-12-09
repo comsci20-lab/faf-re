@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -261,89 +263,101 @@ namespace moho
     Quad mCachedFlatQuad;                       // +0x140
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mTerrainRes) == 0x08,
     "CWldTerrainDecal::mTerrainRes offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mEntry) == 0x0C, "CWldTerrainDecal::mEntry offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mVecIndex) == 0x14, "CWldTerrainDecal::mVecIndex offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mIndex) == 0x18, "CWldTerrainDecal::mIndex offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mType) == 0x1C, "CWldTerrainDecal::mType offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mFidelity) == 0x20, "CWldTerrainDecal::mFidelity offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mNames) == 0x24, "CWldTerrainDecal::mNames offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mScale) == 0x5C, "CWldTerrainDecal::mScale offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mPosition) == 0x68, "CWldTerrainDecal::mPosition offset must be 0x68");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mEntry) == 0x0C, "CWldTerrainDecal::mEntry offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mVecIndex) == 0x14, "CWldTerrainDecal::mVecIndex offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mIndex) == 0x18, "CWldTerrainDecal::mIndex offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mType) == 0x1C, "CWldTerrainDecal::mType offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mFidelity) == 0x20, "CWldTerrainDecal::mFidelity offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mNames) == 0x24, "CWldTerrainDecal::mNames offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mScale) == 0x5C, "CWldTerrainDecal::mScale offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mPosition) == 0x68, "CWldTerrainDecal::mPosition offset must be 0x68");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mOrientation) == 0x74,
     "CWldTerrainDecal::mOrientation offset must be 0x74"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mCutoffLOD) == 0x80, "CWldTerrainDecal::mCutoffLOD offset must be 0x80");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWldTerrainDecal, mCutoffLOD) == 0x80,
+    "CWldTerrainDecal::mCutoffLOD offset must be 0x80"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mNearCutoff) == 0x84,
     "CWldTerrainDecal::mNearCutoff offset must be 0x84"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mRemoveTick) == 0x88,
     "CWldTerrainDecal::mRemoveTick offset must be 0x88"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mCurrentAlpha) == 0x8C,
     "CWldTerrainDecal::mCurrentAlpha offset must be 0x8C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mFadeDistance) == 0x90,
     "CWldTerrainDecal::mFadeDistance offset must be 0x90"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mUnknown94) == 0x94, "CWldTerrainDecal::mUnknown94 offset must be 0x94");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWldTerrainDecal, mUnknown94) == 0x94,
+    "CWldTerrainDecal::mUnknown94 offset must be 0x94"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mDecalHandle) == 0x98,
     "CWldTerrainDecal::mDecalHandle offset must be 0x98"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mArmy) == 0x9C, "CWldTerrainDecal::mArmy offset must be 0x9C");
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mUnknownA0) == 0xA0, "CWldTerrainDecal::mUnknownA0 offset must be 0xA0");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mArmy) == 0x9C, "CWldTerrainDecal::mArmy offset must be 0x9C");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWldTerrainDecal, mUnknownA0) == 0xA0,
+    "CWldTerrainDecal::mUnknownA0 offset must be 0xA0"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mResourceRefs) == 0xA4,
     "CWldTerrainDecal::mResourceRefs offset must be 0xA4"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWldTerrainDecal, mTexMatrix) == 0xAC, "CWldTerrainDecal::mTexMatrix offset must be 0xAC");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWldTerrainDecal, mTexMatrix) == 0xAC,
+    "CWldTerrainDecal::mTexMatrix offset must be 0xAC"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mTangentMatrix) == 0xEC,
     "CWldTerrainDecal::mTangentMatrix offset must be 0xEC"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mBoundsMinX) == 0x12C,
     "CWldTerrainDecal::mBoundsMinX offset must be 0x12C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mBoundsMinZ) == 0x130,
     "CWldTerrainDecal::mBoundsMinZ offset must be 0x130"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mBoundsMaxX) == 0x134,
     "CWldTerrainDecal::mBoundsMaxX offset must be 0x134"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mBoundsMaxZ) == 0x138,
     "CWldTerrainDecal::mBoundsMaxZ offset must be 0x138"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mFlatOptimizationEnabled) == 0x13C,
     "CWldTerrainDecal::mFlatOptimizationEnabled offset must be 0x13C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mFlatnessCacheValid) == 0x13D,
     "CWldTerrainDecal::mFlatnessCacheValid offset must be 0x13D"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mCachedFlatResult) == 0x13E,
     "CWldTerrainDecal::mCachedFlatResult offset must be 0x13E"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldTerrainDecal, mCachedFlatQuad) == 0x140,
     "CWldTerrainDecal::mCachedFlatQuad offset must be 0x140"
   );
 
-  FAF_LAYOUT_ASSERT(sizeof(CWldTerrainDecal::Quad) == 0x30, "CWldTerrainDecal::Quad size must be 0x30");
-  FAF_LAYOUT_ASSERT(sizeof(CountedPtr<CountedObject>) == 0x04, "CountedPtr<CountedObject> size must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(CWldTerrainDecal) == 0x170, "CWldTerrainDecal size must be 0x170");
+  SCFA_LAYOUT_ASSERT(sizeof(CWldTerrainDecal::Quad) == 0x30, "CWldTerrainDecal::Quad size must be 0x30");
+  SCFA_LAYOUT_ASSERT(sizeof(CountedPtr<CountedObject>) == 0x04, "CountedPtr<CountedObject> size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(CWldTerrainDecal) == 0x170, "CWldTerrainDecal size must be 0x170");
 } // namespace moho

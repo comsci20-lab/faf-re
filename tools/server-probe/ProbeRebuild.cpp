@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "ProbeRebuild.h"
 
 #include <cstdio>
@@ -19,7 +21,7 @@
 #include "gpg/core/streams/BinaryReader.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "moho/net/LaunchInfoBuilder.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
@@ -37,7 +39,7 @@
 
 // Plan WP11 step 1: see ProbeRebuild.h.
 
-namespace faf::probe
+namespace scfa::probe
 {
   namespace
   {
@@ -97,11 +99,11 @@ namespace faf::probe
     if (!mState || mState->rules) {
       return {}; // not asked to rebuild from it, or the rules are loaded already (a reconnect sends it again)
     }
-    // As `CLobby::OnScriptData` reads script data: the lobby's Lua byte form.
-    LuaPlus::LuaState* const state = faf::headless::ReplayLuaState();
+    // As `CMatchLobby::OnScriptData` reads script data: the lobby's Lua byte form.
+    LuaPlus::LuaState* const state = scfa::headless::ReplayLuaState();
     LuaPlus::LuaObject config;
     try {
-      moho::CMessage message(moho::ELobbyMsg::LOBMSG_DirectScriptData);
+      moho::CMessage message(moho::EMatchLobbyMsg::LOBMSG_DirectScriptData);
       (void)message.Append(reinterpret_cast<const char*>(configuration.data()), configuration.size());
       moho::CMessageStream stream(&message, moho::CMessageStream::Access::kReadOnly);
       const gpg::BinaryReader reader{&stream};
@@ -130,7 +132,7 @@ namespace faf::probe
     }
 
     // The match, as the server reads it (`MatchConfig`, `MatchSeed`); a client will get it from the server (WPR.55).
-    LuaPlus::LuaState* const state = faf::headless::ReplayLuaState();
+    LuaPlus::LuaState* const state = scfa::headless::ReplayLuaState();
     std::ifstream file(matchPath, std::ios::binary);
     std::stringstream text;
     text << file.rdbuf();
@@ -149,7 +151,7 @@ namespace faf::probe
     const int uid
   )
   {
-    LuaPlus::LuaState* const state = faf::headless::ReplayLuaState();
+    LuaPlus::LuaState* const state = scfa::headless::ReplayLuaState();
     // As the player this probe is: `BuildLaunchInfo` wants the local player in the match.
     moho::CLaunchRoster roster(uid, fa::string("probe"), {});
     // The seed is the sim's; a client with no sim needs none.
@@ -162,10 +164,10 @@ namespace faf::probe
     sessionInfo.mMapName = build.mapName;
     sessionInfo.mLaunchInfo = std::static_pointer_cast<moho::LaunchInfoBase>(build.launchInfo);
     moho::SWldGameData gameData{};
-    if (auto loaded = faf::headless::LoadSessionScenario(sessionInfo, gameData); !loaded) {
+    if (auto loaded = scfa::headless::LoadSessionScenario(sessionInfo, gameData); !loaded) {
       return loaded;
     }
-    moho::FAF_BeginSession(false);
+    moho::SCFA_BeginSession(false);
     mState->sessionState.reset(gameData.mState);
     mState->rules.reset(gameData.mGameRules);
     mState->map.reset(gameData.mWldMap);
@@ -433,4 +435,4 @@ namespace faf::probe
       static_cast<unsigned long long>(s.posesWithoutMesh)
     );
   }
-} // namespace faf::probe
+} // namespace scfa::probe

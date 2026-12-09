@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: library opening and the auxiliary library (lauxlib).
 
 /**
@@ -845,7 +847,7 @@ lua_State* luaE_newthread(
   ); // engine addition: lua_ParallelSweep
 
   thread->marked = 0;
-  faf_lua51_gc_color_thread(state, thread);
+  scfa_lua51_gc_color_thread(state, thread);
   thread->stack = nullptr;
   thread->stacksize = 0;
   thread->openupval = nullptr;
@@ -1418,7 +1420,7 @@ Closure* luaF_newLclosure(
   luaC_link(state, valtogco(closure), LUA_TFUNCTION);
 
   closure->l.g = *environment;
-  faf_lua51_gc_barrier_value(
+  scfa_lua51_gc_barrier_value(
     state,
     valtogco(closure),
     environment

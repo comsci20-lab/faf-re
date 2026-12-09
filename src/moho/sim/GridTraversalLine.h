@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -28,7 +30,7 @@ namespace moho
     std::int32_t zMask; // +0x28
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(GridTraversalLine) == 0x2C, "GridTraversalLine size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(GridTraversalLine) == 0x2C, "GridTraversalLine size must be 0x2C");
 
   /**
    * Address: 0x0040D860 (FUN_0040D860, ??0struct_Line@@QAE@@Z)

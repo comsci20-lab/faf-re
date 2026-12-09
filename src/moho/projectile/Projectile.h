@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -222,41 +225,65 @@ namespace moho
     // the first member is layout-identical, because `sizeof(Entity)` is 0x270,
     // so the base would land exactly here. `InstanceCounter<Projectile>` is a
     // base (declared after `Entity`); it is empty, so it takes no bytes.
+    SCFA_PACKED_PLACE(WeakPtr<Entity> mLauncherWeak);                     // +0x278
+    SCFA_PACKED_PLACE(Wm3::Vector3f mVelocity);                           // +0x280
+    SCFA_PACKED_PLACE(Wm3::Vector3f mLocalAngularVelocity);               // +0x28C
+    SCFA_PACKED_PLACE(Wm3::Vector3f mScaleVelocity);                      // +0x298
+    SCFA_PACKED_PLACE(float mImpactInterpolation);                        // +0x2A4
+    SCFA_PACKED_PLACE(bool mCollideSurface);                              // +0x2A8
+    SCFA_PACKED_PLACE(bool mDoCollision);                                 // +0x2A9
+    SCFA_PACKED_PLACE(bool mTrackTarget);                                 // +0x2AA
+    SCFA_PACKED_PLACE(bool mVelocityAlign);                               // +0x2AB
+    SCFA_PACKED_PLACE(bool mStayUpright);                                 // +0x2AC
+    SCFA_PACKED_PLACE(bool mLeadTarget);                                  // +0x2AD
+    SCFA_PACKED_PLACE(bool mStayUnderwater);                              // +0x2AE
+    SCFA_PACKED_PLACE(bool mDestroyOnWater);                              // +0x2AF
+    SCFA_PACKED_PLACE(float mTurnRateDegrees);                            // +0x2B0
+    SCFA_PACKED_PLACE(float mMaxSpeed);                                   // +0x2B4
+    SCFA_PACKED_PLACE(float mAcceleration);                               // +0x2B8
+    SCFA_PACKED_PLACE(Wm3::Vector3f mBallisticAcceleration);              // +0x2BC
+    SCFA_PACKED_PLACE(CAiTarget mTargetPosData);                          // +0x2EC
+    SCFA_PACKED_PLACE(WeakPtr<Entity> mCollidedEntityWeak);               // +0x328
+    SCFA_PACKED_PLACE(std::uint32_t mLifetimeEnd);                        // +0x330
+    SCFA_PACKED_PLACE(bool mBelowWater);                                  // +0x334
+    SCFA_PACKED_PLACE(bool mDirectAwayFromGround);                        // +0x340
+    SCFA_PACKED_PLACE(Wm3::Vector3f mGroundDirection);                    // +0x344
+    SCFA_PACKED_PLACE(CProjectileAttributes mAttributes);                 // +0x368
     ManyToOneBroadcaster<EProjectileImpactEvent> mImpactEventBroadcaster; // +0x270
 
     /** The entity that fired this projectile, or the parent projectile's launcher for a child. */
-    WeakPtr<Entity> mLauncherWeak; // +0x278
+    SCFA_RETAIL_PLACE(WeakPtr<Entity> mLauncherWeak); // +0x278
 
     /** World-space velocity in units per tick; integrated every `MotionTick`. */
-    Wm3::Vector3f mVelocity;             // +0x280
-    Wm3::Vector3f mLocalAngularVelocity; // +0x28C
-    Wm3::Vector3f mScaleVelocity;        // +0x298
+    SCFA_RETAIL_PLACE(Wm3::Vector3f mVelocity);             // +0x280
+    SCFA_RETAIL_PLACE(Wm3::Vector3f mLocalAngularVelocity); // +0x28C
+    SCFA_RETAIL_PLACE(Wm3::Vector3f mScaleVelocity);        // +0x298
 
     /**
      * Fraction of the current tick's swept segment at which the earliest hit
      * found by `CheckCollision` occurred; 1.0 means "no hit this tick".
      */
-    float mImpactInterpolation; // +0x2A4
+    SCFA_RETAIL_PLACE(float mImpactInterpolation); // +0x2A4
 
     // The eight blueprint physics flags, one byte each, in blueprint order.
-    bool mCollideSurface; // +0x2A8
-    bool mDoCollision;    // +0x2A9
-    bool mTrackTarget;    // +0x2AA
-    bool mVelocityAlign;  // +0x2AB
-    bool mStayUpright;    // +0x2AC
-    bool mLeadTarget;     // +0x2AD
-    bool mStayUnderwater; // +0x2AE
-    bool mDestroyOnWater; // +0x2AF
+    SCFA_RETAIL_PLACE(bool mCollideSurface); // +0x2A8
+    SCFA_RETAIL_PLACE(bool mDoCollision);    // +0x2A9
+    SCFA_RETAIL_PLACE(bool mTrackTarget);    // +0x2AA
+    SCFA_RETAIL_PLACE(bool mVelocityAlign);  // +0x2AB
+    SCFA_RETAIL_PLACE(bool mStayUpright);    // +0x2AC
+    SCFA_RETAIL_PLACE(bool mLeadTarget);     // +0x2AD
+    SCFA_RETAIL_PLACE(bool mStayUnderwater); // +0x2AE
+    SCFA_RETAIL_PLACE(bool mDestroyOnWater); // +0x2AF
 
-    float mTurnRateDegrees;               // +0x2B0
-    float mMaxSpeed;                      // +0x2B4
-    float mAcceleration;                  // +0x2B8
-    Wm3::Vector3f mBallisticAcceleration; // +0x2BC
+    SCFA_RETAIL_PLACE(float mTurnRateDegrees);               // +0x2B0
+    SCFA_RETAIL_PLACE(float mMaxSpeed);                      // +0x2B4
+    SCFA_RETAIL_PLACE(float mAcceleration);                  // +0x2B8
+    SCFA_RETAIL_PLACE(Wm3::Vector3f mBallisticAcceleration); // +0x2BC
 
     float mDamage;              // +0x2C8
     float mDamageRadius;        // +0x2CC
     fa::string mDamageTypeName; // +0x2D0
-    CAiTarget mTargetPosData;   // +0x2EC
+    SCFA_RETAIL_PLACE(CAiTarget mTargetPosData); // +0x2EC
 
     /**
      * Cached homing aim point, written by `GetTargetPosGun` while a live target
@@ -271,18 +298,18 @@ namespace moho
 
     /** Earliest hit found this tick, and what it hit; both reset by `Impact()`. */
     Wm3::Vector3f mImpactPosition;       // +0x31C
-    WeakPtr<Entity> mCollidedEntityWeak; // +0x328
+    SCFA_RETAIL_PLACE(WeakPtr<Entity> mCollidedEntityWeak); // +0x328
 
-    std::uint32_t mLifetimeEnd;       // +0x330
-    bool mBelowWater;                 // +0x334
+    SCFA_RETAIL_PLACE(std::uint32_t mLifetimeEnd); // +0x330
+    SCFA_RETAIL_PLACE(bool mBelowWater);           // +0x334
     std::uint8_t pad_0335_0337[0x03]; // +0x335
     std::int32_t mBounceLimit;        // +0x338
 
     /** Terrain-bounce state: the tick the projectile met the ground, and the bounce normal. */
     std::int32_t mGroundTick;         // +0x33C
-    bool mDirectAwayFromGround;       // +0x340
+    SCFA_RETAIL_PLACE(bool mDirectAwayFromGround); // +0x340
     std::uint8_t pad_0341_0343[0x03]; // +0x341
-    Wm3::Vector3f mGroundDirection;   // +0x344
+    SCFA_RETAIL_PLACE(Wm3::Vector3f mGroundDirection); // +0x344
     float mBounceVelocityDamping;     // +0x350
 
     /** Zig-zag jitter applied by `UpdateTracking`, re-rolled when the tick is reached. */
@@ -290,7 +317,7 @@ namespace moho
     Wm3::Vector3f mZigZagRandomOffset; // +0x358
 
     EImpactType mImpactType;           // +0x364
-    CProjectileAttributes mAttributes; // +0x368
+    SCFA_RETAIL_PLACE(CProjectileAttributes mAttributes); // +0x368
     bool mIsChildProjectile;           // +0x37C
     std::uint8_t pad_037D_037F[0x03];  // +0x37D
   };
@@ -298,73 +325,88 @@ namespace moho
   // Offsets read directly by `Projectile::Impact` (0x0069DEC0): [edi+270h],
   // [edi+278h], [edi+2A4h], [edi+2ECh], [edi+2F0h], [edi+31Ch], [edi+320h],
   // [edi+324h], [edi+328h] and [edi+364h].
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mImpactEventBroadcaster) == 0x270,
     "Projectile::mImpactEventBroadcaster offset must be 0x270"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mLauncherWeak) == 0x278, "Projectile::mLauncherWeak offset must be 0x278");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mVelocity) == 0x280, "Projectile::mVelocity offset must be 0x280");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mLauncherWeak) == 0x278, "Projectile::mLauncherWeak offset must be 0x278");
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mVelocity) == 0x280, "Projectile::mVelocity offset must be 0x280");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mLocalAngularVelocity) == 0x28C,
     "Projectile::mLocalAngularVelocity offset must be 0x28C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mScaleVelocity) == 0x298, "Projectile::mScaleVelocity offset must be 0x298");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mScaleVelocity) == 0x298, "Projectile::mScaleVelocity offset must be 0x298");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mImpactInterpolation) == 0x2A4,
     "Projectile::mImpactInterpolation offset must be 0x2A4"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDestroyOnWater) == 0x2AF, "Projectile::mDestroyOnWater offset must be 0x2AF");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(Projectile, mDestroyOnWater) == 0x2AF,
+    "Projectile::mDestroyOnWater offset must be 0x2AF"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mTurnRateDegrees) == 0x2B0,
     "Projectile::mTurnRateDegrees offset must be 0x2B0"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mAcceleration) == 0x2B8, "Projectile::mAcceleration offset must be 0x2B8");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mAcceleration) == 0x2B8, "Projectile::mAcceleration offset must be 0x2B8");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mBallisticAcceleration) == 0x2BC,
     "Projectile::mBallisticAcceleration offset must be 0x2BC"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDamage) == 0x2C8, "Projectile::mDamage offset must be 0x2C8");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDamageRadius) == 0x2CC, "Projectile::mDamageRadius offset must be 0x2CC");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mDamageTypeName) == 0x2D0, "Projectile::mDamageTypeName offset must be 0x2D0");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mTargetPosData) == 0x2EC, "Projectile::mTargetPosData offset must be 0x2EC");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mCachedAimPoint) == 0x30C, "Projectile::mCachedAimPoint offset must be 0x30C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mDamage) == 0x2C8, "Projectile::mDamage offset must be 0x2C8");
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mDamageRadius) == 0x2CC, "Projectile::mDamageRadius offset must be 0x2CC");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(Projectile, mDamageTypeName) == 0x2D0,
+    "Projectile::mDamageTypeName offset must be 0x2D0"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mTargetPosData) == 0x2EC, "Projectile::mTargetPosData offset must be 0x2EC");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(Projectile, mCachedAimPoint) == 0x30C,
+    "Projectile::mCachedAimPoint offset must be 0x30C"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mKeepLastAimLatch) == 0x318,
     "Projectile::mKeepLastAimLatch offset must be 0x318"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mImpactPosition) == 0x31C, "Projectile::mImpactPosition offset must be 0x31C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(Projectile, mImpactPosition) == 0x31C,
+    "Projectile::mImpactPosition offset must be 0x31C"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mCollidedEntityWeak) == 0x328,
     "Projectile::mCollidedEntityWeak offset must be 0x328"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mLifetimeEnd) == 0x330, "Projectile::mLifetimeEnd offset must be 0x330");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mBelowWater) == 0x334, "Projectile::mBelowWater offset must be 0x334");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mBounceLimit) == 0x338, "Projectile::mBounceLimit offset must be 0x338");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mGroundTick) == 0x33C, "Projectile::mGroundTick offset must be 0x33C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mLifetimeEnd) == 0x330, "Projectile::mLifetimeEnd offset must be 0x330");
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mBelowWater) == 0x334, "Projectile::mBelowWater offset must be 0x334");
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mBounceLimit) == 0x338, "Projectile::mBounceLimit offset must be 0x338");
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mGroundTick) == 0x33C, "Projectile::mGroundTick offset must be 0x33C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mDirectAwayFromGround) == 0x340,
     "Projectile::mDirectAwayFromGround offset must be 0x340"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mGroundDirection) == 0x344,
     "Projectile::mGroundDirection offset must be 0x344"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mBounceVelocityDamping) == 0x350,
     "Projectile::mBounceVelocityDamping offset must be 0x350"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mZigZagNextTick) == 0x354, "Projectile::mZigZagNextTick offset must be 0x354");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(Projectile, mZigZagNextTick) == 0x354,
+    "Projectile::mZigZagNextTick offset must be 0x354"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mZigZagRandomOffset) == 0x358,
     "Projectile::mZigZagRandomOffset offset must be 0x358"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mImpactType) == 0x364, "Projectile::mImpactType offset must be 0x364");
-  FAF_LAYOUT_ASSERT(offsetof(Projectile, mAttributes) == 0x368, "Projectile::mAttributes offset must be 0x368");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mImpactType) == 0x364, "Projectile::mImpactType offset must be 0x364");
+  SCFA_LAYOUT_ASSERT(offsetof(Projectile, mAttributes) == 0x368, "Projectile::mAttributes offset must be 0x368");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Projectile, mIsChildProjectile) == 0x37C,
     "Projectile::mIsChildProjectile offset must be 0x37C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(Projectile) == 0x380, "Projectile size must be 0x380");
+  SCFA_LAYOUT_ASSERT(sizeof(Projectile) == 0x380, "Projectile size must be 0x380");
 
   /**
    * Address: 0x006A0FB0 (FUN_006A0FB0, Moho::PROJ_Create)
@@ -403,7 +445,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<Projectile>) == 0x08,
     "CScrLuaMetatableFactory<Projectile> size must be 0x08"
   );

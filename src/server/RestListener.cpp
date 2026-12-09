@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/RestListener.h"
 
 #include <algorithm>
@@ -13,7 +15,7 @@
 
 // Engine addition, dedicated server: see RestListener.h.
 
-namespace faf::server
+namespace scfa::server
 {
   namespace
   {
@@ -369,7 +371,8 @@ namespace faf::server
         }
         break;
       }
-      if (!connection.handled) {
+      // Nothing past the largest request is kept: the headers' and the body's limits refuse it anyway.
+      if (!connection.handled && connection.in.size() < kMaxHeaderBytes + 4u + kMaxBodyBytes) {
         connection.in.append(buffer, static_cast<std::size_t>(got));
       }
     }
@@ -377,7 +380,8 @@ namespace faf::server
       return; // one request a connection; an event stream reads nothing more
     }
     const std::size_t headerEnd = connection.in.find("\r\n\r\n");
-    if (headerEnd == std::string::npos) {
+    // Headers past the limit are refused also when they came whole in one read.
+    if (headerEnd == std::string::npos || headerEnd + 4u > kMaxHeaderBytes) {
       if (connection.in.size() > kMaxHeaderBytes) {
         connection.handled = true;
         Respond(connection, 413, "{\"ok\":false,\"error\":\"headers too large\"}");
@@ -500,4 +504,4 @@ namespace faf::server
       return connection->socket < 0;
     });
   }
-} // namespace faf::server
+} // namespace scfa::server

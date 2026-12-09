@@ -1,7 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // The editor's own QA runs (FAF Studio's clicksweep.lua and layoutcheck.lua), on Dear ImGui's item hooks
-// (cmake/deps/imgui/faf_imgui_hooks.h: every item's box, a widget's label):
+// (cmake/deps/imgui/scfa_imgui_hooks.h: every item's box, a widget's label):
 //
 //   click sweep   presses every button of every panel once (ImGui's mouse, never the real cursor; a popup that
 //                 opens is closed with Escape), skipping buttons whose labels say they delete, close, save, upload or
@@ -17,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   struct QaItem
   {
@@ -119,4 +121,4 @@ namespace faf::editor
     std::vector<std::string> mReport;
     std::vector<QaLayoutProblem> mProblems;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

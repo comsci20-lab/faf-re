@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayBoneStats.h"
 
 #include <algorithm>
@@ -8,7 +10,7 @@
 #include <print>
 #include <unordered_map>
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
 #include <DbgHelp.h>
 
@@ -23,7 +25,7 @@
 
 // Engine addition, server mode: see ReplayBoneStats.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -100,7 +102,7 @@ namespace faf::headless
       const void* const function
     )
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       if (!gpg::diag::DiagSymbolsReady()) {
         return {};
       }
@@ -387,4 +389,4 @@ namespace faf::headless
     );
     return std::string(text) + "; set by: " + writerSummary + calls;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

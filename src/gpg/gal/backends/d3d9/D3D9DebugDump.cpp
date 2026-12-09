@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/gal/backends/d3d9/D3D9Private.h"
 
 namespace gpg::gal
 {
 
   // Debug surface dump used by the committed [NORMALSDUMP] diagnostic in
-  // AppWindows.cpp, which reaches it only when FAF_TOGGLE_DIR names a
+  // AppWindows.cpp, which reaches it only when SCFA_TOGGLE_DIR names a
   // directory holding dumpnormals.on. Defined here because this is where the
   // D3DX export is already resolved.
   long DebugSaveSurfaceToFileA(const char* filePath, unsigned int fileFormat, void* sourceSurface);

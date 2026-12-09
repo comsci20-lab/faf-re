@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/graph/EdTerrainGraph.h"
@@ -10,7 +12,7 @@
 #include <memory>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The Generate workspace's terrain graph (the consolidated design's Terrain > Generate; FAF Studio's graph editor):
@@ -232,4 +234,4 @@ namespace faf::editor
     void RetireThumbs();
     void FreeRetired();
   };
-} // namespace faf::editor
+} // namespace scfa::editor

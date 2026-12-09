@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The terrain graph (src/editor/graph/EdTerrainGraph.cpp, EdTerrainNodes.cpp): the node catalogue, a FAF Studio graph
 // file read with its ids, a run on a small map at full and preview resolution, the cache re-running only what a
 // change reaches, number pins driving parameters, and the errors a node shows.
@@ -18,18 +20,18 @@
 
 namespace
 {
-  using faf::editor::LinkResult;
-  using faf::editor::NodeGraph;
-  using faf::editor::ParamValue;
-  using faf::editor::ReadStudioGraph;
-  using faf::editor::StudioGraphFacts;
-  using faf::editor::TerrainGround;
-  using faf::editor::TerrainNodeTypes;
-  using faf::editor::TerrainRun;
-  using faf::editor::LayoutKind;
-  using faf::editor::MapLayout;
-  using faf::editor::TerrainReport;
-  namespace field = faf::editor::field;
+  using scfa::editor::LinkResult;
+  using scfa::editor::NodeGraph;
+  using scfa::editor::ParamValue;
+  using scfa::editor::ReadStudioGraph;
+  using scfa::editor::StudioGraphFacts;
+  using scfa::editor::TerrainGround;
+  using scfa::editor::TerrainNodeTypes;
+  using scfa::editor::TerrainRun;
+  using scfa::editor::LayoutKind;
+  using scfa::editor::MapLayout;
+  using scfa::editor::TerrainReport;
+  namespace field = scfa::editor::field;
 
   std::string ReadFile(
     const char* path
@@ -62,7 +64,7 @@ namespace
   }
 
   int PinOf(
-    const std::vector<faf::editor::PinDef>& pins,
+    const std::vector<scfa::editor::PinDef>& pins,
     const char* name
   )
   {
@@ -75,7 +77,7 @@ namespace
   }
 
   std::size_t ParamOf(
-    const faf::editor::NodeType& type,
+    const scfa::editor::NodeType& type,
     const char* name
   )
   {
@@ -117,10 +119,10 @@ namespace
     const auto* range = registry.Find("range");
     ASSERT_NE(range, nullptr);
     EXPECT_GE(PinOf(range->inputs, "hi"), 0);
-    EXPECT_EQ(range->inputs[static_cast<std::size_t>(PinOf(range->inputs, "hi"))].type, faf::editor::PinType::Number);
+    EXPECT_EQ(range->inputs[static_cast<std::size_t>(PinOf(range->inputs, "hi"))].type, scfa::editor::PinType::Number);
     // Heights and masks link freely; a number doesn't link into a field.
-    EXPECT_TRUE(faf::editor::PinsCompatible(faf::editor::PinType::Mask, faf::editor::PinType::Height));
-    EXPECT_FALSE(faf::editor::PinsCompatible(faf::editor::PinType::Number, faf::editor::PinType::Height));
+    EXPECT_TRUE(scfa::editor::PinsCompatible(scfa::editor::PinType::Mask, scfa::editor::PinType::Height));
+    EXPECT_FALSE(scfa::editor::PinsCompatible(scfa::editor::PinType::Number, scfa::editor::PinType::Height));
   }
 
   TEST(
@@ -129,7 +131,7 @@ namespace
   )
   {
     NodeGraph graph(TerrainNodeTypes());
-    const auto read = ReadStudioGraph(ReadFile(FAF_TERRAIN_GRAPHS "/hills.lua"), graph);
+    const auto read = ReadStudioGraph(ReadFile(SCFA_TERRAIN_GRAPHS "/hills.lua"), graph);
     ASSERT_TRUE(read) << read.error();
     const StudioGraphFacts& facts = *read;
     EXPECT_EQ(facts.name, "Rolling hills (two noises, hydraulic erosion)");
@@ -140,7 +142,7 @@ namespace
     ASSERT_NE(graph.Find(11), nullptr);
     EXPECT_EQ(graph.Find(11)->type->name, "flatten");
     EXPECT_FLOAT_EQ(graph.Find(4)->params[ParamOf(*graph.Find(4)->type, "hi")].value[0], 62.0f);
-    EXPECT_EQ(faf::editor::TerrainParamText(*graph.Find(3), "mode"), "normal") << "a choice by its id";
+    EXPECT_EQ(scfa::editor::TerrainParamText(*graph.Find(3), "mode"), "normal") << "a choice by its id";
     EXPECT_EQ(graph.Links().size(), 18U) << "the height chain's 6, the texturing's 12";
     EXPECT_EQ(facts.droppedLinks, 0);
     const auto bad = ReadStudioGraph("Graph = { nodes = { { id = 1, ", graph);
@@ -154,7 +156,7 @@ namespace
   )
   {
     NodeGraph graph(TerrainNodeTypes());
-    const auto read = ReadStudioGraph(ReadFile(FAF_TERRAIN_GRAPHS "/hills.lua"), graph);
+    const auto read = ReadStudioGraph(ReadFile(SCFA_TERRAIN_GRAPHS "/hills.lua"), graph);
     ASSERT_TRUE(read) << read.error();
     const StudioGraphFacts& facts = *read;
     const TerrainGround ground = Ground();
@@ -210,7 +212,7 @@ namespace
   )
   {
     NodeGraph graph(TerrainNodeTypes());
-    const auto read = ReadStudioGraph(ReadFile(FAF_TERRAIN_GRAPHS "/hills.lua"), graph);
+    const auto read = ReadStudioGraph(ReadFile(SCFA_TERRAIN_GRAPHS "/hills.lua"), graph);
     ASSERT_TRUE(read) << read.error();
     const StudioGraphFacts& facts = *read;
     const TerrainGround ground = Ground();
@@ -231,7 +233,7 @@ namespace
     EveryShippedGraphReads
   )
   {
-    const auto& shipped = faf::editor::ShippedTerrainGraphs();
+    const auto& shipped = scfa::editor::ShippedTerrainGraphs();
     EXPECT_EQ(shipped.size(), 40U) << "Studio's 40 graphs, by its index";
     std::set<std::string> missing;
     int complete = 0;
@@ -294,7 +296,7 @@ namespace
       const int node = graph.AddNode(type->name, 400, 0);
       ASSERT_NE(node, 0) << type->name;
       const int a = PinOf(type->inputs, "a");
-      if (a >= 0 && type->inputs[static_cast<std::size_t>(a)].type != faf::editor::PinType::Number) {
+      if (a >= 0 && type->inputs[static_cast<std::size_t>(a)].type != scfa::editor::PinType::Number) {
         ASSERT_EQ(graph.Link(range, 0, node, a), LinkResult::Ok) << type->name;
       }
       // A path into the path nodes.
@@ -333,15 +335,15 @@ namespace
     }
     ground.heights = heights;
     ground.revision = 7;
-    std::array<faf::editor::GroundKind, 9> kinds{};
-    kinds[0] = faf::editor::GroundKind::Grass;
-    kinds[1] = faf::editor::GroundKind::Rock;
-    kinds[2] = faf::editor::GroundKind::Sand;
-    kinds[3] = faf::editor::GroundKind::Snow;
+    std::array<scfa::editor::GroundKind, 9> kinds{};
+    kinds[0] = scfa::editor::GroundKind::Grass;
+    kinds[1] = scfa::editor::GroundKind::Rock;
+    kinds[2] = scfa::editor::GroundKind::Sand;
+    kinds[3] = scfa::editor::GroundKind::Snow;
     for (int l = 0; l <= 3; ++l) {
       ground.textured[static_cast<std::size_t>(l)] = true;
     }
-    ground.plan = faf::editor::PlanRecipe(kinds, ground.textured, 8, false);
+    ground.plan = scfa::editor::PlanRecipe(kinds, ground.textured, 8, false);
     ground.hasPaint = true;
 
     NodeGraph graph(TerrainNodeTypes());
@@ -356,11 +358,11 @@ namespace
     TerrainRun run(1);
     const auto report = run.Evaluate(graph, 1, ground);
     ASSERT_TRUE(report.errors.empty()) << report.errors.begin()->second;
-    const faf::editor::TerrainValue* rock = run.Value(detect, "rock");
+    const scfa::editor::TerrainValue* rock = run.Value(detect, "rock");
     ASSERT_NE(rock, nullptr);
     ASSERT_NE(rock->grid, nullptr);
     EXPECT_GT(*std::max_element(rock->grid->v.begin(), rock->grid->v.end()), 0.5f) << "rock on the cliff";
-    const faf::editor::TerrainValue* grass = run.Value(detect, "grass");
+    const scfa::editor::TerrainValue* grass = run.Value(detect, "grass");
     ASSERT_NE(grass, nullptr);
     EXPECT_FLOAT_EQ(grass->grid->v[0], 1.0f) << "the base kind: everything the others leave";
 
@@ -382,7 +384,7 @@ namespace
     }
     // On a PBR shader with a roughness multiplier in layer 8 the build writes it too: rock rough, the rest neutral.
     ground.roughness = true;
-    faf::editor::TerrainBuildWrites writes;
+    scfa::editor::TerrainBuildWrites writes;
     auto built = run.BuildWrites(graph, ground, shape, writes);
     ASSERT_TRUE(built) << built.error();
     EXPECT_TRUE(writes.kindsTypes) << "the node's \"Set the terrain types too\" is on by default";
@@ -417,15 +419,15 @@ namespace
     ground.height = 65;
     ground.heights = std::make_shared<std::vector<float>>(65 * 65, 30.0f);
     ground.revision = 3;
-    std::array<faf::editor::GroundKind, 9> kinds{};
-    kinds[0] = faf::editor::GroundKind::Grass;
-    kinds[1] = faf::editor::GroundKind::Rock;
-    kinds[2] = faf::editor::GroundKind::Sand;
+    std::array<scfa::editor::GroundKind, 9> kinds{};
+    kinds[0] = scfa::editor::GroundKind::Grass;
+    kinds[1] = scfa::editor::GroundKind::Rock;
+    kinds[2] = scfa::editor::GroundKind::Sand;
     for (int l = 0; l <= 2; ++l) {
       ground.textured[static_cast<std::size_t>(l)] = true;
     }
     ground.painted = 4;
-    ground.plan = faf::editor::PlanRecipe(kinds, ground.textured, 4, false);
+    ground.plan = scfa::editor::PlanRecipe(kinds, ground.textured, 4, false);
     ground.hasPaint = true;
 
     NodeGraph graph(TerrainNodeTypes());
@@ -454,12 +456,12 @@ namespace
     TerrainRun run(1);
     const auto report = run.Evaluate(graph, 1, ground);
     EXPECT_EQ(report.errors.count(lonely), 1U) << "an output with nothing linked shows an error";
-    faf::editor::TerrainBuildWrites writes;
+    scfa::editor::TerrainBuildWrites writes;
     auto built = run.BuildWrites(graph, ground, field::Grid(65, 65, 1.0f, 0.0f, 0.0f), writes);
     ASSERT_TRUE(built) << built.error();
     ASSERT_EQ(writes.layers.size(), 2U) << "layer 3 and rock's layer";
     EXPECT_EQ(writes.layers[0].layer, 3);
-    EXPECT_EQ(writes.layers[0].mode, faf::editor::MaskWriteMode::AddTo);
+    EXPECT_EQ(writes.layers[0].mode, scfa::editor::MaskWriteMode::AddTo);
     EXPECT_FLOAT_EQ(writes.layers[0].strength, 0.5f);
     EXPECT_EQ(writes.layers[1].layer, 1) << "rock is on layer 1";
     ASSERT_EQ(writes.types.size(), 1U);
@@ -572,7 +574,7 @@ namespace
     TerrainRun run(1);
     const auto report = run.Evaluate(graph, 1, ground);
     ASSERT_TRUE(report.errors.empty()) << report.errors.begin()->second;
-    const faf::editor::TerrainValue* path = run.Value(line, "out");
+    const scfa::editor::TerrainValue* path = run.Value(line, "out");
     ASSERT_NE(path, nullptr);
     ASSERT_NE(path->path, nullptr);
     EXPECT_EQ(path->path->points.size(), 7U) << "7 control points";
@@ -710,8 +712,8 @@ namespace
     ParamValue two;
     two.value[0] = 2.0f;
     graph.SetParam(over, ParamOf(*graph.Find(over)->type, "factor"), two);
-    const faf::editor::GraphNode& overNode = *graph.Find(over);
-    const faf::editor::GraphNode& blendNode = *graph.Find(blend);
+    const scfa::editor::GraphNode& overNode = *graph.Find(over);
+    const scfa::editor::GraphNode& blendNode = *graph.Find(blend);
     ASSERT_EQ(graph.Link(over, 0, blend, PinOf(blendNode.type->inputs, "a")), LinkResult::Ok);
     ASSERT_EQ(graph.Link(noise, 0, blend, PinOf(blendNode.type->inputs, "b")), LinkResult::Ok);
     ASSERT_EQ(
@@ -721,7 +723,7 @@ namespace
     TerrainRun run(4);
     const auto report = run.Evaluate(graph, 1, ground);
     ASSERT_TRUE(report.errors.empty()) << report.errors.begin()->second;
-    const faf::editor::TerrainValue* const wear = run.Value(over, "wear");
+    const scfa::editor::TerrainValue* const wear = run.Value(over, "wear");
     ASSERT_NE(wear, nullptr);
     ASSERT_NE(wear->grid, nullptr);
     EXPECT_EQ(wear->grid->w, 65) << "(33 - 1) x 2 + 1: the erosion ran on the fine grid";
@@ -733,8 +735,8 @@ namespace
     const int blend2 = plain.AddNode("blend", 400, 0);
     ASSERT_EQ(plain.Link(base2, 0, over2, 0), LinkResult::Ok);
     plain.SetParam(over2, ParamOf(*plain.Find(over2)->type, "factor"), two);
-    const faf::editor::GraphNode& over2Node = *plain.Find(over2);
-    const faf::editor::GraphNode& blend2Node = *plain.Find(blend2);
+    const scfa::editor::GraphNode& over2Node = *plain.Find(over2);
+    const scfa::editor::GraphNode& blend2Node = *plain.Find(blend2);
     ASSERT_EQ(plain.Link(over2, 0, blend2, PinOf(blend2Node.type->inputs, "a")), LinkResult::Ok);
     ASSERT_EQ(
       plain.Link(over2, PinOf(over2Node.type->outputs, "wear"), blend2, PinOf(blend2Node.type->inputs, "mask")),
@@ -918,14 +920,14 @@ namespace
     // N-fold turns by their id; the choices are Studio's.
     std::string mode;
     int turns = 0;
-    EXPECT_TRUE(faf::editor::ResolveGraphSymmetry("rotn6", ground, mode, turns));
+    EXPECT_TRUE(scfa::editor::ResolveGraphSymmetry("rotn6", ground, mode, turns));
     EXPECT_EQ(mode, "rotn");
     EXPECT_EQ(turns, 6);
-    EXPECT_FALSE(faf::editor::ResolveGraphSymmetry("off", ground, mode, turns));
-    EXPECT_EQ(faf::editor::GraphSymmetryChoices().size(), 13U);
+    EXPECT_FALSE(scfa::editor::ResolveGraphSymmetry("off", ground, mode, turns));
+    EXPECT_EQ(scfa::editor::GraphSymmetryChoices().size(), 13U);
     // Studio's graphs carry it (a mode, or { mode = 'rotn', n = 6 }), and a saved graph keeps it.
     std::map<std::string, std::string> expected = {{"lib_duel_turn", "rot2"}, {"lib_hex6", "rotn6"}, {"hills", "map"}};
-    for (const faf::editor::ShippedGraph& shipped : faf::editor::ShippedTerrainGraphs()) {
+    for (const scfa::editor::ShippedGraph& shipped : scfa::editor::ShippedTerrainGraphs()) {
       const auto want = expected.find(shipped.id);
       if (want == expected.end()) {
         continue;
@@ -938,12 +940,12 @@ namespace
       expected.erase(want);
     }
     EXPECT_TRUE(expected.empty()) << expected.size() << " shipped graphs not found";
-    const std::string saved = faf::editor::SaveTerrainGraph(graph, 7, "sym", "mirror_xz");
+    const std::string saved = scfa::editor::SaveTerrainGraph(graph, 7, "sym", "mirror_xz");
     NodeGraph back(TerrainNodeTypes());
     int seed = 0;
     std::string name;
     std::string symmetry;
-    const auto loaded = faf::editor::LoadTerrainGraph(saved, back, seed, name, &symmetry);
+    const auto loaded = scfa::editor::LoadTerrainGraph(saved, back, seed, name, &symmetry);
     ASSERT_TRUE(loaded) << loaded.error();
     EXPECT_EQ(symmetry, "mirror_xz");
   }
@@ -954,14 +956,14 @@ namespace
   )
   {
     NodeGraph graph(TerrainNodeTypes());
-    const auto read = ReadStudioGraph(ReadFile(FAF_TERRAIN_GRAPHS "/hills.lua"), graph);
+    const auto read = ReadStudioGraph(ReadFile(SCFA_TERRAIN_GRAPHS "/hills.lua"), graph);
     ASSERT_TRUE(read) << read.error();
     const StudioGraphFacts& facts = *read;
-    const std::string text = faf::editor::SaveTerrainGraph(graph, 77, "My hills");
+    const std::string text = scfa::editor::SaveTerrainGraph(graph, 77, "My hills");
     NodeGraph back(TerrainNodeTypes());
     int seed = 0;
     std::string name;
-    const auto loaded = faf::editor::LoadTerrainGraph(text, back, seed, name);
+    const auto loaded = scfa::editor::LoadTerrainGraph(text, back, seed, name);
     ASSERT_TRUE(loaded) << loaded.error();
     EXPECT_EQ(seed, 77);
     EXPECT_EQ(name, "My hills");
@@ -969,7 +971,7 @@ namespace
     EXPECT_EQ(back.Links().size(), graph.Links().size());
     ASSERT_NE(back.Find(4), nullptr);
     EXPECT_FLOAT_EQ(back.Find(4)->params[ParamOf(*back.Find(4)->type, "hi")].value[0], 62.0f);
-    EXPECT_EQ(faf::editor::TerrainParamText(*back.Find(3), "mode"), "normal");
+    EXPECT_EQ(scfa::editor::TerrainParamText(*back.Find(3), "mode"), "normal");
   }
 
   TEST(

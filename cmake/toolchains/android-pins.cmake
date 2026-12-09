@@ -5,7 +5,7 @@
 # against bionic. The NDK release is pinned here, as linux-clang-pins.cmake pins
 # the Linux toolchain, so every build of a commit is the same binary;
 # android-common.cmake refuses another release unless
-# FAF_ANDROID_ALLOW_UNPINNED_NDK is ON.
+# SCFA_ANDROID_ALLOW_UNPINNED_NDK is ON.
 #
 #   NDK r29 (29.0.14206865): Android clang 21.0.0 (r563880c), libc++ (linked
 #   statically, ANDROID_STL=c++_static), lld. Installed with
@@ -16,5 +16,5 @@
 # (platform/posix/Backtrace.h, SystemPosix.cpp's thread affinity,
 # remote/net/Handshake.cpp's random bytes).
 
-set(FAF_ANDROID_PINNED_NDK_REVISION "29.0.14206865")
-set(FAF_ANDROID_API_LEVEL 26)
+set(SCFA_ANDROID_PINNED_NDK_REVISION "29.0.14206865")
+set(SCFA_ANDROID_API_LEVEL 26)

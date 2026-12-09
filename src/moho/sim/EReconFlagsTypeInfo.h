@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -25,7 +27,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* enumType);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EReconFlagsTypeInfo) == 0x78, "EReconFlagsTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EReconFlagsTypeInfo) == 0x78, "EReconFlagsTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BCA910 (FUN_00BCA910, register_EReconFlagsTypeInfo)

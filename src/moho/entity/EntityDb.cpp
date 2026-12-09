@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "legacy/containers/Vector.h"
 #include "platform/Interlocked.h"
 #include "EntityDb.h"
@@ -129,20 +131,20 @@ namespace moho
       return lhs.mBoundedTick < rhs.mBoundedTick;
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueueNode) == 0x14, "CEntityDbBoundedPropQueueNode size must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueueNode) == 0x14, "CEntityDbBoundedPropQueueNode size must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mPriority) == 0x00,
     "CEntityDbBoundedPropQueueNode::mPriority offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mBoundedTick) == 0x04,
     "CEntityDbBoundedPropQueueNode::mBoundedTick offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mOwnerLink) == 0x08,
     "CEntityDbBoundedPropQueueNode::mOwnerLink offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueueNode, mHandleId) == 0x10,
     "CEntityDbBoundedPropQueueNode::mHandleId offset must be 0x10"
   );
@@ -235,7 +237,7 @@ namespace
       return;
     }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     statItem->AddPrimaryBits(delta);
 #else
     statItem->mPrimaryValueBits += static_cast<std::int32_t>(delta);
@@ -387,7 +389,7 @@ namespace
     BackRefListNode* next;
     BackRefListNode** backRef;
   };
-  FAF_LAYOUT_ASSERT(sizeof(BackRefListNode) == 0x08, "BackRefListNode size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(BackRefListNode) == 0x08, "BackRefListNode size must be 0x08");
 
   struct BackRefListOwner
   {
@@ -395,7 +397,7 @@ namespace
     BackRefListNode* head;
     std::uint32_t size;
   };
-  FAF_LAYOUT_ASSERT(sizeof(BackRefListOwner) == 0x0C, "BackRefListOwner size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(BackRefListOwner) == 0x0C, "BackRefListOwner size must be 0x0C");
 
   void PurgeRegisteredEntitySets(
     moho::EntityDB& entityDb
@@ -485,7 +487,7 @@ namespace
       Finish();
     }
   };
-  FAF_LAYOUT_ASSERT(sizeof(EntityDbTypeInfo) == 0x64, "EntityDbTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityDbTypeInfo) == 0x64, "EntityDbTypeInfo size must be 0x64");
 
   /**
    * Address: 0x006848C0 (FUN_006848C0, EntityDBTypeInfo non-deleting cleanup body)
@@ -661,7 +663,7 @@ namespace
      */
     static void SerSave(gpg::WriteArchive* archive, void* objectPtr, int version, gpg::RRef* ownerRef);
   };
-  FAF_LAYOUT_ASSERT(sizeof(EntityDbIdPoolMapTypeInfo) == 0x64, "EntityDbIdPoolMapTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityDbIdPoolMapTypeInfo) == 0x64, "EntityDbIdPoolMapTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00688FA0 (FUN_00688FA0, EntityDbIdPoolMapTypeInfo non-deleting cleanup body)
@@ -1116,7 +1118,7 @@ namespace moho
     const std::uint32_t id
   ) noexcept
   {
-#if FAF_RETAIL_LAYOUT
+#if SCFA_RETAIL_LAYOUT
     (void)id;
     return nullptr;
 #else

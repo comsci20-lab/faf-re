@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary.
@@ -12,7 +14,7 @@
 // place) says so through the last three functions, for each head's window:
 // DeviceVulkan's TestCooperativeLevel then lets go of a surface that is no
 // longer current and takes the next one. The desktop versions keep the one
-// surface; with FAF_GAL_SURFACE_LOSS (VulkanSurface.cpp) they take that route
+// surface; with SCFA_GAL_SURFACE_LOSS (VulkanSurface.cpp) they take that route
 // on a desktop.
 
 #include "VulkanLoader.h"

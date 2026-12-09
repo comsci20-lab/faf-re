@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -100,8 +102,8 @@ namespace moho
     float mSinkDeltaY; // +0x38
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(MotorSinkAway, mSinkDeltaY) == 0x38, "MotorSinkAway::mSinkDeltaY offset must be 0x38");
-  FAF_LAYOUT_ASSERT(sizeof(MotorSinkAway) == 0x3C, "MotorSinkAway size must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(MotorSinkAway, mSinkDeltaY) == 0x38, "MotorSinkAway::mSinkDeltaY offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(sizeof(MotorSinkAway) == 0x3C, "MotorSinkAway size must be 0x3C");
 
   template <>
   class CScrLuaMetatableFactory<MotorSinkAway> final : public CScrLuaObjectFactory
@@ -120,7 +122,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<MotorSinkAway>) == 0x08,
     "CScrLuaMetatableFactory<MotorSinkAway> size must be 0x8"
   );
@@ -160,7 +162,7 @@ namespace moho
     static void AddBase_Motor(gpg::RType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(MotorSinkAwayTypeInfo) == 0x64, "MotorSinkAwayTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(MotorSinkAwayTypeInfo) == 0x64, "MotorSinkAwayTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E292C8

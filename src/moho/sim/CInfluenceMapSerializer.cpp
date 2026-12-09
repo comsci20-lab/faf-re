@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 
 #include <cstddef>
 #include <typeinfo>
@@ -59,6 +61,10 @@ namespace moho
     archive->ReadInt(&mGridSize);
     archive->Read(gpg::CachedLookup<fa::map<std::uint32_t, std::int32_t>>(gBlipCellMapType), &mBlipCells, owner);
     archive->Read(gpg::CachedLookup<fa::vector<moho::InfluenceGrid>>(gInfluenceGridVectorType), &mMapEntries, owner);
+#if SCFA_ARCH_64BIT
+    mBlipIndexValid = false;  // sim_ThreatBlipIndex: rebuilt from the loaded trees
+    mCellThreatsZero.clear(); // sim_ThreatZeroCells: the loaded rows are unknown
+#endif
   }
 
   /**

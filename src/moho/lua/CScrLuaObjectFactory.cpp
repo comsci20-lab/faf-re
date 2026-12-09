@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/CScrLuaObjectFactory.h"
+#include "platform/EnvNames.h"
 
 #include <vector>
 
@@ -64,7 +67,7 @@ namespace
     gpg::MemBuffer<const char> buf{};
     bool done{false};
   };
-  FAF_LAYOUT_ASSERT(sizeof(LuaFileLoaderDat) == 0x14, "LuaFileLoaderDat size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(LuaFileLoaderDat) == 0x14, "LuaFileLoaderDat size must be 0x14");
 
   struct LuaConcatLoadData final
   {
@@ -73,7 +76,7 @@ namespace
     std::uint32_t nextFileIndex{0};
     bool pendingTrailingNewline{false};
   };
-  FAF_LAYOUT_ASSERT(sizeof(LuaConcatLoadData) == 0x1C, "LuaConcatLoadData size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(LuaConcatLoadData) == 0x1C, "LuaConcatLoadData size must be 0x1C");
 
   [[nodiscard]] const char* ReflectedTypeNameOrNull(
     const gpg::RType* const type
@@ -405,7 +408,7 @@ namespace
   [[nodiscard]] bool HookProbeVerify()
   {
     static const bool verify = [] {
-      const char* const value = std::getenv("FAF_HOOK_PROBE_VERIFY");
+      const char* const value = std::getenv(SCFA_ENV("HOOK_PROBE_VERIFY"));
       return value != nullptr && value[0] == '1';
     }();
     return verify;
@@ -442,8 +445,8 @@ namespace
       return true;
     }
 
-    // STR_MatchWildcard never matches a pattern that ends in `*`, as in the binary, so each listing
-    // is of one extension: `*.lua`. Paths without a plain extension take the full lookup.
+    // Each listing is of one extension (`*.lua`), cached per root and extension. Paths without a
+    // plain extension take the full lookup.
     const std::size_t lastSlash = path.rfind('/');
     const std::size_t lastDot = path.rfind('.');
     if (

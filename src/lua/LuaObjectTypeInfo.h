@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -45,7 +47,7 @@ namespace LuaPlus
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(LuaObjectTypeInfo) == 0x64, "LuaObjectTypeInfo must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(LuaObjectTypeInfo) == 0x64, "LuaObjectTypeInfo must be 0x64");
 
   /**
    * Address: 0x00BE9EF0 (FUN_00BE9EF0, register_LuaObjectTypeInfo)

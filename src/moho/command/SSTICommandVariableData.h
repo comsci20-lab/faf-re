@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -9,15 +12,15 @@
 #include "moho/command/SSTITarget.h"
 #include "moho/sim/SOCellPos.h"
 
-#ifndef FAF_ENFORCE_STRICT_LAYOUT_ASSERTS
-#define FAF_ENFORCE_STRICT_LAYOUT_ASSERTS 0
+#ifndef SCFA_ENFORCE_STRICT_LAYOUT_ASSERTS
+#define SCFA_ENFORCE_STRICT_LAYOUT_ASSERTS 0
 #endif
 
-#ifndef FAF_RUNTIME_LAYOUT_ASSERT
-#if FAF_ENFORCE_STRICT_LAYOUT_ASSERTS
-#define FAF_RUNTIME_LAYOUT_ASSERT(...) static_assert(__VA_ARGS__)
+#ifndef SCFA_RUNTIME_LAYOUT_ASSERT
+#if SCFA_ENFORCE_STRICT_LAYOUT_ASSERTS
+#define SCFA_RUNTIME_LAYOUT_ASSERT(...) static_assert(__VA_ARGS__)
 #else
-#define FAF_RUNTIME_LAYOUT_ASSERT(...)
+#define SCFA_RUNTIME_LAYOUT_ASSERT(...)
 #endif
 #endif
 namespace moho
@@ -51,9 +54,11 @@ namespace moho
   {
     static gpg::RType* sType;
 
+    SCFA_PACKED_PLACE(EUnitCommandType mCmdType); // +0x18
+    SCFA_PACKED_PLACE(SSTITarget mTarget1);       // +0x1C
     gpg::fastvector_n<EntId, 2> mEntIds;    // +0x00
-    EUnitCommandType mCmdType;              // +0x18
-    SSTITarget mTarget1;                    // +0x1C
+    SCFA_RETAIL_PLACE(EUnitCommandType mCmdType); // +0x18
+    SCFA_RETAIL_PLACE(SSTITarget mTarget1);       // +0x1C
     SSTITarget mTarget2;                    // +0x30
     std::int32_t v14;                       // +0x44 (ctor leaves this lane unwritten)
     gpg::fastvector_n<SOCellPos, 2> mCells; // +0x48
@@ -129,57 +134,63 @@ namespace moho
 
   // Offsets below are read straight out of FUN_00552A00 (the ctor asm quoted
   // above); every one of them is a literal displacement in that body.
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableData, mEntIds) == 0x00,
     "SSTICommandVariableData::mEntIds offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(sizeof(gpg::fastvector_n<EntId, 2>) == 0x18, "SSTICommandVariableData::mEntIds size must be 0x18");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(gpg::fastvector_n<EntId, 2>) == 0x18, "SSTICommandVariableData::mEntIds size must be 0x18");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableData, mCmdType) == 0x18,
     "SSTICommandVariableData::mCmdType offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableData, mTarget1) == 0x1C,
     "SSTICommandVariableData::mTarget1 offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableData, mTarget2) == 0x30,
     "SSTICommandVariableData::mTarget2 offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SSTICommandVariableData, v14) == 0x44, "SSTICommandVariableData::v14 offset must be 0x44");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SSTICommandVariableData, v14) == 0x44,
+    "SSTICommandVariableData::v14 offset must be 0x44"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableData, mCells) == 0x48,
     "SSTICommandVariableData::mCells offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(gpg::fastvector_n<SOCellPos, 2>) == 0x18,
     "SSTICommandVariableData::mCells size must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableData, mMaxCount) == 0x60,
     "SSTICommandVariableData::mMaxCount offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableData, mCount) == 0x64,
     "SSTICommandVariableData::mCount offset must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SSTICommandVariableData, v23) == 0x68, "SSTICommandVariableData::v23 offset must be 0x68");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SSTICommandVariableData, v23) == 0x68,
+    "SSTICommandVariableData::v23 offset must be 0x68"
+  );
   // 8-aligned through its two `fastvector_n`s, so 0x70: `CUnitCommand`'s
   // constructor 0x006E81B0 builds it at +0x80 and the unit set at +0xF0.
-  FAF_LAYOUT_ASSERT(sizeof(SSTICommandVariableData) == 0x70, "SSTICommandVariableData size must be 0x70");
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SSTICommandVariableData) == 0x70, "SSTICommandVariableData size must be 0x70");
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableDataSerializer, mSerLoadFunc) == 0x0C,
     "SSTICommandVariableDataSerializer::mSerLoadFunc offset must be 0x0C"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableDataSerializer, mSerSaveFunc) == 0x10,
     "SSTICommandVariableDataSerializer::mSerSaveFunc offset must be 0x10"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(
+  SCFA_RUNTIME_LAYOUT_ASSERT(
     sizeof(SSTICommandVariableDataSerializer) == 0x14,
     "SSTICommandVariableDataSerializer size must be 0x14"
   );
-  FAF_RUNTIME_LAYOUT_ASSERT(sizeof(SSTICommandVariableData) == 0x70, "SSTICommandVariableData size must be 0x70");
+  SCFA_RUNTIME_LAYOUT_ASSERT(sizeof(SSTICommandVariableData) == 0x70, "SSTICommandVariableData size must be 0x70");
 
   /**
    * Address: 0x005528C0 (FUN_005528C0, preregister_SSTICommandVariableDataTypeInfo)

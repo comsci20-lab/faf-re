@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -117,5 +119,5 @@ namespace moho
   // own `gpg::DListItem` then starts at +0x410, not +0x40C: its empty
   // `noncopyable` base may not share an address with the one inside
   // `CMessageDispatcher::mLinkages`.
-  FAF_LAYOUT_ASSERT(sizeof(INetConnection) == 0x40C, "INetConnection size must be 0x40C");
+  SCFA_LAYOUT_ASSERT(sizeof(INetConnection) == 0x40C, "INetConnection size must be 0x40C");
 } // namespace moho

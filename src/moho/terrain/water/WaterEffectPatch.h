@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -13,7 +15,7 @@
 // the lookup position (what a mip level / anisotropic filter would do for a texture that cannot have mips), taken with
 // 4 or 8 taps weighted by the reflection's alpha so a reflected edge fades into the sky instead of into black.
 //
-// Pure text in, text out; no engine headers. The effect parameter `faf_WaterFilter` (float3: reflection taps,
+// Pure text in, text out; no engine headers. The effect parameter `scfa_WaterFilter` (float3: reflection taps,
 // refraction taps, shoreline blend; all 0 = the shipped lookups) is declared by the patch and set by WaterQuality every
 // frame. A source the patch does not recognise (a FAF update that changed the shader) is left untouched and `error`
 // says why, so the effect still compiles, unfiltered.

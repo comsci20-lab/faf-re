@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's packaging (src/editor/doc/EdPackage.cpp): the vault's rules for a map folder, and a zip whose
 // entries read back through zlib as written.
 
@@ -39,7 +41,7 @@ ScenarioInfo = {
     AGoodFolderPacksItsMapFilesOnly
   )
   {
-    const faf::editor::PackagePlan plan = faf::editor::PlanPackage("test_map.v0002", kScenario, kFiles);
+    const scfa::editor::PackagePlan plan = scfa::editor::PlanPackage("test_map.v0002", kScenario, kFiles);
     EXPECT_TRUE(plan.errors.empty()) << plan.errors.front();
     EXPECT_TRUE(plan.warnings.empty());
     EXPECT_EQ(plan.version, 2);
@@ -57,11 +59,11 @@ ScenarioInfo = {
     // The folder's version and the scenario's differ; a capital letter; a path elsewhere; a missing file.
     std::string scenario = kScenario;
     scenario.replace(scenario.find("map_version = 2"), 15, "map_version = 3");
-    EXPECT_FALSE(faf::editor::PlanPackage("test_map.v0002", scenario, kFiles).errors.empty());
-    EXPECT_FALSE(faf::editor::PlanPackage("Test_Map.v0002", kScenario, kFiles).errors.empty());
-    EXPECT_FALSE(faf::editor::PlanPackage("test_map.v0003", kScenario, kFiles).errors.empty());
-    const faf::editor::PackagePlan missing =
-      faf::editor::PlanPackage("test_map.v0002", kScenario, {"test_map_scenario.lua", "test_map.scmap"});
+    EXPECT_FALSE(scfa::editor::PlanPackage("test_map.v0002", scenario, kFiles).errors.empty());
+    EXPECT_FALSE(scfa::editor::PlanPackage("Test_Map.v0002", kScenario, kFiles).errors.empty());
+    EXPECT_FALSE(scfa::editor::PlanPackage("test_map.v0003", kScenario, kFiles).errors.empty());
+    const scfa::editor::PackagePlan missing =
+      scfa::editor::PlanPackage("test_map.v0002", kScenario, {"test_map_scenario.lua", "test_map.scmap"});
     EXPECT_EQ(missing.errors.size(), 2u); // save and script aren't there
   }
 
@@ -70,16 +72,16 @@ ScenarioInfo = {
     MapVersionIsSetOrAdded
   )
   {
-    EXPECT_EQ(faf::editor::FolderVersion("test_map.v0012"), 12);
-    EXPECT_EQ(faf::editor::FolderVersion("scmp_009"), 0);
+    EXPECT_EQ(scfa::editor::FolderVersion("test_map.v0012"), 12);
+    EXPECT_EQ(scfa::editor::FolderVersion("scmp_009"), 0);
     // Replaced where it is.
-    const std::string replaced = faf::editor::WithMapVersion(kScenario, 7);
+    const std::string replaced = scfa::editor::WithMapVersion(kScenario, 7);
     EXPECT_NE(replaced.find("map_version = 7,"), std::string::npos);
     EXPECT_EQ(replaced.find("map_version = 2"), std::string::npos);
     // Added where it isn't (the game's own maps), in the file's line ends.
     const std::string retail = "version = 3\r\nScenarioInfo = {\r\n    name = 'Seton',\r\n}\r\n";
     EXPECT_EQ(
-      faf::editor::WithMapVersion(retail, 1),
+      scfa::editor::WithMapVersion(retail, 1),
       "version = 3\r\nScenarioInfo = {\r\n    map_version = 1,\r\n    name = 'Seton',\r\n}\r\n"
     );
   }
@@ -136,7 +138,7 @@ ScenarioInfo = {
   {
     const std::string big(5000, 'a');
     const std::string small = "xy";
-    const std::string zip = faf::editor::WriteZip({{"m.v0001/big.txt", big}, {"m.v0001/small.txt", small}});
+    const std::string zip = scfa::editor::WriteZip({{"m.v0001/big.txt", big}, {"m.v0001/small.txt", small}});
     std::string name;
     EXPECT_EQ(ReadEntry(zip, 0, name), big);
     EXPECT_EQ(name, "m.v0001/big.txt");

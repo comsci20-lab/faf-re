@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/ServerViews.h"
 
 #include <algorithm>
@@ -26,10 +28,10 @@
 #include "remote/wire/BitStream.h"
 #include "remote/wire/LuaSyncLane.h"
 #include "server/EffectOpRecorder.h"
-#include "server/LobbyScriptData.h"
+#include "server/RoomScriptData.h"
 #include "server/ServerNet.h"
 
-namespace faf::server
+namespace scfa::server
 {
   namespace
   {
@@ -82,6 +84,9 @@ namespace faf::server
     , mNet(net)
     , mPlayers(std::move(players))
   {
+#if SCFA_ARCH_64BIT
+    moho::BlockSyncUnitDelta(); // sim_SyncUnitDelta: the views read whole unit records
+#endif
     EnableIdMaps();
     SkipCivilianViews();
     for (const auto& [army, uid] : mPlayers) {
@@ -599,6 +604,44 @@ namespace faf::server
       }
     }
     mLuaResyncs.clear();
+    std::vector<std::int32_t> scoreHistories;
+    std::optional<std::vector<std::pair<std::int32_t, std::string>>> gameEnd;
+    {
+      const std::scoped_lock lock(mScoreLock);
+      scoreHistories.swap(mScoreHistories);
+      gameEnd.swap(mGameEnd);
+    }
+    if (gameEnd) {
+      router.RequestGameEnd(std::move(*gameEnd));
+    }
+    for (const std::int32_t uid : scoreHistories) {
+      for (const auto& [view, player] : mPlayers) {
+        if (player == uid && view < router.ViewCount()) {
+          router.SendScoreHistory(view);
+          gpg::Logf("views: uid %d gets the game's score history (army index %zu)", uid, view);
+        }
+      }
+    }
+  }
+
+  void CServerViews::SendScoreHistory(
+    const std::int32_t uid
+  )
+  {
+    const std::scoped_lock lock(mScoreLock);
+    mScoreHistories.push_back(uid);
+  }
+
+  bool CServerViews::EndGame(
+    std::vector<std::pair<std::int32_t, std::string>> results
+  )
+  {
+    if (!LuaRouting()) {
+      return false;
+    }
+    const std::scoped_lock lock(mScoreLock);
+    mGameEnd = std::move(results);
+    return true;
   }
 
   void CServerViews::OnLuaRouterMade(
@@ -762,4 +805,4 @@ namespace faf::server
       mFailures += TakeClientFailures(army);
     }
   }
-} // namespace faf::server
+} // namespace scfa::server

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -25,7 +27,7 @@ namespace moho
     INTEL_SonarStealth = 13,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EIntel) == 0x04, "EIntel size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(EIntel) == 0x04, "EIntel size must be 0x04");
 
   class EIntelTypeInfo final : public gpg::REnumType
   {
@@ -60,7 +62,7 @@ namespace moho
     void AddEnums();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EIntelTypeInfo) == 0x78, "EIntelTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EIntelTypeInfo) == 0x78, "EIntelTypeInfo size must be 0x78");
 
   /**
    * Address: 0x00BC7B90 (FUN_00BC7B90, register_EIntelTypeInfo)

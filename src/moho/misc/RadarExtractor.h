@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/misc/RangeExtractor.h"
@@ -35,7 +37,7 @@ namespace moho
     Extract(SRangeExtractionPayload* outRange, const UserEntity* userEntity, float interpolationAlpha) const override;
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(RadarExtractor) == 0x04, "RadarExtractor size must be 0x04");
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(RadarExtractor) == 0x04, "RadarExtractor size must be 0x04");
 #endif
 } // namespace moho

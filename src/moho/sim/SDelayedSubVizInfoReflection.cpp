@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SDelayedSubVizInfoReflection.h"
 
 #include <algorithm>
@@ -338,7 +340,7 @@ const gpg::RIndexed* gpg::RVectorType<moho::SDelayedSubVizInfo>::IsIndexed() con
  */
 void gpg::RVectorType<moho::SDelayedSubVizInfo>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::SDelayedSubVizInfo>) == 0x10, "fa::vector<moho::SDelayedSubVizInfo> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::SDelayedSubVizInfo>);

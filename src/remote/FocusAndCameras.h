@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -17,7 +19,7 @@
 // `SetFocusArmy(-1)` on defeat). `SetGeomCams` goes at most every `kCameraPeriodMs`: what each camera sees (its
 // view-projection) and its LOD scale, for the server's camera-ordered work (plan WP8.2).
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** The most armies a focus may name (a FAF game has at most 16; room for observer-only sources). */
   inline constexpr int kMaxFocusArmy = 63;
@@ -106,4 +108,4 @@ namespace faf::remote
     }
     return reader.AtEnd();
   }
-} // namespace faf::remote
+} // namespace scfa::remote

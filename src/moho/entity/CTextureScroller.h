@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -152,22 +154,22 @@ namespace moho
     std::int32_t mSpeed[2]; // +0x34
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mType) == 0x00, "SScroller::mType offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mFloat04) == 0x04, "SScroller::mFloat04 offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mFloat08) == 0x08, "SScroller::mFloat08 offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mFloat0C) == 0x0C, "SScroller::mFloat0C offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mFloat10) == 0x10, "SScroller::mFloat10 offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mScroll1) == 0x14, "SScroller::mScroll1 offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mScroll2) == 0x1C, "SScroller::mScroll2 offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mFloat24) == 0x24, "SScroller::mFloat24 offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(SScroller, mFloat28) == 0x28, "SScroller::mFloat28 offset must be 0x28");
-  FAF_LAYOUT_ASSERT(sizeof(SScroller) == 0x2C, "SScroller size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mType) == 0x00, "SScroller::mType offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mFloat04) == 0x04, "SScroller::mFloat04 offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mFloat08) == 0x08, "SScroller::mFloat08 offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mFloat0C) == 0x0C, "SScroller::mFloat0C offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mFloat10) == 0x10, "SScroller::mFloat10 offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mScroll1) == 0x14, "SScroller::mScroll1 offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mScroll2) == 0x1C, "SScroller::mScroll2 offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mFloat24) == 0x24, "SScroller::mFloat24 offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(SScroller, mFloat28) == 0x28, "SScroller::mFloat28 offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(SScroller) == 0x2C, "SScroller size must be 0x2C");
 
-  FAF_LAYOUT_ASSERT(offsetof(CTextureScroller, mEntity) == 0x00, "CTextureScroller::mEntity offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CTextureScroller, mScroller) == 0x04, "CTextureScroller::mScroller offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CTextureScroller, mDir) == 0x30, "CTextureScroller::mDir offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(CTextureScroller, mSpeed) == 0x34, "CTextureScroller::mSpeed offset must be 0x34");
-  FAF_LAYOUT_ASSERT(sizeof(CTextureScroller) == 0x3C, "CTextureScroller size must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CTextureScroller, mEntity) == 0x00, "CTextureScroller::mEntity offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CTextureScroller, mScroller) == 0x04, "CTextureScroller::mScroller offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CTextureScroller, mDir) == 0x30, "CTextureScroller::mDir offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(CTextureScroller, mSpeed) == 0x34, "CTextureScroller::mSpeed offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(CTextureScroller) == 0x3C, "CTextureScroller size must be 0x3C");
 
   /**
    * Owns reflected metadata for `CTextureScroller`. Standalone data payload
@@ -217,7 +219,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CTextureScrollerTypeInfo) == 0x64, "CTextureScrollerTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CTextureScrollerTypeInfo) == 0x64, "CTextureScrollerTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDD730 (FUN_00BDD730, register_CTextureScrollerTypeInfo)

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // What the Paths panel and the view share: the path being edited, its selected points, and the panel's asks the view
@@ -8,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   struct PathEditState
   {
@@ -48,4 +50,4 @@ namespace faf::editor
     std::string status;
     bool previewShown = false;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

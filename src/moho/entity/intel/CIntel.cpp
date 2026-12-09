@@ -1,11 +1,16 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CIntel.h"
 
+#include <cstring>
+#include <limits>
 #include <new>
 #include <stdexcept>
 #include <typeinfo>
 
 #include "CIntelCounterHandle.h"
 #include "CIntelPosHandle.h"
+#include "moho/console/CConCommand.h"
 #include "gpg/core/containers/ArchiveSerialization.h"
 #include "gpg/core/containers/ReadArchive.h"
 #include "gpg/core/containers/WriteArchive.h"
@@ -177,11 +182,29 @@ namespace moho
    * What it does:
    * Forces position refresh pass across all active intel handles.
    */
+  bool sim_IntelSettledSkip = true;
+  TConVar<bool> gTConVar_sim_IntelSettledSkip(
+    "sim_IntelSettledSkip",
+    "64-bit: an entity whose position is bit-equal to the last intel update's skips its intel handles until one of its "
+    "enabled handles is due for the periodic refresh (same sim).",
+    &sim_IntelSettledSkip
+  );
+
   void CIntel::ForceUpdate(
     const Wm3::Vec3f& position,
     const std::int32_t tick
   )
   {
+#if SCFA_ARCH_64BIT
+    if (
+      sim_IntelSettledSkip && mSettledValid != 0u && tick < mSettledDue &&
+      std::memcmp(&position, &mSettledPos, sizeof(position)) == 0
+    ) {
+      // Each enabled handle saw this exact position last time and either moved to it or stayed within its
+      // threshold; none is due; a disabled handle already holds it. UpdatePos would change nothing.
+      return;
+    }
+#endif
     for (std::size_t i = 0; i < kHandleCount; ++i) {
       CIntelPosHandle* const handle = mIntelHandles[i].get();
       if (!handle) {
@@ -190,6 +213,29 @@ namespace moho
 
       handle->UpdatePos(tick, position);
     }
+#if SCFA_ARCH_64BIT
+    if (sim_IntelSettledSkip) {
+      bool valid = true;
+      std::int32_t due = std::numeric_limits<std::int32_t>::max();
+      for (std::size_t i = 0; i < kHandleCount; ++i) {
+        const CIntelPosHandle* const handle = mIntelHandles[i].get();
+        if (handle == nullptr || handle->mEnabled == 0u) {
+          continue;
+        }
+        if (handle->mRadius == 0u) {
+          valid = false; // a zero threshold refreshes on every call
+          break;
+        }
+        const std::int32_t handleDue = handle->mLastTickUpdated + 6; // UpdatePos: (tick - last) > 5
+        if (handleDue < due) {
+          due = handleDue;
+        }
+      }
+      mSettledPos = position;
+      mSettledDue = due;
+      mSettledValid = valid ? 1u : 0u;
+    }
+#endif
   }
 
   /**
@@ -206,6 +252,9 @@ namespace moho
     const std::int32_t tick
   )
   {
+#if SCFA_ARCH_64BIT
+    DropSettled();
+#endif
 
     for (std::size_t i = 0; i < kHandleCount; ++i) {
       CIntelPosHandle* const handle = mIntelHandles[i].get();
@@ -241,6 +290,9 @@ namespace moho
   )
   {
     const gpg::RRef ownerRef{};
+#if SCFA_ARCH_64BIT
+    DropSettled();
+#endif
     for (std::size_t i = 0; i < kHandleCount; ++i) {
       CIntelPosHandle* loaded = nullptr;
       archive->ReadPointerOwned(&loaded, &ownerRef);
@@ -294,6 +346,9 @@ namespace moho
     Sim* const sim
   )
   {
+#if SCFA_ARCH_64BIT
+    DropSettled();
+#endif
     switch (intelType) {
     case 1: {
       std::shared_ptr<CIntelGrid> grid = reconDB ? reconDB->ReconGetVisionGrid() : std::shared_ptr<CIntelGrid>{};

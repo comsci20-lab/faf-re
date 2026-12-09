@@ -1,5 +1,5 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a reconstruction target; keep address docs in sync with recovered bodies.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -363,7 +363,7 @@ namespace gpg
 
     friend TrackedPointerInfo& ReadRawPointer(ReadArchive* archive, const RRef& ownerRef);
   };
-  FAF_LAYOUT_ASSERT(sizeof(ReadArchive) == 0x38, "ReadArchive size must be 0x38");
+  SCFA_LAYOUT_ASSERT(sizeof(ReadArchive) == 0x38, "ReadArchive size must be 0x38");
 
   /**
    * Address: 0x007638D0 (FUN_007638D0)

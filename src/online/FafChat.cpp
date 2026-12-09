@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "online/FafChat.h"
 
 #include <algorithm>
 #include <cctype>
 #include <utility>
 
-namespace faf::online
+namespace scfa::online
 {
   namespace
   {
@@ -658,4 +660,4 @@ namespace faf::online
       mOrder.push_back(nick);
     }
   }
-} // namespace faf::online
+} // namespace scfa::online

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Properties panel (View > Properties): the selected marker, unit, prop or decal, by kind, Blender-style -- a
 // header with its kind and name, its transform as labelled rows, then what its kind has.
 
@@ -25,7 +27,7 @@
 #include "gpg/core/utils/Logging.h"
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -800,4 +802,4 @@ namespace faf::editor
       mTools.AskPropertyEdit(change);
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // A small JSON tree: parsed whole (nesting respected, unlike the key search of EdJson.h) and written back. For the
@@ -8,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   struct JsonTree
   {
@@ -63,4 +65,4 @@ namespace faf::editor
   [[nodiscard]] std::expected<JsonTree, std::string> ParseJsonTree(const std::string& text);
   /** The node as JSON text: objects and arrays of objects one member a line, `indent` spaces deep. */
   [[nodiscard]] std::string WriteJsonTree(const JsonTree& node, int indent = 0);
-} // namespace faf::editor
+} // namespace scfa::editor

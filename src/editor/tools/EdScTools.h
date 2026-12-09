@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -5,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * SC tools (the consolidated design's Terrain > SC tools; FAF Studio's sctools.lua over the field library's
@@ -151,4 +153,4 @@ namespace faf::editor
     float run = 3.0f,
     float limit = 0.75f
   );
-} // namespace faf::editor
+} // namespace scfa::editor

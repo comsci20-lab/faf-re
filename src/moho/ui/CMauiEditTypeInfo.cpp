@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiEditTypeInfo.h"
 
 #include <cstdlib>
@@ -83,7 +85,7 @@ const char* CMauiEditTypeInfo::GetName() const
  */
 void CMauiEditTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiEdit) == 0x198, "moho::CMauiEdit is 0x198 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiEdit) == 0x198, "moho::CMauiEdit is 0x198 bytes on x86");
   size_ = sizeof(moho::CMauiEdit);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdSelectModes.h"
 
 #include <gtest/gtest.h>
 
-namespace faf::editor
+namespace scfa::editor
 {
   TEST(
     SelectModes,
@@ -21,4 +23,4 @@ namespace faf::editor
     EXPECT_EQ(SelectByMode(keys, {}, {3}, SelectMode::Invert), (V{0, 1, 2, 4, 5})) << "no flags: all selectable";
     EXPECT_STREQ(SelectModeName(SelectMode::Same), "same type");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

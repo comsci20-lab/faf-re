@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/projectile/Projectile.h"
 #include "moho/sim/SimArchiveMode.h"
 
@@ -19,7 +21,7 @@
 #include "moho/math/GridPos.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector3f.h"
-#include "moho/math/Wm3Segment3FafExtras.h"
+#include "moho/math/Wm3Segment3ScfaExtras.h"
 #include "moho/math/Wm3Queries.h"
 #include "moho/misc/InstanceCounter.h"
 #include "moho/misc/StatItem.h"
@@ -638,7 +640,7 @@ namespace moho
     }
   }
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   static_assert(sizeof(Projectile) <= SimBlockLane::kBlockBytes);
 
   void* Projectile::operator new(
@@ -794,8 +796,8 @@ namespace moho
     // 0x0069BDDA hook: a NaN height impacts too. #180 removes this hook and
     // replaces it with the map-edge terrain check in CheckCollision.
     if (
-      FAF_IsSimFixActive(EFafSimFix::ProjectileImpactBelowZero) &&
-      !FAF_IsSimFixActive(EFafSimFix::ProjectileMapEdgeCollision) && !(mVarDat.mCurTransform.pos_.y >= 0.0f)
+      SCFA_IsSimFixActive(EScfaSimFix::ProjectileImpactBelowZero) &&
+      !SCFA_IsSimFixActive(EScfaSimFix::ProjectileMapEdgeCollision) && !(mVarDat.mCurTransform.pos_.y >= 0.0f)
     ) {
       this->Impact();
       return 1;
@@ -1546,7 +1548,7 @@ namespace moho
           // (`comiss terrain, water; jbe` -- an unordered compare also counts).
           terrainBeforeWater = !(terrainHit.distance > waterCrossingDistance);
         }
-      } else if (FAF_IsSimFixActive(EFafSimFix::ProjectileMapEdgeCollision)) {
+      } else if (SCFA_IsSimFixActive(EScfaSimFix::ProjectileMapEdgeCollision)) {
         // FAF FA-Binary-Patches #180 (section/Fixes/ProjectileMapEdgeCollision.cpp,
         // entered from FixCollisions' terrain miss): Intersection finds no
         // terrain outside the map, so the terrain counts as extending outwards

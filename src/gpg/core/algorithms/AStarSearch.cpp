@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, not in the shipped binary: the switch for the flat A* node table (AStarSearch.h).
 
 #include "gpg/core/algorithms/AStarSearch.h"
+#include "platform/EnvNames.h"
 
 #include <Windows.h>
 
@@ -10,11 +13,11 @@
 
 namespace
 {
-  /// `/astartable 0` on the command line or FAF_ASTARTABLE=0, as `/smallpool 0` is read.
+  /// `/astartable 0` on the command line or SCFA_ASTARTABLE=0, as `/smallpool 0` is read.
   [[nodiscard]] bool TurnedOff() noexcept
   {
     char value[4] = {};
-    const DWORD written = ::GetEnvironmentVariableA("FAF_ASTARTABLE", value, static_cast<DWORD>(sizeof(value)));
+    const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("ASTARTABLE"), value, static_cast<DWORD>(sizeof(value)));
     if (written == 1u && value[0] == '0') {
       return true;
     }

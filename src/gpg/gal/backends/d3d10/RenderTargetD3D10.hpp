@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -135,18 +137,18 @@ namespace gpg::gal
     ID3D10ShaderResourceView* shaderResourceView_ = nullptr; // +0x1C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(RenderTargetD3D10, context_) == 0x04, "RenderTargetD3D10::context_ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(RenderTargetD3D10, context_) == 0x04, "RenderTargetD3D10::context_ offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RenderTargetD3D10, renderTexture_) == 0x14,
     "RenderTargetD3D10::renderTexture_ offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RenderTargetD3D10, renderTargetView_) == 0x18,
     "RenderTargetD3D10::renderTargetView_ offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RenderTargetD3D10, shaderResourceView_) == 0x1C,
     "RenderTargetD3D10::shaderResourceView_ offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(RenderTargetD3D10) == 0x20, "RenderTargetD3D10 size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(RenderTargetD3D10) == 0x20, "RenderTargetD3D10 size must be 0x20");
 } // namespace gpg::gal

@@ -1,5 +1,5 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a skeleton for reverse-engineering; adjust as needed.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/containers/Rect2.h"
@@ -562,6 +562,10 @@ namespace moho
     bool ApplyUnitPayload(const SSTIUnitVariableData& payload, std::uint32_t intelStateFlags);
     void ApplyUnitPoses();
     void FinishUnitDataLinks();
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_SyncUnitDelta): `UpdateUnitData` for a short record, applied over the last whole one.
+    void UpdateUnitHotData(const SSTIUnitHotData& payload, std::uint32_t intelStateFlags);
+#endif
 
     /**
      * Engine addition: true when `UpdateUnitData(payload)` may run UI Lua - the unit goes busy (and
@@ -706,25 +710,28 @@ namespace moho
   // these offsets, and the class only reaches them because `UserEntity`,
   // `IUnit` and `CScriptObject` are real bases. If one of those three ever
   // changes size the asserts below are what catches it.
-  FAF_LAYOUT_ASSERT(sizeof(UserUnit) == 0x3E8, "UserUnit size must be 0x3E8");
-  FAF_LAYOUT_ASSERT(sizeof(UserEntity) == 0x148, "UserUnit's primary base must occupy 0x000..0x148");
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mUnitVarDat) == 0x0198, "UserUnit::mUnitVarDat offset must be 0x0198");
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mUnitConstDat) == 0x0184, "UserUnit::mUnitConstDat offset must be 0x0184");
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mCreator) == 0x03C0, "UserUnit::mCreator offset must be 0x03C0");
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mManager) == 0x03C8, "UserUnit::mManager offset must be 0x03C8");
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mFactoryManager) == 0x03CC, "UserUnit::mFactoryManager offset must be 0x03CC");
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mSelectionSets) == 0x03D0, "UserUnit::mSelectionSets offset must be 0x03D0");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(UserUnit) == 0x3E8, "UserUnit size must be 0x3E8");
+  SCFA_LAYOUT_ASSERT(sizeof(UserEntity) == 0x148, "UserUnit's primary base must occupy 0x000..0x148");
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mUnitVarDat) == 0x0198, "UserUnit::mUnitVarDat offset must be 0x0198");
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mUnitConstDat) == 0x0184, "UserUnit::mUnitConstDat offset must be 0x0184");
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mCreator) == 0x03C0, "UserUnit::mCreator offset must be 0x03C0");
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mManager) == 0x03C8, "UserUnit::mManager offset must be 0x03C8");
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mFactoryManager) == 0x03CC, "UserUnit::mFactoryManager offset must be 0x03CC");
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mSelectionSets) == 0x03D0, "UserUnit::mSelectionSets offset must be 0x03D0");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserUnit, mQueueEmptyCached) == 0x03DC,
     "UserUnit::mQueueEmptyCached offset must be 0x03DC"
   );
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIsEngineer) == 0x03DD, "UserUnit::mIsEngineer offset must be 0x03DD");
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIsFactory) == 0x03DE, "UserUnit::mIsFactory offset must be 0x03DE");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mIsEngineer) == 0x03DD, "UserUnit::mIsEngineer offset must be 0x03DD");
+  SCFA_LAYOUT_ASSERT(offsetof(UserUnit, mIsFactory) == 0x03DE, "UserUnit::mIsFactory offset must be 0x03DE");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserUnit, mPlannedFactoryChecked) == 0x03DF,
     "UserUnit::mPlannedFactoryChecked offset must be 0x03DF"
   );
-  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIntelStateFlags) == 0x03E0, "UserUnit::mIntelStateFlags offset must be 0x03E0");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(UserUnit, mIntelStateFlags) == 0x03E0,
+    "UserUnit::mIntelStateFlags offset must be 0x03E0"
+  );
 
   /**
    * VFTABLE: 0x00E4DA4C
@@ -1095,8 +1102,10 @@ namespace moho
   /**
    * Address: 0x0081DD00 inlines this scan (`struct_UserUnitManager::Get(...)`
    * walked from `_M_start` to `_M_finish`, calling `sub_8B4140`
-   * unconditionally on each resolved link entry's helper pointer - no
-   * null-skip, matching the binary exactly).
+   * unconditionally on each resolved link entry's helper pointer).
+   * Engine change (server mode): this build skips a null (released) link,
+   * because the server can release a command while the queue still names it.
+   * With no null link the result is the binary's.
    *
    * What it does:
    * Returns true when every resolved command-queue link entry in `manager`
@@ -1181,6 +1190,17 @@ namespace moho
     UserCommandQueue* manager,
     std::int32_t tag
   ) noexcept;
+
+  /**
+   * Engine change (server mode), no binary address.
+   *
+   * What it does:
+   * Clears `mHelper` on every pending edit of `queue` that names `helper`
+   * and marks the resolved links dirty, so the rebuild skips those edits.
+   * Null `queue` is a no-op. The helper destructor reaches it through
+   * `ForgetPendingQueueEditsOfHelper` (UserCommandQueue.cpp).
+   */
+  void ForgetHelperInQueueEdits(UserCommandQueue* queue, const UserCommandIssueHelper& helper) noexcept;
 
   /**
    * VFTABLE: 0x00E4DB6C

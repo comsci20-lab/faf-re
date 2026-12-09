@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables and charts for docs/NETWORK_MEASUREMENTS.md from faf_netbench runs (tools/netbench/run.py).
+"""Tables and charts for docs/NETWORK_MEASUREMENTS.md from scfa_netbench runs (tools/netbench/run.py).
 
   python tools/netbench/report.py tmp/netbench/before.jsonl [more.jsonl ...] --charts docs/images/net-measurements \
       --tables tmp/netbench/tables.md
@@ -148,6 +148,29 @@ def fmt(v, digits=0):
     return f"{v:,.{digits}f}"
 
 
+# The configurations as the documents name them (docs/NETWORK_MEASUREMENTS.md, "Terms").
+NAMES = {
+    "retail": "Java ICE adapter, 2007 game",
+    "tuned": "Java ICE adapter, our client",
+    "lane": "Native ICE, 2026-11-13 build",
+    "channel": "Native ICE",
+}
+
+
+def name(config: str) -> str:
+    return NAMES.get(config, config)
+
+
+# The same colour for the same thing as in docs/NETWORK_COMPARISON.md: native ICE orange, the Java ICE adapter's traffic green.
+COLORS = {"Native ICE": svgchart.SERIES[1], "Java ICE adapter, 2007 game": svgchart.SERIES[2],
+          "Java ICE adapter, our client": svgchart.SERIES[3], "Native ICE, 2026-11-13 build": svgchart.SERIES[6]}
+
+
+def colors_of(series: list) -> list[str] | None:
+    names = [s[0] for s in series]
+    return [COLORS[n] for n in names] if all(n in COLORS for n in names) else None
+
+
 def tables(summary: dict, profiles: list[str], configs: list[str]) -> str:
     lines = []
     lines.append("| Profile | Configuration | Beat delivery p50 / p99 / p99.9 / max (ms) | Stall at lag 500 (ms/min) | "
@@ -160,7 +183,7 @@ def tables(summary: dict, profiles: list[str], configs: list[str]) -> str:
             if not cell:
                 continue
             lines.append(
-                f"| {p} | {c} | {fmt(cell['p50'])} / {fmt(cell['p99'])} / {fmt(cell['p999'])} / {fmt(cell['max'])} | "
+                f"| {p} | {name(c)} | {fmt(cell['p50'])} / {fmt(cell['p99'])} / {fmt(cell['p999'])} / {fmt(cell['max'])} | "
                 f"{fmt(cell['stallPerMin'][500])} | {fmt(cell['pausesPer10Min'][500], 1)} | {fmt(lag_needed(cell))} | "
                 f"{fmt(cell['wireBytesPerLinkSecond'])} | {fmt(cell['datagramsPerLinkSecond'], 1)} | "
                 f"{fmt(cell['overhead'], 2)} |"
@@ -176,9 +199,9 @@ def charts(summary: dict, profiles: list[str], configs: list[str], out: Path, ru
     cats = [p for p in profiles if any((p, c) in summary for c in configs)]
     # The slow uplink and the outage stall every configuration once, whatever the delay: no delay "needed" there.
     lag_cats = [p for p in cats if p not in ("slow-uplink", "outage")]
-    series = [(c, [lag_needed(summary[(p, c)]) if (p, c) in summary else None for p in lag_cats]) for c in configs]
+    series = [(name(c), [lag_needed(summary[(p, c)]) if (p, c) in summary else None for p in lag_cats]) for c in configs]
     svgchart.bar_chart(out / "lag_needed.svg", "Order delay each network needs",
-                       lag_cats, series, ylabel="lag (ms)",
+                       lag_cats, series, ylabel="lag (ms)", colors=colors_of(series),
                        subtitle="smallest net_Lag with under 0.1 % of play paused; the shipped game always uses 500",
                        refs=[("shipped net_Lag 500 ms", 500)], width=900)
     made.append("lag_needed.svg")
@@ -189,10 +212,10 @@ def charts(summary: dict, profiles: list[str], configs: list[str], out: Path, ru
         for c in configs:
             cell = summary.get((p, c))
             if cell:
-                series.append((c, [(lag, cell["stallPerMin"][lag]) for lag in LAGS if lag <= 1000]))
+                series.append((name(c), [(lag, cell["stallPerMin"][lag]) for lag in LAGS if lag <= 1000]))
         if series:
             svgchart.line_chart(out / f"stall_vs_lag_{p}.svg", f"Time the game stands still, network '{p}'", series,
-                                xlabel="net_Lag (ms)", ylabel="stall (ms per minute)",
+                                xlabel="net_Lag (ms)", ylabel="stall (ms per minute)", colors=colors_of(series),
                                 subtitle="from measured beat delivery, through the game's issue pacing")
             made.append(f"stall_vs_lag_{p}.svg")
 
@@ -208,17 +231,19 @@ def charts(summary: dict, profiles: list[str], configs: list[str], out: Path, ru
             for x in range(0, 1001, 10):
                 late = (len(d) - _count_le(d, x)) / len(d) * 100.0
                 pts.append((x, late))
-            series.append((c, pts))
+            series.append((name(c), pts))
         if series:
             svgchart.line_chart(out / f"delivery_tail_{p}.svg", f"Beats still on the way, network '{p}'", series,
                                 xlabel="time since the beat was sent (ms)", ylabel="% of beats not yet delivered",
+                                colors=colors_of(series),
                                 subtitle="every link, every seed; lower and further left is better", ymax=20)
             made.append(f"delivery_tail_{p}.svg")
 
     # 4. Bytes on the wire.
-    series = [(c, [summary[(p, c)]["wireBytesPerLinkSecond"] if (p, c) in summary else None for p in cats])
+    series = [(name(c), [summary[(p, c)]["wireBytesPerLinkSecond"] if (p, c) in summary else None for p in cats])
               for c in configs]
     svgchart.bar_chart(out / "wire_bytes.svg", "Bytes on the wire per link", cats, series, ylabel="bytes per second",
+                       colors=colors_of(series),
                        subtitle="IP and UDP headers included; the same orders in every column", width=900)
     made.append("wire_bytes.svg")
 
@@ -236,9 +261,9 @@ def charts(summary: dict, profiles: list[str], configs: list[str], out: Path, ru
             for k, s in enumerate(stalls):
                 acc += s
                 pts.append((k * BEAT_MS / 1000.0, acc / 1000.0))
-            series.append((c, pts))
+            series.append((name(c), pts))
         if series:
-            svgchart.line_chart(out / f"timeline_{p}.svg", title, series, xlabel="game time (s)",
+            svgchart.line_chart(out / f"timeline_{p}.svg", title, series, xlabel="game time (s)", colors=colors_of(series),
                                 ylabel="time stood still so far (s)", subtitle="lag 500 ms, seed 1")
             made.append(f"timeline_{p}.svg")
     # 6. The game channel's repeats: order delay needed and bytes, per setting.
@@ -249,11 +274,11 @@ def charts(summary: dict, profiles: list[str], configs: list[str], out: Path, ru
         names = {"channel-r0": "no repeats", "channel-r2": "2 repeats", "channel": "5 repeats from 30 ms",
                  "channel-r5-60": "5 repeats from 60 ms", "channel-hold": "5 from 30 ms, only after a loss"}
         series = [(names[c], [lag_needed(summary[(p, c)]) if (p, c) in summary else None for p in lossy]) for c in sweep]
-        svgchart.bar_chart(out / "repeats_lag.svg", "Game channel repeats: order delay needed", lossy, series,
+        svgchart.bar_chart(out / "repeats_lag.svg", "Native ICE repeats: order delay needed", lossy, series,
                            ylabel="lag (ms)", subtitle="smallest net_Lag with under 0.1 % of play paused", width=900)
         series = [(names[c], [summary[(p, c)]["wireBytesPerLinkSecond"] if (p, c) in summary else None for p in lossy])
                   for c in sweep]
-        svgchart.bar_chart(out / "repeats_bytes.svg", "Game channel repeats: bytes on the wire", lossy, series,
+        svgchart.bar_chart(out / "repeats_bytes.svg", "Native ICE repeats: bytes on the wire", lossy, series,
                            ylabel="bytes per second per link", subtitle="IP and UDP headers included", width=900)
         made += ["repeats_lag.svg", "repeats_bytes.svg"]
     return made

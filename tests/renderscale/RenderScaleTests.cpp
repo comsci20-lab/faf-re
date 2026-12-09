@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the render scale (src/gpg/gal/backends/common/RenderScale.h): the arithmetic around the pass, and the
 // upscale and sharpen shaders themselves, run on a software Direct3D 11 device (WARP) over synthetic images whose
 // answer is known: flat areas stay flat, nothing leaves the range of its neighbourhood (no ringing), a diagonal edge

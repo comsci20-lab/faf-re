@@ -7,7 +7,7 @@ import feat_report as fr
 
 tag = sys.argv[1] if len(sys.argv) > 1 else 'ft'
 exe = sys.argv[2] if len(sys.argv) > 2 else 'perf'
-LOGS = os.environ.get('FAF_LOGS', 'C:/ProgramData/FAForever/logs')
+LOGS = os.environ.get('SCFA_LOGS', 'C:/ProgramData/FAForever/logs')
 ORDER = ['lights', 'lightsU', 'shadowfilter', 'cascades', 'ao', 'aa', 'sharpen', 'grade', 'aastack', 'taa', 'rscale', 'softp', 'lowres', 'bloomwide', 'atmosphere', 'aniso', 'waterq', 'watersim', 'ssr',
          'caustics', 'absorb', 'sheen', 'unitshadows', 'banks', 'river', 'terrainwl', 'shoretess', 'waterfalls', 'waterall', 'rays', 'cfg']
 res = {}

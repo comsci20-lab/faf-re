@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -290,28 +292,28 @@ namespace moho
     bool mPlanted;                    // +0x8F
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mDispatchTask) == 0x50,
     "CUnitMeleeAttackTargetTask::mDispatchTask offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mTarget) == 0x5C,
     "CUnitMeleeAttackTargetTask::mTarget offset must be 0x5C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mTargetPosition) == 0x7C,
     "CUnitMeleeAttackTargetTask::mTargetPosition offset must be 0x7C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mDestination) == 0x88,
     "CUnitMeleeAttackTargetTask::mDestination offset must be 0x88"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitMeleeAttackTargetTask, mHasMobileTarget) == 0x8C,
     "CUnitMeleeAttackTargetTask::mHasMobileTarget offset must be 0x8C"
   );
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitMeleeAttackTargetTask) == 0x90, "CUnitMeleeAttackTargetTask size must be 0x90");
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitMeleeAttackTargetTask) == 0x90, "CUnitMeleeAttackTargetTask size must be 0x90");
 
 } // namespace moho
 

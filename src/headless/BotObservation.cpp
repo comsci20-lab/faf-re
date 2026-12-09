@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/BotObservation.h"
 
 #include <algorithm>
@@ -21,7 +23,7 @@
 
 // Engine addition: see BotObservation.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -546,7 +548,7 @@ namespace faf::headless
       mFile = nullptr;
       return false;
     }
-    std::string header = "{\"format\":\"faf-bot-obs\",\"version\":3,\"replay\":";
+    std::string header = "{\"format\":\"scfa-bot-obs\",\"version\":3,\"replay\":";
     AppendEscaped(header, replayPath.c_str());
     header += ",\"army\":" + std::to_string(mArmy) + ",\"sources\":[";
     for (std::size_t i = 0; i < mSources.size(); ++i) {
@@ -945,4 +947,4 @@ namespace faf::headless
       std::to_string(mRecorder->Recorded()) + " commands recorded, " + std::to_string(mCommandsWritten) + " written, " +
       std::to_string(mDecodeErrors.load()) + " decode errors";
   }
-} // namespace faf::headless
+} // namespace scfa::headless

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Minimal JSON value, reader and writer for the ICE adapter contract
@@ -13,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::netlink
+namespace scfa::netlink
 {
   class JsonValue
   {
@@ -202,4 +204,4 @@ namespace faf::netlink
   // other side casts each byte to a char and counts braces without looking at
   // strings (contract §2, "Framing").
   std::string WriteJson(const JsonValue& value);
-} // namespace faf::netlink
+} // namespace scfa::netlink

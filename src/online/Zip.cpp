@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher plan, WP6): zip archives in memory (online/Zip.h), as the map editor read them.
 
 #include "online/Zip.h"
@@ -7,7 +9,7 @@
 
 #include "zlib.h"
 
-namespace faf::online
+namespace scfa::online
 {
   namespace
   {
@@ -226,4 +228,4 @@ namespace faf::online
     Put16(out, 0);
     return out;
   }
-} // namespace faf::online
+} // namespace scfa::online

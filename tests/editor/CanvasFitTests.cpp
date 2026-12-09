@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The node canvases' fit (src/editor/ui/EdCanvasFit.cpp): a graph fitted with a margin at the panels' scale, no
 // larger than the cap, and when it would be too small to read, the readable floor centred on the selection.
 
@@ -5,13 +7,13 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::FitCanvas;
+using scfa::editor::FitCanvas;
 
 namespace
 {
   /** Where a graph point lands on the canvas for a place (screen = (graph + pan) * zoom * unit). */
   float ScreenX(
-    const faf::editor::EdCanvasPlace& place,
+    const scfa::editor::EdCanvasPlace& place,
     const float gx,
     const float unit
   )

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The reflection type registry (Reflection.cpp, ReflectionTypes.cpp): registration by type_info and by name, the
 // one-time Init of a looked-up type, field tables sorted by name (RType::Finish 0x008DF4A0, GetFieldNamed
 // 0x008D94E0), bases flattened into the field table at their offset (RType::AddBase 0x008DF500), base relations and
@@ -25,11 +27,11 @@
 #include "moho/entity/Prop.h"
 #include "moho/unit/core/Unit.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "moho/ui/UiStateTypes.h"
 #endif
 
-namespace faf_reflection_tests
+namespace scfa_reflection_tests
 {
   struct ReflBase
   {
@@ -87,11 +89,11 @@ namespace faf_reflection_tests
     TF_Beta = 2,
     TF_Gamma = 4,
   };
-} // namespace faf_reflection_tests
+} // namespace scfa_reflection_tests
 
 namespace
 {
-  using namespace faf_reflection_tests;
+  using namespace scfa_reflection_tests;
   using namespace std::string_view_literals;
 
   int gCountedInits = 0;
@@ -140,48 +142,48 @@ namespace
     type.AddBase(gpg::RField{base->GetName(), base, gpg::BaseSubobjectOffset<Derived, Base>()});
   }
 
-  TestTypeInfo<ReflBase> gBaseType("faf_reflection_tests::ReflBase", [](gpg::RType& type) {
+  TestTypeInfo<ReflBase> gBaseType("scfa_reflection_tests::ReflBase", [](gpg::RType& type) {
     type.AddField<int>("a", offsetof(ReflBase, a));
     type.AddField<float>("b", offsetof(ReflBase, b), 3, "the b field");
   });
 
-  TestTypeInfo<ReflOther> gOtherType("faf_reflection_tests::ReflOther", [](gpg::RType& type) {
+  TestTypeInfo<ReflOther> gOtherType("scfa_reflection_tests::ReflOther", [](gpg::RType& type) {
     type.AddField<int>("c", offsetof(ReflOther, c));
   });
 
-  TestTypeInfo<ReflDerived> gDerivedType("faf_reflection_tests::ReflDerived", [](gpg::RType& type) {
+  TestTypeInfo<ReflDerived> gDerivedType("scfa_reflection_tests::ReflDerived", [](gpg::RType& type) {
     AddTestBase<ReflDerived, ReflBase>(type);
     AddTestBase<ReflDerived, ReflOther>(type);
     type.AddField<int>("d", offsetof(ReflDerived, d));
   });
 
-  TestTypeInfo<ReflPad> gPadType("faf_reflection_tests::ReflPad", [](gpg::RType&) {});
+  TestTypeInfo<ReflPad> gPadType("scfa_reflection_tests::ReflPad", [](gpg::RType&) {});
 
-  TestTypeInfo<ReflGrand> gGrandType("faf_reflection_tests::ReflGrand", [](gpg::RType& type) {
+  TestTypeInfo<ReflGrand> gGrandType("scfa_reflection_tests::ReflGrand", [](gpg::RType& type) {
     AddTestBase<ReflGrand, ReflPad>(type);
     AddTestBase<ReflGrand, ReflDerived>(type);
   });
 
-  TestTypeInfo<ReflLeft> gLeftType("faf_reflection_tests::ReflLeft", [](gpg::RType& type) {
+  TestTypeInfo<ReflLeft> gLeftType("scfa_reflection_tests::ReflLeft", [](gpg::RType& type) {
     AddTestBase<ReflLeft, ReflBase>(type);
   });
 
-  TestTypeInfo<ReflRight> gRightType("faf_reflection_tests::ReflRight", [](gpg::RType& type) {
+  TestTypeInfo<ReflRight> gRightType("scfa_reflection_tests::ReflRight", [](gpg::RType& type) {
     AddTestBase<ReflRight, ReflBase>(type);
   });
 
-  TestTypeInfo<ReflDiamond> gDiamondType("faf_reflection_tests::ReflDiamond", [](gpg::RType& type) {
+  TestTypeInfo<ReflDiamond> gDiamondType("scfa_reflection_tests::ReflDiamond", [](gpg::RType& type) {
     AddTestBase<ReflDiamond, ReflLeft>(type);
     AddTestBase<ReflDiamond, ReflRight>(type);
   });
 
-  TestTypeInfo<ReflSorted> gSortedType("faf_reflection_tests::ReflSorted", [](gpg::RType& type) {
+  TestTypeInfo<ReflSorted> gSortedType("scfa_reflection_tests::ReflSorted", [](gpg::RType& type) {
     type.AddField<int>("zeta", offsetof(ReflSorted, zeta));
     type.AddField<int>("alpha", offsetof(ReflSorted, alpha));
     type.AddField<int>("mid", offsetof(ReflSorted, mid));
   });
 
-  TestTypeInfo<ReflCounted> gCountedType("faf_reflection_tests::ReflCounted", [](gpg::RType&) {
+  TestTypeInfo<ReflCounted> gCountedType("scfa_reflection_tests::ReflCounted", [](gpg::RType&) {
     ++gCountedInits;
   });
 
@@ -195,7 +197,7 @@ namespace
 
     [[nodiscard]] const char* GetName() const override
     {
-      return "faf_reflection_tests::ReflFlags";
+      return "scfa_reflection_tests::ReflFlags";
     }
 
     void Init() override
@@ -218,7 +220,7 @@ namespace
   public:
     [[nodiscard]] const char* GetName() const override
     {
-      return "faf_reflection_tests::Loose";
+      return "scfa_reflection_tests::Loose";
     }
   };
 
@@ -314,7 +316,7 @@ namespace
     EXPECT_EQ(current("moho::CUnitPodAssistX"), "moho::CUnitPodAssistX");
     EXPECT_EQ(current("Moho::CUnitPodAssist"), "Moho::CUnitPodAssist");
     // An old name whose current form isn't registered finds nothing.
-    EXPECT_EQ(gpg::REF_FindTypeNamed("boost::shared_ptr<faf_reflection_tests::NoSuchType>"), nullptr);
+    EXPECT_EQ(gpg::REF_FindTypeNamed("boost::shared_ptr<scfa_reflection_tests::NoSuchType>"), nullptr);
   }
 
   TEST(
@@ -324,10 +326,10 @@ namespace
   {
     EXPECT_EQ(gpg::REF_FindTypeNamed(nullptr), nullptr);
     EXPECT_EQ(gpg::REF_FindTypeNamed(""), nullptr);
-    EXPECT_EQ(gpg::REF_FindTypeNamed("faf_reflection_tests::NoSuchType"), nullptr);
+    EXPECT_EQ(gpg::REF_FindTypeNamed("scfa_reflection_tests::NoSuchType"), nullptr);
     EXPECT_EQ(gpg::REF_FindTypeNamed("INT"), nullptr); // names match exactly
-    EXPECT_EQ(gpg::REF_FindFirstTypeNamed({nullptr, "faf_reflection_tests::NoSuchType", "int"}), gpg::RTypeOf<int>());
-    EXPECT_EQ(gpg::REF_FindFirstTypeNamed({"faf_reflection_tests::NoSuchType"}), nullptr);
+    EXPECT_EQ(gpg::REF_FindFirstTypeNamed({nullptr, "scfa_reflection_tests::NoSuchType", "int"}), gpg::RTypeOf<int>());
+    EXPECT_EQ(gpg::REF_FindFirstTypeNamed({"scfa_reflection_tests::NoSuchType"}), nullptr);
   }
 
   TEST(
@@ -353,7 +355,7 @@ namespace
     // Preregistration alone neither initialises the type nor makes it findable by name (unless another test
     // already registered every type).
     if (!gCountedType.finished_) {
-      EXPECT_EQ(gpg::REF_FindTypeNamed("faf_reflection_tests::ReflCounted"), nullptr);
+      EXPECT_EQ(gpg::REF_FindTypeNamed("scfa_reflection_tests::ReflCounted"), nullptr);
       EXPECT_EQ(gCountedInits, 0);
     }
 
@@ -362,7 +364,7 @@ namespace
     EXPECT_EQ(gCountedInits, 1);
     EXPECT_EQ(gpg::LookupRType(typeid(ReflCounted)), type);
     EXPECT_EQ(gCountedInits, 1);
-    EXPECT_EQ(gpg::REF_FindTypeNamed("faf_reflection_tests::ReflCounted"), type);
+    EXPECT_EQ(gpg::REF_FindTypeNamed("scfa_reflection_tests::ReflCounted"), type);
     EXPECT_EQ(type->size_, static_cast<int>(sizeof(ReflCounted)));
 
     int seen = 0;
@@ -461,7 +463,7 @@ namespace
     ReflSorted object;
     const gpg::RRef ref{&object, gpg::RTypeOf<ReflSorted>()};
     const fa::string text = ref.GetLexical();
-    constexpr std::string_view kPrefix = "faf_reflection_tests::ReflSorted at 0x";
+    constexpr std::string_view kPrefix = "scfa_reflection_tests::ReflSorted at 0x";
     EXPECT_EQ(text.view().substr(0, kPrefix.size()), kPrefix) << text.c_str();
     EXPECT_GT(text.view().size(), kPrefix.size()) << text.c_str();
     EXPECT_FALSE(ref.SetLexical("anything"));
@@ -545,7 +547,7 @@ namespace
     gpg::RType* const type = gpg::RTypeOf<ReflDerived>();
     ASSERT_EQ(type->bases_.size(), 2u);
     EXPECT_EQ(type->bases_[0].mType, gpg::RTypeOf<ReflBase>());
-    EXPECT_STREQ(type->bases_[0].mName, "faf_reflection_tests::ReflBase");
+    EXPECT_STREQ(type->bases_[0].mName, "scfa_reflection_tests::ReflBase");
     EXPECT_EQ(type->bases_[1].mType, gpg::RTypeOf<ReflOther>());
 
     EXPECT_EQ(FieldNames(type), (std::vector<std::string>{"a", "b", "c", "d"}));
@@ -837,7 +839,7 @@ namespace
     EXPECT_FALSE(gpg::RTypeOf<ReflFlags>()->SetLexical(gpg::RRef{nullptr, gpg::RTypeOf<ReflFlags>()}, "Beta"));
   }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   TEST(
     ReflectionEnum,
     CurrentUiStateRefNamesTheEngineEnum

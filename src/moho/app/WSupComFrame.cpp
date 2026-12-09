@@ -1,13 +1,15 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/AppPrivate.h"
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "gpg/core/time/Timer.h"
 #include "moho/app/WinApp.h"
 #endif
 
 namespace
 {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   // A tiling window manager or a drag sends a size change every frame; the device follows once
   // they stop for kResizeSettleMs (WSupComFrame::ApplyPendingResize). A bind the device refuses is
   // tried again kResizeRetries times, then left until the next size change.
@@ -53,7 +55,7 @@ namespace
     int height = 0;
     frame.GetClientSize(&width, &height);
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
     if (width <= 0 || height <= 0) {
       return false;
     }
@@ -276,7 +278,7 @@ void WSupComFrame::OnSize(
 )
 {
   (void)event;
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   // ApplyPendingResize follows the size from the main loop once the changes stop.
   if (this == moho::sMainWindow) {
     sResizePending = true;
@@ -288,7 +290,7 @@ void WSupComFrame::OnSize(
 #endif
 }
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 void WSupComFrame::ApplyPendingResize()
 {
   if (!sResizePending) {
@@ -334,7 +336,7 @@ bool WSupComFrame::FollowClientSize()
 
   // Retail went on to the preferences whatever InitContext returned; so does Windows here.
   [[maybe_unused]] const bool bound = !sizeChanged || SyncSupComFrameClientSizeAndViewport(*this);
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   if (!bound) {
     return false;
   }

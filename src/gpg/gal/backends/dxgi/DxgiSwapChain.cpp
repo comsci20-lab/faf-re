@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "DxgiSwapChain.h"
 
 #include <algorithm>
@@ -23,7 +25,7 @@ namespace gpg::gal::dxgi
     case SwapModel::BltDiscard:
       return "discard (blt)";
     }
-    FAF_UNREACHABLE();
+    SCFA_UNREACHABLE();
   }
 
   SwapChainDesc DescribeHeadChain(

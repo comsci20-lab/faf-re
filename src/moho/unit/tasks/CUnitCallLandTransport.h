@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -15,6 +18,10 @@ namespace moho
   class CUnitCallLandTransport : public CCommandTask
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitCallLandTransport
+    ) // engine addition (sim_TypePools): its own dense pool
+
     static gpg::RType* sType;
 
     /**
@@ -80,28 +87,28 @@ namespace moho
     std::uint8_t mPadding76[2];         // 0x76
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitCallLandTransport) == 0x78, "CUnitCallLandTransport size must be 0x78");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitCallLandTransport) == 0x78, "CUnitCallLandTransport size must be 0x78");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallLandTransport, mTargetTransportUnit) == 0x30,
     "CUnitCallLandTransport::mTargetTransportUnit offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallLandTransport, mBeamupTime) == 0x38,
     "CUnitCallLandTransport::mBeamupTime offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallLandTransport, mSourceTransform) == 0x3C,
     "CUnitCallLandTransport::mSourceTransform offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallLandTransport, mDestinationTransform) == 0x58,
     "CUnitCallLandTransport::mDestinationTransform offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallLandTransport, mHasBeamupDestination) == 0x74,
     "CUnitCallLandTransport::mHasBeamupDestination offset must be 0x74"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallLandTransport, mIsOccupying) == 0x75,
     "CUnitCallLandTransport::mIsOccupying offset must be 0x75"
   );

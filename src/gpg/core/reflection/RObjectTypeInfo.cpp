@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/reflection/RObjectTypeInfo.h"
 
 #include <typeinfo>
@@ -44,7 +46,7 @@ const char* gpg::RObjectTypeInfo::GetName() const
 /** Address: 0x008E06E0 */
 void gpg::RObjectTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(gpg::RObject) == 4, "gpg::RObject is 4 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(gpg::RObject) == 4, "gpg::RObject is 4 bytes on x86");
   size_ = sizeof(gpg::RObject);
   gpg::RType::Init();
   Finish();

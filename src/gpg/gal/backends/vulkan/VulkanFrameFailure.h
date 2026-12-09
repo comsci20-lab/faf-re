@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: what DeviceVulkan::CheckFrame makes of the result of a call a frame stands on (getting, beginning,
 // ending, submitting or waiting for a command buffer, and an acquire or a present that answers
 // VK_ERROR_DEVICE_LOST), apart from the call that ends the program, so that tests/vulkan/FrameFailureTests.cpp

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // The terrain graph's node evaluations (EdTerrainNodes.cpp) and the run that calls them (EdTerrainGraph.cpp): what a
@@ -13,7 +15,7 @@
 #include <initializer_list>
 #include <stdexcept>
 
-namespace faf::editor::terrain
+namespace scfa::editor::terrain
 {
   /** One argument of an op: a number, a word, a field or a list of numbers. A null field is left out (an optional
    * input). */
@@ -237,4 +239,4 @@ namespace faf::editor::terrain
     const auto found = ins.find(name);
     return found != ins.end() && found->second != nullptr ? found->second->grid : nullptr;
   }
-} // namespace faf::editor::terrain
+} // namespace scfa::editor::terrain

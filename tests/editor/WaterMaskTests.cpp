@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The water's masks (src/editor/tools/EdWaterMasks.cpp): a dab towards a value with falloff, its changed cells, and the
 // overlay's bands.
 
@@ -9,11 +11,11 @@
 
 namespace
 {
-  using faf::editor::PaintWaterMask;
-  using faf::editor::WaterMask;
-  using faf::editor::WaterMaskBands;
-  using faf::editor::WaterMaskBrush;
-  using faf::editor::WaterMaskDefault;
+  using scfa::editor::PaintWaterMask;
+  using scfa::editor::WaterMask;
+  using scfa::editor::WaterMaskBands;
+  using scfa::editor::WaterMaskBrush;
+  using scfa::editor::WaterMaskDefault;
 
   constexpr int kSide = 32; // a 64-unit map
 

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <filesystem>
@@ -6,7 +8,7 @@
 
 #include "online/Zip.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A file to put in a zip: its name inside the zip (with '/' between folders) and its bytes. */
   /** A file in a zip archive (src/online/Zip.h, shared with the in-game launcher). */
@@ -50,4 +52,4 @@ namespace faf::editor
 
   /** Every file under a folder on disk, relative to it with '/' between folders. */
   std::vector<std::string> FilesUnder(const std::filesystem::path& folder);
-} // namespace faf::editor
+} // namespace scfa::editor

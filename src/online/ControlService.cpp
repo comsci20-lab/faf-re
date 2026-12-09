@@ -1,16 +1,18 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher plan, WP3): the control-service client (src/online/ControlService.h).
 
 #include "online/ControlService.h"
 
 #include <chrono>
 
-namespace faf::online
+namespace scfa::online
 {
-  ServerLobby ReadServerLobby(
+  ServerRoom ReadServerLobby(
     const JsonNode& node
   )
   {
-    ServerLobby lobby;
+    ServerRoom lobby;
     lobby.key = node.String("key");
     lobby.host = node.String("host");
     lobby.name = node.String("name");
@@ -25,6 +27,7 @@ namespace faf::online
       lobby.map = node.String("map");
     }
     lobby.stale = node.Bool("stale");
+    lobby.minConnectionKBps = static_cast<int>(node.Number("min_connection_kbps"));
     if (const JsonNode* const seats = node.Get("seats"); seats != nullptr && seats->kind == JsonNode::Kind::Array) {
       for (const JsonNode& item : seats->items) {
         ServerSeat seat;
@@ -89,10 +92,10 @@ namespace faf::online
     return mMessage;
   }
 
-  std::vector<ServerLobby> ControlServiceClient::Lobbies() const
+  std::vector<ServerRoom> ControlServiceClient::Lobbies() const
   {
     std::lock_guard<std::mutex> lock(mLock);
-    std::vector<ServerLobby> lobbies;
+    std::vector<ServerRoom> lobbies;
     lobbies.reserve(mLobbies.size());
     for (const auto& [key, lobby] : mLobbies) {
       lobbies.push_back(lobby);
@@ -145,14 +148,14 @@ namespace faf::online
         lobbies != nullptr && lobbies->kind == JsonNode::Kind::Array
       ) {
         for (const JsonNode& item : lobbies->items) {
-          ServerLobby lobby = ReadServerLobby(item);
+          ServerRoom lobby = ReadServerLobby(item);
           if (!lobby.key.empty()) {
             mLobbies[lobby.key] = std::move(lobby);
           }
         }
       }
     } else if (name == "lobby") {
-      ServerLobby lobby = ReadServerLobby(*parsed);
+      ServerRoom lobby = ReadServerLobby(*parsed);
       if (!lobby.key.empty()) {
         mLobbies[lobby.key] = std::move(lobby);
       }
@@ -346,4 +349,4 @@ namespace faf::online
     }
     return std::move(*answer);
   }
-} // namespace faf::online
+} // namespace scfa::online

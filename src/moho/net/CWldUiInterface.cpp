@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): CWldUiInterface, the user
 // world's client-manager UI callbacks (console notices, chat to the UI Lua state,
 // game-speed and bottleneck notes), and sCWldUiInterface, moved unchanged out of
@@ -18,7 +20,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/core/Thread.h"
 #include "moho/net/CClientBase.h"
-#include "moho/net/CGpgNetInterface.h"
+#include "moho/net/LauncherLink.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/ui/UiRuntimeTypes.h"
 
@@ -42,7 +44,7 @@ namespace
    * conversion from `fa::string`, so the parameter is kept as
    * `const fa::string&` -- a known, evidenced gap, not a guess (see
    * `gpg/core/utils/Logging.h`'s `LogScopeEntry` note and
-   * `CGpgNetInterface.cpp`'s `MakeConnectThreadLaunchCallback`).
+   * `CLauncherLink.cpp`'s `MakeConnectThreadLaunchCallback`).
    */
   void ConPrintClientDisconnected(
     const fa::string& nickname
@@ -353,24 +355,24 @@ namespace moho
    * Address: 0x0088B9B0 (FUN_0088B9B0, Moho::CWldUiInterface::ReportBottleneck)
    *
    * What it does:
-   * Forwards one client-bottleneck snapshot to the GPGNet reporting lane.
+   * Forwards one client-bottleneck snapshot to the launcher link reporting lane.
    */
   void CWldUiInterface::ReportBottleneck(
     const SClientBottleneckInfo& info
   )
   {
-    GPGNET_ReportBottleneck(info);
+    LAUNCHLINK_ReportBottleneck(info);
   }
 
   /**
    * Address: 0x0088B9C0 (FUN_0088B9C0, Moho::CWldUiInterface::ReportBottleneckCleared)
    *
    * What it does:
-   * Forwards one bottleneck-cleared notification to the GPGNet reporting lane.
+   * Forwards one bottleneck-cleared notification to the launcher link reporting lane.
    */
   void CWldUiInterface::ReportBottleneckCleared()
   {
-    GPGNET_ReportBottleneckCleared();
+    LAUNCHLINK_ReportBottleneckCleared();
   }
 
   /**
@@ -381,7 +383,7 @@ namespace moho
     const fa::string& seats
   )
   {
-    GPGNET_ReportRejoinOffer(localSource, seats);
+    LAUNCHLINK_ReportRejoinOffer(localSource, seats);
   }
 
   /**

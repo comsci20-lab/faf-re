@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The game channel (net_GameChannel, src/moho/net/NetGameChannel.h): two real CNetUDPConnectors in this process,
 // joined by peer transports that offer the channel and lose a share of what they carry. After the shipped handshake
 // both connections carry their stream on the channel; every message written arrives once, intact and in order, and
 // both ends close as shipped. With net_GameChannel 0 the same run uses the shipped DATA packets.
 //
-// Build: cmake --build --preset clang-x64-release --target faf_game_channel_tests
-// Run:   build\clang-x64-release\tests\faf_game_channel_tests.exe   (exit code = failures)
+// Build: cmake --build --preset clang-x64-release --target scfa_game_channel_tests
+// Run:   build\clang-x64-release\tests\scfa_game_channel_tests.exe   (exit code = failures)
 
 #include "NetTestSupport.h"
 
@@ -83,7 +85,7 @@ namespace
     ) override
     {
       const auto* bytes = static_cast<const std::uint8_t*>(data);
-      if (size > 0 && bytes[0] == faf::remote::net::kDatagramTag) {
+      if (size > 0 && bytes[0] == scfa::remote::net::kDatagramTag) {
         ++channelDatagrams;
         if (std::uniform_real_distribution<double>(0.0, 1.0)(rng) < loss) {
           return;
@@ -95,7 +97,7 @@ namespace
     }
 
     [[nodiscard]] bool OffersGameChannel(
-      faf::remote::net::ChannelKeys& keys,
+      scfa::remote::net::ChannelKeys& keys,
       bool& keyed
     ) const override
     {

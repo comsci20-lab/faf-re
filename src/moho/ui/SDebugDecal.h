@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -22,10 +24,10 @@ namespace moho
     std::uint32_t color; // +0x30
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SDebugDecal, corner0) == 0x00, "SDebugDecal::corner0 offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SDebugDecal, corner1) == 0x0C, "SDebugDecal::corner1 offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SDebugDecal, corner2) == 0x18, "SDebugDecal::corner2 offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(SDebugDecal, corner3) == 0x24, "SDebugDecal::corner3 offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(SDebugDecal, color) == 0x30, "SDebugDecal::color offset must be 0x30");
-  FAF_LAYOUT_ASSERT(sizeof(SDebugDecal) == 0x34, "SDebugDecal size must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(SDebugDecal, corner0) == 0x00, "SDebugDecal::corner0 offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SDebugDecal, corner1) == 0x0C, "SDebugDecal::corner1 offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SDebugDecal, corner2) == 0x18, "SDebugDecal::corner2 offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(SDebugDecal, corner3) == 0x24, "SDebugDecal::corner3 offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(SDebugDecal, color) == 0x30, "SDebugDecal::color offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(sizeof(SDebugDecal) == 0x34, "SDebugDecal size must be 0x34");
 } // namespace moho

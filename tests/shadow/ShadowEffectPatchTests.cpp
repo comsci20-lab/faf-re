@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the shadow filter effect patch (src/moho/render/shadow/ShadowEffectPatch): it must refuse text it does
-// not recognise and leave it untouched, and, when FAF_STOCK_FX_DIR names a folder with FAF's stock mesh.fx and
+// not recognise and leave it untouched, and, when SCFA_STOCK_FX_DIR names a folder with FAF's stock mesh.fx and
 // terrain.fx (extract them from effects.nx2; the files are not part of this repository), patch both completely,
 // consistently, and chain with the dynamic light patch in either order.
 
 #include <cstdio>
+#include "platform/EnvNames.h"
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -180,7 +183,7 @@ int main()
 {
   TestRefusesUnknownText();
 
-  const char* const dir = std::getenv("FAF_STOCK_FX_DIR");
+  const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
   std::string mesh;
   std::string terrain;
   if (
@@ -193,7 +196,7 @@ int main()
     }
     TestChainsWithLights(mesh, terrain);
   } else {
-    std::printf("FAF_STOCK_FX_DIR not set: the stock effect checks were skipped\n");
+    std::printf("SCFA_STOCK_FX_DIR not set: the stock effect checks were skipped\n");
   }
 
   std::printf("%d checks, %d failures\n", gChecks, gFailures);

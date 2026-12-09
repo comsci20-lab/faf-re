@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -143,7 +145,7 @@ namespace gpg::gal
     ID3DXEffect* dxEffect_ = nullptr; // +0x70
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(EffectD3D9, effectContext_) == 0x0C, "EffectD3D9::effectContext_ offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(EffectD3D9, dxEffect_) == 0x70, "EffectD3D9::dxEffect_ offset must be 0x70");
-  FAF_LAYOUT_ASSERT(sizeof(EffectD3D9) == 0x74, "EffectD3D9 size must be 0x74");
+  SCFA_LAYOUT_ASSERT(offsetof(EffectD3D9, effectContext_) == 0x0C, "EffectD3D9::effectContext_ offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(EffectD3D9, dxEffect_) == 0x70, "EffectD3D9::dxEffect_ offset must be 0x70");
+  SCFA_LAYOUT_ASSERT(sizeof(EffectD3D9) == 0x74, "EffectD3D9 size must be 0x74");
 } // namespace gpg::gal

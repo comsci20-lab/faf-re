@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Follow symmetry (src/editor/tools/EdSymmetryFollow.cpp): an object's mirrored copies found by the images of its
 // place, and an edit carried to them through the same images.
 
@@ -10,11 +12,11 @@
 
 namespace
 {
-  using faf::editor::FindSymmetryPartners;
-  using faf::editor::FollowItem;
-  using faf::editor::kMaxSymmetryCopies;
-  using faf::editor::Symmetry;
-  using faf::editor::SymmetricPlaces;
+  using scfa::editor::FindSymmetryPartners;
+  using scfa::editor::FollowItem;
+  using scfa::editor::kMaxSymmetryCopies;
+  using scfa::editor::Symmetry;
+  using scfa::editor::SymmetricPlaces;
 
   constexpr int kSide = 257; // a 256-unit map
 

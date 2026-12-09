@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the client's and the headless
 // terrain resource, compared on real maps.
 //
@@ -9,7 +11,7 @@
 // payload ends in the stream, the map data the simulation copies (heightfield, terrain-type
 // grid, water) and the props read after it.
 //
-// Usage: faf_terrain_check --maps <list> /init <init.lua> [/log <file>] [gtest flags]
+// Usage: scfa_terrain_check --maps <list> /init <init.lua> [/log <file>] [gtest flags]
 //
 // Each map is checked under SCOPED_TRACE(path), and one `TERRAINCHECK same` or
 // `TERRAINCHECK DIFF <what>` line per map is printed. Without --maps the test is skipped.
@@ -279,7 +281,7 @@ int main(
   fa::vector<fa::string> mapsArgs;
   if (moho::CFG_GetArgOption("--maps", 1, &mapsArgs) && !mapsArgs.empty()) {
     if (!moho::CFG_GetArgOption("/init", 1, nullptr)) {
-      std::println("usage: faf_terrain_check --maps <list> /init <init.lua> [/log <file>]");
+      std::println("usage: scfa_terrain_check --maps <list> /init <init.lua> [/log <file>]");
       return 2;
     }
     gMapList = mapsArgs[0].c_str();

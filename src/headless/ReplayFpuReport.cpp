@@ -1,13 +1,15 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayFpuReport.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
 #include <TlHelp32.h>
-#elif FAFRE_PLATFORM_MACOS // Mach thread state
+#elif SCFA_PLATFORM_MACOS // Mach thread state
 #include <string>
 
 #include <mach/mach.h>
-#elif FAFRE_PLATFORM_LINUX // real-time signals, tgkill, /proc/self/task
+#elif SCFA_PLATFORM_LINUX // real-time signals, tgkill, /proc/self/task
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -19,7 +21,7 @@
 #include <sys/syscall.h>
 #include <ucontext.h>
 #include <unistd.h>
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
 #include <asm/sigcontext.h> // the signal frame's FPSIMD record
 #endif
 #endif
@@ -39,12 +41,12 @@
 // FPCR in the frame's FPSIMD record; macOS suspends each thread through Mach and reads its FPCR
 // from the thread's NEON state, as Windows reads its context.
 
-#if FAFRE_PLATFORM_LINUX // real-time signals, tgkill, /proc/self/task
-namespace faf::headless
+#if SCFA_PLATFORM_LINUX // real-time signals, tgkill, /proc/self/task
+namespace scfa::headless
 {
   namespace
   {
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
     using SFloatingPointState = std::uint64_t; // FPCR
 #else
     using SFloatingPointState = std::pair<unsigned, unsigned>; // (x87 control word, MXCSR)
@@ -60,7 +62,7 @@ namespace faf::headless
       SFloatingPointState& state
     ) noexcept
     {
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
       // The kernel saves FPCR in the FPSIMD record, one of the records __reserved holds, each
       // with its magic and size, a zero magic after the last.
       const unsigned char* record = context.uc_mcontext.__reserved;
@@ -196,7 +198,7 @@ namespace faf::headless
       std::snprintf(line, sizeof(line), "thread %ld user cpu %.2fs:", entry.id, entry.userSeconds);
       text += line;
       for (const auto& [value, count] : entry.values) {
-#if FAFRE_ARCH_ARM64
+#if SCFA_ARCH_ARM64
         std::snprintf(line, sizeof(line), " fpcr=0x%08llX x%d", static_cast<unsigned long long>(value), count);
 #else
         std::snprintf(line, sizeof(line), " fcw=0x%04X mxcsr=0x%04X x%d", value.first, value.second, count);
@@ -207,9 +209,9 @@ namespace faf::headless
     }
     return text;
   }
-} // namespace faf::headless
-#elif FAFRE_PLATFORM_MACOS // Mach: task_threads, thread_suspend, thread_get_state
-namespace faf::headless
+} // namespace scfa::headless
+#elif SCFA_PLATFORM_MACOS // Mach: task_threads, thread_suspend, thread_get_state
+namespace scfa::headless
 {
   namespace
   {
@@ -292,9 +294,9 @@ namespace faf::headless
     }
     return text;
   }
-} // namespace faf::headless
+} // namespace scfa::headless
 #else
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -342,7 +344,7 @@ namespace faf::headless
       if (!ok) {
         return false;
       }
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
       controlWord = context.FltSave.ControlWord;
       mxcsr = context.MxCsr;
 #else
@@ -402,5 +404,5 @@ namespace faf::headless
     }
     return text;
   }
-} // namespace faf::headless
+} // namespace scfa::headless
 #endif // _WIN32

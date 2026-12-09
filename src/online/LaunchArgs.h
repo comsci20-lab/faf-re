@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (in-game launcher plan, WP4): a FAF match's switches, as the official client and the Rust client
@@ -14,7 +16,7 @@
 
 #include "online/Json.h"
 
-namespace faf::online
+namespace scfa::online
 {
   /** One rating of the signed-in player (the lobby's player record, "ratings"). */
   struct LaunchRating
@@ -50,10 +52,10 @@ namespace faf::online
     std::vector<std::pair<std::string, std::string>> gameOptions;
   };
 
-  /** What this program adds: where the match's GPGNet and replay go, and our own network's switches. */
+  /** What this program adds: where the match's launcher link and replay go, and our own network's switches. */
   struct LaunchLocal
   {
-    std::uint16_t gpgnetPort = 0;
+    std::uint16_t linkPort = 0;
     std::uint16_t replayPort = 0; ///< 0: no /savereplay
     std::string initFile;         ///< empty: init_<featured mod>.lua
     std::string logFile;          ///< empty: no /log
@@ -72,4 +74,4 @@ namespace faf::online
    * of `ratingType` (else global, else the starting pair), /country, /clan, /numgames. `player` may be null.
    */
   [[nodiscard]] std::vector<std::string> BuildPlayerArgs(const LaunchPlayer* player, const std::string& ratingType);
-} // namespace faf::online
+} // namespace scfa::online

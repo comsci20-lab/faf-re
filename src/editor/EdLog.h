@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <chrono>
@@ -11,7 +13,7 @@
 
 struct ImGuiInputTextCallbackData;
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The engine's log (gpg::Logf, Warnf and the rest) as the editor's Log panel shows it: a log
@@ -116,4 +118,4 @@ namespace faf::editor
     int mHistoryAt = -1;               // Up / Down's place in it (-1: the line being typed)
     static int HistoryCallback(::ImGuiInputTextCallbackData* data);
   };
-} // namespace faf::editor
+} // namespace scfa::editor

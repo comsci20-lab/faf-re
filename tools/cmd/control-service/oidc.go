@@ -395,7 +395,7 @@ type session struct {
 	Created string `json:"created"`
 }
 
-const sessionCookie = "faf_control_session"
+const sessionCookie = "scfa_control_session"
 
 func sessionKey(cookie string) string {
 	sum := sha256.Sum256([]byte(cookie))

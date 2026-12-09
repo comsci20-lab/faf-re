@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -72,7 +74,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(LAiAttackerImplTypeInfo) == 0x64, "LAiAttackerImplTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(LAiAttackerImplTypeInfo) == 0x64, "LAiAttackerImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BCE830 (FUN_00BCE830, register_LAiAttackerImplTypeInfo)

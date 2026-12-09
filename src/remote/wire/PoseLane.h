@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -21,8 +23,20 @@
 // varuint index step from the previous (+1, the first from 0) and the bone's difference. A bone: 7 zigzag varuints
 // (position x, y, z, rotation x, y, z, w), then 1 bit visible and 1 bit skip interpolation (whole: their values;
 // a difference: their new values too).
+//
+// Plan WP8.5 (stage B, Entities 14): after a unit's whole bit (before its bones), 1 bit saying its animation playback
+// follows. Playback: 1 bit
+// tracks; with it, varuint track count and per track varuint name (the session name table's id of the animation's
+// path), 1 bit looping, 1 bit overwrite, the animation time at its origin beat and its step a beat (exact floats), and
+// varuint beats from the origin beat back from this view's; then varuint count and the bone index steps (+1, the
+// first from 0) of `covered`. The client plays the tracks itself (remote/AnimationTracks.h) and takes a covered bone
+// from its own playback; every other bone is the lane's value as above. Whole: the tracks and covered bones as they
+// are (no playback bit: none), and the bones' values leave out the covered ones. Else: the tracks replace the
+// client's when the bit is set, and `covered` lists the bones whose covered flag flips. A covered bone is held as its
+// playback's quantised value each beat (visible, interpolated), so a bone that stops being covered goes as the
+// difference from that.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   inline constexpr float kPosePositionSteps = 2048.0f;  // per unit of local position
   inline constexpr float kPoseRotationSteps = 16384.0f; // per unit of a quaternion component
@@ -44,14 +58,42 @@ namespace faf::remote::wire
   /** The values back (the quaternion normalised). */
   void DequantizeBone(const SPoseBone& bone, float position[3], float rotation[4]) noexcept;
 
+  /** Plan WP8.5: one animation a unit plays, as the client plays it (remote/AnimationTracks.h). */
+  struct SPoseTrack
+  {
+    std::uint32_t name = 0; // the session name table's id of the animation's path
+    bool looping = false;
+    bool overwrite = false;
+    float time = 0.0f;          // the animation time at the origin beat
+    float step = 0.0f;          // seconds the animation time moves a beat
+    float ramp = 0.0f;          // seconds the step grows each beat for `kTrackRampBeats` (AnimationTracks.h)
+    std::uint32_t beatsAgo = 0; // the origin beat, counted back from the lane's beat
+
+    [[nodiscard]] bool operator==(const SPoseTrack&) const noexcept = default;
+  };
+
+  /** Steps of a track's time (seconds), and of its step and ramp (seconds a beat), on the wire. */
+  inline constexpr float kTrackTimeSteps = 8192.0f;
+  inline constexpr float kTrackStepSteps = 65536.0f;
+
+  /** `track`'s time, step and ramp as the wire carries them (what a client decodes): the server keeps these. */
+  void QuantizeTrackTiming(SPoseTrack& track) noexcept;
+
   struct SUnitPose
   {
     static constexpr std::uint32_t kMaxBones = 1024;
+    static constexpr std::uint32_t kMaxTracks = 32;
 
     std::uint32_t id = 0;
     bool whole = false;
     std::vector<std::uint16_t> indices; // without `whole`: the bones that go, ascending
     std::vector<SPoseBone> bones;       // `whole`: every bone's values; else one difference per index
+    // Plan WP8.5. `whole`: the unit's tracks and covered bones. Else: `tracks` replaces the client's with
+    // `hasTracks`, and `covered` lists the bones whose covered flag flips. Ascending.
+    bool hasTracks = false;
+    bool timingOnly = false; // with `hasTracks`, not whole: the tracks are the client's, only their timing is new
+    std::vector<SPoseTrack> tracks;
+    std::vector<std::uint16_t> covered;
 
     [[nodiscard]] bool operator==(const SUnitPose&) const noexcept = default;
   };
@@ -61,4 +103,4 @@ namespace faf::remote::wire
   /** `units` in ascending id order; false (nothing to trust in `out`) on a malformed one. */
   [[nodiscard]] bool EncodePoseLane(std::span<const SUnitPose> units, BitWriter& out);
   [[nodiscard]] bool DecodePoseLane(BitReader& in, std::vector<SUnitPose>& out);
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

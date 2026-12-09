@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -52,13 +54,13 @@ namespace gpg::gal
     std::uint32_t format_ = 0;    // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CubeRenderTargetContext, dimension_) == 0x04,
     "CubeRenderTargetContext::dimension_ offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CubeRenderTargetContext, format_) == 0x08,
     "CubeRenderTargetContext::format_ offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CubeRenderTargetContext) == 0x0C, "CubeRenderTargetContext size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CubeRenderTargetContext) == 0x0C, "CubeRenderTargetContext size must be 0x0C");
 } // namespace gpg::gal

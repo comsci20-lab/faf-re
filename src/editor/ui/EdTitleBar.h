@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <functional>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdCommands;
   struct EdMenu;
@@ -46,4 +48,4 @@ namespace faf::editor
 
   /** One menu's entries as ImGui menu items (also used by right-click menus). */
   void DrawMenuItems(EdCommands& commands, const std::vector<EdMenuItem>& items);
-} // namespace faf::editor
+} // namespace scfa::editor

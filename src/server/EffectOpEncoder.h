@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -12,7 +14,7 @@
 
 #include "moho/effects/rendering/EffectOps.h"
 
-namespace faf::server
+namespace scfa::server
 {
   /** Which name table a name is in. */
   enum class EEffectNameTable : std::uint8_t
@@ -281,4 +283,4 @@ namespace faf::server
     std::vector<SEffectBeatName> mNew; // this lane's names new to the client, in first-use order
     std::uint64_t mNamesSent = 0;
   };
-} // namespace faf::server
+} // namespace scfa::server

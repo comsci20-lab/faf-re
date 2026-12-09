@@ -3,3 +3,6 @@
 
 # chore: every C/C++ file under src, tests and tools is formatted with .clang-format (clang-format 22.1.8)
 107e6ad79576b124ffe99da9960bc0d2e0acba5b
+
+# chore(src): the four files clang-format 23 lays out differently from 22 are formatted with it
+a6de19af33de9e175781a8daa3aed251f09d37ee

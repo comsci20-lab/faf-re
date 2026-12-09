@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's command registry and window chrome (src/editor/ui/EdCommands.cpp, EdWindowChrome.cpp): chords
 // written one way, clashes found, commands that can't run say why and don't run, the palette's fuzzy order, and what
 // each point of the own title bar is.
@@ -7,18 +9,18 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::CanonicalChord;
-using faf::editor::CanonicalKeys;
-using faf::editor::EdChromeRect;
-using faf::editor::EdCommand;
-using faf::editor::EdCommands;
-using faf::editor::EdHit;
-using faf::editor::EdWindowChrome;
-using faf::editor::FuzzyScore;
-using faf::editor::MenuAccessKey;
-using faf::editor::MenuLabelText;
-using faf::editor::SplitChords;
-using faf::editor::TitleHit;
+using scfa::editor::CanonicalChord;
+using scfa::editor::CanonicalKeys;
+using scfa::editor::EdChromeRect;
+using scfa::editor::EdCommand;
+using scfa::editor::EdCommands;
+using scfa::editor::EdHit;
+using scfa::editor::EdWindowChrome;
+using scfa::editor::FuzzyScore;
+using scfa::editor::MenuAccessKey;
+using scfa::editor::MenuLabelText;
+using scfa::editor::SplitChords;
+using scfa::editor::TitleHit;
 
 namespace
 {

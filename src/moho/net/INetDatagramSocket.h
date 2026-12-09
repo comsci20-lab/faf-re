@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/Net.h"
@@ -60,7 +62,7 @@ namespace moho
      */
     virtual HANDLE CreateEvent() = 0;
   };
-  FAF_LAYOUT_ASSERT(sizeof(INetDatagramSocket) == 0x4, "INetDatagramSocket size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(INetDatagramSocket) == 0x4, "INetDatagramSocket size must be 0x4");
 
   /**
    * Address: 0x0047F360 (FUN_0047F360)

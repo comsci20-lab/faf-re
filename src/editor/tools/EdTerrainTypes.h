@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -5,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A terrain type from the game's `/lua/TerrainTypes.lua`: the byte a map's cell holds (its TypeCode) and its look.
    */
@@ -65,4 +67,4 @@ namespace faf::editor
     int gridHeight,
     bool onlyDefault
   );
-} // namespace faf::editor
+} // namespace scfa::editor

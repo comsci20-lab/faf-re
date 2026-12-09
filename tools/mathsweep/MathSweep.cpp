@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Exhaustive comparison helper (plan WPL.12): for every float in [-1, 1] (and every float for
 // the unbounded functions), the bits of (float)f((double)x) hashed per block of 2^20 inputs.
 // Usage: MathSweep <asin|acos|exp|log> -> lines "fn block hash"; run on both platforms and diff.

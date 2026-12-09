@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -130,6 +132,10 @@ namespace moho
      * Applies replicated variable snapshot data to the user-entity.
      */
     virtual void UpdateEntityData(const SSTIEntityVariableData& variableData);
+#if SCFA_ARCH_64BIT
+    /// sim_SyncEntityDelta: the whole record this short one stands for (the copy with `payload` over it), applied.
+    void UpdateEntityHotData(const SSTIEntityHotData& payload);
+#endif
 
     /**
      * Engine addition, not recovered from the binary: `UpdateEntityData` in three steps, so the
@@ -349,41 +355,41 @@ namespace moho
   // members only land on the binary offsets while the base is exactly 0x148
   // bytes, so a regression here has to fail loudly rather than silently
   // shifting every unit field.
-  FAF_LAYOUT_ASSERT(sizeof(UserEntity) == 0x148, "UserEntity size must be 0x148");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mSession) == 0x0C, "UserEntity::mSession offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, weakLinkHead_) == 0x08, "UserEntity weak base head offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mSpatialDbEntry) == 0x10, "UserEntity::mSpatialDbEntry offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mVisionHandle) == 0x18, "UserEntity::mVisionHandle offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mPosePrimary) == 0x1C, "UserEntity::mPosePrimary offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mPoseSecondary) == 0x24, "UserEntity::mPoseSecondary offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mMeshInstance) == 0x2C, "UserEntity::mMeshInstance offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mAmbientLoop) == 0x30, "UserEntity::mAmbientLoop offset must be 0x30");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(UserEntity) == 0x148, "UserEntity size must be 0x148");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mSession) == 0x0C, "UserEntity::mSession offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, weakLinkHead_) == 0x08, "UserEntity weak base head offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mSpatialDbEntry) == 0x10, "UserEntity::mSpatialDbEntry offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mVisionHandle) == 0x18, "UserEntity::mVisionHandle offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mPosePrimary) == 0x1C, "UserEntity::mPosePrimary offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mPoseSecondary) == 0x24, "UserEntity::mPoseSecondary offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mMeshInstance) == 0x2C, "UserEntity::mMeshInstance offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mAmbientLoop) == 0x30, "UserEntity::mAmbientLoop offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserEntity, mAmbientLoop) + offsetof(HSndEntityLoop, mLoopIndex) == 0x34,
     "UserEntity::mAmbientLoop.mLoopIndex must land at 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserEntity, mAmbientLoop) + offsetof(HSndEntityLoop, mParams) == 0x38,
     "UserEntity::mAmbientLoop.mParams must land at 0x38"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserEntity, mRumbleLoopHandle) == 0x3C,
     "UserEntity::mRumbleLoopHandle offset must be 0x3C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserEntity, mLastFocusDamageGameTick) == 0x40,
     "UserEntity::mLastFocusDamageGameTick offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mParams) == 0x44, "UserEntity::mParams offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mVariableData) == 0x50, "UserEntity::mVariableData offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mArmy) == 0x120, "UserEntity::mArmy offset must be 0x120");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mTransform) == 0x124, "UserEntity::mTransform offset must be 0x124");
-  FAF_LAYOUT_ASSERT(offsetof(UserEntity, mLastInterpAmt) == 0x140, "UserEntity::mLastInterpAmt offset must be 0x140");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mParams) == 0x44, "UserEntity::mParams offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mVariableData) == 0x50, "UserEntity::mVariableData offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mArmy) == 0x120, "UserEntity::mArmy offset must be 0x120");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mTransform) == 0x124, "UserEntity::mTransform offset must be 0x124");
+  SCFA_LAYOUT_ASSERT(offsetof(UserEntity, mLastInterpAmt) == 0x140, "UserEntity::mLastInterpAmt offset must be 0x140");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserEntity, mHasInitialUpdate) == 0x144,
     "UserEntity::mHasInitialUpdate offset must be 0x144"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserEntity, mMarkedForDeletion) == 0x145,
     "UserEntity::mMarkedForDeletion offset must be 0x145"
   );

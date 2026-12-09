@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/d3d/CD3DTextureBatcher.h"
+#include "gpg/gal/RenderProfiler.h"
 #include <algorithm>
 #include <cstring>
 
@@ -193,9 +196,11 @@ namespace moho
       const int requiredHeight = (static_cast<int>(texture->mHeight) + (2 * border) + 3) & ~3;
 
       if (!FindRect(allocatedRect, requiredWidth, requiredHeight)) {
+        SCFA_PROFILE_COUNT("atlas.full", 1);
         return nullptr;
       }
 
+      SCFA_PROFILE_COUNT("atlas.inserted", 1);
       AllocateRect(allocatedRect);
 
       TextureAtlasEntry insertedEntry{};
@@ -230,6 +235,9 @@ namespace moho
    */
   void CD3DTextureBatcher::Reset()
   {
+    if (!mMap.empty()) {
+      SCFA_PROFILE_COUNT("atlas.resets", 1); // an atlas with images starts over; the constructor's reset isn't one
+    }
     std::memset(sAtlasCache, 0, sizeof(sAtlasCache));
     mMap.clear();
     mRects.clear();
@@ -255,10 +263,14 @@ namespace moho
   {
     const std::uint32_t dirtyLane = static_cast<std::uint32_t>(mDirty);
     if (!IsZero(&dirtyLane)) {
+      gpg::gal::CpuProfileScope profileUpload("AtlasUpload"); // the lock and the copy; a failed lock is timed too
       std::uint32_t pitch = 0;
       void* lockedBits = nullptr;
 
       if (mDynTexSheet && mDynTexSheet->Lock(&pitch, &lockedBits)) {
+        SCFA_PROFILE_COUNT(
+          "atlas.uploadpixels", static_cast<std::uint64_t>(mWidth) * static_cast<std::uint64_t>(mHeight)
+        );
         // Binary 0x00448EF0 memcpy's raw BYTES (FUN_00A89190): the atlas
         // buffer holds one byte per texel (width*height bytes total, sized
         // 0x100000 by the ctor). Fast path copies the whole width*height-byte

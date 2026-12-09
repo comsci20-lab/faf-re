@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, not in the shipped binary: the switch for per-tree node slabs (SlabAllocator.h).
 
 #include "legacy/containers/SlabAllocator.h"
+#include "platform/EnvNames.h"
 
 #include <Windows.h>
 
@@ -8,7 +11,7 @@
 
 namespace
 {
-  /// `/treeslabs 0` on the command line or FAF_TREESLABS=0, as `/smallpool 0` is read.
+  /// `/treeslabs 0` on the command line or SCFA_TREESLABS=0, as `/smallpool 0` is read.
   /// An AddressSanitizer build never uses slabs: ASan can't see inside them (the small-block pool does the same).
   [[nodiscard]] bool TurnedOff() noexcept
   {
@@ -20,7 +23,7 @@ namespace
 #endif
 #endif
     char value[4] = {};
-    const DWORD written = ::GetEnvironmentVariableA("FAF_TREESLABS", value, static_cast<DWORD>(sizeof(value)));
+    const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("TREESLABS"), value, static_cast<DWORD>(sizeof(value)));
     if (written == 1u && value[0] == '0') {
       return true;
     }

@@ -1,6 +1,9 @@
-// The launcher's update notice (data/fafengine/modules/lua/ui/launcher/updates.lua) without the launcher: which
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// The launcher's update notice (data/scfa/modules/lua/ui/launcher/updates.lua) without the launcher: which
 // releases a build is offered, and whether it installs them by itself or only shows the download page (issue #525).
 
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -10,13 +13,13 @@
 
 namespace
 {
-  class LuaLauncherUpdates : public faf_lua_tests::LuaFixture
+  class LuaLauncherUpdates : public scfa_lua_tests::LuaFixture
   {
   protected:
     void SetUp() override
     {
-      std::ifstream in(FAF_LAUNCHER_UPDATES_LUA, std::ios::binary);
-      ASSERT_TRUE(in.good()) << FAF_LAUNCHER_UPDATES_LUA;
+      std::ifstream in(SCFA_LAUNCHER_UPDATES_LUA, std::ios::binary);
+      ASSERT_TRUE(in.good()) << SCFA_LAUNCHER_UPDATES_LUA;
       const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
       // What the file imports and calls, and the engine's side of updates as a test sets it.
       Run(R"(
@@ -31,18 +34,26 @@ namespace
                      SetToCurrentProfile = function() end }
           elseif path == '/lua/version.lua' then
             return { GetVersion = function() return '3840' end }
+          elseif path == '/scfa/modules/lua/ui/launcher/battle.lua' then
+            return battle
           end
           return {}
         end
+        inBattle = false
+        left = {}
+        battle = { Leave = function(method, args)
+          if inBattle then table.insert(left, method) return true end
+          return false
+        end }
         function GetEngineInfo() return { Version = running } end
         system = { canInstall = true, why = '' }
-        function FafUpdate_System() return system end
+        function ScfaUpdate_System() return system end
         started = {}
-        function FafUpdate_Start(release) table.insert(started, release.tag_name) return true end
+        function ScfaUpdate_Start(release) table.insert(started, release.tag_name) return true end
         state = { state = 'idle', key = '' }
-        function FafUpdate_State() return state end
+        function ScfaUpdate_State() return state end
         installs = {}
-        function FafUpdate_Install(restart) table.insert(installs, restart) return installOk ~= false, 'no setup' end
+        function ScfaUpdate_Install(restart) table.insert(installs, restart) return installOk ~= false, 'no setup' end
         notes = {}
         launcher = { notify = { Add = function(self, kind, title) table.insert(notes, title) end } }
         function Signed(tag)
@@ -198,7 +209,29 @@ namespace
     EXPECT_EQ(Str("return notes[6]"), "Update not downloaded");
   }
 
-  // FafUpdate_Start refuses a second release once setup waits to install the first.
+  // A download that gave up waiting for the connection keeps what came: the release list is read again in five
+  // minutes, not the hour, and the download goes on. A download that failed otherwise (a checksum) waits the hour.
+  TEST_F(
+    LuaLauncherUpdates,
+    ADownloadThatGaveUpOnTheConnectionGoesOnSoon
+  )
+  {
+    Run(R"(
+      running = '2026.11.016'
+      updates = Create(launcher)
+      updates:Offer(Signed('2026.11.017'))
+      updates.nextCheck = 3600
+      state = { state = 'failed', key = '2026.11.017', message = 'checksum: scfa-engine.zip didn\'t match its checksum' }
+      updates:PollStaging())");
+    EXPECT_EQ(Num("return updates.nextCheck"), 3600.0);
+    Run(R"(
+      state = { state = 'failed', key = '2026.11.017',
+                message = 'x.zip: no answer (gave up after 8 tries; what came is kept)' }
+      updates:PollStaging())");
+    EXPECT_EQ(Num("return updates.nextCheck"), 300.0);
+  }
+
+  // ScfaUpdate_Start refuses a second release once setup waits to install the first.
   TEST_F(
     LuaLauncherUpdates,
     ALaterReleaseWaitsForTheOneSetupInstalls
@@ -210,7 +243,7 @@ namespace
       updates:Offer(Signed('2026.11.017'))
       state = { state = 'ready', key = '2026.11.017' }
       updates:PollStaging()
-      function FafUpdate_Start() return false end
+      function ScfaUpdate_Start() return false end
       updates:Offer(Signed('2026.11.018'))
       updates:PollStaging())");
     EXPECT_EQ(Str("return updates.staging"), "2026.11.017");
@@ -220,5 +253,449 @@ namespace
     // The launcher made again after a match.
     Run("updates = Create(launcher) updates:Offer(Signed('2026.11.018')) updates:PollStaging()");
     EXPECT_EQ(Str("return updates.staging"), "2026.11.017");
+  }
+
+  // FAF's game files (updates.lua PollGameFiles): checked once signed in; staged ones are offered as a restart, and
+  // a start whose apply was refused doesn't send the player round again.
+  class LuaLauncherGameFiles : public LuaLauncherUpdates
+  {
+  protected:
+    void SetUp() override
+    {
+      LuaLauncherUpdates::SetUp();
+      Run(
+        R"(
+        status = { signIn = 'signedin', loadedMod = 'faf' }
+        function FafOnline_Status() return status end
+        queues = { state = 'idle' }
+        function FafOnline_Queues() return queues end
+        checks = 0
+        function FafGameFiles_Update() checks = checks + 1 files = { state = 'working' } return true, '' end
+        files = { state = 'idle' }
+        function FafGameFiles_UpdateState() return files end
+        applies = 0
+        applyOk, applyWhy = true, ''
+        function FafGameFiles_ApplyNow()
+          applies = applies + 1
+          if applyOk then files = { state = 'ready', result = 'current 3842' } end
+          return applyOk, applyWhy
+        end
+        rebuilds = 0
+        function EngineStartFrontEndUI() rebuilds = rebuilds + 1 end
+        frontEnd = {}
+        function GetFrontEndData(key) return frontEnd[key] end
+        function SetFrontEndData(key, value) frontEnd[key] = value end
+        now = 0
+        function GetSystemTimeSeconds() return now end
+        forked = {}
+        function ForkThread(fn) table.insert(forked, fn) end
+        function WaitSeconds() end
+        function RunForked() local list = forked forked = {} for _, fn in list do fn() end end
+        busy = false
+        function launcher:Busy() return busy end
+        restarts = {}
+        function launcher:RestartOn(mod, action) table.insert(restarts, mod .. ' ' .. action.kind) return true end
+        updates = Create(launcher)
+        -- The check runs, and FAF's 3842 is staged.
+        function Staged() updates:PollGameFiles() files = { state = 'ready', result = 'staged 3842' } updates:PollGameFiles() end)"
+      );
+    }
+  };
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    NoCheckBeforeSignIn
+  )
+  {
+    Run("status.signIn = 'signedout' updates:PollGameFiles() updates:PollGameFiles()");
+    EXPECT_EQ(Num("return checks"), 0.0);
+    Run("status.signIn = 'signedin' updates:PollGameFiles() updates:PollGameFiles()");
+    EXPECT_EQ(Num("return checks"), 1.0); // one check runs; polls follow it
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    StagedFilesGoIntoPlaceWithoutARestart
+  )
+  {
+    Run("Staged()");
+    EXPECT_EQ(Num("return updates.stagedGameVersion"), 3842.0);
+    Run("updates:PollGameFiles() RunForked()");
+    EXPECT_EQ(Num("return applies"), 1.0);
+    EXPECT_EQ(Num("return rebuilds"), 1.0); // the front end is built again on the new files
+    EXPECT_EQ(Num("return table.getn(restarts)"), 0.0);
+    EXPECT_EQ(Num("return frontEnd.scfa_gamefiles_applied.version"), 3842.0);
+    // The launcher built again: it says the version is in, once, and finds the files current (no second apply).
+    Run("updates = Create(launcher) updates:PollGameFiles() updates:PollGameFiles() updates:PollGameFiles()");
+    EXPECT_EQ(Str("return notes[table.getn(notes)]"), "FAF game version 3842 installed");
+    EXPECT_EQ(Num("return applies"), 1.0);
+    EXPECT_TRUE(Bool("return frontEnd.scfa_gamefiles_applied == false"));
+    EXPECT_TRUE(Bool("return updates.stagedGameVersion == nil"));
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    NothingIsTakenFromThePlayer
+  )
+  {
+    // A dialog open, a match being made, a search: the update waits, and goes in once none of them is there.
+    Run("Staged() busy = true updates:PollGameFiles()");
+    Run("busy = false status.match = 'preparing' updates:PollGameFiles()");
+    Run("status.match = nil queues.state = 'searching' updates:PollGameFiles()");
+    EXPECT_EQ(Num("return applies"), 0.0);
+    Run("queues.state = 'idle' updates:PollGameFiles()");
+    EXPECT_EQ(Num("return applies"), 1.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    TheBattleEndsFirst
+  )
+  {
+    Run("Staged() inBattle = true updates:PollGameFiles() updates:PollGameFiles()");
+    EXPECT_EQ(Str("return left[1]"), "ApplyGameFiles");
+    EXPECT_EQ(Num("return table.getn(left)"), 1.0); // asked once
+    EXPECT_EQ(Num("return applies"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    AnApplyWithNothingStagedSaysNothing
+  )
+  {
+    // The battle's pending apply comes after an earlier launcher put the files in place (a new check runs): no
+    // warning, no apply, and what waited goes on.
+    Run(R"(
+      function launcher:HostRequest(request) hosted = request.title end
+      files = { state = 'working' }
+      applied, why = updates:ApplyGameFiles({ method = 'HostRequest', args = { { title = 'y' } } })
+      RunForked())");
+    EXPECT_TRUE(Bool("return applied"));
+    EXPECT_EQ(Str("return why"), "nothing staged");
+    EXPECT_EQ(Num("return applies"), 0.0);
+    EXPECT_EQ(Num("return table.getn(notes)"), 0.0);
+    EXPECT_EQ(Str("return hosted"), "y");
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    AFileInUseIsTriedAgainLater
+  )
+  {
+    Run("Staged() applyOk, applyWhy = false, 'lua.nx2 is in use' updates:PollGameFiles() updates:PollGameFiles()");
+    EXPECT_EQ(Num("return applies"), 1.0); // not again at once
+    EXPECT_EQ(Str("return notes[table.getn(notes)]"), "FAF game version 3842 not installed yet");
+    EXPECT_EQ(Num("return rebuilds"), 0.0);
+    Run("now = 31 applyOk = true updates:PollGameFiles() RunForked()");
+    EXPECT_EQ(Num("return applies"), 2.0);
+    EXPECT_EQ(Num("return rebuilds"), 1.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    AGameWaitsUntilTheFilesAreIn
+  )
+  {
+    // Hosting, joining and searching with a version staged: the files go in first, and the host request runs on the
+    // front end built on them.
+    Run("busy = true Staged() busy = false");
+    EXPECT_EQ(Num("return applies"), 0.0);
+    Run(R"(go = updates:BeforeMatch({ method = 'HostRequest', args = { { title = 'w' } } }) RunForked())");
+    EXPECT_EQ(Str("return go"), "later");
+    EXPECT_EQ(Num("return applies"), 1.0);
+    EXPECT_EQ(Num("return rebuilds"), 1.0);
+    EXPECT_EQ(Str("return frontEnd.scfa_gamefiles_applied.after.method"), "HostRequest");
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    NoGameOnTheOldFilesWhileOneIsInUse
+  )
+  {
+    // A file in use keeps the old version in place: hosting or joining on it would play another game version than
+    // the other players, so the player is told why instead.
+    Run(R"(
+      function launcher:HostRequest(request) hosted = request.title end
+      applyOk, applyWhy = false, 'lua.nx2 is in use'
+      Staged()
+      go, why = updates:BeforeMatch({ method = 'HostRequest', args = { { title = 'z' } } })
+      RunForked())");
+    EXPECT_FALSE(Bool("return go ~= nil"));
+    EXPECT_TRUE(Bool(
+      "return string.find(why, \"3842 is downloaded but can't be installed yet (lua.nx2 is in use)\", 1, "
+      "true) ~= nil"
+    ));
+    EXPECT_FALSE(Bool("return hosted ~= nil"));
+    EXPECT_EQ(Num("return rebuilds"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    WithNothingStagedTheGameGoesOn
+  )
+  {
+    Run("go = updates:BeforeMatch(nil)");
+    EXPECT_EQ(Str("return go"), "go");
+    EXPECT_EQ(Num("return applies"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    TheActionThatWaitedRunsAfterwards
+  )
+  {
+    // Hosting waited for the update: the front end built on the new files hosts it.
+    Run(R"(
+      function launcher:HostRequest(request) hosted = request.title end
+      frontEnd.scfa_gamefiles_applied = { version = 3842, after = { method = 'HostRequest', args = { { title = 'x' } } } }
+      files = { state = 'ready', result = 'current 3842' }
+      updates:PollGameFiles()
+      RunForked())");
+    EXPECT_EQ(Str("return hosted"), "x");
+    EXPECT_EQ(Str("return notes[1]"), "FAF game version 3842 installed");
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    ALauncherBuiltAgainFollowsTheRunningCheck
+  )
+  {
+    // The front end was built again over the battle while a check ran: the new launcher follows it, and applies
+    // what it staged, instead of giving up on "a check runs already".
+    Run("updates:PollGameFiles() updates = Create(launcher) updates:PollGameFiles()");
+    EXPECT_EQ(Num("return checks"), 1.0);
+    Run("files = { state = 'ready', result = 'staged 3842' } updates:PollGameFiles()");
+    EXPECT_EQ(Num("return updates.stagedGameVersion"), 3842.0);
+    Run("updates:PollGameFiles()");
+    EXPECT_EQ(Num("return applies"), 1.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    AFailedCheckGoesAgainSoon
+  )
+  {
+    // The network dropped during the check's download: it runs again in 5 minutes, not an hour.
+    Run("updates:PollGameFiles() files = { state = 'failed', message = 'lua.nx2 broke off' } updates:PollGameFiles()");
+    Run("now = 299 updates:PollGameFiles()");
+    EXPECT_EQ(Num("return checks"), 1.0);
+    Run("now = 301 updates:PollGameFiles()");
+    EXPECT_EQ(Num("return checks"), 2.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    CurrentFilesChangeNothing
+  )
+  {
+    Run("updates:PollGameFiles() files = { state = 'ready', result = 'current 3842' } updates:PollGameFiles()");
+    EXPECT_TRUE(Bool("return updates.stagedGameVersion == nil"));
+    EXPECT_EQ(Num("return table.getn(notes)"), 0.0);
+    EXPECT_EQ(Num("return applies"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherGameFiles,
+    AStartWithoutFafFilesStopsChecking
+  )
+  {
+    Run(R"(
+      function FafGameFiles_Update() checks = checks + 1 return false, "the game runs on a replay's own game files" end
+      updates:PollGameFiles()
+      updates:PollGameFiles())");
+    EXPECT_EQ(Num("return checks"), 1.0);
+  }
+  // Every launcher file compiles in the game's Lua: one that doesn't takes the whole launcher with it.
+  class LuaLauncherFiles : public scfa_lua_tests::LuaFixture
+  {};
+
+  TEST_F(
+    LuaLauncherFiles,
+    EveryLauncherFileCompiles
+  )
+  {
+    int files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(SCFA_LAUNCHER_LUA_DIR)) {
+      if (entry.path().extension() != ".lua") {
+        continue;
+      }
+      std::ifstream in(entry.path(), std::ios::binary);
+      const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      std::string message;
+      EXPECT_EQ(Load(source, &message), 0) << entry.path().filename().string() << ": " << message;
+      ++files;
+    }
+    EXPECT_GT(files, 20);
+  }
+
+  // The battle behind the launcher (battle.lua): silent unless Options > Battle sound plays it, and the player's
+  // volumes back once it ends.
+  class LuaLauncherBattleSound : public scfa_lua_tests::LuaFixture
+  {
+  protected:
+    void SetUp() override
+    {
+      std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/battle.lua", std::ios::binary);
+      ASSERT_TRUE(in.good());
+      const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      Run(R"(
+        function LOG() end
+        function WARN() end
+        function HasCommandLineArg() return false end
+        options = {}
+        music = { NotifyBattle = 'faf', StartBattleMusic = 'faf', StartPeaceMusic = 'faf', PlayMusic = 'faf' }
+        function import(path)
+          if path == '/lua/user/prefs.lua' then
+            return { GetOption = function(key) return options[key] end }
+          elseif path == '/lua/UserMusic.lua' then
+            return music
+          end
+          return {}
+        end
+        volumes = { World = 0.8, VO = 0.6, Music = 0.5, Interface = 0.7 }
+        function GetVolume(category) return volumes[category] end
+        function SetVolume(category, value) volumes[category] = value end
+        frontEnd = {}
+        function GetFrontEndData(key) return frontEnd[key] end
+        function SetFrontEndData(key, value) frontEnd[key] = value end
+        -- Forked threads run one wait at a time: Step() resumes each live one once.
+        threads = {}
+        function ForkThread(fn) table.insert(threads, coroutine.create(fn)) end
+        function WaitSeconds() coroutine.yield() end
+        function Step()
+          for _, thread in threads do
+            if coroutine.status(thread) ~= 'dead' then
+              local ok, why = coroutine.resume(thread)
+              if not ok then error(why) end
+            end
+          end
+        end
+        function Alive()
+          for _, thread in threads do
+            if coroutine.status(thread) ~= 'dead' then return true end
+          end
+          return false
+        end
+        inBattle = true
+        function SessionIsActive() return inBattle end
+        function SessionGetScenarioInfo() return { Options = { ScfaMenuBattle = true } } end
+        function ExitGame() end)");
+      Run(source);
+    }
+  };
+
+  TEST_F(
+    LuaLauncherBattleSound,
+    SilentByDefaultAndBackAfterwards
+  )
+  {
+    Run("SilenceBattle()");
+    EXPECT_EQ(Num("return volumes.World"), 0.0);
+    EXPECT_EQ(Num("return volumes.VO"), 0.0);
+    EXPECT_EQ(Num("return volumes.Music"), 0.5);                      // the launcher's own menu music
+    EXPECT_NEAR(Num("return volumes.Interface"), 0.7, 1e-6);          // its clicks
+    EXPECT_EQ(Str("return type(music.StartPeaceMusic)"), "function"); // FAF's game music no longer plays
+    Run("SilenceBattle()"); // a second build of the game's UI keeps the player's values, not the zeros
+    Run("RestoreSound()");
+    EXPECT_NEAR(Num("return volumes.World"), 0.8, 1e-6);
+    EXPECT_NEAR(Num("return volumes.VO"), 0.6, 1e-6);
+    Run("volumes.World = 0.3 RestoreSound()"); // nothing kept any more: nothing changes
+    EXPECT_NEAR(Num("return volumes.World"), 0.3, 1e-6);
+  }
+
+  TEST_F(
+    LuaLauncherBattleSound,
+    TheOptionPlaysTheBattle
+  )
+  {
+    Run("options.scfa_menu_battle_sound = true SilenceBattle()");
+    EXPECT_NEAR(Num("return volumes.World"), 0.8, 1e-6);
+    EXPECT_EQ(Str("return music.StartPeaceMusic"), "faf");
+    EXPECT_TRUE(Bool("return frontEnd.scfa_battle_volumes == nil"));
+  }
+
+  TEST_F(
+    LuaLauncherBattleSound,
+    TheFrontEndPutsTheVolumesBack
+  )
+  {
+    // The battle ended some other way (the game closed it): the front end's launcher restores them.
+    Run("SilenceBattle() FrontEnd()");
+    EXPECT_NEAR(Num("return volumes.World"), 0.8, 1e-6);
+    EXPECT_NEAR(Num("return volumes.VO"), 0.6, 1e-6);
+  }
+
+  TEST_F(
+    LuaLauncherBattleSound,
+    TheWatchFollowsTheOptionsPage
+  )
+  {
+    Run("SilenceBattle() Step()"); // the watch waits its first second
+    // Options > Apply during the battle sets the effects volume again (and saves it): down again at once.
+    Run("options.fx_volume = 50 volumes.World = 0.5 Step()");
+    EXPECT_EQ(Num("return volumes.World"), 0.0);
+    EXPECT_NEAR(Num("return frontEnd.scfa_battle_volumes.World"), 0.5, 1e-6);
+    // Battle sound turned on while the battle runs: sound and FAF's music come back at once.
+    Run("options.scfa_menu_battle_sound = true Step()");
+    EXPECT_NEAR(Num("return volumes.World"), 0.5, 1e-6);
+    EXPECT_NEAR(Num("return volumes.VO"), 0.6, 1e-6);
+    EXPECT_EQ(Str("return music.StartPeaceMusic"), "faf");
+    // And off again: silent again.
+    Run("options.scfa_menu_battle_sound = false Step()");
+    EXPECT_EQ(Num("return volumes.World"), 0.0);
+    EXPECT_EQ(Str("return type(music.StartPeaceMusic)"), "function");
+  }
+
+  TEST_F(
+    LuaLauncherBattleSound,
+    AMatchEndsTheWatch
+  )
+  {
+    // A FAF match ends the battle: silent while its session closes, the watch stops, and the match's UI (the
+    // gamemain hook) puts the player's volumes and FAF's music back.
+    Run("SilenceBattle() Step() EndForMatch() Step()");
+    EXPECT_EQ(Num("return volumes.World"), 0.0);
+    EXPECT_FALSE(Bool("return Alive()"));
+    Run("OnOtherGameUI()");
+    EXPECT_NEAR(Num("return volumes.World"), 0.8, 1e-6);
+    EXPECT_NEAR(Num("return volumes.VO"), 0.6, 1e-6);
+    EXPECT_EQ(Str("return music.StartPeaceMusic"), "faf");
+  }
+
+  TEST_F(
+    LuaLauncherBattleSound,
+    AZeroSetDuringTheBattleStays
+  )
+  {
+    // The player turns effects off in Options while the battle runs: 0 is what comes back, not the old 0.8.
+    Run("SilenceBattle() Step() options.fx_volume = 0 options.vo_volume = 40 Step() Leave('Join') Step()");
+    EXPECT_EQ(Num("return volumes.World"), 0.0);
+    Run("FrontEnd()");
+    EXPECT_EQ(Num("return volumes.World"), 0.0);
+    EXPECT_NEAR(Num("return volumes.VO"), 0.4, 1e-6);
+  }
+
+  TEST_F(
+    LuaLauncherBattleSound,
+    NoSoundGivesNoVolumes
+  )
+  {
+    // With /nosound the engine's GetVolume pushes nothing and hands back its argument.
+    Run("function GetVolume(category) return category end SilenceBattle() Step() Step() RestoreSound()");
+    EXPECT_EQ(Num("return volumes.World"), 0.0); // the stub keeps the last SetVolume: never a string
+    EXPECT_TRUE(Bool("return frontEnd.scfa_battle_volumes == false"));
+    EXPECT_TRUE(Bool("return Alive()"));
+  }
+
+  TEST_F(
+    LuaLauncherFiles,
+    TheOptionsFileCompiles
+  )
+  {
+    std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/../../../../lua/options/options.lua", std::ios::binary);
+    ASSERT_TRUE(in.good());
+    const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string message;
+    EXPECT_EQ(Load(source, &message), 0) << message;
   }
 } // namespace

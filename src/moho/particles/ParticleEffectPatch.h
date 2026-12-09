@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -47,7 +49,7 @@ namespace moho
 
   ParticleEffectPatchResult PatchParticleEffect(std::string& source);
 
-  // True when the environment variable FAF_NO_RENDER_ADDITIONS is 1: the same kill switch as RenderAdditionsDisabled()
+  // True when the environment variable SCFA_NO_RENDER_ADDITIONS is 1: the same kill switch as RenderAdditionsDisabled()
   // in WRenViewport.cpp (which is private to that file). The effect is then left alone and the particle passes stay
   // off.
   [[nodiscard]] bool ParticleAdditionsDisabled() noexcept;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -62,6 +64,30 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
+    /// Engine addition (sim_PoseSteadySkip): `mPoseWriteKind` codes of this type.
+    static constexpr std::uint8_t kPoseWriteNone = 0u;
+    static constexpr std::uint8_t kPoseWriteOffset = 1u;
+    static constexpr std::uint8_t kPoseWriteOffsetNoInterp = 2u;
+
+    /**
+     * Engine addition (sim_PoseSteadySkip), not in the binary: what this tick's update would write into the pose
+     * (a code above), and in `outSteady` whether it would leave this manipulator as it is. Writes nothing.
+     */
+    [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
+
+  private:
+    /// The position, speed and signal one update step leaves.
+    struct SSlideStep
+    {
+      Wm3::Vector3f mPosition;
+      float mSpeed;
+      bool mSignal;
+    };
+
+    /// Engine refactor: the step of `ManipulatorUpdate` (0x00647300) without its stores.
+    [[nodiscard]] SSlideStep NextSlideStep() const;
+
+  public:
     /**
      * Address: 0x00647620 (FUN_00647620)
      *
@@ -116,29 +142,29 @@ namespace moho
     std::uint8_t mPadA9[0x07]{};      // +0xA9
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSlideManipulator, mCurrentPosition) == 0x80,
     "CSlideManipulator::mCurrentPosition offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CSlideManipulator, mGoal) == 0x8C, "CSlideManipulator::mGoal offset must be 0x8C");
-  FAF_LAYOUT_ASSERT(offsetof(CSlideManipulator, mSpeed) == 0x98, "CSlideManipulator::mSpeed offset must be 0x98");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CSlideManipulator, mGoal) == 0x8C, "CSlideManipulator::mGoal offset must be 0x8C");
+  SCFA_LAYOUT_ASSERT(offsetof(CSlideManipulator, mSpeed) == 0x98, "CSlideManipulator::mSpeed offset must be 0x98");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSlideManipulator, mCurrentSpeed) == 0x9C,
     "CSlideManipulator::mCurrentSpeed offset must be 0x9C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSlideManipulator, mAcceleration) == 0xA0,
     "CSlideManipulator::mAcceleration offset must be 0xA0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSlideManipulator, mDeceleration) == 0xA4,
     "CSlideManipulator::mDeceleration offset must be 0xA4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSlideManipulator, mWorldUnits) == 0xA8,
     "CSlideManipulator::mWorldUnits offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CSlideManipulator) == 0xB0, "CSlideManipulator size must be 0xB0");
+  SCFA_LAYOUT_ASSERT(sizeof(CSlideManipulator) == 0xB0, "CSlideManipulator size must be 0xB0");
 
   /**
    * VFTABLE: 0x00E22F7C
@@ -245,7 +271,7 @@ namespace moho
     static CSlideManipulatorTypeInfo* ConfigureDtorCallbacks(CSlideManipulatorTypeInfo* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CSlideManipulatorTypeInfo) == 0x64, "CSlideManipulatorTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CSlideManipulatorTypeInfo) == 0x64, "CSlideManipulatorTypeInfo size must be 0x64");
 
   /**
    * VFTABLE: 0x00E217A8
@@ -308,7 +334,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CSlideManipulator>) == 0x8,
     "CScrLuaMetatableFactory<CSlideManipulator> size must be 0x8"
   );

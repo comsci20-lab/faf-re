@@ -1,15 +1,17 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.5): the crash diagnostics of
 // gpg/core/diagnostics (CrashHooks.h, CrashReport.h, ProbeWatch.h) for the Linux build, in
 // place of CrashHooks.cpp, CrashReport.cpp and ProbeWatch.cpp, which are built on dbghelp,
 // vectored exception handlers, minidumps and the debug registers.
 //
-// What is kept: faf_diag.log beside the executable, fatal signals and std::terminate written
+// What is kept: scfa_diag.log beside the executable, fatal signals and std::terminate written
 // as a text report (reason, the faulting thread's stack, the registered sections) to
-// faf_crash_<time>.txt and faf_crash_latest.txt beside the executable, and the report's path
+// scfa_crash_<time>.txt and scfa_crash_latest.txt beside the executable, and the report's path
 // on stderr. Minidumps are the system's core dumps; memory watches and code probes are not
 // available.
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 
 #include "gpg/core/diagnostics/BuildInfo.h"
 #include "gpg/core/diagnostics/CrashHooks.h"
@@ -241,7 +243,7 @@ namespace gpg::diag
   const char* DiagLogPath()
   {
     if (gDiagLogPath[0] == '\0') {
-      std::snprintf(gDiagLogPath, sizeof(gDiagLogPath), "%sfaf_diag.log", ExeDir());
+      std::snprintf(gDiagLogPath, sizeof(gDiagLogPath), "%sscfa_diag.log", ExeDir());
     }
     return gDiagLogPath;
   }
@@ -342,7 +344,7 @@ namespace gpg::diag
 
   namespace
   {
-    /// `<exe dir>/faf_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed assertion's report (the game goes on
+    /// `<exe dir>/scfa_crash_YYYYMMDD_HHMMSS.txt`, `_assert.txt` for a failed assertion's report (the game goes on
     /// after one, so the crash after it keeps it), and the dump beside it with the same stem.
     void NameReport(
       const bool assertion
@@ -354,8 +356,8 @@ namespace gpg::diag
       char stamp[32]{};
       (void)std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", &parts);
       const char* const suffix = assertion ? "_assert" : "";
-      std::snprintf(gReportPath, sizeof(gReportPath), "%sfaf_crash_%s%s.txt", ExeDir(), stamp, suffix);
-      std::snprintf(gDumpPath, sizeof(gDumpPath), "%sfaf_crash_%s%s.dmp", ExeDir(), stamp, suffix);
+      std::snprintf(gReportPath, sizeof(gReportPath), "%sscfa_crash_%s%s.txt", ExeDir(), stamp, suffix);
+      std::snprintf(gDumpPath, sizeof(gDumpPath), "%sscfa_crash_%s%s.dmp", ExeDir(), stamp, suffix);
     }
   } // namespace
 
@@ -370,7 +372,7 @@ namespace gpg::diag
   const char* CrashLatestReportPath()
   {
     if (gLatestReportPath[0] == '\0') {
-      std::snprintf(gLatestReportPath, sizeof(gLatestReportPath), "%sfaf_crash_latest.txt", ExeDir());
+      std::snprintf(gLatestReportPath, sizeof(gLatestReportPath), "%sscfa_crash_latest.txt", ExeDir());
     }
     return gLatestReportPath;
   }

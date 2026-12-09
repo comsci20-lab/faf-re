@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -102,9 +104,9 @@ namespace moho
    */
   CSndVar* SND_FindOrCreateVariable(const fa::string& variableName);
 
-  FAF_LAYOUT_ASSERT(offsetof(CSndVar, mState) == 0x00, "CSndVar::mState offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CSndVar, mResolved) == 0x02, "CSndVar::mResolved offset must be 0x02");
-  FAF_LAYOUT_ASSERT(offsetof(CSndVar, mName) == 0x04, "CSndVar::mName offset must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(CSndVar) == 0x20, "CSndVar size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndVar, mState) == 0x00, "CSndVar::mState offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndVar, mResolved) == 0x02, "CSndVar::mResolved offset must be 0x02");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndVar, mName) == 0x04, "CSndVar::mName offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(CSndVar) == 0x20, "CSndVar size must be 0x20");
 
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -76,31 +78,31 @@ namespace moho
     UserCommandIssueLocalEvent(CmdId cmdId, ECommandIssueEvent type);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mType) == 0x04,
     "UserCommandIssueLocalEvent::mType offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mUnits) == 0x08,
     "UserCommandIssueLocalEvent::mUnits offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mCount) == 0x14,
     "UserCommandIssueLocalEvent::mCount offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mTarget) == 0x18,
     "UserCommandIssueLocalEvent::mTarget offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mCommandType) == 0x30,
     "UserCommandIssueLocalEvent::mCommandType offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueLocalEvent, mCells) == 0x38,
     "UserCommandIssueLocalEvent::mCells offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(sizeof(UserCommandIssueLocalEvent) == 0x50, "UserCommandIssueLocalEvent size must be 0x50");
+  SCFA_LAYOUT_ASSERT(sizeof(UserCommandIssueLocalEvent) == 0x50, "UserCommandIssueLocalEvent size must be 0x50");
 
   /**
    * The UI's record of one issued command. It can be weakly referenced: the
@@ -161,37 +163,37 @@ namespace moho
     ~UserCommandIssueHelper() noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mConstantData) == 0x004,
     "UserCommandIssueHelper::mConstantData offset must be 0x004"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mVariableData) == 0x040,
     "UserCommandIssueHelper::mVariableData offset must be 0x040"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mReservedB0) == 0x0B0,
     "UserCommandIssueHelper::mReservedB0 offset must be 0x0B0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mDeleteWhenDue) == 0x0B1,
     "UserCommandIssueHelper::mDeleteWhenDue offset must be 0x0B1"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mVariableDataDirty) == 0x0B2,
     "UserCommandIssueHelper::mVariableDataDirty offset must be 0x0B2"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mDueSeqNo) == 0x0B4,
     "UserCommandIssueHelper::mDueSeqNo offset must be 0x0B4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mLocalQueue) == 0x0B8,
     "UserCommandIssueHelper::mLocalQueue offset must be 0x0B8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UserCommandIssueHelper, mCursorEntitySet) == 0x0CC,
     "UserCommandIssueHelper::mCursorEntitySet offset must be 0x0CC"
   );
-  FAF_LAYOUT_ASSERT(sizeof(UserCommandIssueHelper) == 0x0D8, "UserCommandIssueHelper size must be 0x0D8");
+  SCFA_LAYOUT_ASSERT(sizeof(UserCommandIssueHelper) == 0x0D8, "UserCommandIssueHelper size must be 0x0D8");
 } // namespace moho

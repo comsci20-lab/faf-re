@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/PartSlab.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -63,10 +67,10 @@ namespace moho
     Wm3::Vec3f localPos; // +0x04
     float distSq;        // +0x10
   };
-  FAF_LAYOUT_ASSERT(sizeof(SAttachPoint) == 0x14, "SAttachPoint size must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(SAttachPoint, index) == 0x00, "SAttachPoint::index offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SAttachPoint, localPos) == 0x04, "SAttachPoint::localPos offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SAttachPoint, distSq) == 0x10, "SAttachPoint::distSq offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SAttachPoint) == 0x14, "SAttachPoint size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SAttachPoint, index) == 0x00, "SAttachPoint::index offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SAttachPoint, localPos) == 0x04, "SAttachPoint::localPos offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(SAttachPoint, distSq) == 0x10, "SAttachPoint::distSq offset must be 0x10");
 
   struct STransportPickUpInfo
   {
@@ -117,23 +121,27 @@ namespace moho
      */
     void MemberSerialize(gpg::WriteArchive* archive) const;
 
+    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> mUnits); // +0x28
     SCoordsVec2 mFallbackPos;       // +0x00
     Wm3::Quatf mOri;                // +0x08
     Wm3::Vec3f mPos;                // +0x18
     std::uint32_t mReserved24;      // +0x24
-    EntitySetTemplate<Unit> mUnits; // +0x28
+    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> mUnits); // +0x28
     std::uint8_t mHasSpace;         // +0x50
     std::uint8_t mUnknown51[0x07];  // +0x51
   };
-  FAF_LAYOUT_ASSERT(sizeof(STransportPickUpInfo) == 0x58, "STransportPickUpInfo size must be 0x58");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(STransportPickUpInfo) == 0x58, "STransportPickUpInfo size must be 0x58");
+  SCFA_LAYOUT_ASSERT(
     offsetof(STransportPickUpInfo, mFallbackPos) == 0x00,
     "STransportPickUpInfo::mFallbackPos offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mOri) == 0x08, "STransportPickUpInfo::mOri offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mPos) == 0x18, "STransportPickUpInfo::mPos offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mUnits) == 0x28, "STransportPickUpInfo::mUnits offset must be 0x28");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mOri) == 0x08, "STransportPickUpInfo::mOri offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(STransportPickUpInfo, mPos) == 0x18, "STransportPickUpInfo::mPos offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(STransportPickUpInfo, mUnits) == 0x28,
+    "STransportPickUpInfo::mUnits offset must be 0x28"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(STransportPickUpInfo, mHasSpace) == 0x50,
     "STransportPickUpInfo::mHasSpace offset must be 0x50"
   );
@@ -145,6 +153,9 @@ namespace moho
   class CAiTransportImpl : public IAiTransport
   {
   public:
+    // Engine addition (sim_UnitParts, 64-bit): one made for a unit while its part scope is open sits in the block
+    // behind the unit (moho/core/PartSlab.h).
+    SCFA_PART_SLAB_ALLOCATED
     /**
      * Address: 0x005E5300 (FUN_005E5300, Moho::CAiTransportImpl::CAiTransportImpl)
      * Address: 0x005E5670 (FUN_005E5670, Moho::CAiTransportImpl::CAiTransportImpl)
@@ -570,7 +581,12 @@ namespace moho
   public:
     static gpg::RType* sType;
 
-    Unit* mUnit;                                         // +0x0C
+    SCFA_PACKED_PLACE(Unit* mUnit);                          // +0x0C
+    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> mUnitSet30);   // +0x30
+    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> mStoredUnits); // +0x58
+    SCFA_PACKED_PLACE(EntitySetTemplate<Unit> mUnitSet80);   // +0x80
+    SCFA_PACKED_PLACE(STransportPickUpInfo mPickupInfo);     // +0xB8
+    SCFA_RETAIL_PLACE(Unit* mUnit);                          // +0x0C
     WeakPtr<Unit> mTeleportBeacon;                       // +0x10
     std::uint8_t mStagingPlatform;                       // +0x18
     std::uint8_t mTeleportation;                         // +0x19
@@ -580,11 +596,11 @@ namespace moho
     std::int32_t mLaunchAttachIndex;                     // +0x24
     std::int32_t mGenericOverflow;                       // +0x28
     std::uint8_t mUnknown2C[0x04];                       // +0x2C
-    EntitySetTemplate<Unit> mUnitSet30;                  // +0x30
-    EntitySetTemplate<Unit> mStoredUnits;                // +0x58
-    EntitySetTemplate<Unit> mUnitSet80;                  // +0x80
+    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> mUnitSet30);   // +0x30
+    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> mStoredUnits); // +0x58
+    SCFA_RETAIL_PLACE(EntitySetTemplate<Unit> mUnitSet80);   // +0x80
     fa::vector<SAiReservedTransportBone> mReservedBones; // +0xA8
-    STransportPickUpInfo mPickupInfo;                    // +0xB8
+    SCFA_RETAIL_PLACE(STransportPickUpInfo mPickupInfo); // +0xB8
     IFormationInstance* mWaitingFormation;               // +0x110
     Wm3::Vec3f mPickupFacing;                            // +0x114
     fa::vector<SAttachPoint> mGenericAttachPoints;       // +0x120
@@ -596,61 +612,61 @@ namespace moho
     fa::vector<SAttachPoint> mLaunchAttachPoints;        // +0x180
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CAiTransportImpl) == 0x190, "CAiTransportImpl size must be 0x190");
-  FAF_LAYOUT_ASSERT(offsetof(CAiTransportImpl, mUnit) == 0x0C, "CAiTransportImpl::mUnit offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CAiTransportImpl) == 0x190, "CAiTransportImpl size must be 0x190");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiTransportImpl, mUnit) == 0x0C, "CAiTransportImpl::mUnit offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mTeleportBeacon) == 0x10,
     "CAiTransportImpl::mTeleportBeacon offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mStagingPlatform) == 0x18,
     "CAiTransportImpl::mStagingPlatform offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mTeleportation) == 0x19,
     "CAiTransportImpl::mTeleportation offset must be 0x19"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mAttachpoints) == 0x1C,
     "CAiTransportImpl::mAttachpoints offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mNextGeneric) == 0x20,
     "CAiTransportImpl::mNextGeneric offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mLaunchAttachIndex) == 0x24,
     "CAiTransportImpl::mLaunchAttachIndex offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mGenericOverflow) == 0x28,
     "CAiTransportImpl::mGenericOverflow offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mStoredUnits) == 0x58,
     "CAiTransportImpl::mStoredUnits offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mReservedBones) == 0xA8,
     "CAiTransportImpl::mReservedBones offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mPickupInfo) == 0xB8,
     "CAiTransportImpl::mPickupInfo offset must be 0xB8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mWaitingFormation) == 0x110,
     "CAiTransportImpl::mWaitingFormation offset must be 0x110"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mPickupFacing) == 0x114,
     "CAiTransportImpl::mPickupFacing offset must be 0x114"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mGenericAttachPoints) == 0x120,
     "CAiTransportImpl::mGenericAttachPoints offset must be 0x120"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiTransportImpl, mLaunchAttachPoints) == 0x180,
     "CAiTransportImpl::mLaunchAttachPoints offset must be 0x180"
   );

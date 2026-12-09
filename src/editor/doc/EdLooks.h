@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/doc/EdLighting.h"
@@ -9,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * A look (the consolidated design's Environment > Looks, after FAF Studio's library): a map's lighting, water and
@@ -54,4 +56,4 @@ namespace faf::editor
    * follow; a file that ends before the sky gives the rest with `hasSky` false.
    */
   [[nodiscard]] std::expected<Look, std::string> LookFromScmap(const std::string& bytes);
-} // namespace faf::editor
+} // namespace scfa::editor

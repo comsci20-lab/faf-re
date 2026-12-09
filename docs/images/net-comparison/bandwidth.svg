@@ -1,0 +1,44 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='340' viewBox='0 0 760 340' role='img' aria-label='What a player sends and receives'>
+<rect width='760' height='340' rx='8' fill='#fcfcfb'/>
+<text x='16' y='26' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='15' font-weight='600' fill='#0b0b0b'>What a player sends and receives</text>
+<text x='16' y='45' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='12' fill='#52514e'>game bytes on the wire without UDP and IP headers</text>
+<line x1='64' x2='736' y1='288.0' y2='288.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='292.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0</text>
+<line x1='64' x2='736' y1='237.5' y2='237.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='241.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>20</text>
+<line x1='64' x2='736' y1='187.0' y2='187.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='191.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>40</text>
+<line x1='64' x2='736' y1='136.5' y2='136.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='140.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>60</text>
+<line x1='64' x2='736' y1='86.0' y2='86.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='90.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>80</text>
+<text x='14' y='187.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle' transform='rotate(-90 14 187.0)'>KB/s, mean over the game</text>
+<line x1='64' x2='736' y1='288' y2='288' stroke='#b9b8b2' stroke-width='1'/>
+<path d='M132.0,288.0 V230.9 Q132.0,226.9 136.0,226.9 H156.0 Q160.0,226.9 160.0,230.9 V288.0 Z' fill='#2a78d6'><title>Client-server: received, 2 players: 24.2141</title></path>
+<text x='146.0' y='222.9' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>24</text>
+<path d='M162.0,288.0 V288.0 Q162.0,285.3 164.7,285.3 H187.3 Q190.0,285.3 190.0,288.0 V288.0 Z' fill='#eda100'><title>Client-server: sent, 2 players: 1.06044</title></path>
+<text x='176.0' y='281.3' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>1</text>
+<path d='M192.0,288.0 V279.6 Q192.0,275.6 196.0,275.6 H216.0 Q220.0,275.6 220.0,279.6 V288.0 Z' fill='#eb6834'><title>Native ICE: sent (and received), 2 players: 4.89765</title></path>
+<text x='206.0' y='271.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>5</text>
+<text x='176.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>2 players</text>
+<path d='M356.0,288.0 V241.4 Q356.0,237.4 360.0,237.4 H380.0 Q384.0,237.4 384.0,241.4 V288.0 Z' fill='#2a78d6'><title>Client-server: received, 4 players: 20.0282</title></path>
+<text x='370.0' y='233.4' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>20</text>
+<path d='M386.0,288.0 V288.0 Q386.0,285.4 388.6,285.4 H411.4 Q414.0,285.4 414.0,288.0 V288.0 Z' fill='#eda100'><title>Client-server: sent, 4 players: 1.02183</title></path>
+<text x='400.0' y='281.4' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>1</text>
+<path d='M416.0,288.0 V234.1 Q416.0,230.1 420.0,230.1 H440.0 Q444.0,230.1 444.0,234.1 V288.0 Z' fill='#eb6834'><title>Native ICE: sent (and received), 4 players: 22.9156</title></path>
+<text x='430.0' y='226.1' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>23</text>
+<text x='400.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>4 players</text>
+<path d='M580.0,288.0 V281.6 Q580.0,277.6 584.0,277.6 H604.0 Q608.0,277.6 608.0,281.6 V288.0 Z' fill='#2a78d6'><title>Client-server: received, 8 players (no AIs): 4.12179</title></path>
+<text x='594.0' y='273.6' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>4</text>
+<path d='M610.0,288.0 V288.0 Q610.0,286.0 612.0,286.0 H636.0 Q638.0,286.0 638.0,288.0 V288.0 Z' fill='#eda100'><title>Client-server: sent, 8 players (no AIs): 0.803084</title></path>
+<text x='624.0' y='282.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>1</text>
+<path d='M640.0,288.0 V123.3 Q640.0,119.3 644.0,119.3 H664.0 Q668.0,119.3 668.0,123.3 V288.0 Z' fill='#eb6834'><title>Native ICE: sent (and received), 8 players (no AIs): 66.827</title></path>
+<text x='654.0' y='115.3' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='10' fill='#52514e' text-anchor='middle'>67</text>
+<text x='624.0' y='304' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>8 players (no AIs)</text>
+<line x1='64' x2='80' y1='66' y2='66' stroke='#2a78d6' stroke-width='3'/>
+<text x='85' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server: received</text>
+<line x1='254.79999999999998' x2='270.79999999999995' y1='66' y2='66' stroke='#eda100' stroke-width='3'/>
+<text x='275.79999999999995' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Client-server: sent</text>
+<line x1='419.19999999999993' x2='435.19999999999993' y1='66' y2='66' stroke='#eb6834' stroke-width='3'/>
+<text x='440.19999999999993' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Native ICE: sent (and received)</text>
+</svg>

@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitReclaimTask.h"
+#include <utility>
 #include "moho/misc/EconomyRequestRelease.h"
 
 #include <algorithm>
@@ -359,7 +362,7 @@ namespace moho
 
       if (
         targetEntity == nullptr || targetEntity->DestroyQueuedFlag != 0u ||
-        (targetUnit != nullptr && !targetUnit->GetAttributes().mReclaimable)
+        (targetUnit != nullptr && !std::as_const(*targetUnit).GetAttributes().mReclaimable)
       ) {
         if (mHasStarted) {
           SetReclaimScriptActive(false);
@@ -508,8 +511,8 @@ namespace moho
       mUnit->SetFocusEntity(targetEntity);
 
       float reclaimHealthDelta = targetEntity->mVarDat.mMaxHealth / reclaimCosts.reclaimTime;
-      if (targetUnit->GetAttributes().regenRate > 0.0f) {
-        reclaimHealthDelta += targetUnit->GetAttributes().regenRate * 0.1f;
+      if (std::as_const(*targetUnit).GetAttributes().regenRate > 0.0f) {
+        reclaimHealthDelta += std::as_const(*targetUnit).GetAttributes().regenRate * 0.1f;
       }
 
       if (targetEntity->mVarDat.mHealth <= reclaimHealthDelta) {

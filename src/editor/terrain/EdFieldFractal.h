@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // the parameters of the `fractal` op, shared by the CPU op (EdFieldLand.cpp) and its GPU version (EdGpuGen.cpp), so
 // both read every option the same way (same clamps, same octave amplitudes, seeds, wavelengths). Header only, engine
 // independent. Documentation of the options: EdFieldLand.cpp.
@@ -16,7 +18,7 @@
 #include <expected>
 #include <string>
 
-namespace faf::editor::field::fractal
+namespace scfa::editor::field::fractal
 {
   enum Kind
   {
@@ -147,4 +149,4 @@ namespace faf::editor::field::fractal
     s.fit = static_cast<float>(a.p.N("fit", static_cast<double>(s.fit)));
     return s;
   }
-} // namespace faf::editor::field::fractal
+} // namespace scfa::editor::field::fractal

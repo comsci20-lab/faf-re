@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/shadow/ShadowEffectPatch.h"
 
 #include <cstddef>
@@ -297,21 +299,21 @@ float ShadowFilterLookup(float4 coords)
       return result;
     }
     // one return per function (the Direct3D 9 compiler, which this text must stay acceptable to, rejects early returns)
-    const string filtered = "        float fafShadow;   // FAF shadow filter\n"
+    const string filtered = "        float scfaShadow;   // FAF shadow filter\n"
                             "        if (shadowFilter.x > 0.5)\n"
                             "        {\n"
-                            "            fafShadow = 1.0f;\n"
+                            "            scfaShadow = 1.0f;\n"
                             "            if (shadowsEnabled)\n"
                             "            {\n"
-                            "                fafShadow = ComputeShadowFiltered( shadowCoords);\n"
+                            "                scfaShadow = ComputeShadowFiltered( shadowCoords);\n"
                             "            }\n"
                             "        }\n"
                             "        else\n"
                             "        {\n"
-                            "            fafShadow = shadowBlur ? (shadowsEnabled ? ComputeShadowPCF( shadowCoords) : "
+                            "            scfaShadow = shadowBlur ? (shadowsEnabled ? ComputeShadowPCF( shadowCoords) : "
                             "1.0f) : ComputeShadowStandard( shadowCoords);\n"
                             "        }\n"
-                            "        return fafShadow;\n";
+                            "        return scfaShadow;\n";
     s.replace(s.find(hook), hook.size(), filtered);
 
     string code = BuildLookup(

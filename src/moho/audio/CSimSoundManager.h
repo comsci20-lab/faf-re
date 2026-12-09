@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -199,11 +201,11 @@ namespace moho
     TDatList<HSound, void> mActiveLoops;            // +0x718
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CSimSoundManager, mOwnerSim) == 0x04, "CSimSoundManager::mOwnerSim offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CSimSoundManager, mRequests) == 0x08, "CSimSoundManager::mRequests offset must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CSimSoundManager, mOwnerSim) == 0x04, "CSimSoundManager::mOwnerSim offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CSimSoundManager, mRequests) == 0x08, "CSimSoundManager::mRequests offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CSimSoundManager, mActiveLoops) == 0x718,
     "CSimSoundManager::mActiveLoops offset must be 0x718"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CSimSoundManager) == 0x720, "CSimSoundManager size must be 0x720");
+  SCFA_LAYOUT_ASSERT(sizeof(CSimSoundManager) == 0x720, "CSimSoundManager size must be 0x720");
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/net/INetNATTraversalProviderWeakPtrReflection.h"
 
 #include <cstdint>
@@ -248,7 +250,7 @@ fa::string gpg::RWeakPointerType<moho::INetNATTraversalProvider>::GetLexical(
  */
 void gpg::RWeakPointerType<moho::INetNATTraversalProvider>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(std::weak_ptr<moho::INetNATTraversalProvider>) == 0x08,
     "boost::weak_ptr<moho::INetNATTraversalProvider> is 0x08 bytes on x86"
   );

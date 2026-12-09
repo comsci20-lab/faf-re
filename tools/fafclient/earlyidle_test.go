@@ -11,20 +11,20 @@ package fafclient
 //
 // Integration test, skipped unless an adapter is named:
 //
-//	FAF_EARLYIDLE_EXE=<faf-netbridge.exe> go test ./fafclient -run EarlyIdle -v
+//	SCFA_EARLYIDLE_EXE=<faf-netbridge.exe> go test ./fafclient -run EarlyIdle -v
 //
 // The same test against FAF's adapter (expected to fail, as the control):
 //
-//	FAF_EARLYIDLE_JAVA=<java.exe> FAF_EARLYIDLE_JAR_DIR=<folder with faf-ice-adapter.jar>
-//	FAF_EARLYIDLE_JAVAFX=<the client's javafx-* jars, path-list separated>
+//	SCFA_EARLYIDLE_JAVA=<java.exe> SCFA_EARLYIDLE_JAR_DIR=<folder with faf-ice-adapter.jar>
+//	SCFA_EARLYIDLE_JAVAFX=<the client's javafx-* jars, path-list separated>
 //
-// FAF_EARLYIDLE_ROUNDS sets the number of adapter starts (default 10).
-// FAF_EARLYIDLE_WRITE_DELAY_MS waits that long between connecting and writing
+// SCFA_EARLYIDLE_ROUNDS sets the number of adapter starts (default 10).
+// SCFA_EARLYIDLE_WRITE_DELAY_MS waits that long between connecting and writing
 // Idle (a launcher-side delay, or a game's own connect-to-Idle time).
-// FAF_EARLYIDLE_AFTER_RPC=1 connects only after the adapter answered
+// SCFA_EARLYIDLE_AFTER_RPC=1 connects only after the adapter answered
 // setLobbyInitMode, as the Java client starts the game; with it the "case
 // not exercised" check is skipped.
-// FAF_EARLYIDLE_LOGDIR keeps each adapter's LOG_DIR and output there, one
+// SCFA_EARLYIDLE_LOGDIR keeps each adapter's LOG_DIR and output there, one
 // folder per round. The Java adapter only throws while its telemetry debugger
 // is registered; check its log for "gameState must not change to null".
 
@@ -59,13 +59,13 @@ func earlyIdleEnvMs(name string) int {
 }
 
 func earlyIdleAdapter(t *testing.T) Adapter {
-	if exe := os.Getenv("FAF_EARLYIDLE_EXE"); exe != "" {
+	if exe := os.Getenv("SCFA_EARLYIDLE_EXE"); exe != "" {
 		return Adapter{Exe: exe, NativeDir: "."}
 	}
-	if java := os.Getenv("FAF_EARLYIDLE_JAVA"); java != "" {
-		return Adapter{Java: java, NativeDir: os.Getenv("FAF_EARLYIDLE_JAR_DIR"), JavaFXClassPath: os.Getenv("FAF_EARLYIDLE_JAVAFX")}
+	if java := os.Getenv("SCFA_EARLYIDLE_JAVA"); java != "" {
+		return Adapter{Java: java, NativeDir: os.Getenv("SCFA_EARLYIDLE_JAR_DIR"), JavaFXClassPath: os.Getenv("SCFA_EARLYIDLE_JAVAFX")}
 	}
-	t.Skip("set FAF_EARLYIDLE_EXE or FAF_EARLYIDLE_JAVA to run")
+	t.Skip("set SCFA_EARLYIDLE_EXE or SCFA_EARLYIDLE_JAVA to run")
 	return Adapter{}
 }
 
@@ -136,7 +136,7 @@ func earlyIdleRound(t *testing.T, a Adapter) (time.Duration, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = a.NativeDir
 	logDir := t.TempDir()
-	if keep := os.Getenv("FAF_EARLYIDLE_LOGDIR"); keep != "" {
+	if keep := os.Getenv("SCFA_EARLYIDLE_LOGDIR"); keep != "" {
 		logDir = keep + "/" + strconv.Itoa(gpgPort)
 		_ = os.MkdirAll(logDir, 0o755)
 	}
@@ -153,7 +153,7 @@ func earlyIdleRound(t *testing.T, a Adapter) (time.Duration, error) {
 		t.Fatal(err)
 	}
 	defer func() {
-		if os.Getenv("FAF_EARLYIDLE_LOGDIR") != "" {
+		if os.Getenv("SCFA_EARLYIDLE_LOGDIR") != "" {
 			time.Sleep(time.Second) // let the adapter finish writing a stack trace
 		}
 		_ = cmd.Process.Kill()
@@ -187,7 +187,7 @@ func earlyIdleRound(t *testing.T, a Adapter) (time.Duration, error) {
 
 	// The Java client's order instead: the game starts once the adapter has
 	// answered over RPC, so it connects to an adapter that already listens.
-	if earlyIdleEnvMs("FAF_EARLYIDLE_AFTER_RPC") > 0 {
+	if earlyIdleEnvMs("SCFA_EARLYIDLE_AFTER_RPC") > 0 {
 		select {
 		case <-rpcReady:
 		case <-time.After(30 * time.Second):
@@ -217,7 +217,7 @@ func earlyIdleRound(t *testing.T, a Adapter) (time.Duration, error) {
 		waited = 0 // the adapter already listened: not the case under test
 	}
 	defer game.Close()
-	if d := earlyIdleEnvMs("FAF_EARLYIDLE_WRITE_DELAY_MS"); d > 0 {
+	if d := earlyIdleEnvMs("SCFA_EARLYIDLE_WRITE_DELAY_MS"); d > 0 {
 		time.Sleep(time.Duration(d) * time.Millisecond)
 	}
 	if _, err := game.Write(idle); err != nil {
@@ -259,7 +259,7 @@ func earlyIdleRound(t *testing.T, a Adapter) (time.Duration, error) {
 func TestEarlyIdleBeforeAccept(t *testing.T) {
 	a := earlyIdleAdapter(t)
 	rounds := 10
-	if v, err := strconv.Atoi(os.Getenv("FAF_EARLYIDLE_ROUNDS")); err == nil && v > 0 {
+	if v, err := strconv.Atoi(os.Getenv("SCFA_EARLYIDLE_ROUNDS")); err == nil && v > 0 {
 		rounds = v
 	}
 	failed, waitedRounds := 0, 0
@@ -275,7 +275,7 @@ func TestEarlyIdleBeforeAccept(t *testing.T) {
 			t.Logf("round %d: proxy waited %v: ok", i+1, waited.Round(time.Millisecond))
 		}
 	}
-	if waitedRounds == 0 && earlyIdleEnvMs("FAF_EARLYIDLE_AFTER_RPC") == 0 {
+	if waitedRounds == 0 && earlyIdleEnvMs("SCFA_EARLYIDLE_AFTER_RPC") == 0 {
 		t.Fatalf("the adapter listened before the proxy's first dial in every round; the case was not exercised")
 	}
 	if failed > 0 {

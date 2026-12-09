@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/entity: helpers the pieces of the former Entity.cpp share.
 
 #include "Entity.h"
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include "remote/UnderlayPaths.h"
 #endif
 #include "platform/Interlocked.h"

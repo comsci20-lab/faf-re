@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/UnderlayPaths.h"
 
 #include <atomic>
@@ -5,7 +7,7 @@
 
 // Engine addition, server mode: see UnderlayPaths.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -78,4 +80,4 @@ namespace faf::remote
     mVersion = gVersion.load(std::memory_order_relaxed);
     mPaths = gPaths;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

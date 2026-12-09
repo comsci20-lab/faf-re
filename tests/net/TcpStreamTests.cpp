@@ -1,6 +1,8 @@
-// The engine's TCP stream (moho/net/CNetTCPBuf.cpp), which NET_TCPConnect and INetTCPServer::Accept make: GPGNet's
-// link to the launcher, and a live replay's stream (`/replay gpgnet://...`, ReplaySessionSetup.cpp's
-// OpenGPGNetSocket). Its read serves what its 2 KB buffer holds, receives straight into the caller's memory while
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// The engine's TCP stream (moho/net/CNetTCPBuf.cpp), which NET_TCPConnect and INetTCPServer::Accept make: launcher
+// link's link to the launcher, and a live replay's stream (`/replay gpgnet://...`, ReplaySessionSetup.cpp's
+// OpenLinkStreamSocket). Its read serves what its 2 KB buffer holds, receives straight into the caller's memory while
 // 2 KB or more are left, and takes the rest through the buffer. Real sockets on 127.0.0.1: the game's end connects,
 // and the launcher's end is the one the listener accepts.
 
@@ -44,7 +46,7 @@ namespace
     return text;
   }
 
-  /// The game's stream to its launcher, as CGpgNetInterface connects it, and the launcher's end of it.
+  /// The game's stream to its launcher, as CLauncherLink connects it, and the launcher's end of it.
   class TcpStream : public ::testing::Test
   {
   protected:
@@ -72,7 +74,7 @@ namespace
       launcher->VirtFlush();
     }
 
-    /// Whether the game reads `sent` whole, as GPGNet reads a string argument's length and bytes
+    /// Whether the game reads `sent` whole, as launcher link reads a string argument's length and bytes
     /// (NET_DecodeSocketArg, NET_ReadLengthPrefixedArgPayload).
     ::testing::AssertionResult ArrivesWhole(
       const std::string_view sent

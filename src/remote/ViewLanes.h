@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -35,7 +37,7 @@ namespace moho
   class CIntelGrid;
 }
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** The codec a server's frames use: positions over the map, no dead reckoning. */
   [[nodiscard]] wire::SFrameCodec MakeViewCodec(float mapSizeX, float mapSizeZ);
@@ -87,6 +89,11 @@ namespace faf::remote
     {
       mLuaRouting = true;
       mLuaRoutingDump = std::move(dumpPrefix);
+    }
+    /** Whether each player's `Sync` is routed (`EnableLuaRouting`), so a request to the router reaches the players. */
+    [[nodiscard]] bool LuaRouting() const noexcept
+    {
+      return mLuaRouting;
     }
     /**
      * With Lua routing: a subclass sends each beat's Lua `Sync` itself once the beat's table is routed (a server's
@@ -267,6 +274,7 @@ namespace faf::remote
       std::vector<float> poseKeys;                    // and this beat's order keys for `poseUnitsNext`
       std::uint32_t poseBeat = 0;                     // its pose lanes so far, the owed units' clock
       std::unordered_map<std::uint32_t, std::vector<wire::SPoseBone>> poseCopy; // `EnablePoseCheck`: what it holds
+      std::unordered_map<std::uint32_t, std::vector<std::uint8_t>> coveredCopy; // plan WP8.5: the bones it plays
       std::uint64_t teamHash = 0;                                               // and on a check's beat its hash
       bool fresh = false;                                                       // `RequestFresh`
       std::uint32_t bytes = 0;                                                  // this beat
@@ -331,4 +339,4 @@ namespace faf::remote
     std::unique_ptr<CSyncRouter> mRouter; // made once the army count is known
     std::unique_ptr<CViewAudit> mAudit;   // plan WP6.9, `srv_ViewAudit`: made with the views, or never
   };
-} // namespace faf::remote
+} // namespace scfa::remote

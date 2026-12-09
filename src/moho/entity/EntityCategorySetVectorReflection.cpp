@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/entity/EntityCategorySetVectorReflection.h"
 
 #include <typeinfo>
@@ -158,7 +160,7 @@ const gpg::RIndexed* gpg::RVectorType<moho::EntityCategorySet>::IsIndexed() cons
  */
 void gpg::RVectorType<moho::EntityCategorySet>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::EntityCategorySet>) == 0x10, "fa::vector<moho::EntityCategorySet> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::EntityCategorySet>);

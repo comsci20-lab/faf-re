@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPL.5, WPR.11): the Windows
 // platform services the simulation uses - symbol-handler init, crash-report
 // attachment paths, call stacks and their formatting, the last Win32 error as
@@ -53,7 +55,7 @@ namespace
     StackWalkSeedRegisters* const outRegisters
   )
   {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
     if (outRegisters == nullptr) {
       return;
     }
@@ -358,7 +360,7 @@ std::uint32_t moho::PLAT_GetCallStack(
     return 0;
   }
 
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
   STACKFRAME stackFrame{};
   stackFrame.AddrFrame.Mode = AddrModeFlat;
   stackFrame.AddrPC.Mode = AddrModeFlat;
@@ -417,7 +419,7 @@ std::uint32_t moho::PLAT_GetCallStack(
   }
 
   return frameCount;
-#elif FAFRE_ARCH_X64
+#elif SCFA_ARCH_X64
   CONTEXT context{};
   if (contextRecord != nullptr) {
     context = *static_cast<const CONTEXT*>(contextRecord);

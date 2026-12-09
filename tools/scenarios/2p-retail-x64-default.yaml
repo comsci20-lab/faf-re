@@ -26,7 +26,7 @@ game:
 
 players:
   - { uid: 1, name: Retail, faction: uef, args: ['/title', 'rt-mpA-retail'] }
-  - { uid: 2, name: FafRe-x64, faction: cybran, exe: '%ProgramData%\FAForever\bin_x64\main_x64_rt.exe', args: ['/title', 'rt-mpA-x64'] }
+  - { uid: 2, name: Scfa-x64, faction: cybran, exe: '%ProgramData%\FAForever\bin_x64\main_x64_rt.exe', args: ['/title', 'rt-mpA-x64'] }
 
 steps:
   - start: all

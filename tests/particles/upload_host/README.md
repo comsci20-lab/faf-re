@@ -11,21 +11,21 @@ patched WildMagic and GoogleTest dependencies. On a fresh checkout, prepare only
 the two needed dependencies with the existing repository helper:
 
 ```sh
-cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;googletest" -P cmake/FafDependencies.cmake
+cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;googletest" -P cmake/ScfaDependencies.cmake
 cmake -S tests/particles/upload_host -B build/particle-upload-host
 cmake --build build/particle-upload-host --parallel 2
 ctest --test-dir build/particle-upload-host -L ParticlesHost --output-on-failure
 ```
 
-`FAF_GTEST_DIR` can select an existing official GoogleTest 1.15.2 source tree.
-`FAF_GTEST_LIBRARY_DIR` optionally selects matching prebuilt `libgtest.a` and
+`SCFA_GTEST_DIR` can select an existing official GoogleTest 1.15.2 source tree.
+`SCFA_GTEST_LIBRARY_DIR` optionally selects matching prebuilt `libgtest.a` and
 `libgtest_main.a` archives, avoiding a duplicate framework build. Omit it to build
 GoogleTest normally. No dependency is downloaded by this standalone target.
 
 For the Linux GCC/Clang sanitizer configuration:
 
 ```sh
-cmake -S tests/particles/upload_host -B build/particle-upload-sanitize -DFAF_PARTICLE_SANITIZE=ON
+cmake -S tests/particles/upload_host -B build/particle-upload-sanitize -DSCFA_PARTICLE_SANITIZE=ON
 cmake --build build/particle-upload-sanitize --parallel 2
 ctest --test-dir build/particle-upload-sanitize -L ParticlesHost --output-on-failure
 ```

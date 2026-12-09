@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -36,7 +38,7 @@ namespace moho::water
 
   ReflectionPatchResult PatchWaterReflections(std::string& source);
 
-  // The detailed water's shader (data/fafengine/effects/water_hd.fx, ren_WaterDetail), appended to a water2.fx that
+  // The detailed water's shader (data/scfa/effects/water_hd.fx, ren_WaterDetail), appended to a water2.fx that
   // PatchWaterReflections changed: its reflections and the shade of units on it come from the same functions.
   ReflectionPatchResult PatchWaterDetailReflections(std::string& source);
 } // namespace moho::water

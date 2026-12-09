@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -14,7 +16,7 @@ namespace moho
   extern bool sim_GatherOccupiedCells; // COGrid.cpp
 }
 
-#if defined(FAF_OCCUPATION_DELETE_TRACE)
+#if defined(SCFA_OCCUPATION_DELETE_TRACE)
 namespace
 {
   struct AllocationTrace;
@@ -265,7 +267,7 @@ namespace
     }
 
     const auto checkBits = [&manager] {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
       moho::EntityCollisionCellNode* const* const families[] = {
         manager.mUnitBuckets, manager.mPropBuckets, manager.mEntityBuckets
       };
@@ -279,7 +281,7 @@ namespace
     };
 
     const auto checkRebuild = [&manager, &checkBits] {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
       for (std::vector<std::uint64_t>& bits : manager.mOccupiedBits) {
         std::fill(bits.begin(), bits.end(), 0xA5A5A5A5A5A5A5A5ull); // stale bits, as before a keyframe load
       }
@@ -366,7 +368,7 @@ namespace
     }
   }
 
-#if defined(FAF_OCCUPATION_DELETE_TRACE)
+#if defined(SCFA_OCCUPATION_DELETE_TRACE)
   // Retail allocates the three bucket arrays (0x004FCD60/82/A4) and every node
   // block (0x004FCEA5) with operator new[] (0x00A82130) and frees all four in
   // the destructor with operator delete[] (0x00A82542, 0x004FCE15..0x004FCE4C).

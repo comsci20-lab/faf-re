@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include "moho/unit/core/Unit.h"
 
@@ -10,5 +12,5 @@ namespace moho
     int32_t depth0;
     int32_t depth1;
   };
-  FAF_LAYOUT_ASSERT(sizeof(SDebugLine) == 0x20, "SDebugLine size must be == 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(SDebugLine) == 0x20, "SDebugLine size must be == 0x20");
 } // namespace moho

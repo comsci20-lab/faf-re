@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -14,7 +16,7 @@ namespace moho
   class ISTIDriver;
 }
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   class CLoopbackCommandIntake final : public moho::ICommandSink
   {
@@ -105,4 +107,4 @@ namespace faf::remote::client
     bool mHaveCookie = false;
     std::uint64_t mUnexpected = 0;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

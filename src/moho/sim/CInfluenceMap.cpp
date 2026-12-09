@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "legacy/algorithms/Sort.h"
 #include "CInfluenceMap.h"
 
@@ -14,6 +16,7 @@
 #include <typeinfo>
 
 #include "gpg/core/algorithms/MD5.h"
+#include "moho/console/CConCommand.h"
 #include "gpg/core/containers/String.h"
 #include "moho/ai/IAiReconDB.h"
 #include "moho/command/SSTITarget.h"
@@ -159,7 +162,7 @@ namespace gpg
      */
     void SetCount(void* obj, int count) const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RVectorType_InfluenceGrid) == 0x68, "RVectorType_InfluenceGrid size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RVectorType_InfluenceGrid) == 0x68, "RVectorType_InfluenceGrid size must be 0x68");
 
   /**
    * VFTABLE (gpg::RIndexed subobject @ +0x64): 0x00E31890
@@ -225,7 +228,7 @@ namespace gpg
      */
     void SetCount(void* obj, int count) const override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RVectorType_SThreat) == 0x68, "RVectorType_SThreat size must be 0x68");
+  SCFA_LAYOUT_ASSERT(sizeof(RVectorType_SThreat) == 0x68, "RVectorType_SThreat size must be 0x68");
 } // namespace gpg
 
 namespace
@@ -234,7 +237,7 @@ namespace
   using UIntInfluenceMapEntryMap = fa::map<std::uint32_t, moho::InfluenceMapEntry>;
   using InfluenceGridVector = fa::vector<moho::InfluenceGrid>;
   using SThreatVector = fa::vector<moho::SThreat>;
-  using InfluenceEntryIterator = UIntInfluenceMapEntryMap::iterator;
+  using InfluenceEntryIterator = decltype(moho::InfluenceGrid::entries)::iterator;
 
   template <class TMap>
   [[nodiscard]] std::size_t CountLegacyMapElements(
@@ -737,7 +740,7 @@ fa::string gpg::RMapType_uint_int::GetLexical(
  */
 void gpg::RMapType_uint_int::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(fa::map<unsigned int, int>) == 0x0C, "fa::map<unsigned int, int> is 0x0C bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(fa::map<unsigned int, int>) == 0x0C, "fa::map<unsigned int, int> is 0x0C bytes on x86");
   size_ = sizeof(fa::map<unsigned int, int>);
   version_ = 1;
   serLoadFunc_ = &LoadUIntIntMap;
@@ -787,7 +790,7 @@ fa::string gpg::RMapType_uint_InfluenceMapEntry::GetLexical(
  */
 void gpg::RMapType_uint_InfluenceMapEntry::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(fa::map<unsigned int, moho::InfluenceMapEntry>) == 0x0C,
     "fa::map<unsigned int, moho::InfluenceMapEntry> is 0x0C bytes on x86"
   );
@@ -900,7 +903,7 @@ fa::string gpg::RVectorType_InfluenceGrid::GetLexical(
  */
 void gpg::RVectorType_InfluenceGrid::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::InfluenceGrid>) == 0x10, "fa::vector<moho::InfluenceGrid> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::InfluenceGrid>);
@@ -1255,6 +1258,20 @@ namespace moho
    */
   TSimConVar<int> gSimConVar_imap_debug_grid_army(false, "imap_debug_grid_army", -1);
 
+  bool sim_ThreatBlipIndex = true;
+  TConVar<bool> gTConVar_sim_ThreatBlipIndex(
+    "sim_ThreatBlipIndex",
+    "64-bit: a threat map finds a blip's cell and entry in a flat table instead of two tree searches (same sim).",
+    &sim_ThreatBlipIndex
+  );
+  bool sim_ThreatZeroCells = true;
+  TConVar<bool> gTConVar_sim_ThreatZeroCells(
+    "sim_ThreatZeroCells",
+    "64-bit: a threat map update leaves alone the per-army threat rows of a cell that its last update left all zero "
+    "(same sim).",
+    &sim_ThreatZeroCells
+  );
+
   void SThreat::Clear() noexcept
   {
     overallInfluence = 0.0f;
@@ -1591,6 +1608,9 @@ namespace moho
    */
   CInfluenceMap::~CInfluenceMap()
   {
+#if SCFA_ARCH_64BIT
+    mBlipIndexValid = false;
+#endif
     mMapEntries.clear();
     mBlipCells.clear();
   }
@@ -1635,6 +1655,27 @@ namespace moho
     const RUnitBlueprint* const sourceBlueprint
   )
   {
+#if SCFA_ARCH_64BIT
+    if (sim_ThreatBlipIndex) {
+      // The same steps as below, with both tree searches answered by the index.
+      const SBlipIndexValue* const known = LookupBlipIndex(blipId);
+      if (!known) {
+        return;
+      }
+      const std::int32_t newCell = VectorToCoords(position);
+      if (known->mCell == newCell && newCell >= 0 && newCell < mTotal) {
+        if (InfluenceMapEntry* const entry = mMapEntries[static_cast<std::size_t>(newCell)].FindEntry(blipId)) {
+          entry->threatStrength = 1.0f;
+          entry->decayTicks = 10;
+          entry->lastPosition = position;
+        }
+        return;
+      }
+      RemoveEntry(blipId);
+      InsertEntry(blipId, position, sourceBlueprint);
+      return;
+    }
+#endif
     // 0x00715F4C..0x00715F58: a blip with no cell record is left alone -- the
     // update never inserts. Only `InsertEntry` (from `GenerateNewBlips`) adds
     // one, so an entry that `Update` decayed away stays gone.
@@ -1904,9 +1945,27 @@ namespace moho
       massExtractorCategory = sim->mRules->GetEntityCategory("MASSEXTRACTION");
     }
 
+#if SCFA_ARCH_64BIT
+    const bool zeroCells = sim_ThreatZeroCells;
+    if (zeroCells && mCellThreatsZero.size() != mMapEntries.size()) {
+      mCellThreatsZero.assign(mMapEntries.size(), 0u);
+    }
+#endif
     for (InfluenceGrid* cell = mMapEntries.begin(); cell != mMapEntries.end(); ++cell) {
       cell->DecayInfluence();
+#if SCFA_ARCH_64BIT
+      // sim_ThreatZeroCells: rows the last update left zero are still zero (nothing else writes them).
+      std::uint8_t* const rowsZero =
+        zeroCells ? &mCellThreatsZero[static_cast<std::size_t>(cell - mMapEntries.begin())] : nullptr;
+      if (rowsZero == nullptr || *rowsZero == 0u) {
+        cell->ClearPerArmyThreats();
+      }
+      if (rowsZero != nullptr) {
+        *rowsZero = 1u;
+      }
+#else
       cell->ClearPerArmyThreats();
+#endif
 
       for (auto it = cell->entries.begin(); it != cell->entries.end();) {
         InfluenceMapEntry& entry = it->second;
@@ -1968,6 +2027,11 @@ namespace moho
           entry.sourceBlueprint != nullptr
         ) {
           SThreat& armyThreat = cell->threats[static_cast<std::size_t>(sourceArmyIndex)];
+#if SCFA_ARCH_64BIT
+          if (rowsZero != nullptr) {
+            *rowsZero = 0u; // this row gets a value
+          }
+#endif
           const float strength = entry.threatStrength;
 
           const float antiAir = entry.sourceBlueprint->Defense.AirThreatLevel * strength;
@@ -2028,6 +2092,12 @@ namespace moho
       }
     }
 
+#if SCFA_ARCH_64BIT
+    if (!zeroCells) {
+      mCellThreatsZero.clear(); // rows were written untracked
+    }
+#endif
+
     if (sim && sim->IsSyncLogOn()) {
       const gpg::MD5Digest digest = sim->mContext.Digest();
       const fa::string checksum = digest.ToString();
@@ -2080,6 +2150,37 @@ namespace moho
     mBlipCells[blipId] = cellIndex;
   }
 
+#if SCFA_ARCH_64BIT
+  const CInfluenceMap::SBlipIndexValue* CInfluenceMap::LookupBlipIndex(
+    const std::uint32_t blipId
+  )
+  {
+    if (!mBlipIndexValid) {
+      mBlipIndex.Clear();
+      for (const auto& [blip, cell] : mBlipCells) {
+        (void)mBlipIndex.Insert(blip, SBlipIndexValue{cell});
+      }
+      mBlipIndexValid = true;
+    }
+    return mBlipIndex.Find(blipId);
+  }
+
+  void CInfluenceMap::IndexBlip(
+    const std::uint32_t blipId,
+    const std::int32_t cellIndex
+  )
+  {
+    if (!mBlipIndexValid) {
+      return; // built from mBlipCells on its next use
+    }
+    if (SBlipIndexValue* const known = mBlipIndex.Find(blipId)) {
+      *known = SBlipIndexValue{cellIndex};
+    } else {
+      (void)mBlipIndex.Insert(blipId, SBlipIndexValue{cellIndex});
+    }
+  }
+#endif
+
   void CInfluenceMap::RemoveBlipCell(
     const std::uint32_t blipId
   )
@@ -2088,6 +2189,11 @@ namespace moho
     if (it != mBlipCells.end()) {
       mBlipCells.erase(it);
     }
+#if SCFA_ARCH_64BIT
+    if (mBlipIndexValid) {
+      mBlipIndex.Erase(blipId);
+    }
+#endif
   }
 
   /**
@@ -2123,9 +2229,13 @@ namespace moho
     entry.decayTicks = 10;
 
     InfluenceGrid& cell = mMapEntries[static_cast<std::size_t>(cellIndex)];
-    cell.entries[blipId] = entry;
+    InfluenceMapEntry& stored = cell.entries[blipId];
+    stored = entry;
 
     UpsertBlipCell(blipId, cellIndex);
+#if SCFA_ARCH_64BIT
+    IndexBlip(blipId, cellIndex);
+#endif
   }
 
   /**
@@ -2409,7 +2519,20 @@ namespace moho
     if (!entryMapType) {
       return;
     }
+#if SCFA_ARCH_64BIT
+    {
+      // The stream holds the tree form; the cell keeps the same pairs, in the same key order, in its array.
+      UIntInfluenceMapEntryMap loaded;
+      archive->Read(entryMapType, &loaded, owner);
+      entries.clear();
+      entries.reserve(loaded.size());
+      for (const auto& [blipId, entry] : loaded) {
+        entries.push_back_sorted(blipId, entry);
+      }
+    }
+#else
     archive->Read(entryMapType, &entries, owner);
+#endif
 
     gpg::RType* const threatVectorType = gpg::RTypeOf<fa::vector<moho::SThreat>>();
     GPG_ASSERT(threatVectorType != nullptr);
@@ -2451,7 +2574,18 @@ namespace moho
     if (!entryMapType) {
       return;
     }
+#if SCFA_ARCH_64BIT
+    {
+      // Written in the tree form, so the stream is the one the tree wrote.
+      UIntInfluenceMapEntryMap saved;
+      for (const auto& [blipId, entry] : entries) {
+        saved[blipId] = entry;
+      }
+      archive->Write(entryMapType, &saved, owner);
+    }
+#else
     archive->Write(entryMapType, &entries, owner);
+#endif
 
     gpg::RType* const threatVectorType = gpg::RTypeOf<fa::vector<moho::SThreat>>();
     GPG_ASSERT(threatVectorType != nullptr);

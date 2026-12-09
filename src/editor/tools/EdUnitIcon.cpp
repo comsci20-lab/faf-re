@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdUnitIcon.h"
 
 #include <algorithm>
@@ -5,7 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace faf::editor
+namespace scfa::editor
 {
   IconBox AlphaBox(
     const std::uint32_t* bgra,
@@ -416,4 +418,4 @@ namespace faf::editor
     }
     return out;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -913,17 +915,17 @@ namespace moho
    */
   extern MeshShaderPaletteVar meshShaderVarRotPalette;
 
-  FAF_LAYOUT_ASSERT(sizeof(SkinPaletteEntry) == 0x10, "SkinPaletteEntry size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(MeshShaderPaletteBuffer) == 0x10, "MeshShaderPaletteBuffer size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SkinPaletteEntry) == 0x10, "SkinPaletteEntry size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshShaderPaletteBuffer) == 0x10, "MeshShaderPaletteBuffer size must be 0x10");
   static_assert(
     sizeof(MeshShaderPaletteBuffer) == sizeof(fa::vector<SkinPaletteEntry>),
     "MeshShaderPaletteBuffer must add no state beyond fa::vector<SkinPaletteEntry>"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshShaderPaletteVar, mPalette) == 0x48,
     "MeshShaderPaletteVar::mPalette offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(sizeof(MeshShaderPaletteVar) == 0x58, "MeshShaderPaletteVar size must be 0x58");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshShaderPaletteVar) == 0x58, "MeshShaderPaletteVar size must be 0x58");
 
   /**
    * Engine addition (water bodies, .plans/water-levels/PLAN.md): with `set`, mirrored mesh passes
@@ -1336,85 +1338,88 @@ namespace moho
     SpatialDB<MeshInstance> meshSpatialDb; // +0xAC
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SpatialDB<MeshInstance>) == 0x90, "SpatialDB size must be 0x90");
-  FAF_LAYOUT_ASSERT(sizeof(SpatialDBEntry<MeshInstance>) == 0x08, "SpatialDBEntry size must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialDB<MeshInstance>) == 0x90, "SpatialDB size must be 0x90");
+  SCFA_LAYOUT_ASSERT(sizeof(SpatialDBEntry<MeshInstance>) == 0x08, "SpatialDBEntry size must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshMaterial, mShaderAnnotation) == 0x04,
     "MeshMaterial::mShaderAnnotation offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshMaterial, mAlbedoSheet) == 0x20, "MeshMaterial::mAlbedoSheet offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(MeshMaterial, mNormalsSheet) == 0x28, "MeshMaterial::mNormalsSheet offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(MeshMaterial, mSpecularSheet) == 0x30, "MeshMaterial::mSpecularSheet offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(MeshMaterial, mLookupSheet) == 0x38, "MeshMaterial::mLookupSheet offset must be 0x38");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshMaterial, mAlbedoSheet) == 0x20, "MeshMaterial::mAlbedoSheet offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshMaterial, mNormalsSheet) == 0x28, "MeshMaterial::mNormalsSheet offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(MeshMaterial, mSpecularSheet) == 0x30,
+    "MeshMaterial::mSpecularSheet offset must be 0x30"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(MeshMaterial, mLookupSheet) == 0x38, "MeshMaterial::mLookupSheet offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshMaterial, mSecondarySheet) == 0x40,
     "MeshMaterial::mSecondarySheet offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshMaterial, mEnvironmentSheet) == 0x48,
     "MeshMaterial::mEnvironmentSheet offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshMaterial, mShaderIndex) == 0x50, "MeshMaterial::mShaderIndex offset must be 0x50");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshMaterial, mShaderIndex) == 0x50, "MeshMaterial::mShaderIndex offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshMaterial, mCartographicTechnique) == 0x54,
     "MeshMaterial::mCartographicTechnique offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshMaterial, mDepthTechnique) == 0x70,
     "MeshMaterial::mDepthTechnique offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshMaterial, mCartographicTechniqueResolved) == 0x8C,
     "MeshMaterial::mCartographicTechniqueResolved offset must be 0x8C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshMaterial, mDepthTechniqueResolved) == 0x8D,
     "MeshMaterial::mDepthTechniqueResolved offset must be 0x8D"
   );
-  FAF_LAYOUT_ASSERT(sizeof(MeshMaterial) == 0x90, "MeshMaterial size must be 0x90");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshMaterial) == 0x90, "MeshMaterial size must be 0x90");
 
-  FAF_LAYOUT_ASSERT(offsetof(MeshLOD, useDissolve) == 0x04, "MeshLOD::useDissolve offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(MeshLOD, cutoff) == 0x08, "MeshLOD::cutoff offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(MeshLOD, previousResource) == 0x9C, "MeshLOD::previousResource offset must be 0x9C");
-  FAF_LAYOUT_ASSERT(offsetof(MeshLOD, res) == 0xA4, "MeshLOD::res offset must be 0xA4");
-  FAF_LAYOUT_ASSERT(offsetof(MeshLOD, lodBlueprintCopy) == 0xB0, "MeshLOD::lodBlueprintCopy offset must be 0xB0");
-  FAF_LAYOUT_ASSERT(offsetof(MeshLOD, staticBatch) == 0xB8, "MeshLOD::staticBatch offset must be 0xB8");
-  FAF_LAYOUT_ASSERT(offsetof(MeshLOD, dynamicBatch) == 0xC0, "MeshLOD::dynamicBatch offset must be 0xC0");
-  FAF_LAYOUT_ASSERT(sizeof(MeshLOD) == 0xC8, "MeshLOD size must be 0xC8");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshLOD, useDissolve) == 0x04, "MeshLOD::useDissolve offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshLOD, cutoff) == 0x08, "MeshLOD::cutoff offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshLOD, previousResource) == 0x9C, "MeshLOD::previousResource offset must be 0x9C");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshLOD, res) == 0xA4, "MeshLOD::res offset must be 0xA4");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshLOD, lodBlueprintCopy) == 0xB0, "MeshLOD::lodBlueprintCopy offset must be 0xB0");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshLOD, staticBatch) == 0xB8, "MeshLOD::staticBatch offset must be 0xB8");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshLOD, dynamicBatch) == 0xC0, "MeshLOD::dynamicBatch offset must be 0xC0");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshLOD) == 0xC8, "MeshLOD size must be 0xC8");
 
-  FAF_LAYOUT_ASSERT(offsetof(Mesh, bp) == 0x20, "Mesh::bp offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(Mesh, material) == 0x24, "Mesh::material offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(Mesh, lods) == 0x30, "Mesh::lods offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(Mesh, bp) == 0x20, "Mesh::bp offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(Mesh, material) == 0x24, "Mesh::material offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(Mesh, lods) == 0x30, "Mesh::lods offset must be 0x30");
 #if defined(MOHO_STRICT_LAYOUT_ASSERTS)
-  FAF_LAYOUT_ASSERT(sizeof(Mesh) == 0x40, "Mesh size must be 0x40");
+  SCFA_LAYOUT_ASSERT(sizeof(Mesh) == 0x40, "Mesh size must be 0x40");
 #endif
 
-  FAF_LAYOUT_ASSERT(offsetof(MeshKey, blueprint) == 0x04, "MeshKey::blueprint offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(MeshKey, meshMaterial) == 0x08, "MeshKey::meshMaterial offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(MeshKey) == 0x10, "MeshKey size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshKey, blueprint) == 0x04, "MeshKey::blueprint offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshKey, meshMaterial) == 0x08, "MeshKey::meshMaterial offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshKey) == 0x10, "MeshKey size must be 0x10");
 
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, db) == 0x0C, "MeshInstance::db offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, mesh) == 0x14, "MeshInstance::mesh offset must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, db) == 0x0C, "MeshInstance::db offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, mesh) == 0x14, "MeshInstance::mesh offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshInstance, visibilityCamera) == 0x24,
     "MeshInstance::visibilityCamera offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, isHidden) == 0x28, "MeshInstance::isHidden offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, isReflected) == 0x29, "MeshInstance::isReflected offset must be 0x29");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, isHidden) == 0x28, "MeshInstance::isHidden offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, isReflected) == 0x29, "MeshInstance::isReflected offset must be 0x29");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshInstance, hasStanceUpdatePending) == 0xA4,
     "MeshInstance::hasStanceUpdatePending offset must be 0xA4"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, startPose) == 0xA8, "MeshInstance::startPose offset must be 0xA8");
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, curPose) == 0xB8, "MeshInstance::curPose offset must be 0xB8");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, startPose) == 0xA8, "MeshInstance::startPose offset must be 0xA8");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, curPose) == 0xB8, "MeshInstance::curPose offset must be 0xB8");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshInstance, interpolationStateFresh) == 0xD9,
     "MeshInstance::interpolationStateFresh offset must be 0xD9"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, sphere) == 0xE0, "MeshInstance::sphere offset must be 0xE0");
-  FAF_LAYOUT_ASSERT(offsetof(MeshInstance, box) == 0x108, "MeshInstance::box offset must be 0x108");
-  FAF_LAYOUT_ASSERT(sizeof(MeshInstance) == 0x160, "MeshInstance size must be 0x160");
-  FAF_LAYOUT_ASSERT(sizeof(TDatList<MeshInstance, void>) == 0x08, "TDatList<MeshInstance, void> size must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, sphere) == 0xE0, "MeshInstance::sphere offset must be 0xE0");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshInstance, box) == 0x108, "MeshInstance::box offset must be 0x108");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshInstance) == 0x160, "MeshInstance size must be 0x160");
+  SCFA_LAYOUT_ASSERT(sizeof(TDatList<MeshInstance, void>) == 0x08, "TDatList<MeshInstance, void> size must be 0x08");
 
   // MeshRendererMeshCacheTree is fa::map<MeshKey, boost::weak_ptr<Mesh>,
   // MeshKeyLess> -- the 12-byte {proxy, head, size} header this size guards
@@ -1423,40 +1428,40 @@ namespace moho
   // Map.h (`static_assert(sizeof(map<void*, void*>) == 0x0C, ...)`). Only
   // the overall size needs re-asserting here, to guard MeshRenderer's own
   // layout below.
-  FAF_LAYOUT_ASSERT(sizeof(MeshRendererMeshCacheTree) == 0x0C, "MeshRendererMeshCacheTree size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshRendererMeshCacheTree) == 0x0C, "MeshRendererMeshCacheTree size must be 0x0C");
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshRenderer, meshEnvironment) == 0x04,
     "MeshRenderer::meshEnvironment offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshRenderer, meshCacheTree) == 0x60, "MeshRenderer::meshCacheTree offset must be 0x60");
-  FAF_LAYOUT_ASSERT(offsetof(MeshRenderer, dissolveTex) == 0x6C, "MeshRenderer::dissolveTex offset must be 0x6C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshRenderer, meshCacheTree) == 0x60, "MeshRenderer::meshCacheTree offset must be 0x60");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshRenderer, dissolveTex) == 0x6C, "MeshRenderer::dissolveTex offset must be 0x6C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshRenderer, meshEnvironmentTex) == 0x74,
     "MeshRenderer::meshEnvironmentTex offset must be 0x74"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshRenderer, anisotropiclookupTex) == 0x7C,
     "MeshRenderer::anisotropiclookupTex offset must be 0x7C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshRenderer, insectlookupTex) == 0x84,
     "MeshRenderer::insectlookupTex offset must be 0x84"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshRenderer, instances) == 0x8C, "MeshRenderer::instances offset must be 0x8C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshRenderer, instances) == 0x8C, "MeshRenderer::instances offset must be 0x8C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshRenderer, instanceListSize) == 0x94,
     "MeshRenderer::instanceListSize offset must be 0x94"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshRenderer, deltaFrame) == 0x98, "MeshRenderer::deltaFrame offset must be 0x98");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(MeshRenderer, deltaFrame) == 0x98, "MeshRenderer::deltaFrame offset must be 0x98");
+  SCFA_LAYOUT_ASSERT(
     offsetof(MeshRenderer, instanceListStateFlags) == 0x9C,
     "MeshRenderer::instanceListStateFlags offset must be 0x9C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(MeshRenderer, meshes) == 0xA0, "MeshRenderer::meshes offset must be 0xA0");
-  FAF_LAYOUT_ASSERT(offsetof(MeshRenderer, meshSpatialDb) == 0xAC, "MeshRenderer::meshSpatialDb offset must be 0xAC");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshRenderer, meshes) == 0xA0, "MeshRenderer::meshes offset must be 0xA0");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshRenderer, meshSpatialDb) == 0xAC, "MeshRenderer::meshSpatialDb offset must be 0xAC");
   // 0xAC + 0x90 (the inline spatial database) = 0x13C.
-  FAF_LAYOUT_ASSERT(sizeof(MeshRenderer) == 0x13C, "MeshRenderer size must be 0x13C");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshRenderer) == 0x13C, "MeshRenderer size must be 0x13C");
 
   /**
    * Address: 0x007E6820 (FUN_007E6820, boost::detail::shared_count::

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -47,6 +49,6 @@ namespace moho
     Callback mHandler; // +0x0C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CSimConFunc) == 0x10, "CSimConFunc size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CSimConFunc, mHandler) == 0x0C, "CSimConFunc::mHandler offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CSimConFunc) == 0x10, "CSimConFunc size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CSimConFunc, mHandler) == 0x0C, "CSimConFunc::mHandler offset must be 0x0C");
 } // namespace moho

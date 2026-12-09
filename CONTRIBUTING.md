@@ -43,13 +43,15 @@ Every engine function in `src/` was rebuilt from the original binary, and its be
 
 - Keep the `Address: 0x...` comment block above a recovered function, in the header and the `.cpp`. It is how anyone checks the code against the binary.
 - When you fix a function to match the binary, cite the instructions you read (`0x008581BB: ...`) in the comment or the PR.
-- Recovered layouts stay on the legacy types (`fa::vector`, `fa::string`, `gpg::` containers). The game's builds drop the unused word the binary keeps at the start of each container, so the `FAF_LAYOUT_ASSERT(sizeof(...))` checks and `+0x..` comments describe the binary, and the `clang-x86-retail-layout` preset is what checks them (the `Layout check` workflow compiles it on every change to the engine). Keep them, and build that preset when you change a layout.
+- Recovered layouts stay on the legacy types (`fa::vector`, `fa::string`, `gpg::` containers). The game's builds drop the unused word the binary keeps at the start of each container, so the `SCFA_LAYOUT_ASSERT(sizeof(...))` checks and `+0x..` comments describe the binary, and the `clang-x86-retail-layout` preset is what checks them (the `Layout check` workflow compiles it on every change to the engine). Keep them, and build that preset when you change a layout.
 - Use named fields and real virtual calls, not pointer arithmetic or offsets (`*(int*)(p + 0x78)`).
 - No stub or placeholder functions.
 
 ## Code format
 
-C and C++ code under `src/`, `tests/` and `tools/` is formatted with the repository's [.clang-format](.clang-format), using clang-format 22. The `Format` check fails a pull request when a line it adds or changes is not formatted. Lines the PR doesn't touch are not checked, so older code is not a reason to reformat whole files.
+New names use `scfa`, not `faf`: C++ names, files and folders, CMake options and targets, environment variables, console switches, Lua functions and settings keys. `faf` stays only where a name means Forged Alliance Forever's own services, files or Lua API (`faforever.com`, `init_faf.lua`, `GpgNetSend`). Every new C or C++ file starts with the two-line project header the others carry.
+
+C and C++ code under `src/`, `tests/` and `tools/` is formatted with the repository's [.clang-format](.clang-format), using clang-format 23, which formats C++23 (`Standard: c++23`; clang-format 22 rejects that setting). The `Format` check fails a pull request when a line it adds or changes is not formatted. Lines the PR doesn't touch are not checked, so older code is not a reason to reformat whole files.
 
 Before pushing, format the lines your branch changes and commit the result:
 
@@ -57,7 +59,7 @@ Before pushing, format the lines your branch changes and commit the result:
 git clang-format origin/master
 ```
 
-`git clang-format` comes with LLVM (Windows: `C:\Program Files\LLVM\bin`), or with `pip install clang-format==22.1.8`, which is the version the check uses.
+`git clang-format` comes with LLVM (Windows: `C:\Program Files\LLVM\bin`), or with `pip install clang-format==23.1.5`, which is the version the check uses. An LLVM older than 23 can't read the setting.
 
 ### Language level
 
@@ -73,11 +75,11 @@ Prefer the C++23 spelling where it fits:
 
 libc++ 18 lacks `std::flat_map`, `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::out_ptr`, `std::bind_back`, `std::spanstream`, `std::ranges::contains`, `std::ranges::fold_left`, and `views::zip`, `views::enumerate`, `views::chunk` and `views::stride`. clang 18 lacks `[[assume]]`. clang 18 does support explicit object parameters but leaves `__cpp_explicit_this_parameter` undefined, so don't test that macro.
 
-Recovered functions keep one function per binary address: don't turn one into a template, which an explicit object parameter does. Keep `GPG_UNREACHABLE`, which reports an error and carries on as the binary does. For a point no input can reach, such as the end of a switch that returns for every value of an enum the engine itself produces, use `FAF_UNREACHABLE()` (`gpg/core/utils/Unreachable.h`): `std::unreachable()` in release builds, a report and an abort otherwise. Never use it where the value can come from a replay, the network, Lua or a file.
+Recovered functions keep one function per binary address: don't turn one into a template, which an explicit object parameter does. Keep `GPG_UNREACHABLE`, which reports an error and carries on as the binary does. For a point no input can reach, such as the end of a switch that returns for every value of an enum the engine itself produces, use `SCFA_UNREACHABLE()` (`gpg/core/utils/Unreachable.h`): `std::unreachable()` in release builds, a report and an abort otherwise. Never use it where the value can come from a replay, the network, Lua or a file.
 
 ### Platform guards
 
-Platform code tests the macros in [src/platform/PlatformDefines.h](src/platform/PlatformDefines.h), never the compilers' own (`_WIN32`, `__linux__`, `__ANDROID__`, `__APPLE__`): `#if FAFRE_PLATFORM_WINDOWS` and `#if FAFRE_PLATFORM_POSIX`. Code that every POSIX system shares (the SDL window layer, `src/platform/posix/`, sockets, threads) tests `FAFRE_PLATFORM_POSIX`, so the macOS port gets it too. `FAFRE_PLATFORM_LINUX`, `FAFRE_PLATFORM_MACOS` and `FAFRE_PLATFORM_ANDROID` (Android, which is Linux to the other macros: what its C library, bionic, has or lacks) are only for something one system has, named in a comment on the same line: `#if FAFRE_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`. The `platform-macros` check fails a pull request that adds a line breaking this; run it before pushing with `python .github/scripts/platform_macros.py --diff origin/master HEAD`.
+Platform code tests the macros in [src/platform/PlatformDefines.h](src/platform/PlatformDefines.h), never the compilers' own (`_WIN32`, `__linux__`, `__ANDROID__`, `__APPLE__`): `#if SCFA_PLATFORM_WINDOWS` and `#if SCFA_PLATFORM_POSIX`. Code that every POSIX system shares (the SDL window layer, `src/platform/posix/`, sockets, threads) tests `SCFA_PLATFORM_POSIX`, so the macOS port gets it too. `SCFA_PLATFORM_LINUX`, `SCFA_PLATFORM_MACOS` and `SCFA_PLATFORM_ANDROID` (Android, which is Linux to the other macros: what its C library, bionic, has or lacks) are only for something one system has, named in a comment on the same line: `#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`. The `platform-macros` check fails a pull request that adds a line breaking this; run it before pushing with `python .github/scripts/platform_macros.py --diff origin/master HEAD`.
 
 ## Writing tests
 
@@ -90,22 +92,22 @@ Use **GoogleTest (GTest)** for all unit and integration tests. Do not roll custo
   - Register the executable with `add_test(NAME <name> COMMAND <target>)`.
   - Set IDE grouping: `set_target_properties(<target> PROPERTIES FOLDER "Tests/<Subgroup>")`.
   - Label tests for CTest selection: `set_tests_properties(<name> PROPERTIES LABELS "<Label>")`.
-  - The `faf_tests` target builds every executable of the engine build that links `gtest` or `gtest_main` ([cmake/FafTests.cmake](cmake/FafTests.cmake)), so a new test needs no list entry. Standalone test projects such as `tests/particles/upload_host` are built on their own.
+  - The `scfa_tests` target builds every executable of the engine build that links `gtest` or `gtest_main` ([cmake/ScfaTests.cmake](cmake/ScfaTests.cmake)), so a new test needs no list entry. Standalone test projects such as `tests/particles/upload_host` are built on their own.
 - **Existing tests group**: All existing test suites converted from custom harnesses belong to the `Existing` group (suite names prefixed with `Existing_`, CTest label `Existing`, CMake folder `Tests/Existing`, and grouped under the `existing_tests` custom build target). New tests should define clear suite names for their module without the `Existing_` prefix.
 - **Running tests**:
   ```powershell
   # Build and run every test
-  cmake --build --preset clang-x64-release --target faf_tests
+  cmake --build --preset clang-x64-release --target scfa_tests
   ctest --test-dir build/clang-x64-release --output-on-failure
 
   # Only the existing group
   ctest --test-dir build/clang-x64-release -L Existing --output-on-failure
 
   # Run a specific test executable with filter
-  .\build\clang-x64-release\tests\faf_net_tests.exe --gtest_filter=Existing_NetRobustness.LuaValidValues
+  .\build\clang-x64-release\tests\scfa_net_tests.exe --gtest_filter=Existing_NetRobustness.LuaValidValues
   ```
 - **Client fixes come with a test**: when a fix has logic that can run without a window or a GPU (coordinate conversion, a resize queue, a path or prefs rule), move that logic into a function or small class that a test can call without the window. The `Linux client` check builds the Linux client and every test program, and runs ctest, on each pull request that changes code or build files.
-- **Coverage**: the `clang-x64-release-coverage` preset (Linux: `linux-clang-x64-release-coverage`) builds with llvm-cov counters ([cmake/FafCoverage.cmake](cmake/FafCoverage.cmake)). `tools/coverage/report.sh <build folder>` runs ctest and writes a per-file and per-folder line coverage report of `src/` to `tmp/coverage/`.
+- **Coverage**: the `clang-x64-release-coverage` preset (Linux: `linux-clang-x64-release-coverage`) builds with llvm-cov counters ([cmake/ScfaCoverage.cmake](cmake/ScfaCoverage.cmake)). `tools/coverage/report.sh <build folder>` runs ctest and writes a per-file and per-folder line coverage report of `src/` to `tmp/coverage/`.
 
 ## Commits and pull request titles
 

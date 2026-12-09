@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -90,9 +93,11 @@ namespace moho
       gpg::SerSaveConstructArgsResult& result
     );
 
+    SCFA_PACKED_PLACE(RPropBlueprintDefense Defense); // +0x019C
+    SCFA_PACKED_PLACE(RPropBlueprintEconomy Economy); // +0x01A4
     RPropBlueprintDisplay Display; // +0x017C
-    RPropBlueprintDefense Defense; // +0x019C
-    RPropBlueprintEconomy Economy; // +0x01A4
+    SCFA_RETAIL_PLACE(RPropBlueprintDefense Defense); // +0x019C
+    SCFA_RETAIL_PLACE(RPropBlueprintEconomy Economy); // +0x01A4
     static gpg::RType* sType;
 
     /**
@@ -149,37 +154,37 @@ namespace moho
     void OnInitBlueprint() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprintDisplay) == 0x20, "RPropBlueprintDisplay size must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprintDefense) == 0x08, "RPropBlueprintDefense size must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprintEconomy) == 0x08, "RPropBlueprintEconomy size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(RPropBlueprintDisplay) == 0x20, "RPropBlueprintDisplay size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(RPropBlueprintDefense) == 0x08, "RPropBlueprintDefense size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(RPropBlueprintEconomy) == 0x08, "RPropBlueprintEconomy size must be 0x08");
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RPropBlueprintDisplay, MeshBlueprint) == 0x00,
     "RPropBlueprintDisplay::MeshBlueprint offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RPropBlueprintDisplay, UniformScale) == 0x1C,
     "RPropBlueprintDisplay::UniformScale offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RPropBlueprintDefense, MaxHealth) == 0x00,
     "RPropBlueprintDefense::MaxHealth offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RPropBlueprintDefense, Health) == 0x04,
     "RPropBlueprintDefense::Health offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RPropBlueprintEconomy, ReclaimMassMax) == 0x00,
     "RPropBlueprintEconomy::ReclaimMassMax offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RPropBlueprintEconomy, ReclaimEnergyMax) == 0x04,
     "RPropBlueprintEconomy::ReclaimEnergyMax offset must be 0x04"
   );
 
-  FAF_LAYOUT_ASSERT(offsetof(RPropBlueprint, Display) == 0x17C, "RPropBlueprint::Display offset must be 0x17C");
-  FAF_LAYOUT_ASSERT(offsetof(RPropBlueprint, Defense) == 0x19C, "RPropBlueprint::Defense offset must be 0x19C");
-  FAF_LAYOUT_ASSERT(offsetof(RPropBlueprint, Economy) == 0x1A4, "RPropBlueprint::Economy offset must be 0x1A4");
-  FAF_LAYOUT_ASSERT(sizeof(RPropBlueprint) == 0x1AC, "RPropBlueprint size must be 0x1AC");
+  SCFA_LAYOUT_ASSERT(offsetof(RPropBlueprint, Display) == 0x17C, "RPropBlueprint::Display offset must be 0x17C");
+  SCFA_LAYOUT_ASSERT(offsetof(RPropBlueprint, Defense) == 0x19C, "RPropBlueprint::Defense offset must be 0x19C");
+  SCFA_LAYOUT_ASSERT(offsetof(RPropBlueprint, Economy) == 0x1A4, "RPropBlueprint::Economy offset must be 0x1A4");
+  SCFA_LAYOUT_ASSERT(sizeof(RPropBlueprint) == 0x1AC, "RPropBlueprint size must be 0x1AC");
 } // namespace moho

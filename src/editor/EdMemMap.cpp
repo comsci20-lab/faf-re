@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/EdMemMap.h"
 
 #ifndef NOMINMAX
@@ -13,7 +15,7 @@
 
 #include "gpg/core/utils/Logging.h"
 
-namespace faf::editor::memmap
+namespace scfa::editor::memmap
 {
   namespace
   {
@@ -294,4 +296,4 @@ namespace faf::editor::memmap
       );
     }
   }
-} // namespace faf::editor::memmap
+} // namespace scfa::editor::memmap

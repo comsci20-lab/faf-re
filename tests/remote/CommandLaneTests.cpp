@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Plan WP5.14: the command-records lane (src/remote/wire/CommandLane.h): its framing, the server's per-view routes of
 // the sim's command records (src/remote/CommandRecords.h: units cut to the view's army, descriptors when a command
 // first has one of them, deltas, removals, releases, ids translated, a whole lane after a reconnect), and the client's
@@ -34,17 +36,17 @@
 
 namespace
 {
-  using faf::remote::CCommandBook;
-  using faf::remote::CCommandViewRoute;
-  using faf::remote::wire::CCommandLaneReceiver;
-  using faf::remote::wire::DecodeCommandLane;
-  using faf::remote::wire::EncodeCommandLane;
-  using faf::remote::wire::kNoCommandEntity;
-  using faf::remote::wire::SCommandData;
-  using faf::remote::wire::SCommandDescriptor;
-  using faf::remote::wire::SCommandLane;
-  using faf::remote::wire::SCommandTarget;
-  using faf::remote::wire::SCommandUpdate;
+  using scfa::remote::CCommandBook;
+  using scfa::remote::CCommandViewRoute;
+  using scfa::remote::wire::CCommandLaneReceiver;
+  using scfa::remote::wire::DecodeCommandLane;
+  using scfa::remote::wire::EncodeCommandLane;
+  using scfa::remote::wire::kNoCommandEntity;
+  using scfa::remote::wire::SCommandData;
+  using scfa::remote::wire::SCommandDescriptor;
+  using scfa::remote::wire::SCommandLane;
+  using scfa::remote::wire::SCommandTarget;
+  using scfa::remote::wire::SCommandUpdate;
 
   [[nodiscard]] std::uint32_t Bits(
     const float value
@@ -78,7 +80,7 @@ namespace
     update.data.maxCount = 5;
     update.data.count = 2;
     update.data.flags = 0xABCDu;
-    update.fields = faf::remote::wire::kCommandAllFields;
+    update.fields = scfa::remote::wire::kCommandAllFields;
     lane.updates.push_back(update);
 
     SCommandUpdate empty;
@@ -110,7 +112,7 @@ TEST(
   EXPECT_EQ(read.descriptors[0], lane.descriptors[0]);
   EXPECT_EQ(Bits(read.descriptors[0].origin[2]), Bits(-0.0f));
   ASSERT_EQ(read.updates.size(), 2u);
-  EXPECT_EQ(read.updates[0].fields, faf::remote::wire::kCommandAllFields);
+  EXPECT_EQ(read.updates[0].fields, scfa::remote::wire::kCommandAllFields);
   EXPECT_EQ(read.updates[0].data, lane.updates[0].data);
   EXPECT_EQ(Bits(read.updates[0].data.target1.position[2]), Bits(-0.0f));
   EXPECT_TRUE(std::isnan(read.updates[0].data.target2.position[0]));
@@ -166,20 +168,20 @@ TEST(
 {
   SCommandData held = SampleLane().updates[0].data;
   SCommandData now = held;
-  EXPECT_EQ(faf::remote::wire::CommandFieldsChanged(held, now), 0u);
+  EXPECT_EQ(scfa::remote::wire::CommandFieldsChanged(held, now), 0u);
   now.count = 3;
   now.target1.position[0] = 101.0f;
-  const std::uint32_t fields = faf::remote::wire::CommandFieldsChanged(held, now);
-  EXPECT_EQ(fields, faf::remote::wire::kCommandCounts | faf::remote::wire::kCommandTarget1);
+  const std::uint32_t fields = scfa::remote::wire::CommandFieldsChanged(held, now);
+  EXPECT_EQ(fields, scfa::remote::wire::kCommandCounts | scfa::remote::wire::kCommandTarget1);
   now.target1.position[2] = 0.0f; // -0 to +0 is a change too
-  EXPECT_NE(faf::remote::wire::CommandFieldsChanged(held, now) & faf::remote::wire::kCommandTarget1, 0u);
+  EXPECT_NE(scfa::remote::wire::CommandFieldsChanged(held, now) & scfa::remote::wire::kCommandTarget1, 0u);
 
   SCommandUpdate update;
   update.fields = fields;
   update.data = now;
   update.data.units.clear(); // not carried: the receiver keeps its own
   SCommandData applied = held;
-  faf::remote::wire::ApplyCommandFields(applied, update);
+  scfa::remote::wire::ApplyCommandFields(applied, update);
   EXPECT_EQ(applied.units, held.units);
   EXPECT_EQ(applied.count, 3);
   EXPECT_EQ(applied.target1, now.target1);
@@ -199,7 +201,7 @@ TEST(
   SCommandLane stray;
   SCommandUpdate update;
   update.id = 0x80000010u;
-  update.fields = faf::remote::wire::kCommandCounts;
+  update.fields = scfa::remote::wire::kCommandCounts;
   update.data.count = 1;
   stray.updates.push_back(update);
   stray.removals.push_back(0x80000011u);
@@ -393,7 +395,7 @@ TEST(
   sim.Publish(0x80000002u, {0x00100001u, 0x00100002u}, 4); // a factory's count goes down
   send();
   ASSERT_EQ(lane.updates.size(), 1u);
-  EXPECT_EQ(lane.updates[0].fields, faf::remote::wire::kCommandCounts);
+  EXPECT_EQ(lane.updates[0].fields, scfa::remote::wire::kCommandCounts);
   EXPECT_LE(bytes.size(), 10u); // flags, counts, the id (2 bytes), the fields, the two ints
   ASSERT_EQ(beat.updates.size(), 1u);
   EXPECT_EQ(beat.updates[0].second.units.size(), 2u); // the client keeps what didn't change
@@ -511,7 +513,7 @@ TEST(
   std::vector<const moho::REntityBlueprint*> blueprints(64u, nullptr);
   const auto* const fakeBlueprint = reinterpret_cast<const moho::REntityBlueprint*>(std::uintptr_t{0x1000});
   blueprints[41] = fakeBlueprint; // ordinal 41 is the lane's 42
-  faf::remote::client::CCommandLaneApplier applier(blueprints);
+  scfa::remote::client::CCommandLaneApplier applier(blueprints);
   std::vector<std::uint8_t> bytes;
   SCommandLane lane = SampleLane();
   lane.removals.clear();

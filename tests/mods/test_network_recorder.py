@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class RecorderTests(unittest.TestCase):
     def setUp(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
-        self.core = self.lua.execute((ROOT/'data/fafengine/lua/diagnostics/networkrecorder.lua').read_text(encoding='utf-8-sig'))
+        self.core = self.lua.execute((ROOT/'data/scfa/lua/diagnostics/networkrecorder.lua').read_text(encoding='utf-8-sig'))
         self.recorder = self.core.New()
 
     def test_records_raw_rate_buffers_and_frame_gap(self):
@@ -40,11 +40,13 @@ class RecorderTests(unittest.TestCase):
             created = 0; logs = {}; killed = 0; timelines = 0
             function CreateUI(replay) created=created+1; receivedReplay=replay; return 42 end
             function GetPreference(key, default) return enabled end
+            function SessionGetScenarioInfo() return {Options={}} end
             function SessionIsMultiplayer() return true end
             function DiskGetFileInfo() return fafTimeline end
             function ForkThread(fn) thread=coroutine.create(fn); return thread end
             function KillThread() killed=killed+1 end
             function import(path)
+                if string.find(path, '/launcher/battle.lua', 1, true) then return {OnOtherGameUI=function() end} end
                 if string.find(path, 'replay_timeline') then return {Create=function() timelines=timelines+1 end} end
                 return core
             end
@@ -55,7 +57,7 @@ class RecorderTests(unittest.TestCase):
             function GetSessionClients() return {{name='Alice', maxSP=10}} end
             function WaitSeconds(seconds) waited=seconds; coroutine.yield() end
         ''')
-        self.lua.execute((ROOT/'data/fafengine/lua/ui/game/gamemain.lua').read_text(encoding='utf-8-sig'))
+        self.lua.execute((ROOT/'data/scfa/lua/ui/game/gamemain.lua').read_text(encoding='utf-8-sig'))
         self.assertEqual(g.CreateUI(replay), 42)
         self.assertEqual(g.created, 1)
         return g

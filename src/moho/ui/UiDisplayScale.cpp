@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/UiDisplayScale.h"
 
 #include <cmath>
@@ -39,7 +41,7 @@ void moho::UI_NoteDisplayScale(
 {
   const float scale = CurrentDisplayScale();
   if (sReportedScale == 0.0f) {
-    // Lua never asked (FAF's Lua without faf-re's hooks): nothing to tell it.
+    // Lua never asked (FAF's Lua without scfa-re's hooks): nothing to tell it.
     sReportedScale = scale;
     return;
   }

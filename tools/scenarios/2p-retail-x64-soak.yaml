@@ -26,7 +26,7 @@ game:
 
 players:
   - { uid: 1, name: Retail, faction: uef, args: ['/title', 'soak-mp-retail'] }
-  - { uid: 2, name: FafRe-x64, faction: cybran, exe: '%ProgramData%\FAForever\bin_x64\main_x64_soak.exe', args: ['/simworkers', '8', '/title', 'soak-mp-x64'] }
+  - { uid: 2, name: Scfa-x64, faction: cybran, exe: '%ProgramData%\FAForever\bin_x64\main_x64_soak.exe', args: ['/simworkers', '8', '/title', 'soak-mp-x64'] }
 
 steps:
   - start: all

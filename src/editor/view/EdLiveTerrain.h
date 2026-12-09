@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <vector>
@@ -8,7 +10,7 @@ namespace moho
   class CWldMap;
 } // namespace moho
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** A rectangle of height samples (inclusive), as the height tools change them. */
   struct HeightRect
@@ -38,4 +40,4 @@ namespace faf::editor
   /** Test runs (`/playnopathdirty`): the play's path clusters left as they were over changed ground, to compare
    * against. */
   void SetLiveHeightsNoPathDirty(bool off) noexcept;
-} // namespace faf::editor
+} // namespace scfa::editor

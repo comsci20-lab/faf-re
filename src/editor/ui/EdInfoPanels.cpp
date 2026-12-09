@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Info panel (what the open map is) and the Markers panel (its markers as a tree), EdShell's right-hand panels.
 
 #include "editor/tools/EdShaderProfiles.h"
@@ -44,7 +46,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -2692,4 +2694,4 @@ namespace faf::editor
     }
     HelpNote("Not kept in the map file: the game sets the strategic view's colours itself.");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (issues #256, #407): the native windows and their input, on every platform.
@@ -173,6 +175,16 @@ namespace platform::window
   // `utf8Path`; false when cancelled or without a window system, `utf8Path` unchanged.
   bool PickFolder(const char* utf8Title, std::string& utf8Path);
 
+  // The clipboard's text in UTF-8 (issue #409). Set is false when the window system refused it or
+  // isn't running; Get is empty when the clipboard holds no text.
+  bool SetClipboardText(const char* utf8Text);
+  [[nodiscard]] std::string GetClipboardText();
+
+  // A message box over `window` (null: no owner) (issue #411): an OK button, or Yes and No when
+  // `yesNo`, true when Yes was chosen. Usable before the window system starts. While a test
+  // script runs (`/testinput`) the box is logged and answered (OK, or No) without being shown.
+  bool ShowMessageBox(Handle window, const char* utf8Caption, const char* utf8Text, bool yesNo);
+
   // The bounds, in screen pixels, of the first display that is not the primary one: where the game's second
   // head goes (its full-screen swap chain takes the display its window is on). False with one display.
   bool GetSecondaryDisplayBounds(int* x, int* y, int* width, int* height);
@@ -193,6 +205,6 @@ namespace platform::window
   void HideSplash();
 
   // Typed text is reported for this window from now on (on by default for every window), with
-  // the input method's candidate window placed near the client rectangle given.
+  // the input method's candidate window placed near the client rectangle given, in pixels.
   void SetTextInputArea(Handle window, int x, int y, int width, int height);
 } // namespace platform::window

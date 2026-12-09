@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <new>
 #include <typeinfo>
@@ -179,6 +182,9 @@ namespace moho
    */
   bool CThrustManipulator::ManipulatorUpdate()
   {
+#if SCFA_ARCH_64BIT
+    mSteadyValid = false; // engine addition (sim_PoseSteadySkip)
+#endif
     // 0x0064A820..0x0064A829: the only early-out is `IsDead` (Unit vtable
     // +0x28, the same slot CAimManipulator's 0x00630E42 tests), not
     // `IsBeingBuilt` (+0x34).
@@ -192,7 +198,37 @@ namespace moho
       return false;
     }
 
-    Wm3::Vector3f desiredDirection = unit->UnitMotion->mForce;
+    // The two reads of the pose: the thrust bone's world transform (its composite, Unit vtable
+    // GetBoneWorldTransform) and the watched bone's composite orientation, which `NextThrustOrientation`
+    // takes as they are. Nothing is written between them and the turn.
+    const VTransform boneWorldTransform = unit->GetBoneWorldTransform(mThrustBoneIndex);
+    const VTransform& compositeTransform = watchedBone->GetCompositeTransform();
+    const Wm3::Quaternionf blendedOrientation =
+      NextThrustOrientation(*unit, boneWorldTransform.pos_, compositeTransform.orient_);
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSteadySkip): what this update read from the pose.
+    mSteadyBoneWorldPos = boneWorldTransform.pos_;
+    mSteadyCompositeOrient = compositeTransform.orient_;
+    mSteadyValid = true;
+#endif
+
+    watchedBone->Rotate(blendedOrientation);
+    mOrientation = blendedOrientation;
+    return true;
+  }
+
+  /**
+   * 0x0064A86C..0x0064AAF4 of `ManipulatorUpdate` (0x0064A800) without its stores: the orientation (+0xD8) the
+   * update stores and turns the watched bone by. Its own function (engine refactor) so that `EvaluatePoseStep`
+   * predicts the turn with the same instructions. `unit.UnitMotion` is set.
+   */
+  Wm3::Quaternionf CThrustManipulator::NextThrustOrientation(
+    const Unit& unit,
+    const Wm3::Vector3f& boneWorldPos,
+    const Wm3::Quaternionf& compositeOrient
+  ) const
+  {
+    Wm3::Vector3f desiredDirection = unit.UnitMotion->mForce;
 
     // The unit's yaw swings the nozzle bone through an arc; the thrust has to
     // account for where the bone is being swung to, scaled by mTurnForceMult.
@@ -200,14 +236,13 @@ namespace moho
     // before inertia scaling -- see the field's comment in CUnitMotion.h, the
     // frame it carries depends on who wrote it last.
     Wm3::Quaternionf yawRotation{};
-    (void)EulerRollToQuat(&kWorldUp, &yawRotation, unit->UnitMotion->mTorque.y);
+    (void)EulerRollToQuat(&kWorldUp, &yawRotation, unit.UnitMotion->mTorque.y);
 
-    const VTransform& unitTransform = unit->GetTransform();
-    const VTransform boneWorldTransform = unit->GetBoneWorldTransform(mThrustBoneIndex);
+    const VTransform& unitTransform = unit.GetTransform();
     Wm3::Vector3f boneOffset{
-      boneWorldTransform.pos_.x - unitTransform.pos_.x,
-      boneWorldTransform.pos_.y - unitTransform.pos_.y,
-      boneWorldTransform.pos_.z - unitTransform.pos_.z,
+      boneWorldPos.x - unitTransform.pos_.x,
+      boneWorldPos.y - unitTransform.pos_.y,
+      boneWorldPos.z - unitTransform.pos_.z,
     };
 
     Wm3::Vector3f swungOffset{};
@@ -217,9 +252,8 @@ namespace moho
     desiredDirection.z += (swungOffset.z - boneOffset.z) * mTurnForceMult;
 
     // Into bone-local space, where the caps are expressed.
-    const VTransform& compositeTransform = watchedBone->GetCompositeTransform();
     Wm3::Vector3f localDesired{};
-    const Wm3::Quaternionf inverseComposite = ConjugateQuat(compositeTransform.orient_);
+    const Wm3::Quaternionf inverseComposite = ConjugateQuat(compositeOrient);
     (void)MultQuadVec(&localDesired, &desiredDirection, &inverseComposite);
 
     // Deliberately not `std::clamp`: the binary raises to `mCapMin` and then
@@ -247,10 +281,42 @@ namespace moho
     // clamp snaps to the goal rather than freezing at `mOrientation`.
     bool noStep = false;
     (void)BlendOrientationDeltaByMaxAngle(targetOrientation, mOrientation, mTurnSpeed, &noStep, &blendedOrientation);
+    return blendedOrientation;
+  }
 
-    watchedBone->Rotate(blendedOrientation);
-    mOrientation = blendedOrientation;
-    return true;
+  /**
+   * Engine addition (sim_PoseSteadySkip), not in the binary. Without a live unit (0x0064A829), the watched bone or
+   * the unit's motion the update returns before any write. Otherwise it turns the watched bone by the orientation it
+   * stores (0x0064AAF9..): only the update, the constructor and the loader write that orientation, so a steady step
+   * turns the bone as the last update did. The turn reads the unit's motion (force, yaw torque) and transform as they
+   * are now, and two values from the pose (the thrust bone's world position, the watched bone's composite
+   * orientation); when the actor's step is otherwise steady, the bones reach this manipulator as they did in its
+   * last update, so those are the values that update read. Steady when the turn from them gives the stored
+   * orientation, bit for bit. A thrust bone other than the watched one (a corrupt save) is `kPoseWriteUnknown`.
+   */
+  std::uint8_t CThrustManipulator::EvaluatePoseStep(
+    bool& outSteady
+  ) const
+  {
+    outSteady = false;
+    const Unit* const unit = mUnit.GetObjectPtr();
+    if (
+      unit == nullptr || unit->IsDead() || unit->UnitMotion == nullptr ||
+      ResolveWatchedThrustBone(const_cast<CThrustManipulator*>(this)) == nullptr
+    ) {
+      outSteady = true;
+      return kPoseWriteNone;
+    }
+    if (mWatchBones.begin()->mBoneIndex != mThrustBoneIndex) {
+      return kPoseWriteUnknown;
+    }
+#if SCFA_ARCH_64BIT
+    if (mSteadyValid) {
+      const Wm3::Quaternionf blended = NextThrustOrientation(*unit, mSteadyBoneWorldPos, mSteadyCompositeOrient);
+      outSteady = std::memcmp(&blended, &mOrientation, sizeof(Wm3::Quaternionf)) == 0;
+    }
+#endif
+    return kPoseWriteTurn;
   }
 
   /**
@@ -390,7 +456,10 @@ namespace moho
     // 0x0064ACCF are twenty bytes apart with only MSVC8's own null test
     // between them, so unlike `CStorageManipulator` there is no argument
     // evaluation to sequence in the gap.
-    CThrustManipulator* const manipulator = new CThrustManipulator(label, unit, boneIndex);
+    CThrustManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+      const SUnitPartScope partScope(unit);
+      return new CThrustManipulator(label, unit, boneIndex);
+    }();
     manipulator->mLuaObj.PushStack(state);
     return 1;
   }
@@ -500,7 +569,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CThrustManipulatorTypeInfo) == 0x64, "CThrustManipulatorTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CThrustManipulatorTypeInfo) == 0x64, "CThrustManipulatorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x0064A1D0 (FUN_0064A1D0, ctor lane)

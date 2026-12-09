@@ -1,37 +1,37 @@
 # libdatachannel 0.24.6 (MPL-2.0) with what WebRTC data channels need (issue
 # #238): usrsctp (BSD-3-Clause) for SCTP, Mbed TLS 3.6.7 (Apache-2.0) for
-# DTLS, plog (MIT, headers only) for its log, and faf_juice (libjuice 1.7.4,
+# DTLS, plog (MIT, headers only) for its log, and scfa_juice (libjuice 1.7.4,
 # the tag libdatachannel 0.24.6 pins) for ICE. Source archives and required
-# patches are pinned in cmake/FafDependencies.cmake; their own CMakeLists.txt files are
+# patches are pinned in cmake/ScfaDependencies.cmake; their own CMakeLists.txt files are
 # not used, so their options are the definitions below.
 #
 #   RTC_ENABLE_MEDIA=0       no media tracks, RTP or SRTP (libsrtp not needed)
 #   RTC_ENABLE_WEBSOCKET=0   no WebSocket client or server
 #   USE_MBEDTLS=1            DTLS and certificates through Mbed TLS, with
-#                            MBEDTLS_SSL_DTLS_SRTP (cmake/deps/mbedtls/faf_mbedtls_config.h)
+#                            MBEDTLS_SSL_DTLS_SRTP (cmake/deps/mbedtls/scfa_mbedtls_config.h)
 #   usrsctp                  without INET / INET6: libdatachannel feeds it
 #                            through AF_CONN, as its CMakeLists.txt sets
 #                            sctp_inet / sctp_inet6 OFF
 
-set(_dc "${FAF_DEPENDENCIES_DIR}/libdatachannel")
-set(_sctp "${FAF_DEPENDENCIES_DIR}/usrsctp/usrsctplib")
-set(_mbed "${FAF_DEPENDENCIES_DIR}/mbedtls")
-set(_plog "${FAF_DEPENDENCIES_DIR}/plog")
+set(_dc "${SCFA_DEPENDENCIES_DIR}/libdatachannel")
+set(_sctp "${SCFA_DEPENDENCIES_DIR}/usrsctp/usrsctplib")
+set(_mbed "${SCFA_DEPENDENCIES_DIR}/mbedtls")
+set(_plog "${SCFA_DEPENDENCIES_DIR}/plog")
 foreach(_probe "${_dc}/src/peerconnection.cpp" "${_sctp}/user_socket.c" "${_mbed}/library/ssl_tls.c"
                "${_plog}/include/plog/Log.h")
   if(NOT EXISTS "${_probe}")
-    message(FATAL_ERROR "${_probe} not found (cmake -P cmake/FafDependencies.cmake)")
+    message(FATAL_ERROR "${_probe} not found (cmake -P cmake/ScfaDependencies.cmake)")
   endif()
 endforeach()
 
 # --- Mbed TLS ----------------------------------------------------------------
-# Its own build file (cmake/deps/mbedtls), as faf_online links it too.
-if(NOT TARGET faf_mbedtls)
+# Its own build file (cmake/deps/mbedtls), as scfa_online links it too.
+if(NOT TARGET scfa_mbedtls)
   add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../mbedtls" "${CMAKE_BINARY_DIR}/deps/mbedtls")
 endif()
 
 # --- usrsctp -----------------------------------------------------------------
-add_library(faf_usrsctp STATIC
+add_library(scfa_usrsctp STATIC
   "${_sctp}/netinet/sctp_asconf.c" "${_sctp}/netinet/sctp_auth.c" "${_sctp}/netinet/sctp_bsd_addr.c"
   "${_sctp}/netinet/sctp_callout.c" "${_sctp}/netinet/sctp_cc_functions.c" "${_sctp}/netinet/sctp_crc32.c"
   "${_sctp}/netinet/sctp_indata.c" "${_sctp}/netinet/sctp_input.c" "${_sctp}/netinet/sctp_output.c"
@@ -40,10 +40,10 @@ add_library(faf_usrsctp STATIC
   "${_sctp}/netinet/sctp_userspace.c" "${_sctp}/netinet/sctp_usrreq.c" "${_sctp}/netinet/sctputil.c"
   "${_sctp}/netinet6/sctp6_usrreq.c" "${_sctp}/user_environment.c" "${_sctp}/user_mbuf.c"
   "${_sctp}/user_recv_thread.c" "${_sctp}/user_socket.c")
-target_include_directories(faf_usrsctp PUBLIC "${_sctp}")
-target_compile_definitions(faf_usrsctp PRIVATE __Userspace__ SCTP_SIMPLE_ALLOCATOR SCTP_PROCESS_LEVEL_LOCKS)
-target_compile_definitions(faf_usrsctp PUBLIC "SCTP_STDINT_INCLUDE=<stdint.h>")
-set_target_properties(faf_usrsctp PROPERTIES C_STANDARD 99 FOLDER "dependencies")
+target_include_directories(scfa_usrsctp PUBLIC "${_sctp}")
+target_compile_definitions(scfa_usrsctp PRIVATE __Userspace__ SCTP_SIMPLE_ALLOCATOR SCTP_PROCESS_LEVEL_LOCKS)
+target_compile_definitions(scfa_usrsctp PUBLIC "SCTP_STDINT_INCLUDE=<stdint.h>")
+set_target_properties(scfa_usrsctp PROPERTIES C_STANDARD 99 FOLDER "dependencies")
 
 # --- libdatachannel ----------------------------------------------------------
 set(_dc_sources
@@ -61,34 +61,34 @@ set(_dc_sources
   impl/verifiedtlstransport.cpp impl/websocket.cpp impl/websocketserver.cpp impl/wstransport.cpp
   impl/wshandshake.cpp)
 list(TRANSFORM _dc_sources PREPEND "${_dc}/src/")
-add_library(faf_datachannel STATIC ${_dc_sources})
-target_include_directories(faf_datachannel PUBLIC "${_dc}/include")
-target_include_directories(faf_datachannel PRIVATE "${_dc}/include/rtc" "${_dc}/src" "${_plog}/include")
-target_compile_definitions(faf_datachannel PUBLIC RTC_STATIC RTC_ENABLE_MEDIA=0 RTC_ENABLE_WEBSOCKET=0)
-target_compile_definitions(faf_datachannel PRIVATE RTC_EXPORTS USE_MBEDTLS=1 USE_GNUTLS=0 USE_NICE=0
+add_library(scfa_datachannel STATIC ${_dc_sources})
+target_include_directories(scfa_datachannel PUBLIC "${_dc}/include")
+target_include_directories(scfa_datachannel PRIVATE "${_dc}/include/rtc" "${_dc}/src" "${_plog}/include")
+target_compile_definitions(scfa_datachannel PUBLIC RTC_STATIC RTC_ENABLE_MEDIA=0 RTC_ENABLE_WEBSOCKET=0)
+target_compile_definitions(scfa_datachannel PRIVATE RTC_EXPORTS USE_MBEDTLS=1 USE_GNUTLS=0 USE_NICE=0
   RTC_SYSTEM_SRTP=0)
-set_target_properties(faf_datachannel PROPERTIES CXX_STANDARD 17 FOLDER "dependencies")
-target_link_libraries(faf_datachannel PRIVATE faf_usrsctp faf_mbedtls faf_juice)
+set_target_properties(scfa_datachannel PROPERTIES CXX_STANDARD 17 FOLDER "dependencies")
+target_link_libraries(scfa_datachannel PRIVATE scfa_usrsctp scfa_mbedtls scfa_juice)
 
-if(FAFRE_PLATFORM_POSIX)
-  foreach(_t faf_usrsctp faf_datachannel)
+if(SCFA_PLATFORM_POSIX)
+  foreach(_t scfa_usrsctp scfa_datachannel)
     target_compile_options(${_t} PRIVATE -w)
   endforeach()
   find_package(Threads REQUIRED)
-  target_link_libraries(faf_usrsctp PUBLIC Threads::Threads)
-  target_link_libraries(faf_datachannel PUBLIC Threads::Threads)
+  target_link_libraries(scfa_usrsctp PUBLIC Threads::Threads)
+  target_link_libraries(scfa_datachannel PUBLIC Threads::Threads)
 else()
-  foreach(_t faf_usrsctp faf_datachannel)
+  foreach(_t scfa_usrsctp scfa_datachannel)
     target_compile_definitions(${_t} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
     target_compile_options(${_t} PRIVATE /W0)
   endforeach()
   # libdatachannel throws; the root CMakeLists.txt leaves exceptions to each target.
-  target_compile_options(faf_datachannel PRIVATE /EHsc)
-  target_link_libraries(faf_usrsctp PUBLIC ws2_32 iphlpapi)
-  target_link_libraries(faf_datachannel PUBLIC ws2_32)
+  target_compile_options(scfa_datachannel PRIVATE /EHsc)
+  target_link_libraries(scfa_usrsctp PUBLIC ws2_32 iphlpapi)
+  target_link_libraries(scfa_datachannel PUBLIC ws2_32)
 endif()
-# Built only for what links them (faf_netlink since #239, faf_datachannel_test).
-foreach(_t faf_mbedtls faf_usrsctp faf_datachannel)
-  target_link_libraries(${_t} PRIVATE faf_codegen)
+# Built only for what links them (scfa_netlink since #239, scfa_datachannel_test).
+foreach(_t scfa_mbedtls scfa_usrsctp scfa_datachannel)
+  target_link_libraries(${_t} PRIVATE scfa_codegen)
   set_target_properties(${_t} PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endforeach()

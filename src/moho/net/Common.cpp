@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "Common.h"
+#include "platform/EnvNames.h"
 
 #include <utility>
 #include <algorithm>
@@ -12,7 +15,7 @@
 #include <vector>
 
 #include "CHostManager.h"
-#include "CGpgNetInterface.h"
+#include "LauncherLink.h"
 #include "CNetNullConnector.h"
 #include "CNetTCPConnector.h"
 #include "CNetUDPConnector.h"
@@ -1123,7 +1126,7 @@ ENetProtocolType moho::NET_ProtocolFromString(
 std::uint32_t moho::NET_TestLocalAddress()
 {
   static const std::uint32_t address = [] {
-    const char* const text = std::getenv("FAF_NET_LOCAL_ADDRESS");
+    const char* const text = std::getenv(SCFA_ENV("NET_LOCAL_ADDRESS"));
     if (text == nullptr || *text == 0) {
       return std::uint32_t{0};
     }
@@ -1133,7 +1136,7 @@ std::uint32_t moho::NET_TestLocalAddress()
     for (int part = 0; part < 4; ++part) {
       if (part > 0) {
         if (at == end || *at != '.') {
-          gpg::Warnf("FAF_NET_LOCAL_ADDRESS isn't an IPv4 address: %s", text);
+          gpg::Warnf("SCFA_NET_LOCAL_ADDRESS isn't an IPv4 address: %s", text);
           return std::uint32_t{0};
         }
         ++at;
@@ -1141,17 +1144,17 @@ std::uint32_t moho::NET_TestLocalAddress()
       unsigned octet = 0;
       const auto read = std::from_chars(at, end, octet);
       if (read.ec != std::errc{} || octet > 255u) {
-        gpg::Warnf("FAF_NET_LOCAL_ADDRESS isn't an IPv4 address: %s", text);
+        gpg::Warnf("SCFA_NET_LOCAL_ADDRESS isn't an IPv4 address: %s", text);
         return std::uint32_t{0};
       }
       value = (value << 8u) | octet;
       at = read.ptr;
     }
     if (at != end) {
-      gpg::Warnf("FAF_NET_LOCAL_ADDRESS isn't an IPv4 address: %s", text);
+      gpg::Warnf("SCFA_NET_LOCAL_ADDRESS isn't an IPv4 address: %s", text);
       return std::uint32_t{0};
     }
-    gpg::Logf("NET: lobby and discovery sockets on %s (FAF_NET_LOCAL_ADDRESS, a test hook)", text);
+    gpg::Logf("NET: lobby and discovery sockets on %s (SCFA_NET_LOCAL_ADDRESS, a test hook)", text);
     return static_cast<std::uint32_t>(htonl(value));
   }();
   return address;

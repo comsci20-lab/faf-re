@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +13,7 @@
 // table as `LuaObject::ToByteStream` encodes it, which the client's `DoBeat` decodes as it does a
 // lockstep packet's, and the player's print lines.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   inline constexpr std::uint32_t kMaxLuaSyncBytes = 1u << 24;
   inline constexpr std::uint32_t kMaxLuaSyncLines = 4096;
@@ -23,4 +25,4 @@ namespace faf::remote::wire
   /** False, with the reader failed, past the limits above or on a short stream. */
   [[nodiscard]] bool
   DecodeLuaSyncLane(BitReader& reader, std::vector<std::uint8_t>& table, std::vector<std::string>& prints);
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

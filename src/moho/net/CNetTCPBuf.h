@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -169,5 +171,5 @@ namespace moho
     [[maybe_unused]] std::uint8_t mPad0x25{0};                    // +0x25
     char mBuffer[kBufferSize]{};                                  // +0x26
   };
-  FAF_LAYOUT_ASSERT(sizeof(CNetTCPBuf) == 0x1028, "CNetTCPBuf size must be 0x1028");
+  SCFA_LAYOUT_ASSERT(sizeof(CNetTCPBuf) == 0x1028, "CNetTCPBuf size must be 0x1028");
 } // namespace moho

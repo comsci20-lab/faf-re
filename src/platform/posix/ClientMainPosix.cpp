@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issues #255, #256): the Linux client's entry point, in WinMain's place
 // (moho/app/WinMain.cpp, Windows only). It keeps what WinMain does around the game itself: the
 // main thread's name, the crash diagnostics and the report of an engine Die(), the application

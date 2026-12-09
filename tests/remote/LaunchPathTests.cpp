@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Plan WP12.2 (the FAF client's launch path): a game a launcher started with /gpgnet joins a game server from one
-// connection string, given as GPGNet's `JoinServer address token uid` or as /connectserver /servertoken /serveruid.
-// Both are checked by MakeServerConnectRequest; a game on a game server ignores the launcher's peer lobby and link
-// commands (IsPeerLinkCommand); a server-mode build says so in its peer announcement (EPeerFeature::ServerSession).
+// connection string, given as launcher link's `JoinServer address token uid` or as /connectserver /servertoken
+// /serveruid. Both are checked by MakeServerConnectRequest; a game on a game server ignores the launcher's peer lobby
+// and link commands (IsPeerLinkCommand); a server-mode build says so in its peer announcement
+// (EPeerFeature::ServerSession).
 
 #include <algorithm>
 #include <chrono>
@@ -19,9 +22,9 @@
 
 namespace
 {
-  using faf::remote::IsPeerLinkCommand;
-  using faf::remote::MakeServerConnectRequest;
-  using faf::remote::SServerConnectRequest;
+  using scfa::remote::IsPeerLinkCommand;
+  using scfa::remote::MakeServerConnectRequest;
+  using scfa::remote::SServerConnectRequest;
 
   TEST(
     LaunchPath,
@@ -32,7 +35,7 @@ namespace
     const auto made = MakeServerConnectRequest("203.0.113.7:27050", "token-of-seat-one", 1001, request);
     ASSERT_TRUE(made) << made.error();
     EXPECT_EQ(request.endpoint, "203.0.113.7:27050");
-    EXPECT_EQ(request.address, faf::remote::net::MapIpv4((203u << 24) | (0u << 16) | (113u << 8) | 7u));
+    EXPECT_EQ(request.address, scfa::remote::net::MapIpv4((203u << 24) | (0u << 16) | (113u << 8) | 7u));
     EXPECT_EQ(request.port, 27050);
     EXPECT_EQ(request.token, "token-of-seat-one");
     EXPECT_EQ(request.uid, 1001);
@@ -48,7 +51,7 @@ namespace
     const auto made = MakeServerConnectRequest("[2001:db8::7]:27050", "token-of-seat-one", 1001, request);
     ASSERT_TRUE(made) << made.error();
     EXPECT_EQ(request.endpoint, "[2001:db8::7]:27050");
-    EXPECT_EQ(faf::remote::net::AddressText(request.address), "2001:db8::7");
+    EXPECT_EQ(scfa::remote::net::AddressText(request.address), "2001:db8::7");
     EXPECT_EQ(request.port, 27050);
     SServerConnectRequest refused;
     EXPECT_FALSE(MakeServerConnectRequest("2001:db8::7:27050", "token", 1001, refused))
@@ -66,7 +69,7 @@ namespace
       const auto made = MakeServerConnectRequest(endpoint, "token-of-seat-one", 1001, request);
       ASSERT_TRUE(made) << endpoint << ": " << made.error();
       EXPECT_EQ(request.endpoint, endpoint);
-      EXPECT_EQ(request.address, faf::remote::net::IpAddress{}) << "nothing looked up yet";
+      EXPECT_EQ(request.address, scfa::remote::net::IpAddress{}) << "nothing looked up yet";
       EXPECT_EQ(request.port, std::string(endpoint).ends_with(":1") ? 1 : 27050);
     }
   }
@@ -81,32 +84,32 @@ namespace
     SServerConnectRequest request;
     ASSERT_TRUE(MakeServerConnectRequest("no-such-host.invalid:27050", "token-of-seat-one", 1001, request));
     std::string error;
-    ASSERT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
+    ASSERT_TRUE(scfa::remote::BeginServerSession(request, error)) << error;
     std::string again;
-    EXPECT_FALSE(faf::remote::BeginServerSession(request, again)) << "one start at a time";
+    EXPECT_FALSE(scfa::remote::BeginServerSession(request, again)) << "one start at a time";
 
     const auto start = std::chrono::steady_clock::now();
     double longestPollMs = 0.0;
-    auto result = faf::remote::EServerSessionStart::NotRequested;
-    while (result == faf::remote::EServerSessionStart::NotRequested &&
+    auto result = scfa::remote::EServerSessionStart::NotRequested;
+    while (result == scfa::remote::EServerSessionStart::NotRequested &&
            std::chrono::steady_clock::now() - start < std::chrono::seconds(20)) {
       const auto before = std::chrono::steady_clock::now();
-      result = faf::remote::PollServerSession(nullptr, error);
+      result = scfa::remote::PollServerSession(nullptr, error);
       longestPollMs = std::max(
         longestPollMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count()
       );
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    EXPECT_EQ(result, faf::remote::EServerSessionStart::Failed);
+    EXPECT_EQ(result, scfa::remote::EServerSessionStart::Failed);
     EXPECT_NE(error.find("Can't find the game server no-such-host.invalid:27050"), std::string::npos) << error;
     EXPECT_LT(longestPollMs, 50.0) << "a poll waited on the lookup";
-    EXPECT_FALSE(faf::remote::ServerSessionStarted());
+    EXPECT_FALSE(scfa::remote::ServerSessionStarted());
 
     // Given up while looking up: the next start may begin at once.
-    ASSERT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
-    faf::remote::EndServerSession(0);
-    EXPECT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
-    faf::remote::EndServerSession(0);
+    ASSERT_TRUE(scfa::remote::BeginServerSession(request, error)) << error;
+    scfa::remote::EndServerSession(0);
+    EXPECT_TRUE(scfa::remote::BeginServerSession(request, error)) << error;
+    scfa::remote::EndServerSession(0);
   }
 
   // The server's GameInfo says whether the game has fog of war (the client's beats carry it into ren_FogOfWar); a
@@ -117,24 +120,24 @@ namespace
   )
   {
     std::vector<std::uint8_t> message(1u + 4u * 4u + 1u, 0u);
-    message[0] = static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::GameInfo);
+    message[0] = static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::GameInfo);
     message.back() = 0u; // a game set to FogOfWar "none"
-    faf::remote::client::SServerGameInfo info;
-    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, info));
+    scfa::remote::client::SServerGameInfo info;
+    ASSERT_TRUE(scfa::remote::client::ReadGameInfo(message, info));
     EXPECT_FALSE(info.fogOfWar);
     message.back() = 1u;
-    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, info));
+    ASSERT_TRUE(scfa::remote::client::ReadGameInfo(message, info));
     EXPECT_TRUE(info.fogOfWar);
 
     message.pop_back(); // an older server
-    faf::remote::client::SServerGameInfo older;
+    scfa::remote::client::SServerGameInfo older;
     older.fogOfWar = false;
-    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, older));
+    ASSERT_TRUE(scfa::remote::client::ReadGameInfo(message, older));
     EXPECT_TRUE(older.fogOfWar);
 
     message.push_back(0u);
     message.push_back(0u); // too long
-    EXPECT_FALSE(faf::remote::client::ReadGameInfo(message, info));
+    EXPECT_FALSE(scfa::remote::client::ReadGameInfo(message, info));
   }
 
   TEST(
@@ -241,7 +244,7 @@ namespace
   {
     // Bits travel as positions and never change (docs/PEER_FEATURES.md).
     EXPECT_EQ(moho::PeerFeatureBit(moho::EPeerFeature::ServerSession), std::uint64_t{1} << 5);
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(moho::EPeerFeature::ServerSession), 0u);
 #else
     EXPECT_EQ(moho::PeerBuildMask() & moho::PeerFeatureBit(moho::EPeerFeature::ServerSession), 0u);

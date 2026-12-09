@@ -3,7 +3,7 @@ description: >
   2p-main-x86-vs-x64 with prebuilt bases, so both simulations carry a running
   economy and structures from the first beat and the per-beat checksums have
   real state to compare, not two idle commanders. The x64 client runs on
-  the debug CRT heap with guard-band checks (FAF_SYSHEAP=3).
+  the debug CRT heap with guard-band checks (SCFA_SYSHEAP=3).
 timeout: 12m
 
 mode: direct

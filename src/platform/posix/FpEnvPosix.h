@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "../PlatformDefines.h"
@@ -5,13 +7,13 @@
 // Engine addition (dedicated-server plan WPL.9): the POSIX threads' floating-point
 // environment, pinned to the Windows x64 build's (platform/posix/FpEnvPosix.cpp).
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 
 #include <cstdint>
 
 namespace platform::posix
 {
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
   /// The Windows x64 threads' x87 control word (WPL.8): 53-bit precision, round to nearest,
   /// exceptions masked.
   inline constexpr std::uint16_t kSimX87ControlWord = 0x027F;

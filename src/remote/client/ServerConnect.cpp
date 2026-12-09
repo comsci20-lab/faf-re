@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/ServerConnect.h"
+#include "platform/EnvNames.h"
 
 #include <algorithm>
 #include <array>
@@ -11,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -21,6 +25,7 @@
 #include "moho/app/WinApp.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/Common.h"
+#include "moho/net/NetConVars.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -30,7 +35,7 @@
 #include "remote/net/GameLinks.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/Handshake.h"
-#include "remote/net/LobbySignals.h"
+#include "remote/net/RoomSignals.h"
 #include "remote/net/UdpSocket.h"
 
 namespace gpg
@@ -38,7 +43,7 @@ namespace gpg
   void Logf(const char* fmt, ...);
 } // namespace gpg
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -163,7 +168,7 @@ namespace faf::remote
     const std::string_view command
   )
   {
-    // The shipped engine's lobby and link commands (CGpgNetInterface::PullTask), the ICE adapter's and the native
+    // The shipped engine's lobby and link commands (CLauncherLink::PullTask), the ICE adapter's and the native
     // links' (moho/net/NetlinkPeers.cpp, netlink/EngineLinks.h).
     constexpr std::array<std::string_view, 9> kCommands{
       "CreateLobby",
@@ -190,9 +195,9 @@ namespace faf::remote
     }
 
     /**
-     * The client's channel to the server as the lobby uses it: lobby frames in arrival order (`CLobbyInbox`: a server
-     * signal holds back the frames after it), the rest kept for the game's session. Its methods take one lock: the
-     * stall cover (`CoverStall`) moves the link from its own thread while the game's thread is busy.
+     * The client's channel to the server as the lobby uses it: lobby frames in arrival order (`CMatchLobbyInbox`: a
+     * server signal holds back the frames after it), the rest kept for the game's session. Its methods take one lock:
+     * the stall cover (`CoverStall`) moves the link from its own thread while the game's thread is busy.
      */
     class CLinkRelayChannel final : public IRelayChannel
     {
@@ -248,7 +253,7 @@ namespace faf::remote
       }
 
       [[nodiscard]] bool TakeSignal(
-        net::SLobbySignal& signal
+        net::SRoomSignal& signal
       )
       {
         const std::scoped_lock lock(mLock);
@@ -287,6 +292,13 @@ namespace faf::remote
         (void)mLink.SendReliable(message.data(), message.size());
       }
 
+      /** Issue #190: how long nothing has come from the server, keepalives included. */
+      [[nodiscard]] std::uint64_t QuietUs() const
+      {
+        const std::scoped_lock lock(mLock);
+        return mLink.SinceLastReceivedUs(NowUs());
+      }
+
       /** The link moves (keepalives, acknowledgements); what arrives waits in order for its taker. */
       void KeepAlive()
       {
@@ -314,8 +326,56 @@ namespace faf::remote
           mStallSaid = true;
           gpg::Logf("Server session: the game's thread is busy; the link to the server is kept up meanwhile.");
         }
-        mLink.Pump(now);
+        if (!mLinkThread) { // with its own thread the link moves already, and stops on its own after the cover
+          mLink.Pump(now);
+        }
         TakeArrived();
+        NoteReconnects(now);
+      }
+
+      /** Issue #529: the link reads and acknowledges on its own thread; the game's thread only takes what came. */
+      void StartLinkThread()
+      {
+        const std::scoped_lock lock(mLock);
+        mLinkThread = true;
+        mLink.StartPumpThread([] {
+          return NowUs();
+        }, kStallCoverUs);
+      }
+
+      [[nodiscard]] std::uint32_t Reconnects() const
+      {
+        const std::scoped_lock lock(mLock);
+        return mLink.Reconnects();
+      }
+
+      [[nodiscard]] std::optional<SServerLinkView> LinkView() const
+      {
+        const std::scoped_lock lock(mLock);
+        const std::optional<net::ChannelStats> stats = mLink.LiveChannelStats();
+        if (!stats || mLink.State() != net::CClientLink::EState::Connected) {
+          return std::nullopt;
+        }
+        SServerLinkView view;
+        view.rttMs = static_cast<double>(stats->rttSmoothedUs) / 1000.0;
+        view.rttMinMs = static_cast<double>(stats->rttMinUs) / 1000.0;
+        view.lossPercent = stats->lossRecent * 100.0;
+        view.reconnects = mLink.Reconnects();
+        view.queueing = mQueueing;
+        view.queueMs = view.rttMs > view.rttMinMs ? view.rttMs - view.rttMinMs : 0.0;
+        return view;
+      }
+
+      [[nodiscard]] std::uint64_t ReliableSends() const
+      {
+        const std::scoped_lock lock(mLock);
+        return mLink.ReliableSends();
+      }
+
+      [[nodiscard]] std::uint64_t ReliableSendsAtLoss() const
+      {
+        const std::scoped_lock lock(mLock);
+        return mLink.ReliableSendsAtLoss();
       }
 
       static constexpr int kStallCheckMs = 100;
@@ -332,6 +392,77 @@ namespace faf::remote
         mStallSaid = false;
         mLink.Pump(now);
         TakeArrived();
+        NoteReconnects(now);
+        NoteQueueing(now);
+      }
+
+      // Issue #529: once a second, whether the round trip stays well over its lowest: a queue on the way (a busy home
+      // line fills the router's buffer; in the lab another device's download made the server player's orders take
+      // 689 ms instead of 208 ms with a router that has smart queue management). Said in the log and the panel.
+      void NoteQueueing(
+        const std::uint64_t now
+      )
+      {
+        if (now < mNextQueueCheckUs) {
+          return;
+        }
+        mNextQueueCheckUs = now + 1'000'000u;
+        const std::optional<net::ChannelStats> stats = mLink.LiveChannelStats();
+        if (!stats || stats->rttMinUs == 0u || stats->rttSmoothedUs <= stats->rttMinUs) {
+          mQueueSeconds = 0;
+          return;
+        }
+        const std::uint64_t queueUs = stats->rttSmoothedUs - stats->rttMinUs;
+        const bool over = mQueueing ? queueUs >= kQueueOffUs : queueUs >= kQueueOnUs;
+        mQueueSeconds = over == mQueueing ? 0 : mQueueSeconds + 1;
+        if (mQueueSeconds < kQueueSeconds) {
+          return;
+        }
+        mQueueing = !mQueueing;
+        mQueueSeconds = 0;
+        gpg::Logf(
+          mQueueing
+            ? "Server session: the round trip stays %.0f ms over its lowest (%.0f ms): a queue on the line, "
+              "most often another download or upload filling the home router's buffer"
+            : "Server session: the queue on the line is gone (the round trip is %.0f ms over its lowest, %.0f ms)",
+          static_cast<double>(queueUs) / 1000.0,
+          static_cast<double>(stats->rttMinUs) / 1000.0
+        );
+      }
+
+      // Issue #529: the log says when the link connects again on its own, why, and when it's back or lost for good.
+      void NoteReconnects(
+        const std::uint64_t now
+      )
+      {
+        const net::CClientLink::EState state = mLink.State();
+        if (mLink.Reconnects() != mReconnectsSaid) {
+          mReconnectsSaid = mLink.Reconnects();
+          if (!mReconnecting) {
+            mReconnecting = true;
+            mReconnectFromUs = now;
+          }
+          gpg::Logf(
+            "Server session: %s; connecting again (try %u, up to %d s)",
+            mLink.LastReconnectForAddress() ? "the server answers but the link stays silent: this end's address changed"
+                                            : "the link to the server is lost",
+            static_cast<unsigned>(mReconnectsSaid),
+            static_cast<int>(moho::net_ServerReconnect)
+          );
+        }
+        if (mReconnecting && state == net::CClientLink::EState::Connected) {
+          mReconnecting = false;
+          gpg::Logf(
+            "Server session: back with the server after %.1f s; the next view comes whole",
+            static_cast<double>(now - mReconnectFromUs) / 1e6
+          );
+        } else if (mReconnecting && state != net::CClientLink::EState::Connecting) {
+          mReconnecting = false;
+          gpg::Logf(
+            "Server session: couldn't connect again in %.1f s; the link is lost",
+            static_cast<double>(now - mReconnectFromUs) / 1e6
+          );
+        }
       }
 
       void TakeArrived()
@@ -339,6 +470,11 @@ namespace faf::remote
         while (mLink.TakeReliable(mMessage)) {
           if (!mMessage.empty() && mMessage[0] == static_cast<std::uint8_t>(net::ESeatMessage::Lobby)) {
             mInbox.Push(std::move(mMessage));
+          } else if (!mMessage.empty() && mMessage[0] == static_cast<std::uint8_t>(net::ESeatMessage::Closing)) {
+            // Issue #538: the server closes the game's link for good, so its going isn't a lost link to win back.
+            const std::string reason(mMessage.begin() + 1, mMessage.end());
+            gpg::Logf("Server session: the server closes the game's link: %s", reason.c_str());
+            mLink.SetReconnectWindow(0u);
           } else {
             mForGame.push_back(std::move(mMessage)); // the game's session takes these (plan WP11)
           }
@@ -350,12 +486,24 @@ namespace faf::remote
       std::uint64_t mLastPumpUs = 0; // 0: not pumped by the game's thread yet
       bool mStallSaid = false;
       net::CClientLink& mLink;
-      CLobbyInbox mInbox;
+      CMatchLobbyInbox mInbox;
       std::vector<std::uint8_t> mMessage;
       std::vector<std::int32_t> mGone;
       std::vector<std::vector<std::uint8_t>> mForGame;
       std::size_t mForGameNext = 0;
       bool mConnectorLive = false;
+      std::uint32_t mReconnectsSaid = 0;
+      // Replayed over the lab's server games, 100 / 50 ms for 5 s marked the busy line (from 15 s, 294 of 308 s) and a
+      // 3-minute RTT episode, and no other player of any condition (the next highest, `worst`, peaked at 92 ms).
+      static constexpr std::uint64_t kQueueOnUs = 100'000;
+      static constexpr std::uint64_t kQueueOffUs = 50'000;
+      static constexpr int kQueueSeconds = 5;
+      std::uint64_t mNextQueueCheckUs = 0;
+      int mQueueSeconds = 0;
+      bool mQueueing = false;
+      bool mLinkThread = false;
+      bool mReconnecting = false;
+      std::uint64_t mReconnectFromUs = 0;
     };
 
     /** One server session: the link, the channel the lobby uses over it, the thread that covers the game's stalls. */
@@ -367,9 +515,32 @@ namespace faf::remote
         const net::SEndpoint& server
       )
         : uid(uid)
-        , link(uid, token, server)
+        , link(uid, token, server, LinkChannelConfig())
         , channel(link)
-      {}
+      {
+        // Issue #529, tests only: a lossy downlink on one machine (net_DebugServerLinkLoss, 0 by default).
+        if (moho::net_DebugServerLinkLoss > 0.0f) {
+          link.SetTestLoss(moho::net_DebugServerLinkLoss / 100.0, moho::net_DebugServerLinkLossRun);
+        }
+        if (moho::net_DebugServerLinkDelayMs > 0 || moho::net_DebugServerLinkJitterMs > 0) {
+          link.SetTestDelay(
+            static_cast<std::uint64_t>(std::max(0, moho::net_DebugServerLinkDelayMs)) * 1000u,
+            static_cast<std::uint64_t>(std::max(0, moho::net_DebugServerLinkJitterMs)) * 1000u
+          );
+        }
+      }
+
+      /**
+       * The player's channel to the server: the congestion window by `net_ServerLinkCongestion`, the resend timeout
+       * restarted by progress by `net_ServerLinkTimeoutFromAck` (issue #529).
+       */
+      [[nodiscard]] static net::ChannelConfig LinkChannelConfig()
+      {
+        net::ChannelConfig config;
+        config.congestionControl = moho::net_ServerLinkCongestion != 0;
+        config.timeoutFromProgress = moho::net_ServerLinkTimeoutFromAck != 0;
+        return config;
+      }
 
       SServerSession(const SServerSession&) = delete;
       SServerSession& operator=(const SServerSession&) = delete;
@@ -444,12 +615,14 @@ namespace faf::remote
     )
     {
       sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), server);
-      // FAF_SERVER_LOCAL_ADDRESS (a test hook, unset for players): the client's socket on that one address (IPv4, or
+      // SCFA_SERVER_LOCAL_ADDRESS (a test hook, unset for players): the client's socket on that one address (IPv4, or
       // IPv6 in brackets) instead of every address, for a test machine that drops what any-address sockets send.
       net::SEndpoint local;
-      if (const char* const address = std::getenv("FAF_SERVER_LOCAL_ADDRESS"); address != nullptr && *address != 0) {
+      if (
+        const char* const address = std::getenv(SCFA_ENV("SERVER_LOCAL_ADDRESS")); address != nullptr && *address != 0
+      ) {
         if (!net::ParseEndpoint(std::string(address) + ":1", local)) { // the parser wants a port; the system picks one
-          return std::string("FAF_SERVER_LOCAL_ADDRESS isn't an address: ") + address;
+          return std::string("SCFA_SERVER_LOCAL_ADDRESS isn't an address: ") + address;
         }
         local.port = 0;
       }
@@ -477,11 +650,18 @@ namespace faf::remote
           (refusal ? " (reason " + std::to_string(static_cast<int>(*refusal)) + ")" : std::string()) + ".";
       }
       gpg::Logf("Server session: connected to %s", endpoint.c_str());
+      // Issue #529: from here on a lost link connects again on its own (the first connect has its own limit).
+      if (moho::net_ServerReconnect > 0) {
+        sSession->link.SetReconnectWindow(static_cast<std::uint64_t>(moho::net_ServerReconnect) * 1'000'000u);
+      }
+      if (moho::net_ServerLinkThread != 0) {
+        sSession->channel.StartLinkThread();
+      }
       sSession->channel.KeepAlive(); // the stall cover counts from the game thread's last pump
       sSession->StartStallCover();
 
       // The front end waits for the server's lobby signals (plan WP2.12): a task the UI side runs takes them and makes
-      // the lobby as GPGNet's commands would (moho/app/ServerLobbyUi.h); `InternalCreateLobby` takes
+      // the lobby as launcher link's commands would (moho/app/ServerRoomUi.h); `InternalCreateLobby` takes
       // `TakeServerLobbyConnector`.
       if (startLobbyUi == nullptr || !startLobbyUi()) {
         return "Unable to start the lobby.";
@@ -495,7 +675,7 @@ namespace faf::remote
     if (sSession == nullptr || !sSession->channel.TakeConnectorSlot()) {
       return nullptr;
     }
-    return new CServerRelayConnector(sSession->channel); // `CLobby` destroys it, which frees the slot
+    return new CServerRelayConnector(sSession->channel); // `CMatchLobby` destroys it, which frees the slot
   }
 
   void ReportServerContent(
@@ -558,7 +738,7 @@ namespace faf::remote
   }
 
   bool TakeServerLobbySignal(
-    net::SLobbySignal& signal
+    net::SRoomSignal& signal
   )
   {
     return sSession != nullptr && sSession->channel.TakeSignal(signal);
@@ -625,6 +805,31 @@ namespace faf::remote
     return sSession != nullptr && sSession->channel.Up();
   }
 
+  std::uint64_t ServerSessionQuietUs()
+  {
+    return sSession != nullptr ? sSession->channel.QuietUs() : 0u;
+  }
+
+  std::uint32_t ServerSessionReconnects()
+  {
+    return sSession != nullptr ? sSession->channel.Reconnects() : 0u;
+  }
+
+  std::optional<SServerLinkView> ServerSessionLinkView()
+  {
+    return sSession != nullptr ? sSession->channel.LinkView() : std::nullopt;
+  }
+
+  std::uint64_t ServerSessionReliableSends()
+  {
+    return sSession != nullptr ? sSession->channel.ReliableSends() : 0u;
+  }
+
+  std::uint64_t ServerSessionReliableSendsAtLoss()
+  {
+    return sSession != nullptr ? sSession->channel.ReliableSendsAtLoss() : 0u;
+  }
+
   EServerSessionStart StartServerSessionFromCommandLine(
     bool (*const startLobbyUi)()
   )
@@ -635,6 +840,8 @@ namespace faf::remote
     case EServerConnectArgs::Absent:
       return EServerSessionStart::NotRequested;
     case EServerConnectArgs::Invalid:
+      // Issue #536: the reason goes to the log first; the box waits for a click that an unattended run never gives.
+      gpg::Warnf("Server session: %s", error.c_str());
       moho::WIN_OkBox("Ack!", error.c_str());
       return EServerSessionStart::Failed;
     case EServerConnectArgs::Valid:
@@ -682,6 +889,8 @@ namespace faf::remote
     }
     gpg::Logf("Server session requested: %s as player %d", request.endpoint.c_str(), request.uid);
     const auto fail = [&](std::string text) {
+      // Issue #536: logged before the box, which waits for a click.
+      gpg::Warnf("Server session: %s", text.c_str());
       moho::WIN_OkBox("Ack!", text.c_str());
       error = std::move(text);
       sSession.reset();
@@ -797,4 +1006,4 @@ namespace faf::remote
     }
     return EServerSessionStart::Started;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

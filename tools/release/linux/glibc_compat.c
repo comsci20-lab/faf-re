@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 /*
  * The few glibc 2.36 and 2.38 functions Microsoft's Linux build of DXC (libdxcompiler.so, libdxil.so;
  * built on Ubuntu 24.04) calls, so the Linux download runs on glibc 2.34 (issue #394; from Julian
@@ -17,12 +19,12 @@
 #include <stdlib.h>
 #include <sys/random.h>
 
-#define FAF_COMPAT_EXPORT __attribute__((visibility("default")))
+#define SCFA_COMPAT_EXPORT __attribute__((visibility("default")))
 
 /*
  * glibc 2.38's C23 strtol family: the C11 functions, plus a "0b"/"0B" prefix for base 0 and 2.
  */
-static int faf_binary_prefix(
+static int scfa_binary_prefix(
   const char* text,
   int base
 )
@@ -39,7 +41,7 @@ static int faf_binary_prefix(
   return text[0] == '0' && (text[1] == 'b' || text[1] == 'B') && (text[2] == '0' || text[2] == '1');
 }
 
-static const char* faf_after_binary_prefix(
+static const char* scfa_after_binary_prefix(
   const char* text
 )
 {
@@ -49,44 +51,44 @@ static const char* faf_after_binary_prefix(
   return text + 2;
 }
 
-#define FAF_C23_STRTO(name, type, c11)                                                                                 \
-  FAF_COMPAT_EXPORT type name(const char* restrict text, char** restrict end, int base)                                \
+#define SCFA_C23_STRTO(name, type, c11)                                                                                \
+  SCFA_COMPAT_EXPORT type name(const char* restrict text, char** restrict end, int base)                               \
   {                                                                                                                    \
-    if (faf_binary_prefix(text, base)) {                                                                               \
+    if (scfa_binary_prefix(text, base)) {                                                                              \
       const char* p = text;                                                                                            \
       while (*p == ' ' || (*p >= '\t' && *p <= '\r')) {                                                                \
         ++p;                                                                                                           \
       }                                                                                                                \
       const int negative = *p == '-';                                                                                  \
-      type value = c11(faf_after_binary_prefix(text), end, 2);                                                         \
+      type value = c11(scfa_after_binary_prefix(text), end, 2);                                                        \
       return negative ? (type)(0 - value) : value;                                                                     \
     }                                                                                                                  \
     return c11(text, end, base);                                                                                       \
   }
 
-FAF_C23_STRTO(
+SCFA_C23_STRTO(
   __isoc23_strtol,
   long,
   strtol
 )
-FAF_C23_STRTO(
+SCFA_C23_STRTO(
   __isoc23_strtoul,
   unsigned long,
   strtoul
 )
-FAF_C23_STRTO(
+SCFA_C23_STRTO(
   __isoc23_strtoll,
   long long,
   strtoll
 )
-FAF_C23_STRTO(
+SCFA_C23_STRTO(
   __isoc23_strtoull,
   unsigned long long,
   strtoull
 )
 
 /* glibc 2.36's arc4random, on the getrandom system call (glibc 2.25). */
-static void faf_random_bytes(
+static void scfa_random_bytes(
   void* buffer,
   size_t size
 )
@@ -105,12 +107,12 @@ static void faf_random_bytes(
   }
 }
 
-FAF_COMPAT_EXPORT uint32_t arc4random(
+SCFA_COMPAT_EXPORT uint32_t arc4random(
   void
 )
 {
   uint32_t value;
-  faf_random_bytes(&value, sizeof value);
+  scfa_random_bytes(&value, sizeof value);
   return value;
 }
 
@@ -118,7 +120,7 @@ FAF_COMPAT_EXPORT uint32_t arc4random(
  * fmod@GLIBC_2.38 is glibc's fmod without the old SVID error wrapper; the remainder is the same exact
  * value. x87 FPREM computes it exactly, so this needs no libm and cannot bind back to itself.
  */
-FAF_COMPAT_EXPORT double fmod(
+SCFA_COMPAT_EXPORT double fmod(
   double x,
   double y
 )

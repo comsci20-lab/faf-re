@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <utility>
@@ -38,7 +40,7 @@ namespace moho
     /// a launcher's `JoinServer`). Also announced to a launcher that asks (`/gpgnetfeatures`).
     ServerSession = 5,
     /// Experimental flow-field pathing (`path_FlowField`): this client plays its games with it. A game is played
-    /// only by players who all announce it or all don't (CLobby checks), since it changes what the sim computes.
+    /// only by players who all announce it or all don't (CMatchLobby checks), since it changes what the sim computes.
     FlowFieldPathing = 6,
   };
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Packs the Linux download, faf-engine-<tag>-linux-x64.tar.gz, from a faf_client build made with the
+# Packs the Linux download, scfa-engine-<tag>-linux-x64.tar.gz, from a scfa_client build made with the
 # pinned toolchain (tools/linux/toolchain.sh --client, which also installs patchelf). The nightly's
 # Linux job runs it; it runs as well in tools/linux/Dockerfile's image.
 #
@@ -22,11 +22,11 @@ llvm=/usr/lib/llvm-18/bin
 
 stage="$(mktemp -d)/pkg"
 mkdir -p "$stage" "$out"
-install -m 0755 "$build/faf_client" "$stage/ForgedAlliance"
+install -m 0755 "$build/scfa_client" "$stage/ForgedAlliance"
 install -m 0755 "$root/dependencies/dxc-linux/lib/libdxcompiler.so" "$root/dependencies/dxc-linux/lib/libdxil.so" "$stage/"
-cp -r "$root/data/fafengine" "$stage/"
-install -m 0644 "$build/faf-re-lua.nx2" "$stage/"
-install -m 0755 "$here/faf-launch" "$stage/faf-launch"
+cp -r "$root/data/scfa" "$stage/"
+install -m 0644 "$build/scfa-lua.nx2" "$stage/"
+install -m 0755 "$here/scfa-launch" "$stage/scfa-launch"
 { echo "FAF engine $tag (Linux x64), built $(date +%F)"; echo; cat "$root/tools/release/INSTALL_linux-x64.txt"; } > "$stage/INSTALL.txt"
 
 # The engine itself must not need more than glibc 2.34.
@@ -62,6 +62,6 @@ done
 
 find "$stage" -type d -exec chmod 0755 {} +
 find "$stage" -type f -exec chmod 0644 {} +
-chmod 0755 "$stage/ForgedAlliance" "$stage/faf-launch" "$stage"/*.so
-tar --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/faf-engine-$tag-linux-x64.tar.gz" -C "$stage" .
-echo "package: $out/faf-engine-$tag-linux-x64.tar.gz"
+chmod 0755 "$stage/ForgedAlliance" "$stage/scfa-launch" "$stage"/*.so
+tar --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/scfa-engine-$tag-linux-x64.tar.gz" -C "$stage" .
+echo "package: $out/scfa-engine-$tag-linux-x64.tar.gz"

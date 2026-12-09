@@ -1,7 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, dedicated server (plan WPR.45): the nftables ruleset the server writes for its port.
 //
-// Build: cmake --build --preset linux-clang-x64-release-plain --target faf_server_tests
-// Run:   build/linux-clang-x64-release-plain/faf_server_tests   (exit code = failures)
+// Build: cmake --build --preset linux-clang-x64-release-plain --target scfa_server_tests
+// Run:   build/linux-clang-x64-release-plain/scfa_server_tests   (exit code = failures)
 
 #include <string>
 
@@ -11,8 +13,8 @@
 
 namespace
 {
-  using faf::server::MakeNftablesRuleset;
-  using faf::server::SNftablesConfig;
+  using scfa::server::MakeNftablesRuleset;
+  using scfa::server::SNftablesConfig;
 
   [[nodiscard]] bool Has(
     const std::string& text,
@@ -22,15 +24,15 @@ namespace
     return text.contains(part);
   }
 
-  using faf::remote::net::IpAddress;
-  using faf::remote::net::MapIpv4;
+  using scfa::remote::net::IpAddress;
+  using scfa::remote::net::MapIpv4;
 
   [[nodiscard]] IpAddress Ip(
     const char* const text
   )
   {
     IpAddress address{};
-    EXPECT_TRUE(faf::remote::net::ParseAddress(text, address)) << text;
+    EXPECT_TRUE(scfa::remote::net::ParseAddress(text, address)) << text;
     return address;
   }
 
@@ -39,9 +41,9 @@ namespace
     ElementText
   )
   {
-    EXPECT_EQ(faf::server::NftablesElementText(MapIpv4(0xC000024Du)), "192.0.2.77");
-    EXPECT_EQ(faf::server::NftablesElementText(MapIpv4(0xC6336401u)), "198.51.100.1");
-    EXPECT_EQ(faf::server::NftablesElementText(Ip("2001:db8:aa:bb:1:2:3:4")), "2001:db8:aa:bb::/64");
+    EXPECT_EQ(scfa::server::NftablesElementText(MapIpv4(0xC000024Du)), "192.0.2.77");
+    EXPECT_EQ(scfa::server::NftablesElementText(MapIpv4(0xC6336401u)), "198.51.100.1");
+    EXPECT_EQ(scfa::server::NftablesElementText(Ip("2001:db8:aa:bb:1:2:3:4")), "2001:db8:aa:bb::/64");
   }
 
   // Issue #160: IPv6 addresses go into their own set by /64; one /64 is one element.
@@ -60,7 +62,7 @@ namespace
     EXPECT_TRUE(Has(rules, "elements = { 192.0.2.77 }"));
     EXPECT_TRUE(Has(rules, "udp dport 27050 ip6 saddr @listed6 counter accept"));
     EXPECT_TRUE(
-      Has(rules, "meter faf_server_27050_unlisted6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate 100/second")
+      Has(rules, "meter scfa_server_27050_unlisted6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate 100/second")
     );
     EXPECT_LT(rules.find("@listed6 counter accept"), rules.find("counter drop comment \"unlisted\""));
   }
@@ -74,8 +76,9 @@ namespace
     config.port = 27050;
     config.listed = {MapIpv4(0xC000024Du), MapIpv4(0xC6336401u)};
     const std::string rules = MakeNftablesRuleset(config);
-    EXPECT_TRUE(Has(rules, "table inet faf_server_27050 {"));
-    EXPECT_TRUE(Has(rules, "delete table inet faf_server_27050\n")) << "loading it twice must replace, not add";
+    EXPECT_TRUE(Has(rules, "table inet scfa_server_27050 {"));
+    EXPECT_TRUE(Has(rules, "delete table inet scfa_server_27050\n")) << "loading it twice must replace, not add";
+    EXPECT_TRUE(Has(rules, "delete table inet faf_server_27050\n")) << "an older build's table must go too";
     EXPECT_TRUE(Has(rules, "elements = { 192.0.2.77, 198.51.100.1 }"));
     EXPECT_TRUE(Has(rules, "udp dport 27050 ip saddr @listed4 counter accept"));
     EXPECT_FALSE(Has(rules, "meter")) << "no admission path";
@@ -97,7 +100,7 @@ namespace
     EXPECT_FALSE(Has(rules, "elements")) << "an empty set has no elements line";
     const std::size_t total = rules.find("limit rate over 2000/second counter drop");
     const std::size_t perSource = rules.find(
-      "meter faf_server_27016_unlisted4 { ip saddr limit rate 100/second burst 100 packets } counter accept"
+      "meter scfa_server_27016_unlisted4 { ip saddr limit rate 100/second burst 100 packets } counter accept"
     );
     const std::size_t drop = rules.find("udp dport 27016 counter drop comment \"unlisted\"");
     ASSERT_NE(total, std::string::npos);

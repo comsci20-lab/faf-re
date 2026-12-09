@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/ui/EdUnitCatalog.h"
@@ -47,7 +49,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdDocument;
   /**
@@ -3896,4 +3898,4 @@ namespace faf::editor
     int mCheckedSymmetry = -1;
     int mCheckedTurns = 0;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

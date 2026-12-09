@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/lights/LightTextureCache.h"
+#include "platform/EnvNames.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -30,14 +33,15 @@ namespace moho::lights
     int gFrameWorkerLoads = 0;
     int gWorkerLogBudget = 100;
 
-    // FAF_LIGHT_TEXTURES_SYNC=1 reads the textures on the render thread again (A/B tests, bisecting).
+    // SCFA_LIGHT_TEXTURES_SYNC=1 reads the textures on the render thread again (A/B tests, bisecting).
     [[nodiscard]] bool WorkerWanted()
     {
       static const bool wanted = [] {
         std::size_t length = 0U;
         char value[8] = {};
         return !(
-          ::getenv_s(&length, value, sizeof(value), "FAF_LIGHT_TEXTURES_SYNC") == 0 && length != 0U && value[0] == '1'
+          ::getenv_s(&length, value, sizeof(value), SCFA_ENV("LIGHT_TEXTURES_SYNC")) == 0 && length != 0U &&
+          value[0] == '1'
         );
       }();
       return wanted;

@@ -2,7 +2,7 @@
 #
 # The engine and every library it uses, built from source with clang-cl, with
 # the C/C++ runtime linked statically (/MT), so the executables import no MSVC
-# runtime DLL. Configure fetches and patches dependencies/ (FafDependencies).
+# runtime DLL. Configure fetches and patches dependencies/ (ScfaDependencies).
 #
 #   cmake --preset clang-x64-release && cmake --build --preset clang-x64-release
 #   cmake --preset clang-x86-release && cmake --build --preset clang-x86-release
@@ -12,50 +12,53 @@
 # (Open Folder) and VS Code (CMake Tools) use the same presets.
 
 cmake_minimum_required(VERSION 3.25)
+# Options given under their names before 2026-12-08 (FAF_<name>) count for SCFA_<name>.
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaLegacyNames.cmake")
 
 # ON keeps the binary's exact container sizes, to check the layout asserts against
 # them (src/legacy/containers/Layout.h). Preset clang-x86-retail-layout.
-option(FAF_RETAIL_LAYOUT "Keep the 2007 binary's exact legacy container layout" OFF)
+option(SCFA_RETAIL_LAYOUT "Keep the 2007 binary's exact legacy container layout" OFF)
 
-if(FAF_RETAIL_LAYOUT)
-  add_compile_definitions(FAF_RETAIL_LAYOUT=1)
+if(SCFA_RETAIL_LAYOUT)
+  add_compile_definitions(SCFA_RETAIL_LAYOUT=1)
 else()
-  add_compile_definitions(FAF_RETAIL_LAYOUT=0)
+  add_compile_definitions(SCFA_RETAIL_LAYOUT=0)
 endif()
 
-# ON stops faf_engine's C and C++ files after the compiler's front end: errors and static_asserts
+# ON stops scfa_engine's C and C++ files after the compiler's front end: errors and static_asserts
 # still fail the build, but no object is written, so nothing can link. For the Layout check workflow.
-option(FAF_SYNTAX_ONLY "Check faf_engine's sources without generating code" OFF)
+option(SCFA_SYNTAX_ONLY "Check scfa_engine's sources without generating code" OFF)
 
 # Experimental flow-field pathing (docs/PEER_FEATURES.md, `FlowFieldPathing`): one shared search per move goal instead
 # of one per unit. Compiled in by default and off at run time (`path_FlowField`); a game with it on plays only with
 # players who have it on too. Off, the build has none of it and never announces it.
 # Set before the Linux and macOS block below, which returns early.
-option(FAF_FLOWFIELD_PATHING "Build the experimental flow-field pathing" ON)
-if(FAF_FLOWFIELD_PATHING)
-  add_compile_definitions(FAF_FLOWFIELD_PATHING=1)
+option(SCFA_FLOWFIELD_PATHING "Build the experimental flow-field pathing" ON)
+if(SCFA_FLOWFIELD_PATHING)
+  add_compile_definitions(SCFA_FLOWFIELD_PATHING=1)
 endif()
 
 # Engine addition (dedicated-server plan WPL.2): the Linux and macOS builds, chosen by their
 # toolchain files (cmake/toolchains/linux-clang-*.cmake, macos-clang-*.cmake, read by project())
-# and described in cmake/FafPosix.cmake. The Android toolchains (cmake/toolchains/android-*.cmake)
+# and described in cmake/ScfaPosix.cmake. The Android toolchains (cmake/toolchains/android-*.cmake)
 # build the Linux project against bionic. Nothing below this block runs for them.
 if(CMAKE_TOOLCHAIN_FILE MATCHES "/((linux|macos)-clang|android)-[^/]*\\.cmake$")
-  project(faf_engine LANGUAGES C CXX)
-  include(cmake/FafPlatform.cmake)
-  include(cmake/FafPosix.cmake)
+  project(scfa_engine LANGUAGES C CXX)
+  include(cmake/ScfaPlatform.cmake)
+  include(cmake/ScfaPosix.cmake)
+  include(cmake/ScfaLegacyTargets.cmake)
   return()
 endif()
 
-project(faf_engine LANGUAGES C CXX RC)
-include(cmake/FafPlatform.cmake)
+project(scfa_engine LANGUAGES C CXX RC)
+include(cmake/ScfaPlatform.cmake)
 
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   message(FATAL_ERROR "This build expects clang-cl: use a preset from CMakePresets.json.")
 endif()
 
-# FAF_TARGET_ARCH (x86 or x64) comes from cmake/FafPlatform.cmake.
-if(FAF_TARGET_ARCH STREQUAL "x64")
+# SCFA_TARGET_ARCH (x86 or x64) comes from cmake/ScfaPlatform.cmake.
+if(SCFA_TARGET_ARCH STREQUAL "x64")
   enable_language(ASM_MASM)
   # CMake maps the Embedded debug format to ml64's -Zi, which llvm-ml64 does
   # not support and ignores with a warning; the object is the same without it.
@@ -90,48 +93,59 @@ string(REGEX REPLACE "/W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 # folding, so each function has its own entry, and 8 bytes of nops there for the recorder's hook.
 # -finstrument-functions (src/headless/CallHashHooks.cpp) keeps each internal function's
 # calling convention and parameters as its PDB signature says. Build only the headless target.
-option(FAF_CALL_HASH_BUILD "Instrument the build for tests/replay_sets (x86 headless only)" OFF)
-if(FAF_CALL_HASH_BUILD)
+option(SCFA_CALL_HASH_BUILD "Instrument the build for tests/replay_sets (x86 headless only)" OFF)
+if(SCFA_CALL_HASH_BUILD)
   string(REPLACE "/Ob2" "/Ob0" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
   string(APPEND CMAKE_CXX_FLAGS_RELEASE " /clang:-fpatchable-function-entry=8 /clang:-finstrument-functions")
-  set(_faf_icf "/OPT:NOICF")
+  set(_scfa_icf "/OPT:NOICF")
 else()
-  set(_faf_icf "/OPT:ICF")
+  set(_scfa_icf "/OPT:ICF")
 endif()
 
 # Release links like the shipped binary's: debug information,
 # unreferenced code dropped, identical COMDATs folded.
 foreach(_kind EXE SHARED MODULE)
-  string(APPEND CMAKE_${_kind}_LINKER_FLAGS_RELEASE " /DEBUG /OPT:REF ${_faf_icf}")
+  string(APPEND CMAKE_${_kind}_LINKER_FLAGS_RELEASE " /DEBUG /OPT:REF ${_scfa_icf}")
 endforeach()
 
 # --- Locations ------------------------------------------------------------------------
-set(FAF_DEPENDENCIES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dependencies" CACHE PATH
+set(SCFA_DEPENDENCIES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dependencies" CACHE PATH
     "Third-party tree (dependencies/ in the repository)")
-# Submodules, pinned downloads and patches: see cmake/FafDependencies.cmake.
-option(FAF_FETCH_DEPENDENCIES "Fetch and patch dependencies/ at configure time" ON)
-if(FAF_FETCH_DEPENDENCIES)
-  include(FafDependencies)
+# Submodules, pinned downloads and patches: see cmake/ScfaDependencies.cmake.
+option(SCFA_FETCH_DEPENDENCIES "Fetch and patch dependencies/ at configure time" ON)
+if(SCFA_FETCH_DEPENDENCIES)
+  include(ScfaDependencies)
 endif()
 if(DEFINED ENV{DXSDK_DIR})
-  file(TO_CMAKE_PATH "$ENV{DXSDK_DIR}" _faf_dxsdk_default)
+  file(TO_CMAKE_PATH "$ENV{DXSDK_DIR}" _scfa_dxsdk_default)
 else()
-  set(_faf_dxsdk_default "C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)")
+  set(_scfa_dxsdk_default "C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)")
 endif()
-string(REGEX REPLACE "/$" "" _faf_dxsdk_default "${_faf_dxsdk_default}")
-set(FAF_DXSDK_DIR "${_faf_dxsdk_default}" CACHE PATH "DirectX SDK (June 2010): D3DX9, XACT3, X3DAudio")
-if(NOT EXISTS "${FAF_DXSDK_DIR}/Include/d3dx9.h")
-  message(FATAL_ERROR "DirectX SDK (June 2010) not found: FAF_DXSDK_DIR=${FAF_DXSDK_DIR}")
+string(REGEX REPLACE "/$" "" _scfa_dxsdk_default "${_scfa_dxsdk_default}")
+set(SCFA_DXSDK_DIR "${_scfa_dxsdk_default}" CACHE PATH "DirectX SDK (June 2010): D3DX9, XACT3, X3DAudio")
+if(NOT EXISTS "${SCFA_DXSDK_DIR}/Include/d3dx9.h")
+  message(FATAL_ERROR "DirectX SDK (June 2010) not found: SCFA_DXSDK_DIR=${SCFA_DXSDK_DIR}")
 endif()
 
-include(FafPgoWindows)
-include(FafCoverage)
-include(FafCodegen)
+include(ScfaPgoWindows)
+include(ScfaCoverage)
+include(ScfaCodegen)
 
 # Server-authoritative sessions (docs/SWITCHES.md, "Server mode"): the client's side of games
 # on our servers (the launcher's, `/connectserver`). On by default: it runs only in such a game,
 # and every other game is the same lockstep game. Off, the build contains none of it.
-option(FAF_SERVER_MODE "Build the client side of server-authoritative sessions (games on our servers)" ON)
+option(SCFA_SERVER_MODE "Build the client side of server-authoritative sessions (games on our servers)" ON)
+
+# The game starts only from inside itself: `/gpgnet` on the real command line is refused, so no outside program can
+# start it and drive its lobby (moho/misc/StartupHelpers.cpp). Test builds for the multiplayer test rigs turn it on
+# (build.ps1 -Name). Only that one file sees the define, so switching it rebuilds one object.
+option(SCFA_EXTERNAL_LAUNCH_LINK "Test builds only: take the launcher link (/gpgnet) from the command line" OFF)
+function(scfa_apply_external_launch_link)
+  if(SCFA_EXTERNAL_LAUNCH_LINK)
+    set_property(SOURCE "${PROJECT_SOURCE_DIR}/src/moho/misc/StartupHelpers.cpp"
+      APPEND PROPERTY COMPILE_DEFINITIONS SCFA_EXTERNAL_LAUNCH_LINK=1)
+  endif()
+endfunction()
 
 # --- Dependencies (built here, /MT, read-only sources) ----------------------------------
 add_subdirectory(cmake/deps/wildmagic)
@@ -148,8 +162,8 @@ add_subdirectory(cmake/deps/imgui)
 add_subdirectory(cmake/deps/sdl3)
 
 # --- Profiler (optional Tracy integration) --------------------------------------------
-option(FAF_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
-if(FAF_ENABLE_TRACY)
+option(SCFA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
+if(SCFA_ENABLE_TRACY)
   include(FetchContent)
   FetchContent_Declare(
     tracy
@@ -163,15 +177,14 @@ if(FAF_ENABLE_TRACY)
   set(TRACY_ON_DEMAND ON)
   set(TRACY_STATIC ON)
   FetchContent_MakeAvailable(tracy)
-  # faf_codegen's options, not a link to it: Tracy exports TracyClient, and an
-  # export cannot reference faf_codegen.
-  target_compile_options(TracyClient PRIVATE $<TARGET_PROPERTY:faf_codegen,INTERFACE_COMPILE_OPTIONS>)
-  target_compile_definitions(TracyClient PRIVATE $<TARGET_PROPERTY:faf_codegen,INTERFACE_COMPILE_DEFINITIONS>)
+  # scfa_codegen's options, not a link to it: Tracy exports TracyClient, and an
+  # export cannot reference scfa_codegen.
+  target_compile_options(TracyClient PRIVATE $<TARGET_PROPERTY:scfa_codegen,INTERFACE_COMPILE_OPTIONS>)
+  target_compile_definitions(TracyClient PRIVATE $<TARGET_PROPERTY:scfa_codegen,INTERFACE_COMPILE_DEFINITIONS>)
 endif()
 
-# --- Peer links (issue #229) and the adapter replacement --------------------------------
+# --- Peer links (issue #229) -------------------------------------------------------------
 add_subdirectory(src/netlink)
-add_subdirectory(src/netbridge)
 # FAF sign-in, HTTP and WebSocket for the map editor and the in-game launcher (.plans/ingame-launcher).
 add_subdirectory(src/online)
 
@@ -181,3 +194,6 @@ add_subdirectory(src)
 # --- Tests ------------------------------------------------------------------------------
 enable_testing()
 add_subdirectory(tests)
+
+# Old target names (faf_<name>) for scripts written before 2026-12-08.
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaLegacyTargets.cmake")

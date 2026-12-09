@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -225,9 +227,9 @@ namespace moho
    */
   [[nodiscard]] fa::string ToString(const VTransform& value);
 
-  FAF_LAYOUT_ASSERT(offsetof(VTransform, orient_) == 0x00, "VTransform::orient_ offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(VTransform, orient_) == 0x00, "VTransform::orient_ offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
 
   /**
    * VFTABLE: 0x00E0BF6C
@@ -260,7 +262,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(VTransformTypeInfo) == 0x64, "VTransformTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(VTransformTypeInfo) == 0x64, "VTransformTypeInfo size must be 0x64");
   /**
    * Address: 0x00BC7150 (FUN_00BC7150, register_VTransformTypeInfo)
    *

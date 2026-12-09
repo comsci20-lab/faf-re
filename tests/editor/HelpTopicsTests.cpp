@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's help (src/editor/ui/EdHelpTopics.cpp): every panel and tool has a topic, F1 finds the topic from
 // the window under the mouse in any workspace, the search, and the tour's steps.
 
@@ -7,11 +9,11 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::FindHelpTopic;
-using faf::editor::HelpTopicForWindow;
-using faf::editor::HelpTopics;
-using faf::editor::SearchHelp;
-using faf::editor::TourSteps;
+using scfa::editor::FindHelpTopic;
+using scfa::editor::HelpTopicForWindow;
+using scfa::editor::HelpTopics;
+using scfa::editor::SearchHelp;
+using scfa::editor::TourSteps;
 
 namespace
 {

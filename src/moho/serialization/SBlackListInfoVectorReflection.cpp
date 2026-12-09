@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/serialization/SBlackListInfoVectorReflection.h"
 
 #include <cstdlib>
@@ -155,7 +157,7 @@ const gpg::RIndexed* gpg::RVectorType<moho::SBlackListInfo>::IsIndexed() const
  */
 void gpg::RVectorType<moho::SBlackListInfo>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(fa::vector<moho::SBlackListInfo>) == 0x10, "fa::vector<moho::SBlackListInfo> is 0x10 bytes on x86"
   );
   size_ = sizeof(fa::vector<moho::SBlackListInfo>);

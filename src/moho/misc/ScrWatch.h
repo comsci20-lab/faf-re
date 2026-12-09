@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -65,7 +67,7 @@ namespace moho
     LuaPlus::LuaObject obj; // +0x20
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(ScrWatch, name) == 0x04, "ScrWatch::name offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(ScrWatch, obj) == 0x20, "ScrWatch::obj offset must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(ScrWatch) == 0x34, "ScrWatch size must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(ScrWatch, name) == 0x04, "ScrWatch::name offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(ScrWatch, obj) == 0x20, "ScrWatch::obj offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(ScrWatch) == 0x34, "ScrWatch size must be 0x34");
 } // namespace moho

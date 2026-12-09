@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // What becomes of a map's unit, and its wreck's value (src/editor/doc/EdUnitFate.cpp), as FAF's Lua decides them.
 
 #include "editor/doc/EdUnitFate.h"
@@ -6,20 +8,20 @@
 
 namespace
 {
-  using faf::editor::UnitFate;
+  using scfa::editor::UnitFate;
 
-  faf::editor::UnitGroup Army()
+  scfa::editor::UnitGroup Army()
   {
-    faf::editor::UnitGroup root;
-    faf::editor::UnitGroup initial;
+    scfa::editor::UnitGroup root;
+    scfa::editor::UnitGroup initial;
     initial.name = "INITIAL";
     initial.units.push_back({"UNIT_1", "uel0101", "", "", {}, {}});
-    faf::editor::UnitGroup wreckage;
+    scfa::editor::UnitGroup wreckage;
     wreckage.name = "WRECKAGE";
     wreckage.units.push_back({"UNIT_2", "urs0201", "", "", {}, {}});
-    faf::editor::UnitGroup optional;
+    scfa::editor::UnitGroup optional;
     optional.name = "Optional_Wreckage_2";
-    faf::editor::UnitGroup inner;
+    scfa::editor::UnitGroup inner;
     inner.name = "Middle";
     inner.units.push_back({"UNIT_3", "urs0201", "", "", {}, {}});
     optional.groups.push_back(inner);
@@ -48,10 +50,10 @@ namespace
     PathToTheUnit
   )
   {
-    const faf::editor::UnitGroup root = Army();
-    EXPECT_EQ(faf::editor::UnitGroupPath(root, "UNIT_3"), (std::vector<std::string>{"Optional_Wreckage_2", "Middle"}));
-    EXPECT_EQ(faf::editor::UnitGroupPath(root, "UNIT_1"), (std::vector<std::string>{"INITIAL"}));
-    EXPECT_TRUE(faf::editor::UnitGroupPath(root, "UNIT_9").empty());
+    const scfa::editor::UnitGroup root = Army();
+    EXPECT_EQ(scfa::editor::UnitGroupPath(root, "UNIT_3"), (std::vector<std::string>{"Optional_Wreckage_2", "Middle"}));
+    EXPECT_EQ(scfa::editor::UnitGroupPath(root, "UNIT_1"), (std::vector<std::string>{"INITIAL"}));
+    EXPECT_TRUE(scfa::editor::UnitGroupPath(root, "UNIT_9").empty());
   }
 
   TEST(
@@ -59,12 +61,12 @@ namespace
     TheGamesOwnGroups
   )
   {
-    EXPECT_EQ(faf::editor::FateOfUnit({"INITIAL"}, false, "").kind, UnitFate::Kind::Unit);
-    EXPECT_EQ(faf::editor::FateOfUnit({"INITIAL", "Base"}, true, "").kind, UnitFate::Kind::Unit);
-    EXPECT_NE(faf::editor::FateOfUnit({"INITIAL"}, true, "").text.find("Civilians"), std::string::npos);
-    EXPECT_EQ(faf::editor::FateOfUnit({"WRECKAGE"}, true, "").kind, UnitFate::Kind::Wreck);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"INITIAL"}, false, "").kind, UnitFate::Kind::Unit);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"INITIAL", "Base"}, true, "").kind, UnitFate::Kind::Unit);
+    EXPECT_NE(scfa::editor::FateOfUnit({"INITIAL"}, true, "").text.find("Civilians"), std::string::npos);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"WRECKAGE"}, true, "").kind, UnitFate::Kind::Wreck);
     // WRECKAGE inside INITIAL still becomes wrecks.
-    EXPECT_EQ(faf::editor::FateOfUnit({"INITIAL", "WRECKAGE"}, true, "").kind, UnitFate::Kind::Wreck);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"INITIAL", "WRECKAGE"}, true, "").kind, UnitFate::Kind::Wreck);
   }
 
   TEST(
@@ -72,16 +74,16 @@ namespace
     GroupsTheScriptCreates
   )
   {
-    const UnitFate prefix = faf::editor::FateOfUnit({"Optional_Wreckage_2", "Middle"}, true, kScript);
+    const UnitFate prefix = scfa::editor::FateOfUnit({"Optional_Wreckage_2", "Middle"}, true, kScript);
     EXPECT_EQ(prefix.kind, UnitFate::Kind::ScriptWreck);
     EXPECT_EQ(prefix.group, "Optional_Wreckage_2");
     // Made as wrecks for one lobby option and as units for another.
-    EXPECT_EQ(faf::editor::FateOfUnit({"Optional_Civilian_Base_2"}, true, kScript).kind, UnitFate::Kind::ScriptEither);
-    EXPECT_EQ(faf::editor::FateOfUnit({"Outpost"}, true, kScript).kind, UnitFate::Kind::ScriptUnit);
-    EXPECT_EQ(faf::editor::FateOfUnit({"Patrol"}, true, kScript).kind, UnitFate::Kind::ScriptUnit);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"Optional_Civilian_Base_2"}, true, kScript).kind, UnitFate::Kind::ScriptEither);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"Outpost"}, true, kScript).kind, UnitFate::Kind::ScriptUnit);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"Patrol"}, true, kScript).kind, UnitFate::Kind::ScriptUnit);
     // Exact names only match exactly.
-    EXPECT_EQ(faf::editor::FateOfUnit({"Optional_Civilian_Base_3"}, true, kScript).kind, UnitFate::Kind::Never);
-    EXPECT_EQ(faf::editor::FateOfUnit({"Spare"}, true, kScript).kind, UnitFate::Kind::Never);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"Optional_Civilian_Base_3"}, true, kScript).kind, UnitFate::Kind::Never);
+    EXPECT_EQ(scfa::editor::FateOfUnit({"Spare"}, true, kScript).kind, UnitFate::Kind::Never);
   }
 
   // URS0201 (Salem class destroyer) as FAF ships it: 2250 mass, 15000 energy, TECH2, Wreckage MassMult 0.9, EnergyMult
@@ -113,18 +115,18 @@ namespace
     WreckValueAsUnitLuaMakesIt
   )
   {
-    const faf::editor::WreckValue dry = faf::editor::WreckOfUnit(kDestroyer, 2250.0, 15000.0, false);
+    const scfa::editor::WreckValue dry = scfa::editor::WreckOfUnit(kDestroyer, 2250.0, 15000.0, false);
     EXPECT_TRUE(dry.exists);
     EXPECT_DOUBLE_EQ(dry.mass, 2250.0 * 0.9 * 0.8);
     EXPECT_DOUBLE_EQ(dry.energy, 0.0);
-    const faf::editor::WreckValue wet = faf::editor::WreckOfUnit(kDestroyer, 2250.0, 15000.0, true);
+    const scfa::editor::WreckValue wet = scfa::editor::WreckOfUnit(kDestroyer, 2250.0, 15000.0, true);
     EXPECT_DOUBLE_EQ(wet.mass, 2250.0 * 0.9 * 0.8 * 0.6);
     // No Wreckage table: no wreck.
     EXPECT_FALSE(
-      faf::editor::WreckOfUnit("UnitBlueprint { Economy = { BuildCostMass = 50 } }", 50.0, 0.0, false).exists
+      scfa::editor::WreckOfUnit("UnitBlueprint { Economy = { BuildCostMass = 50 } }", 50.0, 0.0, false).exists
     );
     // A naval unit without one gets FAF's default (Blueprints.lua): UES0103, a tech 1 frigate of 280 mass.
-    const faf::editor::WreckValue frigate = faf::editor::WreckOfUnit(
+    const scfa::editor::WreckValue frigate = scfa::editor::WreckOfUnit(
       "UnitBlueprint { Categories = { \"UEF\", \"NAVAL\", \"TECH1\", }, Economy = { BuildCostMass = 280 } }",
       280.0,
       2000.0,

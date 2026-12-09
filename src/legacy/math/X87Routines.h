@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -13,9 +15,9 @@
  *   x86-64 Windows   legacy/math/X87Math64.asm (MASM, Windows x64 calling convention)
  *   x86-64 Linux     legacy/math/X87Math64.S (System V)
  *   ARM64            legacy/math/X87Soft.cpp: software, bit for bit what the x87 unit stores
- *                    (#262). FAF_SOFT_X87 builds it on x86-64 in their place, to compare.
+ *                    (#262). SCFA_SOFT_X87 builds it on x86-64 in their place, to compare.
  */
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
 extern "C" float __cdecl msvc8_x87_sinf(float x);
 extern "C" float __cdecl msvc8_x87_cosf(float x);
 extern "C" float __cdecl msvc8_x87_tanf(float x);

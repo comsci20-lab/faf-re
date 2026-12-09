@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
@@ -5,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * An army's platoon builders (the save's `PlatoonBuilders = { Builders = { name = { ... } } }`, FAF Studio's
@@ -45,4 +47,4 @@ namespace faf::editor
   /** A new builder with the fields the game's PBM reads, for a platoon template, at a base's location. */
   [[nodiscard]] MissionBuilder
   NewBuilder(const std::string& name, const std::string& platoonTemplate, const std::string& location);
-} // namespace faf::editor
+} // namespace scfa::editor

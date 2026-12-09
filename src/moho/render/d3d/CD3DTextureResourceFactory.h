@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <memory>
@@ -72,7 +74,7 @@ namespace moho
    */
   void register_PrefetchType_d3d_textures();
 
-  FAF_LAYOUT_ASSERT(sizeof(CD3DTextureResourceFactory) == 0x0C, "CD3DTextureResourceFactory size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DTextureResourceFactory) == 0x0C, "CD3DTextureResourceFactory size must be 0x0C");
 
   /**
    * Address: 0x00BC4210 (FUN_00BC4210, dynamic initializer for `gTextureResourceFactory`)

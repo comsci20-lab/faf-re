@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -72,7 +75,7 @@ namespace moho
    * 0x28 bytes, with the mapped `SBuildReserveInfo` at +0x14.
    */
   using SBuildStructurePositionMap = fa::map<Wm3::Vector2i, SBuildReserveInfo>;
-  FAF_LAYOUT_ASSERT(sizeof(SBuildStructurePositionMap) == 0x0C, "SBuildStructurePositionMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SBuildStructurePositionMap) == 0x0C, "SBuildStructurePositionMap size must be 0x0C");
 
   // `SAiAttackVectorDebug` (`{Wm3::Vector3f mOrigin@0x00, mDirection@0x0C}`,
   // 0x18) used to stand here too. It is `moho::SPointVector`
@@ -269,47 +272,56 @@ namespace moho
   public:
     static gpg::RType* sType;
 
-    CArmyImpl* mArmy;                              // +0x34
+    SCFA_PACKED_PLACE(CArmyImpl* mArmy);                              // +0x34
+    SCFA_PACKED_PLACE(SBuildStructurePositionMap mBuildStructureMap); // +0x98
+    SCFA_PACKED_PLACE(Sim* mSim);                                     // +0xA4
+    SCFA_PACKED_PLACE(CTaskStage* mAiThreadStage);                    // +0xA8
+    SCFA_PACKED_PLACE(CTaskStage* mAttackerThreadStage);              // +0xAC
+    SCFA_PACKED_PLACE(CTaskStage* mReservedThreadStage);              // +0xB0
+    SCFA_RETAIL_PLACE(CArmyImpl* mArmy);                              // +0x34
     CArmyImpl* mCurrentEnemy;                      // +0x38
     CAiPersonality* mPersonality;                  // +0x3C
     fa::string mCurrentPlan;                       // +0x40
     fa::vector<SPointVector> mAttackVectors;       // +0x5C
     std::uint32_t mAttackVectorMeta6C;             // +0x6C (unknown; written/used outside recovered scope)
     EntityCategorySet mBuildCategoryRange;         // +0x70
-    SBuildStructurePositionMap mBuildStructureMap; // +0x98
-    Sim* mSim;                                     // +0xA4
-    CTaskStage* mAiThreadStage;                    // +0xA8
-    CTaskStage* mAttackerThreadStage;              // +0xAC
-    CTaskStage* mReservedThreadStage;              // +0xB0
+    SCFA_RETAIL_PLACE(SBuildStructurePositionMap mBuildStructureMap); // +0x98
+    SCFA_RETAIL_PLACE(Sim* mSim);                                     // +0xA4
+    SCFA_RETAIL_PLACE(CTaskStage* mAiThreadStage);                    // +0xA8
+    SCFA_RETAIL_PLACE(CTaskStage* mAttackerThreadStage);              // +0xAC
+    SCFA_RETAIL_PLACE(CTaskStage* mReservedThreadStage);              // +0xB0
     std::uint32_t mTailWord;                       // +0xB4
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CAiBrain) == 0xB8, "CAiBrain size must be 0xB8");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mArmy) == 0x34, "CAiBrain::mArmy offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mCurrentEnemy) == 0x38, "CAiBrain::mCurrentEnemy offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mPersonality) == 0x3C, "CAiBrain::mPersonality offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mCurrentPlan) == 0x40, "CAiBrain::mCurrentPlan offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mAttackVectors) == 0x5C, "CAiBrain::mAttackVectors offset must be 0x5C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CAiBrain) == 0xB8, "CAiBrain size must be 0xB8");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mArmy) == 0x34, "CAiBrain::mArmy offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mCurrentEnemy) == 0x38, "CAiBrain::mCurrentEnemy offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mPersonality) == 0x3C, "CAiBrain::mPersonality offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mCurrentPlan) == 0x40, "CAiBrain::mCurrentPlan offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mAttackVectors) == 0x5C, "CAiBrain::mAttackVectors offset must be 0x5C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiBrain, mAttackVectorMeta6C) == 0x6C,
     "CAiBrain::mAttackVectorMeta6C offset must be 0x6C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiBrain, mBuildCategoryRange) == 0x70,
     "CAiBrain::mBuildCategoryRange offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mBuildStructureMap) == 0x98, "CAiBrain::mBuildStructureMap offset must be 0x98");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mSim) == 0xA4, "CAiBrain::mSim offset must be 0xA4");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mAiThreadStage) == 0xA8, "CAiBrain::mAiThreadStage offset must be 0xA8");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CAiBrain, mBuildStructureMap) == 0x98,
+    "CAiBrain::mBuildStructureMap offset must be 0x98"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mSim) == 0xA4, "CAiBrain::mSim offset must be 0xA4");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mAiThreadStage) == 0xA8, "CAiBrain::mAiThreadStage offset must be 0xA8");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiBrain, mAttackerThreadStage) == 0xAC,
     "CAiBrain::mAttackerThreadStage offset must be 0xAC"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiBrain, mReservedThreadStage) == 0xB0,
     "CAiBrain::mReservedThreadStage offset must be 0xB0"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CAiBrain, mTailWord) == 0xB4, "CAiBrain::mTailWord offset must be 0xB4");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBrain, mTailWord) == 0xB4, "CAiBrain::mTailWord offset must be 0xB4");
 
   /**
    * Address: 0x00BCB4B0 (FUN_00BCB4B0, sub_BCB4B0)

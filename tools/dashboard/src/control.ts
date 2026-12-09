@@ -14,6 +14,7 @@ import {
   ServerApi,
   type Answer,
   type Armies,
+  type ContentCheck,
   type Created,
   type Hint,
   type HostInfo,
@@ -137,6 +138,9 @@ export interface ServiceLobby {
   created_by?: { uid: number; name: string } | null;
   map?: LobbyMapRef | null;
   options?: Record<string, SettingKey> | null;
+  /** The content policy as the host made the lobby (every viewer sees it); absent: the server's defaults. */
+  content_check?: ContentCheck | null;
+  ui_mods?: string[] | null;
   seats: ServiceSeat[];
   observers: ServiceObserver[];
   observer_delay_seconds?: number;
@@ -187,6 +191,8 @@ export interface ServiceNewLobby {
   options?: Record<string, SettingKey>;
   observer_delay_seconds?: number;
   start_when_ready?: number;
+  content_check?: ContentCheck;
+  ui_mods?: string[];
   lobby_minutes?: number;
   cpus?: number[] | "auto";
   cores?: number;
@@ -237,7 +243,7 @@ export interface ServiceNewRequest {
   region?: string;
 }
 
-/** How a script signs in: the admin token, or a session cookie (`faf_control_session=...`). The browser needs neither. */
+/** How a script signs in: the admin token, or a session cookie (`scfa_control_session=...`). The browser needs neither. */
 export interface ControlAuth {
   token?: string;
   cookie?: string;
@@ -270,6 +276,8 @@ export function lobbyFrom(view: ServiceLobby): Lobby {
     control: view.control ?? record?.control ?? null,
     map: view.map ?? record?.map ?? null,
     options: view.options ?? record?.options ?? null,
+    content_check: view.content_check ?? record?.content_check ?? null,
+    ui_mods: view.ui_mods ?? record?.ui_mods ?? null,
     seats: view.seats,
     observers: view.observers,
     observer_delay_seconds: view.observer_delay_seconds ?? null,
@@ -692,23 +700,71 @@ export class ControlLobbyApi extends ServerApi {
     return this.control.op(this.key, name, fields);
   }
 
-  /** The lobby server's events as the service relays them (to those who run the lobby; players get none). */
+  /**
+   * The lobby server's events as the service relays them (to those who run the lobby; players get none), read from the
+   * page's one event stream (`sharedStream`): a second stream a tab would use up the browser's few connections to the
+   * service (six over HTTP/1.1, shared by every tab), and a page in the fourth tab could no longer read its lobby.
+   * Ends when `signal` aborts, or when the shared stream drops (the caller follows again).
+   */
   async events(onEvent: (event: ServerEvent) => void, signal: AbortSignal, onOpen?: () => void): Promise<void> {
-    await this.control.events(
-      (name, data) => {
-        if (name !== "lobby_event" || data === null || typeof data !== "object") return;
-        const relayed = data as { key?: string; event?: string; data?: unknown };
-        if (relayed.key !== this.key) return;
-        const inner = relayed.data;
-        if (inner !== null && typeof inner === "object" && typeof (inner as ServerEvent).event === "string") onEvent(inner as ServerEvent);
-        else onEvent({ ...(inner !== null && typeof inner === "object" ? (inner as Record<string, unknown>) : { text: inner }), event: relayed.event ?? "message" });
-      },
-      signal,
-      onOpen,
-      this.key,
-    );
+    if (signal.aborted) return;
+    await new Promise<void>((resolve) => {
+      const done = (): void => {
+        sharedStream.listeners.delete(listener);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      const listener: SharedStreamListener = {
+        onEvent: (name, data) => {
+          if (name !== "lobby_event" || data === null || typeof data !== "object") return;
+          const relayed = data as { key?: string; event?: string; data?: unknown };
+          if (relayed.key !== this.key) return;
+          const inner = relayed.data;
+          if (inner !== null && typeof inner === "object" && typeof (inner as ServerEvent).event === "string") onEvent(inner as ServerEvent);
+          else onEvent({ ...(inner !== null && typeof inner === "object" ? (inner as Record<string, unknown>) : { text: inner }), event: relayed.event ?? "message" });
+        },
+        onOpen: () => onOpen?.(),
+        onClose: done,
+      };
+      sharedStream.listeners.add(listener);
+      signal.addEventListener("abort", done);
+      if (sharedStream.live) onOpen?.();
+    });
   }
 }
+
+/** One reader of the page's event stream from the control service. */
+export interface SharedStreamListener {
+  onEvent(name: string, data: unknown): void;
+  /** The stream is open (again). */
+  onOpen?(): void;
+  /** The stream dropped; the listener is taken off. */
+  onClose?(): void;
+}
+
+/**
+ * The page's one event stream from the control service (service.ts opens and follows it): whether it is open, and who
+ * else reads it. Every event goes to each listener as it comes.
+ */
+export const sharedStream = {
+  live: false,
+  listeners: new Set<SharedStreamListener>(),
+  /** service.ts: an event came. */
+  dispatch(name: string, data: unknown): void {
+    for (const listener of [...this.listeners]) listener.onEvent(name, data);
+  },
+  /** service.ts: the stream opened. */
+  opened(): void {
+    this.live = true;
+    for (const listener of [...this.listeners]) listener.onOpen?.();
+  },
+  /** service.ts: the stream dropped or was closed. Listeners are let go; they follow again. */
+  closed(): void {
+    this.live = false;
+    for (const listener of [...this.listeners]) listener.onClose?.();
+    this.listeners.clear();
+  },
+};
 
 // ---------------------------------------------------------------- roles, for the page
 

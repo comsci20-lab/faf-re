@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "FileStream.h"
 #include <algorithm>
 #include <cerrno>
@@ -163,7 +165,11 @@ void FileStream::DoOpen(
   const std::wstring widePath = STR_Utf8ToWide(file);
   const auto modeValue = static_cast<unsigned int>(accessKind);
   const DWORD desiredAccess = ((modeValue * 4U) | (modeValue & 2U)) << 29;
-  const DWORD shareMode = (attributes >> 3U) & 3U;
+  // Engine addition: bit 0x40 adds FILE_SHARE_DELETE (no retail caller passes it). A mounted archive opens with it
+  // (CZipFile), so FAF's game files can be renamed aside and replaced while the game has them mounted
+  // (moho/misc/GameFilesUpdate.h, the launcher's update without a restart).
+  const DWORD shareMode =
+    ((attributes >> 3U) & 3U) | ((attributes & kShareDeleteAttribute) != 0 ? FILE_SHARE_DELETE : 0U);
   const DWORD creation = kCreationDispositionByAttribute[attributes & 7U];
   const DWORD flagsAndAttributes = FILE_ATTRIBUTE_NORMAL | ((attributes & 0x20U) << 21U);
 

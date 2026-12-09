@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdScm.h"
 
 #include <algorithm>
@@ -8,7 +10,7 @@
 #include <sstream>
 #include <tuple>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::expected<ObjMesh, std::string> ParseObj(
     const std::string& text
@@ -451,4 +453,4 @@ namespace faf::editor
     out.push_back(0);
     return out;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

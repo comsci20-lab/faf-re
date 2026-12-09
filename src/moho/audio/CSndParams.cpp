@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/audio/CSndParams.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -149,11 +151,11 @@ namespace
     fa::string mCue2;      // +0x54
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue1) == 0x00, "CSndParamsTemp::mCue1 offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mBank) == 0x1C, "CSndParamsTemp::mBank offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mLodCutoff) == 0x38, "CSndParamsTemp::mLodCutoff offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue2) == 0x54, "CSndParamsTemp::mCue2 offset must be 0x54");
-  FAF_LAYOUT_ASSERT(sizeof(CSndParamsTemp) == 0x70, "CSndParamsTemp size must be 0x70");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue1) == 0x00, "CSndParamsTemp::mCue1 offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mBank) == 0x1C, "CSndParamsTemp::mBank offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mLodCutoff) == 0x38, "CSndParamsTemp::mLodCutoff offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(CSndParamsTemp, mCue2) == 0x54, "CSndParamsTemp::mCue2 offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(sizeof(CSndParamsTemp) == 0x70, "CSndParamsTemp size must be 0x70");
 
   /**
    * Address: 0x004DFA50 (FUN_004DFA50, func_RegisterCSndParams)
@@ -299,7 +301,7 @@ namespace
     std::uint32_t mSecond; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(TwoWordState) == 0x8, "TwoWordState size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(TwoWordState) == 0x8, "TwoWordState size must be 0x8");
 
   struct IntrusiveLinkNode
   {
@@ -307,7 +309,7 @@ namespace
     IntrusiveLinkNode* mPrev; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(IntrusiveLinkNode) == 0x8, "IntrusiveLinkNode size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(IntrusiveLinkNode) == 0x8, "IntrusiveLinkNode size must be 0x8");
 
   struct PairHeadTail
   {
@@ -315,7 +317,7 @@ namespace
     std::uint32_t mTailValue; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(PairHeadTail) == 0x8, "PairHeadTail size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(PairHeadTail) == 0x8, "PairHeadTail size must be 0x8");
 
   struct HeaderPointerOwner
   {
@@ -323,7 +325,7 @@ namespace
     std::uint32_t* mHeaderSlot; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(HeaderPointerOwner) == 0x8, "HeaderPointerOwner size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(HeaderPointerOwner) == 0x8, "HeaderPointerOwner size must be 0x8");
 
   /**
    * Address: 0x004DF790 (FUN_004DF790, func_GetCSndParams)
@@ -494,7 +496,7 @@ namespace
       : CScrLuaObjectFactory(CScrLuaObjectFactory::AllocateFactoryObjectIndex())
     {}
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CSndParamsPointerMetatableFactory) == 0x8,
     "CSndParamsPointerMetatableFactory size must be 0x8"
   );
@@ -929,7 +931,7 @@ namespace moho
   {};
 
   // Engine addition, server mode: see the declaration.
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   CSndParams* SND_FindOrCreateParams(
     const fa::string& bankName,
     const fa::string& cueName,

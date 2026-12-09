@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary.
@@ -14,13 +16,13 @@
 #include <Windows.h>
 
 // Exported by the loader; resolved first.
-#define FAF_VK_GLOBAL_FUNCTIONS(X)                                                                                     \
+#define SCFA_VK_GLOBAL_FUNCTIONS(X)                                                                                    \
   X(vkCreateInstance)                                                                                                  \
   X(vkEnumerateInstanceExtensionProperties)                                                                            \
   X(vkEnumerateInstanceLayerProperties)                                                                                \
   X(vkEnumerateInstanceVersion)
 
-#define FAF_VK_INSTANCE_FUNCTIONS(X)                                                                                   \
+#define SCFA_VK_INSTANCE_FUNCTIONS(X)                                                                                  \
   X(vkDestroyInstance)                                                                                                 \
   X(vkEnumeratePhysicalDevices)                                                                                        \
   X(vkGetPhysicalDeviceProperties)                                                                                     \
@@ -40,11 +42,11 @@
   X(vkGetPhysicalDeviceSurfacePresentModesKHR)
 
 // The debug-utils messenger is optional (only with /vulkandebug).
-#define FAF_VK_DEBUG_FUNCTIONS(X)                                                                                      \
+#define SCFA_VK_DEBUG_FUNCTIONS(X)                                                                                     \
   X(vkCreateDebugUtilsMessengerEXT)                                                                                    \
   X(vkDestroyDebugUtilsMessengerEXT)
 
-#define FAF_VK_DEVICE_FUNCTIONS(X)                                                                                     \
+#define SCFA_VK_DEVICE_FUNCTIONS(X)                                                                                    \
   X(vkDestroyDevice)                                                                                                   \
   X(vkGetDeviceQueue)                                                                                                  \
   X(vkDeviceWaitIdle)                                                                                                  \
@@ -131,7 +133,7 @@
   X(vkGetQueryPoolResults)
 
 // Engine addition (ren_RayTracedShadows): loaded only on a device made with the ray query extensions.
-#define FAF_VK_RAY_FUNCTIONS(X)                                                                                        \
+#define SCFA_VK_RAY_FUNCTIONS(X)                                                                                       \
   X(vkCreateAccelerationStructureKHR)                                                                                  \
   X(vkDestroyAccelerationStructureKHR)                                                                                 \
   X(vkGetAccelerationStructureBuildSizesKHR)                                                                           \
@@ -147,23 +149,23 @@ namespace gpg::gal::vulkan
   {
     HMODULE module = nullptr;
     PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
-#define FAF_VK_DECLARE(name) PFN_##name name = nullptr;
-    FAF_VK_GLOBAL_FUNCTIONS(
-      FAF_VK_DECLARE
+#define SCFA_VK_DECLARE(name) PFN_##name name = nullptr;
+    SCFA_VK_GLOBAL_FUNCTIONS(
+      SCFA_VK_DECLARE
     )
-    FAF_VK_INSTANCE_FUNCTIONS(
-      FAF_VK_DECLARE
+    SCFA_VK_INSTANCE_FUNCTIONS(
+      SCFA_VK_DECLARE
     )
-    FAF_VK_DEBUG_FUNCTIONS(
-      FAF_VK_DECLARE
+    SCFA_VK_DEBUG_FUNCTIONS(
+      SCFA_VK_DECLARE
     )
-    FAF_VK_DEVICE_FUNCTIONS(
-      FAF_VK_DECLARE
+    SCFA_VK_DEVICE_FUNCTIONS(
+      SCFA_VK_DECLARE
     )
-    FAF_VK_RAY_FUNCTIONS(
-      FAF_VK_DECLARE
+    SCFA_VK_RAY_FUNCTIONS(
+      SCFA_VK_DECLARE
     )
-#undef FAF_VK_DECLARE
+#undef SCFA_VK_DECLARE
 
     /** Loads vulkan-1.dll and the global functions; false when there is no Vulkan. */
     [[nodiscard]] bool LoadGlobal();

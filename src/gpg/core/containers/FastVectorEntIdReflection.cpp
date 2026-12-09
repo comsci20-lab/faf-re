@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/containers/FastVectorEntIdReflection.h"
 
 #include <cstddef>
@@ -183,7 +185,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::EntId>::IsIndexed() const
  */
 void gpg::RFastVectorType<moho::EntId>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::EntId>) == 0x10,
     "gpg::core::FastVectorInline<moho::EntId> is 0x10 bytes on x86"
   );

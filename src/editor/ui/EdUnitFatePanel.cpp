@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Properties panel's unit: which group holds it, what becomes of it in a game (a unit, a wreck, only when the
 // map's script creates its group, or never), its wreck's value, and the switch that makes it a wreck from the start.
 
@@ -20,7 +22,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdShell::DrawUnitSpawn(
     const SelectionProperties& unit,
@@ -320,4 +322,4 @@ namespace faf::editor
       "script creates it (FAF's ScenarioUtilities.lua)."
     );
   }
-} // namespace faf::editor
+} // namespace scfa::editor

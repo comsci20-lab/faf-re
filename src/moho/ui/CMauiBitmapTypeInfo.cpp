@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiBitmapTypeInfo.h"
 
 #include <cstdlib>
@@ -83,7 +85,7 @@ const char* CMauiBitmapTypeInfo::GetName() const
  */
 void CMauiBitmapTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiBitmap) == 0x18C, "moho::CMauiBitmap is 0x18C bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiBitmap) == 0x18C, "moho::CMauiBitmap is 0x18C bytes on x86");
   size_ = sizeof(moho::CMauiBitmap);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

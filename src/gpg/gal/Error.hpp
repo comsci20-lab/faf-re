@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -99,8 +101,8 @@ namespace gpg::gal
     fa::string message_; // +0x2C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(Error, file_) == 0x0C, "Error::file_ offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(Error, line_) == 0x28, "Error::line_ offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(Error, message_) == 0x2C, "Error::message_ offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(sizeof(Error) == 0x48, "Error size must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(Error, file_) == 0x0C, "Error::file_ offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(Error, line_) == 0x28, "Error::line_ offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(Error, message_) == 0x2C, "Error::message_ offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(Error) == 0x48, "Error size must be 0x48");
 } // namespace gpg::gal

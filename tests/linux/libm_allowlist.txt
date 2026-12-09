@@ -1,4 +1,4 @@
-# Engine addition (dedicated-server plan WPL.13): the faf_sim functions that may call a host libm
+# Engine addition (dedicated-server plan WPL.13): the scfa_sim functions that may call a host libm
 # transcendental (tests/linux/LibmGate.py). One "symbol demangled-function" per line; the reason
 # above each group. A new call fails the Linux build until it is reviewed here.
 
@@ -24,7 +24,7 @@ tanf moho::GeomCamera3::ViewInitPerspective(float, float, float, float)
 tanf moho::VEC_D3DProjectionMatrixFOV(float, float, float, float, float)
 
 # Effects and decals: visual state, not in the sim checksum. The sinf/cosf pairs were one sincosf
-# call each until math functions kept errno semantics (cmake/FafCodegen.cmake), which the gate
+# call each until math functions kept errno semantics (cmake/ScfaCodegen.cmake), which the gate
 # did not list.
 cosf moho::cfunc_CreateDecalL(LuaPlus::LuaState*)
 sinf moho::cfunc_CreateDecalL(LuaPlus::LuaState*)
@@ -39,16 +39,16 @@ atan2f (anonymous namespace)::CreateDecalFromTransform(moho::VTransform const&, 
 
 # remote/wire: the server-authoritative wire format (the server quantises, clients decode); not
 # sim state.
-atan2 faf::remote::wire::QuantizeYaw(std::__1::array<float, 4ul> const&)
-sin faf::remote::wire::YawToQuaternion(unsigned int)
-cos faf::remote::wire::YawToQuaternion(unsigned int)
-cos faf::remote::wire::ApplyOrientationReckoning(faf::remote::wire::SEntityRecord&, faf::remote::wire::SEntityRecord const&, std::__1::span<unsigned int const, 18446744073709551615ul>, unsigned int, faf::remote::wire::SReckoningScheme const&, faf::remote::wire::SFrameCodec const&)
+atan2 scfa::remote::wire::QuantizeYaw(std::__1::array<float, 4ul> const&)
+sin scfa::remote::wire::YawToQuaternion(unsigned int)
+cos scfa::remote::wire::YawToQuaternion(unsigned int)
+cos scfa::remote::wire::ApplyOrientationReckoning(scfa::remote::wire::SEntityRecord&, scfa::remote::wire::SEntityRecord const&, std::__1::span<unsigned int const, 18446744073709551615ul>, unsigned int, scfa::remote::wire::SReckoningScheme const&, scfa::remote::wire::SFrameCodec const&)
 # remote/client: the client rebuilding sync packets from the wire (runs on the client, not the sim).
-acos faf::remote::client::CSyncRebuilder::ApplyFrame(faf::remote::wire::SViewFrame, unsigned long, moho::SSyncData&, std::__1::chrono::time_point<std::__1::chrono::steady_clock, std::__1::chrono::duration<long long, std::__1::ratio<1l, 1000000000l> > >)
+acos scfa::remote::client::CSyncRebuilder::ApplyFrame(scfa::remote::wire::SViewFrame, unsigned long, moho::SSyncData&, std::__1::chrono::time_point<std::__1::chrono::steady_clock, std::__1::chrono::duration<long long, std::__1::ratio<1l, 1000000000l> > >)
 # The client's beat clock: the beat rate the server's sim rate implies, for pacing and skew stats.
-pow faf::remote::client::CBeatClock::ExpectedBeatsPerSecond() const
+pow scfa::remote::client::CBeatClock::ExpectedBeatsPerSecond() const
 # The client's display model (DisplayModel.h): `WLD_GetSimRate`'s skew factor, for tests and the probe's report.
-pow faf::remote::client::RunDisplayModel(std::__1::span<faf::remote::client::SViewArrival const, 18446744073709551615ul>, faf::remote::client::EDisplayPolicy, faf::remote::client::SInterpConfig const&, double)
+pow scfa::remote::client::RunDisplayModel(std::__1::span<scfa::remote::client::SViewArrival const, 18446744073709551615ul>, scfa::remote::client::EDisplayPolicy, scfa::remote::client::SInterpConfig const&, double)
 
 # Render matrices (gpg::gal::Math without D3DX) and the weapon debug overlay: drawing only.
 cosf gpg::gal::Math::rotationAxis(moho::VMatrix4*, Wm3::Vector3<float> const*, float)

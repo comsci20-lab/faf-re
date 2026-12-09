@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Both collectors. LuaGc drives the shipped 5.0 stop-the-world collector every game state uses
 // (collectgarbage, weak tables, roots held from C++). LuaIncrementalGc drives the engine's
 // Lua 5.1-style incremental collector (LuaIncrementalGcCore.inc), which only the two UI states
 // use with lua_IncrementalGC on: the tests switch it on, open a state registered as the front-end
-// UI VM, and drive it as UI_ProcessIdleGC (CUIManager.cpp) does - faf_lua51_gc_slice with a work
+// UI VM, and drive it as UI_ProcessIdleGC (CUIManager.cpp) does - scfa_lua51_gc_slice with a work
 // budget - and as allocation does through luaC_checkGC.
 
 #include <utility>
@@ -18,7 +20,7 @@ namespace
   using LuaPlus::LuaObject;
   using LuaPlus::LuaState;
 
-  class LuaGc : public faf_lua_tests::LuaFixture
+  class LuaGc : public scfa_lua_tests::LuaFixture
   {
   protected:
     int CountKb()
@@ -172,9 +174,9 @@ namespace
     )
     {
       int slices = 1;
-      bool done = faf_lua51_gc_slice(L(), budget, true);
+      bool done = scfa_lua51_gc_slice(L(), budget, true);
       while (!done && slices < 1000000) {
-        done = faf_lua51_gc_slice(L(), budget, false);
+        done = scfa_lua51_gc_slice(L(), budget, false);
         ++slices;
       }
       EXPECT_TRUE(done);
@@ -215,7 +217,7 @@ namespace
       garbage = {} for i = 1, 5000 do garbage[i] = {i} end
       garbage = nil)");
     const int before = lua_getgccount(L());
-    faf_lua51_gc_full(L());
+    scfa_lua51_gc_full(L());
     EXPECT_LT(lua_getgccount(L()), before);
     EXPECT_TRUE(Bool(R"(
       local n = 0 for k in pairs(weakKeys) do n = n + 1 end
@@ -242,7 +244,7 @@ namespace
       local sum = 0 for i = 1, 2000 do sum = sum + keep[i].value end
       return sum == 2001000 and keep[1234].text == 'k1234')"));
     // Once paused, a slice without a forced start does nothing until the heap reaches the threshold.
-    EXPECT_TRUE(faf_lua51_gc_slice(L(), 64, false));
+    EXPECT_TRUE(scfa_lua51_gc_slice(L(), 64, false));
   }
 
   // The write barriers: while a cycle is under way, new objects are stored into tables the
@@ -275,20 +277,20 @@ namespace
         return holder.fn() == round + 1
       end)");
     for (int round = 1; round <= 12; ++round) {
-      bool done = faf_lua51_gc_slice(L(), 32 + round * 16, true);
+      bool done = scfa_lua51_gc_slice(L(), 32 + round * 16, true);
       for (int step = 0; step < round && !done; ++step) {
-        done = faf_lua51_gc_slice(L(), 48, false);
+        done = scfa_lua51_gc_slice(L(), 48, false);
       }
       Run("mutate(" + std::to_string(round) + ")");
       while (!done) {
-        done = faf_lua51_gc_slice(L(), 48, false);
+        done = scfa_lua51_gc_slice(L(), 48, false);
       }
-      faf_lua51_gc_full(L());
+      scfa_lua51_gc_full(L());
       EXPECT_TRUE(Bool("return verify(" + std::to_string(round) + ")")) << "round " << round;
     }
   }
 
-  // Allocation alone drives the collector through luaC_checkGC -> faf_lua51_gc_step while the
+  // Allocation alone drives the collector through luaC_checkGC -> scfa_lua51_gc_step while the
   // state is not frame-driven: a long run of short-lived tables keeps the heap bounded.
   TEST_F(
     LuaIncrementalGc,
@@ -338,17 +340,17 @@ namespace
         end
         return acc[100][1]
       end))");
-    bool done = faf_lua51_gc_slice(L(), 32, true);
+    bool done = scfa_lua51_gc_slice(L(), 32, true);
     for (int i = 0; i < 99; ++i) {
       EXPECT_TRUE(Bool("local ok, n = coroutine.resume(co) return ok and n == " + std::to_string(i + 1)));
       if (!done) {
-        done = faf_lua51_gc_slice(L(), 32, false);
+        done = scfa_lua51_gc_slice(L(), 32, false);
       } else {
-        done = faf_lua51_gc_slice(L(), 32, true);
+        done = scfa_lua51_gc_slice(L(), 32, true);
       }
     }
     while (!done) {
-      done = faf_lua51_gc_slice(L(), 32, false);
+      done = scfa_lua51_gc_slice(L(), 32, false);
     }
     EXPECT_TRUE(Bool("local ok, n = coroutine.resume(co) return ok and n == 100"));
     EXPECT_TRUE(Bool("local ok, v = coroutine.resume(co) return ok and v == 100 and coroutine.status(co) == 'dead'"));
@@ -369,7 +371,7 @@ namespace
       Run("local junk = {} for i = 1, 3000 do junk[i] = {} end");
       (void)FinishCycle(256);
     }
-    faf_lua51_gc_full(L());
+    scfa_lua51_gc_full(L());
     EXPECT_STREQ(held["v"].GetString(), "rooted");
     EXPECT_STREQ(text.GetString(), "rooted string");
   }
@@ -382,8 +384,8 @@ namespace
   )
   {
     Run("keep = {x = 1} for i = 1, 3000 do local t = {i} end");
-    (void)faf_lua51_gc_slice(L(), 16, true);
-    faf_lua51_gc_abandon(G());
+    (void)scfa_lua51_gc_slice(L(), 16, true);
+    scfa_lua51_gc_abandon(G());
     EXPECT_FALSE(moho::lua_incremental::UsesIncrementalGc(G()));
     EXPECT_EQ(moho::lua_incremental::Find(G()), nullptr);
     EXPECT_TRUE(Bool(R"(

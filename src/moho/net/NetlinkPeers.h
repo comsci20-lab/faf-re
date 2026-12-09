@@ -1,13 +1,13 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-// Engine addition (issue #233), not in the binary: the peer links in the game
-// itself. With net_InEngineLinks 1 the game announces itself to faf-netbridge
-// after GameState Idle (NetlinkHello); the bridge then sends each peer's ICE
-// signalling over GPGNet instead of linking for the game, and this module
-// runs one netlink::Link per peer behind a peer transport (#232) at the
-// address netlink::EngineAddressFor gives that peer. The lobby, the
-// connection and the packets are the game's own; only the path of each
-// datagram changes. Messages: src/netlink/EngineLinks.h.
+// Engine addition (issues #233, #274), not in the binary: the peer links in the
+// game itself (native mode). The in-game launcher passes each peer's ICE
+// signalling over the launcher link, and this module runs one netlink::Link per
+// peer behind a peer transport (#232) at the address netlink::EngineAddressFor
+// gives that peer. The lobby, the connection and the packets are the game's
+// own; only the path of each datagram changes. Messages: src/netlink/EngineLinks.h.
 
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
@@ -34,7 +34,7 @@ namespace moho
     bool gameChannel = false;   // net_GameChannel: connections to this peer use the game channel
     bool gameChannelEncrypted = false;
     std::uint32_t attempts = 0;
-    faf::netlink::PathChoice choice; // the path picked in the panel (#322)
+    scfa::netlink::PathChoice choice; // the path picked in the panel (#322)
     // The game protocol's own counts on this link (netlink/GameCounters.h).
     std::uint64_t sent = 0;
     std::uint64_t resends = 0;
@@ -45,8 +45,7 @@ namespace moho
 
   struct SNetlinkSnapshot
   {
-    // "native" (no adapter, #274), "in-engine" (behind faf-netbridge, #233), or
-    // empty: the links belong to the launcher's ICE adapter, not to this game.
+    // "native" (#274), or empty: this game runs no peer links of its own.
     std::string mode;
     std::vector<SNetlinkPeerInfo> peers;
     // The latest network log lines (NETLINK: and NET:), oldest first.
@@ -67,20 +66,12 @@ namespace moho
   // Issue #321: drops the link to that peer and connects again (Link::Reconnect);
   // issue #322: with a choice, on that path from now on. False when no link to it
   // exists. Any thread.
-  bool NETLINK_ReconnectPeer(std::int64_t id, const faf::netlink::PathChoice* choice = nullptr);
+  bool NETLINK_ReconnectPeer(std::int64_t id, const scfa::netlink::PathChoice* choice = nullptr);
 
-  class CGpgNetInterface;
+  class CLauncherLink;
   struct SNetCommandArg;
 
-  // After GameState Idle: announces in-engine links when net_InEngineLinks
-  // is on. Main thread.
-  void NETLINK_SayHello(CGpgNetInterface& gpgnet);
-
-  // A Netlink* command from the bridge. False for any other command. Main
-  // thread (CGpgNetInterface::PullTask).
-  bool NETLINK_HandleCommand(const fa::string& name, const fa::vector<SNetCommandArg>& args);
-
-  // Closes every link (GPGNet shut down).
+  // Closes every link (launcher link shut down).
   void NETLINK_Shutdown();
 
   // Issue #274, native mode (net_NativeNet, or /nativenet): no ICE adapter;
@@ -89,7 +80,7 @@ namespace moho
   // anything and the game talks to an adapter as the shipped game does.
   [[nodiscard]] bool NATIVENET_Enabled();
 
-  // After GameState Idle (CGpgNetInterface::Connected). Main thread.
+  // After GameState Idle (CLauncherLink::Connected). Main thread.
   void NATIVENET_Start();
 
   // A command from the launcher, before PullTask dispatches it. In native mode
@@ -99,7 +90,7 @@ namespace moho
   // leaves the command to PullTask. Main thread.
   bool NATIVENET_HandleCommand(const fa::string& name, fa::vector<SNetCommandArg>& args);
 
-  // A command the game sends to the launcher (CGpgNetInterface::WriteCommand*):
+  // A command the game sends to the launcher (CLauncherLink::WriteCommand*):
   // GameEnded stops link restarts. Any thread.
   void NATIVENET_OnGameMessage(const char* name);
 } // namespace moho

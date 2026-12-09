@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/CEconStorageTypeInfo.h"
 
 #include <cstdlib>
@@ -48,7 +50,7 @@ const char* CEconStorageTypeInfo::GetName() const
 
 void CEconStorageTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CEconStorage) == 0x0C, "moho::CEconStorage is 0x0C bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CEconStorage) == 0x0C, "moho::CEconStorage is 0x0C bytes on x86");
   size_ = sizeof(moho::CEconStorage);
   gpg::RType::Init();
   Finish();

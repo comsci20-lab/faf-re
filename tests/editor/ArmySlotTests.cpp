@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's army slot helpers (src/editor/tools/EdArmySlots.cpp): mirror partners, the paired slot order and the
 // next free army name.
 
@@ -7,7 +9,7 @@
 
 namespace
 {
-  using faf::editor::Symmetry;
+  using scfa::editor::Symmetry;
   using Start = std::optional<std::array<float, 2>>;
 
   // SCMP_009's eight starts (its _save.lua), slot order as the map has it; the map is half turn symmetric, 1025
@@ -28,7 +30,7 @@ namespace
     HalfTurnPartnersAreTheOppositeStarts
   )
   {
-    const std::vector<int> partners = faf::editor::MirrorPartners(kSeton, 1025, 1025, Symmetry::HalfTurn, 2);
+    const std::vector<int> partners = scfa::editor::MirrorPartners(kSeton, 1025, 1025, Symmetry::HalfTurn, 2);
     EXPECT_EQ(partners, (std::vector<int>{1, 0, 3, 2, 5, 4, 7, 6}));
   }
 
@@ -41,8 +43,8 @@ namespace
     const std::vector<Start> shuffled = {
       kSeton[0], kSeton[2], kSeton[4], kSeton[6], kSeton[1], kSeton[3], kSeton[5], kSeton[7]
     };
-    const std::vector<int> partners = faf::editor::MirrorPartners(shuffled, 1025, 1025, Symmetry::HalfTurn, 2);
-    const std::vector<int> order = faf::editor::PairMirroredSlots(partners);
+    const std::vector<int> partners = scfa::editor::MirrorPartners(shuffled, 1025, 1025, Symmetry::HalfTurn, 2);
+    const std::vector<int> order = scfa::editor::PairMirroredSlots(partners);
     EXPECT_EQ(order, (std::vector<int>{0, 4, 1, 5, 2, 6, 3, 7}));
   }
 
@@ -53,14 +55,14 @@ namespace
   {
     std::vector<Start> starts = kSeton;
     starts[2] = std::nullopt;
-    const std::vector<int> none = faf::editor::MirrorPartners(starts, 1025, 1025, Symmetry::None, 2);
+    const std::vector<int> none = scfa::editor::MirrorPartners(starts, 1025, 1025, Symmetry::None, 2);
     EXPECT_EQ(none, (std::vector<int>(8, -1)));
-    EXPECT_EQ(faf::editor::PairMirroredSlots(none), (std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}));
+    EXPECT_EQ(scfa::editor::PairMirroredSlots(none), (std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}));
     // ARMY_3 has no start: its partner ARMY_4 finds the nearest other start, which is already taken in a pair or not;
     // ARMY_3 itself goes after the pairs.
-    const std::vector<int> partners = faf::editor::MirrorPartners(starts, 1025, 1025, Symmetry::HalfTurn, 2);
+    const std::vector<int> partners = scfa::editor::MirrorPartners(starts, 1025, 1025, Symmetry::HalfTurn, 2);
     EXPECT_EQ(partners[2], -1);
-    const std::vector<int> order = faf::editor::PairMirroredSlots(partners);
+    const std::vector<int> order = scfa::editor::PairMirroredSlots(partners);
     ASSERT_EQ(order.size(), 8U);
     EXPECT_EQ(order[0], 0);
     EXPECT_EQ(order[1], 1);
@@ -78,9 +80,9 @@ namespace
       std::array<float, 2>{412.0f, 200.0f},
       std::array<float, 2>{362.0f, 400.0f}
     };
-    const std::vector<int> partners = faf::editor::MirrorPartners(starts, 513, 513, Symmetry::LeftRight, 2);
+    const std::vector<int> partners = scfa::editor::MirrorPartners(starts, 513, 513, Symmetry::LeftRight, 2);
     EXPECT_EQ(partners, (std::vector<int>{2, 3, 0, 1}));
-    EXPECT_EQ(faf::editor::PairMirroredSlots(partners), (std::vector<int>{0, 2, 1, 3}));
+    EXPECT_EQ(scfa::editor::PairMirroredSlots(partners), (std::vector<int>{0, 2, 1, 3}));
   }
 
   TEST(
@@ -88,8 +90,8 @@ namespace
     NextArmyName
   )
   {
-    EXPECT_EQ(faf::editor::NextArmyName({}), "ARMY_1");
-    EXPECT_EQ(faf::editor::NextArmyName({"ARMY_1", "ARMY_8", "NEUTRAL_CIVILIAN", "ARMY_17"}), "ARMY_18");
-    EXPECT_EQ(faf::editor::NextArmyName({"ARMY_2", "ARMY_X", "ARMY_"}), "ARMY_3");
+    EXPECT_EQ(scfa::editor::NextArmyName({}), "ARMY_1");
+    EXPECT_EQ(scfa::editor::NextArmyName({"ARMY_1", "ARMY_8", "NEUTRAL_CIVILIAN", "ARMY_17"}), "ARMY_18");
+    EXPECT_EQ(scfa::editor::NextArmyName({"ARMY_2", "ARMY_X", "ARMY_"}), "ARMY_3");
   }
 } // namespace

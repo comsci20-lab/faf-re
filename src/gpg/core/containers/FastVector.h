@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -35,7 +37,7 @@ namespace gpg::core
       T* const capacityEnd
     ) noexcept
     {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       std::memcpy(static_cast<void*>(inlineOrigin), &capacityEnd, sizeof(capacityEnd));
 #else
       const std::uint32_t inlineCount = static_cast<std::uint32_t>(capacityEnd - inlineOrigin);
@@ -48,7 +50,7 @@ namespace gpg::core
       T* const inlineOrigin
     ) noexcept
     {
-#if FAFRE_ARCH_X86
+#if SCFA_ARCH_X86
       T* capacityEnd = nullptr;
       std::memcpy(&capacityEnd, static_cast<const void*>(inlineOrigin), sizeof(capacityEnd));
       return capacityEnd;
@@ -113,7 +115,7 @@ namespace gpg::core
      * came from; never mix in `new T[]` / `delete[]`, which for a non-trivially
      * destructible `T` hides an element-count cookie in front of the block.
      */
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     /// `moho::SimBlockLane`'s account of `unsigned int` storage, whose bytes are the same in the binary. Null where no
     /// sim is linked.
     inline void (*gUIntStorageAllocated)(const void*, std::size_t) = nullptr;
@@ -126,7 +128,7 @@ namespace gpg::core
     )
     {
       T* const block = static_cast<T*>(::operator new(count * sizeof(T)));
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
       if constexpr (std::is_same_v<T, unsigned int>) {
         if (gUIntStorageAllocated != nullptr) {
           gUIntStorageAllocated(block, count * sizeof(T));
@@ -141,7 +143,7 @@ namespace gpg::core
       T* const block
     ) noexcept
     {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
       if constexpr (std::is_same_v<T, unsigned int>) {
         if (gUIntStorageFreed != nullptr) {
           gUIntStorageFreed(block);
@@ -1519,7 +1521,7 @@ namespace gpg::core
     }
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(FastVectorInline<int>) == 0x10, "FastVectorInline<T> must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(FastVectorInline<int>) == 0x10, "FastVectorInline<T> must be 0x10");
 
   /**
    * Small-buffer optimized vector: `FastVectorInline<T>`'s head plus the
@@ -3886,13 +3888,13 @@ namespace gpg::core
     }
   } // namespace legacy
 
-  FAF_LAYOUT_ASSERT(sizeof(FastVector<int>) == 0x0C, "FastVector<int> must be 0x0C (start/end/cap)");
-  FAF_LAYOUT_ASSERT(sizeof(FastVectorN<int, 4>) == 0x20, "FastVectorN<int,4> must be 0x20");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(FastVector<int>) == 0x0C, "FastVector<int> must be 0x0C (start/end/cap)");
+  SCFA_LAYOUT_ASSERT(sizeof(FastVectorN<int, 4>) == 0x20, "FastVectorN<int,4> must be 0x20");
+  SCFA_LAYOUT_ASSERT(
     sizeof(FastVectorN<std::uint32_t, 4>) == 0x20,
     "FastVectorN<uint,4> must be 0x20 (start/end/cap/originalVec + 4 inline uints; FUN_006E5720 ctor lane)"
   );
-  FAF_LAYOUT_ASSERT(sizeof(FastVectorN<char, 64>) == 0x50, "FastVectorN<char,64> must be 0x50");
+  SCFA_LAYOUT_ASSERT(sizeof(FastVectorN<char, 64>) == 0x50, "FastVectorN<char,64> must be 0x50");
 
 } // namespace gpg::core
 

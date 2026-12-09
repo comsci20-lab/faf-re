@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/undo/EdHeightHistory.h"
 
 #include <algorithm>
 
-namespace faf::editor
+namespace scfa::editor
 {
   template <typename T>
   std::size_t TileHistory<T>::Step::Bytes() const
@@ -207,4 +209,4 @@ namespace faf::editor
   }
   template class TileHistory<std::uint16_t>;
   template class TileHistory<std::uint64_t>;
-} // namespace faf::editor
+} // namespace scfa::editor

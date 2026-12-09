@@ -30,8 +30,8 @@ class ReleaseWorkflow(unittest.TestCase):
 
     def test_the_build_jobs_say_which_version_they_must_build(self):
         for name in ("build", "build-linux"):
-            self.assertIn("-DFAF_EXPECT_VERSION=", jobs()[name], name)
-            self.assertIn("-DFAF_FA_LUA_DIR=", jobs()[name], name)
+            self.assertIn("-DSCFA_EXPECT_VERSION=", jobs()[name], name)
+            self.assertIn("-DSCFA_FA_LUA_DIR=", jobs()[name], name)
 
     def test_the_packages_are_checked_before_they_are_signed(self):
         release = jobs()["release"]

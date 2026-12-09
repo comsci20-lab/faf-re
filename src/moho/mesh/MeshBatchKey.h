@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -173,28 +175,28 @@ namespace moho
   [[nodiscard]] MeshBatchInstanceVector*
   MeshBatchBucketTreeFindOrCreateInstances(const MeshBatchKey& key, MeshBatchBucketTree& tree);
 
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchKey, mIsStaticPose) == 0x04, "MeshBatchKey::mIsStaticPose offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchKey, mLod) == 0x08, "MeshBatchKey::mLod offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchKey, mSortKey) == 0x0C, "MeshBatchKey::mSortKey offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(MeshBatchKey) == 0x10, "MeshBatchKey size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchKey, mIsStaticPose) == 0x04, "MeshBatchKey::mIsStaticPose offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchKey, mLod) == 0x08, "MeshBatchKey::mLod offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchKey, mSortKey) == 0x0C, "MeshBatchKey::mSortKey offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshBatchKey) == 0x10, "MeshBatchKey size must be 0x10");
 
-  FAF_LAYOUT_ASSERT(sizeof(MeshBatchInstanceVector) == 0x10, "MeshBatchInstanceVector size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshBatchInstanceVector) == 0x10, "MeshBatchInstanceVector size must be 0x10");
 
   // Payload +0x00/+0x10 and total 0x20: 0x007E36C0/0x007E5070 copy the key
   // lanes at +0x00..+0x0F and call the vector copy ctor on +0x10.
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucket, first) == 0x00, "MeshBatchBucket::first offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucket, second) == 0x10, "MeshBatchBucket::second offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(MeshBatchBucket) == 0x20, "MeshBatchBucket size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucket, first) == 0x00, "MeshBatchBucket::first offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucket, second) == 0x10, "MeshBatchBucket::second offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshBatchBucket) == 0x20, "MeshBatchBucket size must be 0x20");
 
   // Node lanes, all read directly off _Buynode (0x007E4BC0) and _Lbound
   // (0x007E40C0, which tests `[ecx+2Dh]` for the nil byte).
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, left) == 0x00, "MeshBatchBucketNode::left offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, parent) == 0x04, "MeshBatchBucketNode::parent offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, right) == 0x08, "MeshBatchBucketNode::right offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, value) == 0x0C, "MeshBatchBucketNode::value offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, color) == 0x2C, "MeshBatchBucketNode::color offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, isNil) == 0x2D, "MeshBatchBucketNode::isNil offset must be 0x2D");
-  FAF_LAYOUT_ASSERT(sizeof(MeshBatchBucketNode) == 0x30, "MeshBatchBucketNode size must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, left) == 0x00, "MeshBatchBucketNode::left offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, parent) == 0x04, "MeshBatchBucketNode::parent offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, right) == 0x08, "MeshBatchBucketNode::right offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, value) == 0x0C, "MeshBatchBucketNode::value offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, color) == 0x2C, "MeshBatchBucketNode::color offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(MeshBatchBucketNode, isNil) == 0x2D, "MeshBatchBucketNode::isNil offset must be 0x2D");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshBatchBucketNode) == 0x30, "MeshBatchBucketNode size must be 0x30");
 
-  FAF_LAYOUT_ASSERT(sizeof(MeshBatchBucketTree) == 0x0C, "MeshBatchBucketTree size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(MeshBatchBucketTree) == 0x0C, "MeshBatchBucketTree size must be 0x0C");
 } // namespace moho

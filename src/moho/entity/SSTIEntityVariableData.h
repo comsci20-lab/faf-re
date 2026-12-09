@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -32,7 +34,7 @@ namespace moho
     const REntityBlueprint* mBlueprint = nullptr; // 0x04
     std::uint32_t mTickCreated = 0;               // 0x08
   };
-  FAF_LAYOUT_ASSERT(sizeof(SCreateEntityParams) == 0x0C, "SCreateEntityParams size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SCreateEntityParams) == 0x0C, "SCreateEntityParams size must be 0x0C");
 
   /**
    * Attachment entity-id record for `Moho::SSTIEntityAttachInfo`, used by
@@ -55,8 +57,8 @@ namespace moho
     std::int32_t mAttachedEntityId{};
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityAttachInfo) == 0x04, "SSTIEntityAttachInfo size must be 0x04");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIEntityAttachInfo) == 0x04, "SSTIEntityAttachInfo size must be 0x04");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityAttachInfo, mAttachedEntityId) == 0x00,
     "SSTIEntityAttachInfo::mAttachedEntityId offset must be 0x00"
   );
@@ -168,56 +170,114 @@ namespace moho
 
     [[nodiscard]] bool UsesUnderwaterReconGrid() const noexcept;
 
-    // Engine change (64-bit): the members read most, first (platform/FieldOrder.h).
-    FAF_PACKED_PLACE(const RMeshBlueprint* mMeshBlueprint);
-    FAF_RETAIL_PLACE(std::shared_ptr<RScmResource> mScmResource); // 0x00
-    FAF_RETAIL_PLACE(const RMeshBlueprint* mMeshBlueprint);       // 0x08
-    FAF_RETAIL_PLACE(Wm3::Vec3f mScale);                          // 0x0C
-    float mHealth;                                // 0x18
-    float mMaxHealth;                             // 0x1C
-    std::uint8_t mIsBeingBuilt;                   // 0x20
-    std::uint8_t mIsDead;                         // 0x21
-    std::uint8_t mRequestRefreshUI;               // 0x22
+    // Engine change (64-bit, platform/FieldOrder.h): every member the short sync record reads (SSTIEntityHotData) in
+    // the first 152 bytes. In a unit they then end at the unit's cache line 6, which the field x phase recording
+    // (109-mfp) showed only the sync step reading, for the scroll lanes and the attachment-id list: with those moved
+    // in front, a step's sync of an unattached entity leaves that line alone.
+    SCFA_PACKED_PLACE(ELayer mLayerMask);
+    SCFA_PACKED_PLACE(std::uint8_t mUsingAltFootprint);
+    SCFA_PACKED_PLACE(std::uint8_t mUsingAltFootprintSecondary);
+    SCFA_PACKED_PLACE(std::uint8_t mVisibilityHidden);
+    SCFA_PACKED_PLACE(VTransform mCurTransform);
+    SCFA_PACKED_PLACE(VTransform mLastTransform);
+    SCFA_PACKED_PLACE(std::uint32_t mAttachmentParentRef);
+    SCFA_PACKED_PLACE(float mHealth);
+    SCFA_PACKED_PLACE(std::shared_ptr<CD3DBatchTexture> mUnderlayTexture);
+    SCFA_PACKED_PLACE(const RMeshBlueprint* mMeshBlueprint);
+    SCFA_PACKED_PLACE(float mMaxHealth);
+    SCFA_PACKED_PLACE(std::uint8_t mIsBeingBuilt);
+    SCFA_PACKED_PLACE(std::uint8_t mIsDead);
+    SCFA_PACKED_PLACE(std::uint8_t mRequestRefreshUI);
+    SCFA_PACKED_PLACE(std::uint8_t mDestroyedByKill);
+    SCFA_PACKED_PLACE(float mFractionComplete);
+    SCFA_PACKED_PLACE(std::uint8_t pad_00A6_00A7[0x02]);
+    SCFA_PACKED_PLACE(float mCurImpactValue);
+    SCFA_PACKED_PLACE(EUserEntityVisibilityMode mVisibilityMode);
+    SCFA_PACKED_PLACE(std::uint8_t pad_0099_009B[0x03]);
+    SCFA_PACKED_PLACE(Wm3::Vec3f mScale);
+    SCFA_PACKED_PLACE(Wm3::Vector2f mScrollBeatStart);
+    SCFA_PACKED_PLACE(Wm3::Vector2f mScrollBeatEnd);
+    SCFA_PACKED_PLACE(std::shared_ptr<RScmResource> mScmResource);
+    SCFA_PACKED_PLACE(gpg::fastvector_n<SSTIEntityAttachInfo, 1> mAuxValueVector);
+    SCFA_PACKED_PLACE(CSndParams* mAmbientSound);
+    SCFA_PACKED_PLACE(CSndParams* mRumbleSound);
+    SCFA_RETAIL_PLACE(std::shared_ptr<RScmResource> mScmResource); // 0x00
+    SCFA_RETAIL_PLACE(const RMeshBlueprint* mMeshBlueprint);       // 0x08
+    SCFA_RETAIL_PLACE(Wm3::Vec3f mScale);                          // 0x0C
+    SCFA_RETAIL_PLACE(float mHealth);                              // 0x18
+    SCFA_RETAIL_PLACE(float mMaxHealth);                           // 0x1C
+    SCFA_RETAIL_PLACE(std::uint8_t mIsBeingBuilt);                 // 0x20
+    SCFA_RETAIL_PLACE(std::uint8_t mIsDead);                       // 0x21
+    SCFA_RETAIL_PLACE(std::uint8_t mRequestRefreshUI);             // 0x22
     /** Set by `Entity::Kill` so the client can tell a kill from an ordinary death. */
-    std::uint8_t mDestroyedByKill; // 0x23
-    FAF_PACKED_PLACE(float mFractionComplete);
-    FAF_PACKED_PLACE(ELayer mLayerMask);
-    FAF_PACKED_PLACE(std::uint8_t mUsingAltFootprint);
-    FAF_PACKED_PLACE(std::uint8_t mUsingAltFootprintSecondary);
-    FAF_PACKED_PLACE(std::uint8_t pad_00A6_00A7[0x02]);
-    VTransform mCurTransform;                  // 0x24
-    VTransform mLastTransform;                 // 0x40
-    float mCurImpactValue;                     // 0x5C
-    FAF_RETAIL_PLACE(float mFractionComplete); // 0x60
-    FAF_PACKED_PLACE(EUserEntityVisibilityMode mVisibilityMode);
-    FAF_PACKED_PLACE(std::uint8_t mVisibilityHidden);
-    FAF_PACKED_PLACE(std::uint8_t pad_0099_009B[0x03]);
-    std::uint32_t mAttachmentParentRef; // 0x64
-    FAF_PACKED_PLACE(Wm3::Vec3f mScale);
-    FAF_PACKED_PLACE(std::shared_ptr<RScmResource> mScmResource);
-    gpg::fastvector_n<SSTIEntityAttachInfo, 1> mAuxValueVector; // 0x68, one inline attachment id
+    SCFA_RETAIL_PLACE(std::uint8_t mDestroyedByKill);                              // 0x23
+    SCFA_RETAIL_PLACE(VTransform mCurTransform);                                   // 0x24
+    SCFA_RETAIL_PLACE(VTransform mLastTransform);                                  // 0x40
+    SCFA_RETAIL_PLACE(float mCurImpactValue);                                      // 0x5C
+    SCFA_RETAIL_PLACE(float mFractionComplete);                                    // 0x60
+    SCFA_RETAIL_PLACE(std::uint32_t mAttachmentParentRef);                         // 0x64
+    SCFA_RETAIL_PLACE(gpg::fastvector_n<SSTIEntityAttachInfo, 1> mAuxValueVector); // 0x68, one inline attachment id
     /**
      * Texture-scroll UV at the start and at the end of the beat.
      * `UserEntity::GetInterpolatedScroll` renders
      * `start + (end - start) * alpha`, which is why every `Entity` mutator
      * shifts the end lane into the start lane before writing a new end.
      */
-    Wm3::Vector2f mScrollBeatStart; // 0x80
-    Wm3::Vector2f mScrollBeatEnd;   // 0x88
-    CSndParams* mAmbientSound;      // 0x90
-    CSndParams* mRumbleSound;       // 0x94
+    SCFA_RETAIL_PLACE(Wm3::Vector2f mScrollBeatStart); // 0x80
+    SCFA_RETAIL_PLACE(Wm3::Vector2f mScrollBeatEnd);   // 0x88
+    SCFA_RETAIL_PLACE(CSndParams* mAmbientSound);      // 0x90
+    SCFA_RETAIL_PLACE(CSndParams* mRumbleSound);       // 0x94
     // FUN_00558760 names this lane as "mNotVisibility"; semantics are still
     // being refined but this is a visibility-suppression byte.
-    FAF_RETAIL_PLACE(std::uint8_t mVisibilityHidden); // 0x98
-    FAF_RETAIL_PLACE(std::uint8_t pad_0099_009B[0x03]);
-    FAF_RETAIL_PLACE(EUserEntityVisibilityMode mVisibilityMode); // 0x9C
-    FAF_RETAIL_PLACE(ELayer mLayerMask);                         // 0xA0
-    FAF_RETAIL_PLACE(std::uint8_t mUsingAltFootprint);           // 0xA4
-    FAF_RETAIL_PLACE(std::uint8_t mUsingAltFootprintSecondary);  // 0xA5
-    FAF_RETAIL_PLACE(std::uint8_t pad_00A6_00A7[0x02]);
-    std::shared_ptr<CD3DBatchTexture> mUnderlayTexture;   // 0xA8
+    SCFA_RETAIL_PLACE(std::uint8_t mVisibilityHidden); // 0x98
+    SCFA_RETAIL_PLACE(std::uint8_t pad_0099_009B[0x03]);
+    SCFA_RETAIL_PLACE(EUserEntityVisibilityMode mVisibilityMode); // 0x9C
+    SCFA_RETAIL_PLACE(ELayer mLayerMask);                         // 0xA0
+    SCFA_RETAIL_PLACE(std::uint8_t mUsingAltFootprint);           // 0xA4
+    SCFA_RETAIL_PLACE(std::uint8_t mUsingAltFootprintSecondary);  // 0xA5
+    SCFA_RETAIL_PLACE(std::uint8_t pad_00A6_00A7[0x02]);
+    SCFA_RETAIL_PLACE(std::shared_ptr<CD3DBatchTexture> mUnderlayTexture); // 0xA8
     EntityAttributes mIntelAttributes;                    // 0xB0
   };
+
+#if SCFA_ARCH_64BIT
+  // The short record's members end at byte 152 (see the 64-bit order above).
+  static_assert(offsetof(SSTIEntityVariableData, mScrollBeatEnd) + sizeof(Wm3::Vector2f) == 152);
+#endif
+
+#if SCFA_ARCH_64BIT
+  /**
+   * Engine addition (sim_SyncEntityDelta, 64-bit): every member of `SSTIEntityVariableData` that its assignment
+   * copies, except the seven that change only through the paths that clear `Entity::mEntityColdSent`: the mesh and
+   * its blueprint, the underlay texture, the attachment ids, the two sounds and the intel attributes. A record made
+   * of the client's copy with these applied over it is the record a whole one would have been.
+   */
+  struct SSTIEntityHotData
+  {
+    VTransform mCurTransform;
+    VTransform mLastTransform;
+    Wm3::Vec3f mScale;
+    float mHealth = 0.0f;
+    float mMaxHealth = 0.0f;
+    float mCurImpactValue = 0.0f;
+    float mFractionComplete = 0.0f;
+    std::uint32_t mAttachmentParentRef = 0;
+    Wm3::Vector2f mScrollBeatStart;
+    Wm3::Vector2f mScrollBeatEnd;
+    ELayer mLayerMask{};
+    EUserEntityVisibilityMode mVisibilityMode{};
+    std::uint8_t mIsBeingBuilt = 0;
+    std::uint8_t mIsDead = 0;
+    std::uint8_t mRequestRefreshUI = 0;
+    std::uint8_t mVisibilityHidden = 0;
+    std::uint8_t mUsingAltFootprint = 0;
+    std::uint8_t mUsingAltFootprintSecondary = 0;
+    std::uint8_t mPad00A6[2]{};
+
+    void CaptureFrom(const SSTIEntityVariableData& data) noexcept;
+    void ApplyTo(SSTIEntityVariableData& data) const noexcept;
+  };
+#endif
 
   /**
    * VFTABLE: 0x00E17F70
@@ -272,117 +332,120 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_SSTIEntityVariableDataTypeInfo();
 
-  FAF_LAYOUT_ASSERT(sizeof(SSTIIntelAttributes) == 0x20, "SSTIIntelAttributes size must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(EUserEntityVisibilityMode) == 0x04, "EUserEntityVisibilityMode size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIIntelAttributes) == 0x20, "SSTIIntelAttributes size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(EUserEntityVisibilityMode) == 0x04, "EUserEntityVisibilityMode size must be 0x04");
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(decltype(SSTIEntityVariableData::mAuxValueVector), inlineVec_) == 0x10,
     "Entity attachment vector inline storage offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(decltype(SSTIEntityVariableData::mAuxValueVector)) == 0x18,
     "Entity attachment vector size must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mScmResource) == 0x00,
     "SSTIEntityVariableData::mScmResource offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mMeshBlueprint) == 0x08,
     "SSTIEntityVariableData::mMeshBlueprint offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mScale) == 0x0C,
     "SSTIEntityVariableData::mScale offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mHealth) == 0x18,
     "SSTIEntityVariableData::mHealth offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mMaxHealth) == 0x1C,
     "SSTIEntityVariableData::mMaxHealth offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mIsBeingBuilt) == 0x20,
     "SSTIEntityVariableData::mIsBeingBuilt offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mIsDead) == 0x21,
     "SSTIEntityVariableData::mIsDead offset must be 0x21"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mRequestRefreshUI) == 0x22,
     "SSTIEntityVariableData::mRequestRefreshUI offset must be 0x22"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mDestroyedByKill) == 0x23,
     "SSTIEntityVariableData::mDestroyedByKill offset must be 0x23"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mCurTransform) == 0x24,
     "SSTIEntityVariableData::mCurTransform offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mLastTransform) == 0x40,
     "SSTIEntityVariableData::mLastTransform offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mCurImpactValue) == 0x5C,
     "SSTIEntityVariableData::mCurImpactValue offset must be 0x5C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mFractionComplete) == 0x60,
     "SSTIEntityVariableData::mFractionComplete offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mAttachmentParentRef) == 0x64,
     "SSTIEntityVariableData::mAttachmentParentRef offset must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mAuxValueVector) == 0x68,
     "SSTIEntityVariableData::mAuxValueVector offset must be 0x68"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mScrollBeatStart) == 0x80,
     "SSTIEntityVariableData::mScrollBeatStart offset must be 0x80"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mScrollBeatEnd) == 0x88,
     "SSTIEntityVariableData::mScrollBeatEnd offset must be 0x88"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mAmbientSound) == 0x90,
     "SSTIEntityVariableData::mAmbientSound offset must be 0x90"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mRumbleSound) == 0x94,
     "SSTIEntityVariableData::mRumbleSound offset must be 0x94"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mVisibilityHidden) == 0x98,
     "SSTIEntityVariableData::mVisibilityHidden offset must be 0x98"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mVisibilityMode) == 0x9C,
     "SSTIEntityVariableData::mVisibilityMode offset must be 0x9C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mLayerMask) == 0xA0,
     "SSTIEntityVariableData::mLayerMask offset must be 0xA0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mUsingAltFootprint) == 0xA4,
     "SSTIEntityVariableData::mUsingAltFootprint offset must be 0xA4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mUnderlayTexture) == 0xA8,
     "SSTIEntityVariableData::mUnderlayTexture offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityVariableData, mIntelAttributes) == 0xB0,
     "SSTIEntityVariableData::mIntelAttributes offset must be 0xB0"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityVariableData) == 0xD0, "SSTIEntityVariableData size must be 0xD0");
-  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityVariableDataTypeInfo) == 0x64, "SSTIEntityVariableDataTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIEntityVariableData) == 0xD0, "SSTIEntityVariableData size must be 0xD0");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(SSTIEntityVariableDataTypeInfo) == 0x64,
+    "SSTIEntityVariableDataTypeInfo size must be 0x64"
+  );
 } // namespace moho

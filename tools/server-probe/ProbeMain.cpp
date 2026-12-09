@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, dedicated server: a stand-in for a player, to try a game server over a real socket
 // without a game. It joins with a uid and token, says it has loaded, and at the given seconds sends
 // commands and orders, vanishes or leaves. Every view it receives is decoded, as a client would, and checked
@@ -6,7 +8,7 @@
 // With `--loss`, `--latency-ms`, `--jitter-ms` or `--partition-at` its datagrams go through a bad network, in
 // both directions, on a thread of its own here. `--beat-ms` then says how late the views came.
 //
-// Build: cmake --build --preset linux-clang-x64-release-plain --target faf_server_probe
+// Build: cmake --build --preset linux-clang-x64-release-plain --target scfa_server_probe
 // Exit code: 0 joined and saw beats, 1 refused, 2 never got in, saw no beats or a view that didn't decode,
 // 3 bad arguments.
 
@@ -41,7 +43,7 @@
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
-#include "moho/net/ELobbyMsg.h"
+#include "moho/net/MatchLobbyMsg.h"
 #include "moho/net/ECmdStreamOp.h"
 #include "remote/FocusAndCameras.h"
 #include "remote/SpeedLimit.h"
@@ -54,14 +56,15 @@
 #include "remote/client/BeatSynthesis.h"
 #include "remote/client/DisplayModel.h"
 #include "remote/client/EffectLaneApplier.h"
+#include "remote/client/ServerViewClient.h"
 #include "remote/wire/CommandLane.h"
 #include "remote/wire/EffectLane.h"
 #include "remote/wire/EntityFrame.h"
 #include "remote/wire/LuaSyncLane.h"
-#include "remote/net/LobbySignals.h"
-#include "server/LobbyScriptData.h"
+#include "remote/net/RoomSignals.h"
+#include "server/RoomScriptData.h"
 
-using namespace faf::remote::net;
+using namespace scfa::remote::net;
 
 namespace
 {
@@ -248,6 +251,9 @@ namespace
     double forgeAt = -1.0;
     double vanishAt = -1.0;
     double vanishFor = 0.0; // 0: for good
+    double reconnect = 60.0; // issue #529: a lost link connects again for this long, as the game client's; 0: off
+    bool linkThread = false; // issue #529: the link reads and acknowledges on a thread of its own, as the game client's
+    bool congestionControl = true; // issue #529: a congestion window on the player's channel, as the game client's
     double leaveAt = -1.0;
     double rateEvery = 0.0; // > 0: every this many seconds, the view bytes of that interval as KB/s (plan WPR.7)
     double orderAt = -1.0;
@@ -270,6 +276,11 @@ namespace
     // Plan WP10.9, WPR.14: each view's arrival to this file, and at the end the game client's display played over them
     // (remote/client/DisplayModel.h) with the view buffer off, as before it, and on.
     std::string displayModel;
+    // Issue #529: orders from a schedule shared with the lockstep players (tools/netcompare/schedule.py), each line
+    // "<seconds after the first view> <orders>"; per order and per beat what each design is measured by.
+    std::string ordersPath;
+    std::string orderLogPath; // one line per scheduled order
+    std::string beatLogPath;  // one line per beat: when its view came and when the game client's display showed it
     bool luaKeys =
       false; // plan WP14.1: each `Sync` key of the Lua lane the first time it comes (again after a partition)
     // Plan WP11 step 1: rebuild each beat's game data from the views alone, with this match file's rules.
@@ -286,22 +297,25 @@ namespace
     std::int32_t lobbySayTo = 0;
     double lobbySayAt = -1.0;
     // Plan WP2.14: send the lobby's launch to the server at a time, with `MatchConfig` from a match file as the
-    // configuration (the host's `CLobby::LaunchGame` sends what FAF's lobby built).
+    // configuration (the host's `CMatchLobby::LaunchGame` sends what FAF's lobby built).
     std::string lobbyLaunch;
     double lobbyLaunchAt = -1.0;
     // Plan WPR.49: as a logical host would: change game options (`key=value,...`, FAF lobby.lua's
     // `{Type = 'GameOptions', Options = {...}}` broadcast) and eject a participant (`LOBMSG_Rejected`, as
-    // `CLobby::KickPeer` sends), each to `--lobby-say-to` at a time.
+    // `CMatchLobby::KickPeer` sends), each to `--lobby-say-to` at a time.
     std::string lobbyOptions;
     double lobbyOptionsAt = -1.0;
     std::string lobbyPlayerOptions; // plan WP17.6: `{Type = 'PlayerOptions', Slot = 1, Options = {...}}` broadcast
     double lobbyPlayerOptionsAt = -1.0;
+    std::string lobbyPlayerOptionsThen; // a second change of the same seat later, e.g. Ready=false after Ready=true
+    double lobbyPlayerOptionsThenAt = -1.0;
     std::string lobbyRequest; // and a request to the host: `{Type = <it>, RequestedSlot = 1}`
     double lobbyRequestAt = -1.0;
     int lobbyAssignSlot = 0; // plan WP17.2: as host, `{Type = 'SlotAssigned', Slot = <it>, Options = {OwnerID = ...}}`
     double lobbyAssignAt = -1.0;
     double lobbyEjectAt = -1.0;
-    double lobbyEstablishedAt = -1.0; // `LOBMSG_EstablishedPeers` naming the host, to the host (`CLobby::PushTask`)
+    double lobbyEstablishedAt =
+      -1.0; // `LOBMSG_EstablishedPeers` naming the host, to the host (`CMatchLobby::PushTask`)
     // Plan WP2.6: the content report sent before `Loaded`: "rules" (the `--rebuild` match's rules, as the game
     // client reports them), "wrong" (made-up hashes), or none.
     std::string contentReport;
@@ -375,6 +389,14 @@ namespace
         out.noDecode = true;
         continue;
       }
+      if (name == "--link-thread") {
+        out.linkThread = true;
+        continue;
+      }
+      if (name == "--no-congestion-control") {
+        out.congestionControl = false;
+        continue;
+      }
       if (name == "--no-view-compression") {
         out.noViewCompression = true; // plan WP10.13: as a client from before it
         continue;
@@ -436,6 +458,10 @@ namespace
         out.lobbyPlayerOptions = value;
       } else if (name == "--lobby-player-options-at") {
         out.lobbyPlayerOptionsAt = Argument(value);
+      } else if (name == "--lobby-player-options-then") {
+        out.lobbyPlayerOptionsThen = value;
+      } else if (name == "--lobby-player-options-then-at") {
+        out.lobbyPlayerOptionsThenAt = Argument(value);
       } else if (name == "--lobby-request") {
         out.lobbyRequest = value;
       } else if (name == "--lobby-assign-slot") {
@@ -466,6 +492,9 @@ namespace
         out.vanishAt = Argument(value);
       } else if (name == "--vanish-for") {
         out.vanishFor = Argument(value);
+      } else if (name == "--reconnect") {
+        out.reconnect = Argument(value);
+
       } else if (name == "--leave-at") {
         out.leaveAt = Argument(value);
       } else if (name == "--rate-every") {
@@ -492,6 +521,12 @@ namespace
         out.beatMs = Argument(value);
       } else if (name == "--display-model") {
         out.displayModel = value;
+      } else if (name == "--orders") {
+        out.ordersPath = value;
+      } else if (name == "--order-log") {
+        out.orderLogPath = value;
+      } else if (name == "--beat-log") {
+        out.beatLogPath = value;
       } else if (name == "--loss") {
         out.path.lossPercent = Argument(value);
       } else if (name == "--latency-ms") {
@@ -647,11 +682,13 @@ namespace
   /** What the player's game would do with its views, as far as a frame goes. */
   struct SViews
   {
-    faf::remote::wire::SFrameCodec codec;
-    faf::remote::CClientFrameWindow window;
-    faf::remote::CClientFrameWindow teamWindow;
-    faf::remote::wire::SViewFrame frame;     // the newest of the player's own
-    faf::remote::wire::SViewFrame teamFrame; // and of their team's; empty without one
+    double readyNow = -1.0;                     // issue #529: when the link had the message being taken whole
+    std::map<std::int32_t, double> readyByBeat; // and for each view, when it was ready (seconds since start)
+    scfa::remote::wire::SFrameCodec codec;
+    scfa::remote::CClientFrameWindow window;
+    scfa::remote::CClientFrameWindow teamWindow;
+    scfa::remote::wire::SViewFrame frame;     // the newest of the player's own
+    scfa::remote::wire::SViewFrame teamFrame; // and of their team's; empty without one
     bool haveFrame = false;
     bool haveInfo = false;
     float mapX = 0.0f;
@@ -659,11 +696,11 @@ namespace
     std::int32_t army = -1;
     std::uint32_t source = 0;
     bool noDecode = false;
-    faf::probe::CProbeRebuild* rebuild = nullptr; // `--rebuild`
+    scfa::probe::CProbeRebuild* rebuild = nullptr; // `--rebuild`
     // Plan WP10.9 (`--display-model`): each decoded view's beat, the server's stamp and when it came; and each moving
     // entity's last positions, to tell how far off a made-up beat would have shown it.
     bool recordArrivals = false;
-    std::vector<faf::remote::client::SViewArrival> arrivals;
+    std::vector<scfa::remote::client::SViewArrival> arrivals;
     struct STrack
     {
       std::uint32_t beat = 0;                   // of the newest position
@@ -677,8 +714,8 @@ namespace
     std::uint64_t tableMessages = 0; // `SessionTables`
     std::uint64_t poseBytes = 0;     // the views' pose lanes
     // Plan WP9.1 step 3: the views' effects lanes (remote/wire/EffectLane.h), each decoded.
-    faf::remote::wire::CEffectLaneReader effects;
-    std::vector<faf::remote::wire::SEffectLaneOp> effectOps;
+    scfa::remote::wire::CEffectLaneReader effects;
+    std::vector<scfa::remote::wire::SEffectLaneOp> effectOps;
     std::uint64_t effectBytes = 0;
     std::uint64_t effectLanes = 0; // with any op
     std::uint64_t effectOpCount = 0;
@@ -688,15 +725,15 @@ namespace
     std::uint64_t lanesSkipped = 0; // past the command-records lane: a newer server's
     // Plan WP5.14: the views' command-records lanes (remote/wire/CommandLane.h), each applied as the game client's view
     // client applies them: a record of a command it wasn't sent is dropped and counted (must stay 0).
-    faf::remote::wire::CCommandLaneReceiver commands;
-    faf::remote::wire::CCommandLaneReceiver::SBeat commandBeat;
+    scfa::remote::wire::CCommandLaneReceiver commands;
+    scfa::remote::wire::CCommandLaneReceiver::SBeat commandBeat;
     std::uint64_t commandLaneViews = 0; // views with the lane
     std::uint64_t commandMaxLane = 0;
     // Plan WP9.3: the lanes applied as the game client applies them (remote/client/EffectLaneApplier.h), against the
     // entities this probe's frames hold: ops on an effect it doesn't hold and creates on an entity it doesn't hold
     // (routing and the server's id translation must make both 0), creates of one held already (sent whole again after
     // its entity left the view and came back). The probe has no rules here, so it takes every blueprint as known.
-    struct SEffectTarget final : faf::remote::client::IEffectLaneTarget
+    struct SEffectTarget final : scfa::remote::client::IEffectLaneTarget
     {
       SEffectTarget(
         const std::vector<std::uint32_t>& heldNow,
@@ -719,7 +756,7 @@ namespace
       }
       [[nodiscard]] bool Create(
         std::uint32_t,
-        const faf::remote::wire::SEffectLaneOp&,
+        const scfa::remote::wire::SEffectLaneOp&,
         const std::string*,
         const std::string*
       ) override
@@ -728,7 +765,7 @@ namespace
       }
       void Change(
         std::uint32_t,
-        const faf::remote::wire::SEffectLaneOp&
+        const scfa::remote::wire::SEffectLaneOp&
       ) override
       {}
       void Destroy(
@@ -736,7 +773,7 @@ namespace
       ) override
       {}
       void Light(
-        const faf::remote::wire::SEffectLaneOp&,
+        const scfa::remote::wire::SEffectLaneOp&,
         const std::string*,
         const std::string*
       ) override
@@ -745,7 +782,7 @@ namespace
     std::vector<std::uint32_t> heldIds;
     std::vector<std::uint32_t> previousIds;
     SEffectTarget effectTarget{heldIds, previousIds};
-    faf::remote::client::CEffectLaneApplier effectApplier{effectTarget};
+    scfa::remote::client::CEffectLaneApplier effectApplier{effectTarget};
     double beatMs = 0.0;
     double lateBase = 0.0; // the seconds at which beat 0 would have come
     bool haveLateBase = false;
@@ -775,12 +812,12 @@ namespace
    */
   void TrackForSynthesis(
     SViews& out,
-    const faf::remote::wire::SViewFrame& frame,
+    const scfa::remote::wire::SViewFrame& frame,
     const std::uint32_t beat
   )
   {
-    namespace wire = faf::remote::wire;
-    using faf::remote::client::SSynthTransform;
+    namespace wire = scfa::remote::wire;
+    using scfa::remote::client::SSynthTransform;
     const auto at = [](const std::array<float, 3>& p) {
       SSynthTransform t;
       t.px = p[0];
@@ -805,8 +842,8 @@ namespace
           continue;
         }
         const SSynthTransform madeUp =
-          faf::remote::client::ExtrapolateTransform(at(track.at[newer + 1u]), at(track.at[newer]), ahead);
-        out.synthError[newer].push_back(faf::remote::client::PositionError(madeUp, at(now)));
+          scfa::remote::client::ExtrapolateTransform(at(track.at[newer + 1u]), at(track.at[newer]), ahead);
+        out.synthError[newer].push_back(scfa::remote::client::PositionError(madeUp, at(now)));
       }
       track.at[2] = track.at[1];
       track.at[1] = track.at[0];
@@ -825,15 +862,12 @@ namespace
     if (message.empty()) {
       return;
     }
-    if (
-      message[0] == static_cast<std::uint8_t>(ESeatMessage::GameInfo) &&
-      message.size() == 1u + 2u * sizeof(float) + 2u * sizeof(std::int32_t)
-    ) {
-      float sizes[2] = {};
-      std::memcpy(sizes, message.data() + 1, sizeof(sizes));
-      std::memcpy(&out.army, message.data() + 1 + sizeof(sizes), sizeof(out.army));
-      std::memcpy(&out.source, message.data() + 1 + sizeof(sizes) + sizeof(out.army), sizeof(out.source));
-      out.codec = faf::remote::MakeViewCodec(sizes[0], sizes[1]);
+    // The game client's own reader: a server since the fog byte sends one byte more than the first servers did.
+    if (scfa::remote::client::SServerGameInfo info; scfa::remote::client::ReadGameInfo(message, info)) {
+      const float sizes[2] = {info.mapSizeX, info.mapSizeZ};
+      out.army = info.army;
+      out.source = info.source;
+      out.codec = scfa::remote::MakeViewCodec(sizes[0], sizes[1]);
       out.mapX = sizes[0];
       out.mapZ = sizes[1];
       out.haveInfo = true;
@@ -947,7 +981,7 @@ namespace
       if (out.effects.Read(effectLane, out.effectOps)) {
         out.effectLanes += out.effectOps.empty() ? 0u : 1u;
         out.effectOpCount += out.effectOps.size();
-        for (const faf::remote::wire::SEffectLaneOp& op : out.effectOps) {
+        for (const scfa::remote::wire::SEffectLaneOp& op : out.effectOps) {
           ++out.effectOpsByKind[static_cast<std::size_t>(op.op)];
         }
       } else {
@@ -968,8 +1002,8 @@ namespace
     const char* why = !lanesOk ? "lanes" : (!ok ? "bytes after the lanes" : nullptr);
     if (
       ok && out.views > 1u &&
-      faf::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(frame, frameSize)) ==
-        faf::remote::wire::kNoBaseline
+      scfa::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(frame, frameSize)) ==
+        scfa::remote::wire::kNoBaseline
     ) {
       ++out.whole;
       std::println(
@@ -993,14 +1027,14 @@ namespace
           commandLane
         );
       }
-      faf::remote::wire::SViewFrame decoded;
+      scfa::remote::wire::SViewFrame decoded;
       ok = out.window.Decode(std::span<const std::uint8_t>(frame, frameSize), out.codec, decoded);
       why = ok ? nullptr : "own frame";
       if (ok && decoded.entities.size() != entities) {
         ok = false;
         why = "own frame's count";
       }
-      faf::remote::wire::SViewFrame teamDecoded;
+      scfa::remote::wire::SViewFrame teamDecoded;
       if (ok && teamSize != 0u) {
         ok = out.teamWindow.Decode(std::span<const std::uint8_t>(team, teamSize), out.codec, teamDecoded);
         why = ok ? nullptr : "team frame";
@@ -1014,7 +1048,7 @@ namespace
           if (size == 0u) {
             return 0u;
           }
-          faf::remote::wire::BitReader header(std::span<const std::uint8_t>(bytes, size));
+          scfa::remote::wire::BitReader header(std::span<const std::uint8_t>(bytes, size));
           (void)header.ReadBits(16);
           return header.ReadBits(32);
         };
@@ -1023,10 +1057,10 @@ namespace
           "last own {}",
           elapsed,
           frameIdOf(team, teamSize),
-          teamSize != 0u ? faf::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(team, teamSize)) : 0u,
+          teamSize != 0u ? scfa::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(team, teamSize)) : 0u,
           out.teamFrame.frameId,
           frameIdOf(frame, frameSize),
-          faf::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(frame, frameSize)),
+          scfa::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(frame, frameSize)),
           out.frame.frameId
         );
         std::println(
@@ -1042,10 +1076,13 @@ namespace
           static_cast<unsigned long long>(teamSize)
         );
       }
+      if (ok && out.recordArrivals && out.readyNow >= 0.0) {
+        out.readyByBeat.try_emplace(static_cast<std::int32_t>(beat), out.readyNow);
+      }
       if (ok && out.recordArrivals) {
         // Plan WP10.9: when the view came, and how far a made-up beat would have been off for each moving entity.
         out.arrivals.push_back(
-          faf::remote::client::SViewArrival{
+          scfa::remote::client::SViewArrival{
             static_cast<std::int32_t>(beat), static_cast<double>(decoded.serverMs) / 1000.0, elapsed
           }
         );
@@ -1062,14 +1099,14 @@ namespace
       // nothing is whole: the server takes this client to hold no effect then.
       out.previousIds.swap(out.heldIds);
       out.heldIds.clear();
-      for (const faf::remote::wire::SViewFrame* const held : {&out.frame, &out.teamFrame}) {
-        for (const faf::remote::wire::SEntityRecord& record : held->entities) {
+      for (const scfa::remote::wire::SViewFrame* const held : {&out.frame, &out.teamFrame}) {
+        for (const scfa::remote::wire::SEntityRecord& record : held->entities) {
           out.heldIds.push_back(record.id);
         }
       }
       std::sort(out.heldIds.begin(), out.heldIds.end());
-      const bool whole = faf::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(frame, frameSize)) ==
-        faf::remote::wire::kNoBaseline;
+      const bool whole = scfa::remote::wire::PeekFrameBaseline(std::span<const std::uint8_t>(frame, frameSize)) ==
+        scfa::remote::wire::kNoBaseline;
       (void)out.effectApplier.Apply(effectLane, whole);
     }
     if (
@@ -1099,7 +1136,7 @@ namespace
   {
     std::uint32_t unit = 0;
     std::uint32_t commandId = 0;
-    faf::remote::wire::QuantizedPosition from{};
+    scfa::remote::wire::QuantizedPosition from{};
     bool queued = false;
     bool moved = false;
     bool active = false;
@@ -1110,12 +1147,49 @@ namespace
     std::uint64_t answerBeat = 0;
   };
 
-  [[nodiscard]] const faf::remote::wire::SEntityRecord* OwnUnit(
+  // Issue #529: one moment of the order schedule, and one order given from it.
+  struct SScheduled
+  {
+    double at = 0.0;
+    int count = 0;
+  };
+
+  struct SScheduledOrder
+  {
+    double givenAt = 0.0; // seconds after the first view
+    std::uint64_t givenBeat = 0;
+    std::uint64_t answerBeat = 0; // the beat the server ran it in
+    double answeredAt = -1.0;
+    int burst = 0;
+  };
+
+  [[nodiscard]] std::vector<SScheduled> ReadSchedule(
+    const std::string& path
+  )
+  {
+    std::vector<SScheduled> schedule;
+    if (std::FILE* const file = std::fopen(path.c_str(), "r"); file != nullptr) {
+      char line[256];
+      while (std::fgets(line, sizeof(line), file) != nullptr) {
+        SScheduled entry;
+        if (line[0] != '#' && std::sscanf(line, "%lf %d", &entry.at, &entry.count) == 2 && entry.count > 0) {
+          schedule.push_back(entry);
+        }
+      }
+      std::fclose(file);
+    }
+    std::sort(schedule.begin(), schedule.end(), [](const SScheduled& a, const SScheduled& b) {
+      return a.at < b.at;
+    });
+    return schedule;
+  }
+
+  [[nodiscard]] const scfa::remote::wire::SEntityRecord* OwnUnit(
     const SViews& views
   )
   {
     // An entity id holds its family and its army's source byte (remote/ViewIdMap.h); units are family 0.
-    for (const faf::remote::wire::SEntityRecord& record : views.frame.entities) {
+    for (const scfa::remote::wire::SEntityRecord& record : views.frame.entities) {
       if (
         record.isUnit && (record.id >> 28u) == 0u && static_cast<std::int32_t>((record.id >> 20u) & 0xFFu) == views.army
       ) {
@@ -1125,13 +1199,13 @@ namespace
     return nullptr;
   }
 
-  [[nodiscard]] const faf::remote::wire::SEntityRecord* FindEntity(
+  [[nodiscard]] const scfa::remote::wire::SEntityRecord* FindEntity(
     const SViews& views,
     const std::uint32_t id
   )
   {
-    for (const faf::remote::wire::SViewFrame* const frame : {&views.frame, &views.teamFrame}) {
-      for (const faf::remote::wire::SEntityRecord& record : frame->entities) {
+    for (const scfa::remote::wire::SViewFrame* const frame : {&views.frame, &views.teamFrame}) {
+      for (const scfa::remote::wire::SEntityRecord& record : frame->entities) {
         if (record.id == id) {
           return &record;
         }
@@ -1180,21 +1254,21 @@ namespace
   {
     ByteReader reader(frame.data() + 1, frame.size() - 1u);
     const auto from = static_cast<std::int32_t>(reader.Varint());
-    std::size_t at = 1u + faf::remote::net::VarintSize(static_cast<std::uint64_t>(from));
+    std::size_t at = 1u + scfa::remote::net::VarintSize(static_cast<std::uint64_t>(from));
     if (from == 0 && reader.Ok() && at < frame.size()) {
       ++seen.messages;
-      faf::remote::net::SLobbySignal signal;
-      if (!faf::remote::net::DecodeLobbySignal(std::span<const std::uint8_t>(frame).subspan(at), signal)) {
+      scfa::remote::net::SRoomSignal signal;
+      if (!scfa::remote::net::DecodeRoomSignal(std::span<const std::uint8_t>(frame).subspan(at), signal)) {
         std::println("probe {}: {:.1f} s: a malformed lobby signal", uid, elapsed);
         return;
       }
-      using faf::remote::net::ELobbySignal;
+      using scfa::remote::net::ERoomSignal;
       switch (signal.kind) {
-      case ELobbySignal::Host:
+      case ERoomSignal::Host:
         seen.role = "host";
         std::println("probe {}: {:.1f} s: lobby: host it as \"{}\", map {}", uid, elapsed, signal.name, signal.text);
         break;
-      case ELobbySignal::Join:
+      case ERoomSignal::Join:
         seen.role = "join";
         seen.hostUid = signal.uid;
         std::println(
@@ -1206,20 +1280,20 @@ namespace
           signal.name
         );
         break;
-      case ELobbySignal::ConnectToPeer:
+      case ERoomSignal::ConnectToPeer:
         seen.peers.push_back(signal.uid);
         std::println(
           "probe {}: {:.1f} s: lobby: connect to peer \"{}\" (uid {})", uid, elapsed, signal.name, signal.uid
         );
         break;
-      case ELobbySignal::DisconnectFromPeer:
+      case ERoomSignal::DisconnectFromPeer:
         seen.deleted.push_back(signal.uid);
         std::println("probe {}: {:.1f} s: lobby: peer {} left", uid, elapsed, signal.uid);
         break;
-      case ELobbySignal::LaunchRefused:
+      case ERoomSignal::LaunchRefused:
         std::println("probe {}: {:.1f} s: lobby: launch refused: {}", uid, elapsed, signal.text);
         break;
-      case ELobbySignal::Launching:
+      case ERoomSignal::Launching:
         std::println("probe {}: {:.1f} s: lobby: the server is starting the match", uid, elapsed);
         break;
       }
@@ -1314,22 +1388,22 @@ namespace
       seen.scriptFrom.push_back(from);
       // Plan WPR.49: FAF lobby's game options as they arrived, after the relay.
       std::string options;
-      faf::server::SLuaBytesValue value;
-      if (faf::server::ParseLuaBytes(std::span<const std::uint8_t>(frame).subspan(at), value)) {
-        const faf::server::SLuaBytesValue* const type = value.Field("Type");
-        const faf::server::SLuaBytesValue* const table = value.Field("Options");
-        if (type != nullptr && type->kind == faf::server::SLuaBytesValue::EKind::String) {
+      scfa::server::SLuaBytesValue value;
+      if (scfa::server::ParseLuaBytes(std::span<const std::uint8_t>(frame).subspan(at), value)) {
+        const scfa::server::SLuaBytesValue* const type = value.Field("Type");
+        const scfa::server::SLuaBytesValue* const table = value.Field("Options");
+        if (type != nullptr && type->kind == scfa::server::SLuaBytesValue::EKind::String) {
           options = ", " + type->text; // plan WP17.6: every type, so a test sees what a player's requests became
           for (std::size_t i = 0;
-               table != nullptr && table->kind == faf::server::SLuaBytesValue::EKind::Table && i < table->keys.size();
+               table != nullptr && table->kind == scfa::server::SLuaBytesValue::EKind::Table && i < table->keys.size();
                ++i) {
-            const faf::server::SLuaBytesValue& option = table->values[i];
+            const scfa::server::SLuaBytesValue& option = table->values[i];
             float number = 0.0f;
             std::memcpy(&number, option.raw, sizeof(float));
-            const std::string text = option.kind == faf::server::SLuaBytesValue::EKind::String ? option.text
-              : option.kind == faf::server::SLuaBytesValue::EKind::Boolean ? (option.raw[0] != 0u ? "true" : "false")
-              : option.kind == faf::server::SLuaBytesValue::EKind::Number  ? std::to_string(static_cast<int>(number))
-                                                                           : std::string("?");
+            const std::string text = option.kind == scfa::server::SLuaBytesValue::EKind::String ? option.text
+              : option.kind == scfa::server::SLuaBytesValue::EKind::Boolean ? (option.raw[0] != 0u ? "true" : "false")
+              : option.kind == scfa::server::SLuaBytesValue::EKind::Number  ? std::to_string(static_cast<int>(number))
+                                                                            : std::string("?");
             options += " " + table->keys[i].text + "=" + text;
           }
         }
@@ -1367,25 +1441,28 @@ int main(
   SOptions options;
   if (!ReadOptions(argc, argv, options)) {
     std::println(
-      "usage: faf_server_probe --server <ip:port> --uid <n> --token <t> [--seconds <s>] [--no-load] [--pause-at <s> "
-      "[--pause-every <s>]] [--resume-at <s>] [--forge-at <s>] [--vanish-at <s> [--vanish-for <s>]] [--leave-at <s>] "
+      "usage: scfa_server_probe --server <ip:port> --uid <n> --token <t> [--seconds <s>] [--no-load] [--pause-at <s> "
+      "[--pause-every <s>]] [--resume-at <s>] [--forge-at <s>] [--vanish-at <s> [--vanish-for <s>]] [--reconnect <s>] "
+      "[--link-thread] [--no-congestion-control] "
+      "[--leave-at <s>] "
       "[--rate-every <s>] [--order-at <s> [--order-every <s>]] [--attack-blip-at <s>] [--forge-id-at <s>] "
       "[--attack-hidden-at <s> --hidden-id <id>] [--fuzz-at <s> [--fuzz-count <n>]] [--flood-at <s>] "
       "[--break-alliance-at <s> --break-with <army>] [--save-views <file>] [--no-view-compression] [--damage-at <s>] "
       "[--lobby-name <name> [--lobby-say-to <uid> --lobby-say-at <s>] [--lobby-launch <match.lua> --lobby-launch-at "
       "<s>] [--lobby-options <key=value,...> --lobby-options-at <s>] [--lobby-player-options <key=value,...> "
-      "--lobby-player-options-at <s>] [--lobby-request <Type> --lobby-request-at <s>] [--lobby-assign-slot <n> "
+      "--lobby-player-options-at <s> [--lobby-player-options-then <key=value,...> --lobby-player-options-then-at <s>]] "
+      "[--lobby-request <Type> --lobby-request-at <s>] [--lobby-assign-slot <n> "
       "--lobby-assign-at <s>] [--lobby-eject-at <s>] [--lobby-established-at <s>]] [--speed-limit <step> "
       "--speed-limit-at <s>] [--focus-army <army> --focus-army-at <s>] [--cameras-every <s> [--camera-at "
       "<x,z,half-width>]] [--content-report rules|wrong] [--ui-mods <uid,...>|none] [--beat-ms <ms>] [--display-model "
       "<arrivals file>] [--loss <percent>] [--latency-ms <ms>] [--jitter-ms <ms>] [--partition-at <s> --partition-for "
       "<s>] [--lua-keys] [--bandwidth-kbps <kbit/s> [--buffer-ms <ms>]] [--rebuild <match.lua> /init <init.lua> "
-      "[--host-effects]]"
+      "[--host-effects]] [--orders <schedule> [--order-log <csv>] [--beat-log <csv>]]"
     );
     return 3;
   }
 
-  faf::probe::CProbeRebuild rebuild;
+  scfa::probe::CProbeRebuild rebuild;
   rebuild.SetHostEffects(options.hostEffects);
   if (options.rebuild == "server") {
     // Plan WPR.55: no match file; the rules come with the server's LaunchInfo.
@@ -1411,14 +1488,27 @@ int main(
     }
     server = path.PlayerSide();
   }
-  CClientLink link(options.uid, MakeToken(options.token), server);
+  ChannelConfig channelConfig;
+  channelConfig.congestionControl = options.congestionControl;
+  CClientLink link(options.uid, MakeToken(options.token), server, channelConfig);
   link.SetCompressionOffer(!options.noViewCompression);
+  if (options.reconnect > 0.0) {
+    link.SetReconnectWindow(static_cast<std::uint64_t>(options.reconnect * 1e6));
+  }
+  std::uint32_t reconnectsSeen = 0;
   if (auto opened = link.Open(); !opened) {
     std::println("probe {}: {}", options.uid, opened.error());
     return 3;
   }
 
   const auto start = std::chrono::steady_clock::now();
+  if (options.linkThread) {
+    link.StartPumpThread([start] {
+      return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count()
+      );
+    });
+  }
   bool joined = false;
   bool refused = false;
   bool vanished = false;
@@ -1433,17 +1523,33 @@ int main(
   SViews views;
   views.beatMs = options.beatMs;
   views.noDecode = options.noDecode;
-  views.recordArrivals = !options.displayModel.empty();
+  views.recordArrivals = !options.displayModel.empty() || !options.beatLogPath.empty() || !options.orderLogPath.empty();
   views.rebuild = options.rebuild.empty() ? nullptr : &rebuild;
   views.uid = options.uid;
   // Left to the process's end to close.
   std::FILE* const saved = options.saveViews.empty() ? nullptr : std::fopen(options.saveViews.c_str(), "wb");
   std::deque<const char*> asked; // what each answer will be about, in order
+  // Issue #529: the link's send count after each of those; a lost channel's leave no answer to wait for.
+  std::deque<std::uint64_t> askedAt;
+  std::uint64_t ordersLostWithChannel = 0;
+  // Issue #529 (`--orders`): the schedule, the orders given from it and those still waiting for the server's answer.
+  const std::vector<SScheduled> schedule =
+    options.ordersPath.empty() ? std::vector<SScheduled>{} : ReadSchedule(options.ordersPath);
+  if (!options.ordersPath.empty() && schedule.empty()) {
+    std::println("probe {}: --orders: nothing scheduled in {}", options.uid, options.ordersPath);
+    return 3;
+  }
+  std::size_t nextScheduled = 0;
+  double playAt = -1.0; // when the first view came: the schedule's zero
+  std::vector<SScheduledOrder> scheduledOrders;
+  std::deque<std::size_t> scheduledWaiting;
+  std::uint64_t scheduledSkipped = 0;
+  std::uint32_t scheduledCursor = 0;
   std::uint64_t answers[3] = {};
   SRosterSeen rosterSeen;
   double nextCameraAt = 0.0; // plan WP11.1
   std::uint64_t camerasSent = 0;
-  faf::remote::wire::SRoster lastRoster{};
+  scfa::remote::wire::SRoster lastRoster{};
   std::uint32_t nextCommand = 1u;
   SOrderWatch watch;
   bool orderWanted = false;
@@ -1486,6 +1592,11 @@ int main(
   std::uint64_t rateFromWireIn = 0;
   std::uint64_t rateFromWireOut = 0;
   double rateNextAt = options.rateEvery;
+  // Issue #529: the longest time between two reads of the socket in each interval, and how often it passed 20 ms:
+  // while this thread decodes a view the link isn't read, so acknowledgements wait and the round trip looks longer.
+  std::uint64_t lastPumpUs = 0;
+  std::uint64_t pumpGapMaxUs = 0;
+  std::uint64_t pumpGapsOver20 = 0;
   for (;;) {
     const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     if (elapsed >= options.seconds) {
@@ -1496,9 +1607,9 @@ int main(
     // needs is set by them). Counted from the first view, as the final KB/s is.
     if (options.rateEvery > 0.0 && elapsed >= rateNextAt) {
       const double span = elapsed - rateFromAt;
-      const faf::remote::net::ChannelStats* const channel = link.LiveChannelStats();
-      const std::uint64_t wireIn = channel != nullptr ? channel->bytesReceived : 0u;
-      const std::uint64_t wireOut = channel != nullptr ? channel->bytesSent : 0u;
+      const std::optional<scfa::remote::net::ChannelStats> channel = link.LiveChannelStats();
+      const std::uint64_t wireIn = channel.has_value() ? channel->bytesReceived : 0u;
+      const std::uint64_t wireOut = channel.has_value() ? channel->bytesSent : 0u;
       const auto wireRate = [span](const std::uint64_t now, const std::uint64_t from) {
         return span > 0.0 && now >= from ? static_cast<double>(now - from) / 1024.0 / span : 0.0;
       };
@@ -1514,20 +1625,30 @@ int main(
         span > 0.0 && views.views > 0 ? static_cast<double>(views.bytes - rateFromBytes) / 1024.0 / span : 0.0,
         wireRate(wireIn, rateFromWireIn),
         wireRate(wireOut, rateFromWireOut),
-        channel != nullptr ? static_cast<double>(channel->rttLatestUs) / 1000.0 : -1.0,
-        channel != nullptr ? static_cast<double>(channel->rttSmoothedUs) / 1000.0 : -1.0,
-        channel != nullptr ? static_cast<double>(channel->rttMinUs) / 1000.0 : -1.0,
-        channel != nullptr ? static_cast<double>(channel->rttVarUs) / 1000.0 : -1.0,
-        channel != nullptr ? channel->lossRecent * 100.0 : -1.0,
-        static_cast<unsigned long long>(channel != nullptr ? channel->datagramsReceived : 0u),
-        static_cast<unsigned long long>(channel != nullptr ? channel->inboundMissing : 0u),
-        static_cast<unsigned long long>(channel != nullptr ? channel->inboundReordered : 0u)
+        channel.has_value() ? static_cast<double>(channel->rttLatestUs) / 1000.0 : -1.0,
+        channel.has_value() ? static_cast<double>(channel->rttSmoothedUs) / 1000.0 : -1.0,
+        channel.has_value() ? static_cast<double>(channel->rttMinUs) / 1000.0 : -1.0,
+        channel.has_value() ? static_cast<double>(channel->rttVarUs) / 1000.0 : -1.0,
+        channel.has_value() ? channel->lossRecent * 100.0 : -1.0,
+        static_cast<unsigned long long>(channel.has_value() ? channel->datagramsReceived : 0u),
+        static_cast<unsigned long long>(channel.has_value() ? channel->inboundMissing : 0u),
+        static_cast<unsigned long long>(channel.has_value() ? channel->inboundReordered : 0u)
       );
       rateFromAt = elapsed;
       rateFromBytes = views.bytes;
       rateFromWireIn = wireIn;
       rateFromWireOut = wireOut;
       rateNextAt = elapsed + options.rateEvery;
+      std::println(
+        "probe {}: link reads {:.0f}-{:.0f} s: longest gap {:.1f} ms, {} over 20 ms",
+        options.uid,
+        rateFromAt - options.rateEvery,
+        rateFromAt,
+        static_cast<double>(pumpGapMaxUs) / 1000.0,
+        static_cast<unsigned long long>(pumpGapsOver20)
+      );
+      pumpGapMaxUs = 0;
+      pumpGapsOver20 = 0;
     }
 
     if (Due(returnAt, elapsed)) {
@@ -1541,7 +1662,36 @@ int main(
       continue;
     }
 
+    if (lastPumpUs != 0u) {
+      const std::uint64_t gapUs = nowUs - lastPumpUs;
+      pumpGapMaxUs = std::max(pumpGapMaxUs, gapUs);
+      pumpGapsOver20 += gapUs > 20'000u ? 1u : 0u;
+    }
+    lastPumpUs = nowUs;
     link.Pump(nowUs);
+    if (link.Reconnects() != reconnectsSeen) {
+      reconnectsSeen = link.Reconnects();
+      joined = false;
+      // What went on the lost channel and isn't answered yet won't be: its answers are not waited for.
+      const std::uint64_t atLoss = link.ReliableSendsAtLoss();
+      while (!askedAt.empty() && askedAt.front() <= atLoss) {
+        if (
+          asked.front() != nullptr && std::strcmp(asked.front(), "scheduled order") == 0 && !scheduledWaiting.empty()
+        ) {
+          scheduledWaiting.pop_front();
+          ++ordersLostWithChannel;
+        }
+        asked.pop_front();
+        askedAt.pop_front();
+      }
+      std::println(
+        "probe {}: {:.1f} s: {}; connecting again",
+        options.uid,
+        elapsed,
+        link.LastReconnectForAddress() ? "the server answers but the link stays silent (address changed)"
+                                       : "the link is lost"
+      );
+    }
 
     if (link.State() == CClientLink::EState::Refused) {
       std::println(
@@ -1562,14 +1712,14 @@ int main(
       ++joins;
       std::println("probe {}: {:.1f} s: connected", options.uid, elapsed);
       if (!options.contentReport.empty() && joins == 1u) {
-        faf::remote::SContentReport report{0x1234u, 0x5678u};
+        scfa::remote::SContentReport report{0x1234u, 0x5678u};
         const bool fromRules = options.contentReport == "rules";
         if (fromRules && !rebuild.Content(report)) {
           std::println(
             "probe {}: {:.1f} s: no rules to report the content of (--rebuild <match.lua>)", options.uid, elapsed
           );
         } else {
-          const std::vector<std::uint8_t> content = faf::remote::EncodeContentReport(report);
+          const std::vector<std::uint8_t> content = scfa::remote::EncodeContentReport(report);
           (void)link.SendReliable(content.data(), content.size());
           std::println(
             "probe {}: {:.1f} s: content reported ({}): blueprints {:016x}, mods {:016x}",
@@ -1582,13 +1732,13 @@ int main(
         }
       }
       if (!options.uiMods.empty() && joins == 1u) {
-        std::vector<faf::remote::SModEntry> mods;
+        std::vector<scfa::remote::SModEntry> mods;
         for (std::size_t start = 0; options.uiMods != "none" && start < options.uiMods.size();) {
           const std::size_t comma = std::min(options.uiMods.find(',', start), options.uiMods.size());
-          mods.push_back(faf::remote::SModEntry{true, options.uiMods.substr(start, comma - start), "1"});
+          mods.push_back(scfa::remote::SModEntry{true, options.uiMods.substr(start, comma - start), "1"});
           start = comma + 1;
         }
-        const std::vector<std::uint8_t> report = faf::remote::EncodeModReport(mods);
+        const std::vector<std::uint8_t> report = scfa::remote::EncodeModReport(mods);
         (void)link.SendReliable(report.data(), report.size());
         std::println(
           "probe {}: {:.1f} s: mods reported: {} UI ({})", options.uid, elapsed, mods.size(), options.uiMods
@@ -1608,7 +1758,7 @@ int main(
       if (file && moho::SCR_LuaDoString(text.str().c_str(), &sLaunchState)) {
         config = sLaunchState.GetGlobal("MatchConfig");
       }
-      moho::CMessage request(moho::ELobbyMsg::LOBMSG_DirectScriptData);
+      moho::CMessage request(moho::EMatchLobbyMsg::LOBMSG_DirectScriptData);
       bool encoded = false;
       if (config.IsTable()) {
         moho::CMessageStream stream(request, moho::CMessageStream::Access::kReadWrite);
@@ -1622,9 +1772,9 @@ int main(
         const auto* const bytes = reinterpret_cast<const std::uint8_t*>(request.mBuff.start_) + 3;
         const std::size_t size = request.mBuff.Size() - 3u;
         const std::vector<std::uint8_t> message =
-          faf::remote::net::EncodeLaunchRequest(std::span<const std::uint8_t>(bytes, size));
+          scfa::remote::net::EncodeLaunchRequest(std::span<const std::uint8_t>(bytes, size));
         std::vector<std::uint8_t> frame;
-        faf::remote::net::ByteWriter writer(frame);
+        scfa::remote::net::ByteWriter writer(frame);
         writer.Byte(static_cast<std::uint8_t>(ESeatMessage::Lobby));
         writer.Varint(0u);
         writer.Bytes(message.data(), message.size());
@@ -1652,7 +1802,7 @@ int main(
         start = comma + 1;
       }
       data.SetObject("Options", table);
-      moho::CMessage script(moho::ELobbyMsg::LOBMSG_BroadcastScriptData);
+      moho::CMessage script(moho::EMatchLobbyMsg::LOBMSG_BroadcastScriptData);
       bool encoded = false;
       {
         moho::CMessageStream stream(script, moho::CMessageStream::Access::kReadWrite);
@@ -1660,7 +1810,7 @@ int main(
       }
       if (encoded) {
         std::vector<std::uint8_t> frame;
-        faf::remote::net::ByteWriter writer(frame);
+        scfa::remote::net::ByteWriter writer(frame);
         writer.Byte(static_cast<std::uint8_t>(ESeatMessage::Lobby));
         writer.Varint(static_cast<std::uint64_t>(options.lobbySayTo));
         writer.Bytes(reinterpret_cast<const std::uint8_t*>(script.mBuff.start_), script.mBuff.Size());
@@ -1675,7 +1825,7 @@ int main(
       }
     }
     // Plan WP17.6: a player's own options, and a request to the host, as FAF lobby.lua sends them.
-    const auto sendScript = [&](const moho::ELobbyMsg kind, LuaPlus::LuaObject& data, const char* const what) {
+    const auto sendScript = [&](const moho::EMatchLobbyMsg kind, LuaPlus::LuaObject& data, const char* const what) {
       moho::CMessage script(kind);
       bool encoded = false;
       {
@@ -1684,7 +1834,7 @@ int main(
       }
       if (encoded) {
         std::vector<std::uint8_t> frame;
-        faf::remote::net::ByteWriter writer(frame);
+        scfa::remote::net::ByteWriter writer(frame);
         writer.Byte(static_cast<std::uint8_t>(ESeatMessage::Lobby));
         writer.Varint(static_cast<std::uint64_t>(options.lobbySayTo));
         writer.Bytes(reinterpret_cast<const std::uint8_t*>(script.mBuff.start_), script.mBuff.Size());
@@ -1692,7 +1842,7 @@ int main(
         std::println("probe {}: {:.1f} s: lobby: {} to uid {}", options.uid, elapsed, what, options.lobbySayTo);
       }
     };
-    if (Due(options.lobbyPlayerOptionsAt, elapsed) && options.lobbySayTo != 0) {
+    const auto sendPlayerOptions = [&](const std::string& list) {
       static LuaPlus::LuaState sPlayerState(LuaPlus::LuaState::LIB_BASE);
       LuaPlus::LuaObject data;
       data.AssignNewTable(&sPlayerState, 0, 3u);
@@ -1700,7 +1850,6 @@ int main(
       data.SetInteger("Slot", 1);
       LuaPlus::LuaObject table;
       table.AssignNewTable(&sPlayerState, 0, 4u);
-      const std::string& list = options.lobbyPlayerOptions;
       for (std::size_t start = 0; start < list.size();) {
         const std::size_t comma = std::min(list.find(',', start), list.size());
         const std::string pair = list.substr(start, comma - start);
@@ -1717,7 +1866,13 @@ int main(
       }
       data.SetObject("Options", table);
       const std::string what = "player options " + list;
-      sendScript(moho::ELobbyMsg::LOBMSG_BroadcastScriptData, data, what.c_str());
+      sendScript(moho::EMatchLobbyMsg::LOBMSG_BroadcastScriptData, data, what.c_str());
+    };
+    if (Due(options.lobbyPlayerOptionsAt, elapsed) && options.lobbySayTo != 0) {
+      sendPlayerOptions(options.lobbyPlayerOptions);
+    }
+    if (Due(options.lobbyPlayerOptionsThenAt, elapsed) && options.lobbySayTo != 0) {
+      sendPlayerOptions(options.lobbyPlayerOptionsThen);
     }
     if (Due(options.lobbyAssignAt, elapsed) && options.lobbySayTo != 0 && options.lobbyAssignSlot > 0) {
       // Plan WP17.2: as the lobby's host, `HostUtils.TryAddPlayer`'s `SlotAssigned` for the participant told.
@@ -1732,7 +1887,7 @@ int main(
       player.SetString("PlayerName", "assigned");
       data.SetObject("Options", player);
       const std::string what = "slot " + std::to_string(options.lobbyAssignSlot) + " assigned";
-      sendScript(moho::ELobbyMsg::LOBMSG_BroadcastScriptData, data, what.c_str());
+      sendScript(moho::EMatchLobbyMsg::LOBMSG_BroadcastScriptData, data, what.c_str());
     }
     if (Due(options.lobbyRequestAt, elapsed) && options.lobbySayTo != 0 && !options.lobbyRequest.empty()) {
       static LuaPlus::LuaState sRequestState(LuaPlus::LuaState::LIB_BASE);
@@ -1741,18 +1896,18 @@ int main(
       data.SetString("Type", options.lobbyRequest.c_str());
       data.SetInteger("RequestedSlot", 1);
       const std::string what = "request " + options.lobbyRequest;
-      sendScript(moho::ELobbyMsg::LOBMSG_DirectScriptData, data, what.c_str());
+      sendScript(moho::EMatchLobbyMsg::LOBMSG_DirectScriptData, data, what.c_str());
     }
     if (Due(options.lobbyEstablishedAt, elapsed) && options.lobbySayTo != 0) {
-      // As `CLobby::PushTask` (0x007C8BF0) broadcasts it: each peer's uid as int32, then -1. FAF's launch checks every
-      // player's established connections (lobby.lua `EveryoneHasEstablishedConnections`).
+      // As `CMatchLobby::PushTask` (0x007C8BF0) broadcasts it: each peer's uid as int32, then -1. FAF's launch checks
+      // every player's established connections (lobby.lua `EveryoneHasEstablishedConnections`).
       const std::int32_t uids[] = {static_cast<std::int32_t>(options.lobbySayTo), -1};
       const std::size_t size = 3u + sizeof(uids);
       std::vector<std::uint8_t> frame;
-      faf::remote::net::ByteWriter writer(frame);
+      scfa::remote::net::ByteWriter writer(frame);
       writer.Byte(static_cast<std::uint8_t>(ESeatMessage::Lobby));
       writer.Varint(static_cast<std::uint64_t>(options.lobbySayTo));
-      writer.Byte(static_cast<std::uint8_t>(moho::ELobbyMsg::LOBMSG_EstablishedPeers));
+      writer.Byte(static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_EstablishedPeers));
       writer.Byte(static_cast<std::uint8_t>(size));
       writer.Byte(static_cast<std::uint8_t>(size >> 8));
       writer.Bytes(reinterpret_cast<const std::uint8_t*>(uids), sizeof(uids));
@@ -1765,14 +1920,14 @@ int main(
       );
     }
     if (Due(options.lobbyEjectAt, elapsed) && options.lobbySayTo != 0) {
-      // `CLobby::KickPeer`: `LOBMSG_Rejected` with the reason, to the participant ejected.
+      // `CMatchLobby::KickPeer`: `LOBMSG_Rejected` with the reason, to the participant ejected.
       const std::string reason = "KickedByHost";
       const std::size_t size = 3u + reason.size() + 1u;
       std::vector<std::uint8_t> frame;
-      faf::remote::net::ByteWriter writer(frame);
+      scfa::remote::net::ByteWriter writer(frame);
       writer.Byte(static_cast<std::uint8_t>(ESeatMessage::Lobby));
       writer.Varint(static_cast<std::uint64_t>(options.lobbySayTo));
-      writer.Byte(static_cast<std::uint8_t>(moho::ELobbyMsg::LOBMSG_Rejected));
+      writer.Byte(static_cast<std::uint8_t>(moho::EMatchLobbyMsg::LOBMSG_Rejected));
       writer.Byte(static_cast<std::uint8_t>(size));
       writer.Byte(static_cast<std::uint8_t>(size >> 8));
       writer.Bytes(reinterpret_cast<const std::uint8_t*>(reason.c_str()), reason.size() + 1u);
@@ -1784,7 +1939,7 @@ int main(
       // here.
       const std::string text = "hello from " + std::to_string(options.uid);
       std::vector<std::uint8_t> frame;
-      faf::remote::net::ByteWriter writer(frame);
+      scfa::remote::net::ByteWriter writer(frame);
       writer.Byte(static_cast<std::uint8_t>(ESeatMessage::Lobby));
       writer.Varint(static_cast<std::uint64_t>(options.lobbySayTo));
       const std::size_t size = 3u + text.size();
@@ -1796,13 +1951,13 @@ int main(
       std::println("probe {}: {:.1f} s: lobby: script data to uid {}", options.uid, elapsed, options.lobbySayTo);
     }
     if (Due(options.focusArmyAt, elapsed)) {
-      const std::vector<std::uint8_t> focus = faf::remote::EncodeFocusArmy(options.focusArmy);
+      const std::vector<std::uint8_t> focus = scfa::remote::EncodeFocusArmy(options.focusArmy);
       (void)link.SendReliable(focus.data(), focus.size());
       std::println("probe {}: {:.1f} s: focus on army {} asked", options.uid, elapsed, options.focusArmy);
     }
     if (options.camerasEvery > 0.0 && elapsed >= nextCameraAt) {
       nextCameraAt = elapsed + options.camerasEvery;
-      faf::remote::SCameraReport camera;
+      scfa::remote::SCameraReport camera;
       if (options.cameraHalfWidth > 0.0f) {
         // Plan WP8.2: a top-down camera over (x, z), half-width wide, as row vectors (clip = (x, y, z, 1) * M, as
         // GeomCamera3's): clip x from world x, clip y from world z, w 1, so a unit is on screen within the square.
@@ -1816,23 +1971,23 @@ int main(
         camera.viewProjection[0] = static_cast<float>(elapsed);
       }
       const std::vector<std::uint8_t> cameras =
-        faf::remote::EncodeCameras(std::span<const faf::remote::SCameraReport>(&camera, 1u));
+        scfa::remote::EncodeCameras(std::span<const scfa::remote::SCameraReport>(&camera, 1u));
       camerasSent += link.SendReliable(cameras.data(), cameras.size()) ? 1u : 0u;
     }
     if (Due(options.speedLimitAt, elapsed)) {
       // Plan WP10.7: as a server-mode game reports what it keeps up with.
-      const std::vector<std::uint8_t> limit = faf::remote::EncodeSpeedLimit(options.speedLimit);
+      const std::vector<std::uint8_t> limit = scfa::remote::EncodeSpeedLimit(options.speedLimit);
       (void)link.SendReliable(limit.data(), limit.size());
       std::println("probe {}: {:.1f} s: speed limit {:+} sent", options.uid, elapsed, options.speedLimit);
     }
     if (options.chatAt >= 0.0 && !rosterSeen.chatted && elapsed >= options.chatAt && rosterSeen.connected > 1u) {
       rosterSeen.chatted = true;
       const std::vector<std::uint8_t> line = ChatLine("probe " + std::to_string(options.uid));
-      for (const faf::remote::wire::SRosterEntry& entry : lastRoster.entries) {
+      for (const scfa::remote::wire::SRosterEntry& entry : lastRoster.entries) {
         if (entry.index == lastRoster.localIndex || !entry.connected) {
           continue;
         }
-        const std::vector<std::uint8_t> chat = faf::remote::EncodeChatMessage(entry.index, line);
+        const std::vector<std::uint8_t> chat = scfa::remote::EncodeChatMessage(entry.index, line);
         rosterSeen.chatSent += link.SendReliable(chat.data(), chat.size()) ? 1u : 0u;
       }
       std::println(
@@ -1861,10 +2016,10 @@ int main(
         const std::uint8_t* const bytes = reader.Bytes(static_cast<std::size_t>(size));
         std::vector<std::uint8_t> table;
         std::vector<std::string> prints;
-        faf::server::SLuaBytesValue sync;
+        scfa::server::SLuaBytesValue sync;
         if (reader.Ok()) {
-          faf::remote::wire::BitReader lane(std::span<const std::uint8_t>(bytes, static_cast<std::size_t>(size)));
-          const bool decoded = faf::remote::wire::DecodeLuaSyncLane(lane, table, prints) && !table.empty();
+          scfa::remote::wire::BitReader lane(std::span<const std::uint8_t>(bytes, static_cast<std::size_t>(size)));
+          const bool decoded = scfa::remote::wire::DecodeLuaSyncLane(lane, table, prints) && !table.empty();
           if (!decoded && !table.empty()) {
             std::println(
               "probe {}: {:.1f} s: lua lane at beat {} not decoded",
@@ -1873,7 +2028,7 @@ int main(
               static_cast<unsigned long long>(beat)
             );
           }
-          if (decoded && !faf::server::ParseLuaBytes(table, sync)) {
+          if (decoded && !scfa::server::ParseLuaBytes(table, sync)) {
             // A value the lobby's reader doesn't take (it reads lobby messages): name the keys a saved game's load
             // sends.
             std::string named;
@@ -1899,9 +2054,9 @@ int main(
             );
           } else if (decoded) {
             std::string fresh;
-            for (const faf::server::SLuaBytesValue& key : sync.keys) {
+            for (const scfa::server::SLuaBytesValue& key : sync.keys) {
               if (
-                key.kind == faf::server::SLuaBytesValue::EKind::String &&
+                key.kind == scfa::server::SLuaBytesValue::EKind::String &&
                 std::find(luaKeysSeen.begin(), luaKeysSeen.end(), key.text) == luaKeysSeen.end()
               ) {
                 luaKeysSeen.push_back(key.text);
@@ -1923,7 +2078,7 @@ int main(
         continue;
       }
       if (!message.empty() && message[0] == static_cast<std::uint8_t>(ESeatMessage::FocusArmy)) {
-        if (const std::optional<int> granted = faf::remote::DecodeFocusArmy(message); granted) {
+        if (const std::optional<int> granted = scfa::remote::DecodeFocusArmy(message); granted) {
           std::println("probe {}: {:.1f} s: focus granted on army {}", options.uid, elapsed, *granted);
         }
         continue;
@@ -1937,8 +2092,16 @@ int main(
           const char* const what = asked.empty() ? nullptr : asked.front();
           if (!asked.empty()) {
             asked.pop_front();
+            askedAt.pop_front();
           }
-          if (what != nullptr) {
+          if (what != nullptr && std::strcmp(what, "scheduled order") == 0) {
+            if (!scheduledWaiting.empty()) {
+              SScheduledOrder& order = scheduledOrders[scheduledWaiting.front()];
+              scheduledWaiting.pop_front();
+              order.answerBeat = beat;
+              order.answeredAt = elapsed - playAt;
+            }
+          } else if (what != nullptr) {
             std::println(
               "probe {}: {:.1f} s: the {}: {}, beat {}",
               options.uid,
@@ -1967,10 +2130,10 @@ int main(
           std::memcpy(expected, hashes, sizeof(expected));
           std::uint64_t held[2] = {};
           for (const auto& record : views.frame.entities) {
-            held[0] += faf::remote::wire::HashRecord(record);
+            held[0] += scfa::remote::wire::HashRecord(record);
           }
           for (const auto& record : views.teamFrame.entities) {
-            held[1] += faf::remote::wire::HashRecord(record);
+            held[1] += scfa::remote::wire::HashRecord(record);
           }
           ++views.checks;
           if (held[0] != expected[0] || held[1] != expected[1]) {
@@ -2000,7 +2163,7 @@ int main(
         continue;
       }
       if (message[0] == static_cast<std::uint8_t>(ESeatMessage::Roster)) {
-        const std::optional<faf::remote::wire::SRoster> roster = faf::remote::DecodeRosterMessage(message);
+        const std::optional<scfa::remote::wire::SRoster> roster = scfa::remote::DecodeRosterMessage(message);
         if (!roster) {
           ++rosterSeen.bad;
           continue;
@@ -2010,7 +2173,7 @@ int main(
         rosterSeen.connected = 0;
         rosterSeen.localIndex = roster->localIndex;
         rosterSeen.localListed = false;
-        for (const faf::remote::wire::SRosterEntry& entry : roster->entries) {
+        for (const scfa::remote::wire::SRosterEntry& entry : roster->entries) {
           rosterSeen.connected += entry.connected ? 1u : 0u;
           rosterSeen.localListed =
             rosterSeen.localListed || (entry.index == roster->localIndex && entry.ownerId == options.uid);
@@ -2030,7 +2193,7 @@ int main(
       if (message[0] == static_cast<std::uint8_t>(ESeatMessage::Chat)) {
         int sender = 0;
         std::span<const std::uint8_t> payload;
-        if (!faf::remote::DecodeChatMessage(message, sender, payload)) {
+        if (!scfa::remote::DecodeChatMessage(message, sender, payload)) {
           ++rosterSeen.chatBad;
           continue;
         }
@@ -2044,6 +2207,7 @@ int main(
         std::fwrite(message.data(), 1, message.size(), saved);
         std::fflush(saved); // a probe is often stopped by a signal
       }
+      views.readyNow = static_cast<double>(link.ReadyAtUs()) / 1e6;
       TakeView(views, message, elapsed);
       // A view takes a while to decode, and the link mustn't go quiet meanwhile.
       link.Pump(
@@ -2132,7 +2296,7 @@ int main(
     if (views.haveFrame && Due(options.damageAt, elapsed)) {
       // Plan WPR.31: a field that never changes, in the frame the next one decodes against, so the damage stays.
       if (
-        faf::remote::wire::SViewFrame* const kept = views.window.NewestFrame();
+        scfa::remote::wire::SViewFrame* const kept = views.window.NewestFrame();
         kept != nullptr && !kept->entities.empty()
       ) {
         ++kept->entities[0].tickCreated;
@@ -2166,6 +2330,62 @@ int main(
       SendCommand(link, kOpEndGame);
       std::println("probe {}: {:.1f} s: sent forged beats and a forged end of game", options.uid, elapsed);
     }
+    // Issue #529: the scheduled orders that are due, each a short move of one of this player's units in turn, as the
+    // lockstep players give theirs (src/headless/LiveLockstep.cpp).
+    if (!schedule.empty() && views.haveFrame && views.haveInfo) {
+      if (playAt < 0.0) {
+        playAt = elapsed;
+      }
+      while (nextScheduled < schedule.size() && schedule[nextScheduled].at <= elapsed - playAt) {
+        const SScheduled& due = schedule[nextScheduled++];
+        for (int i = 0; i < due.count; ++i) {
+          const scfa::remote::wire::SEntityRecord* unit = nullptr;
+          const scfa::remote::wire::SEntityRecord* first = nullptr;
+          for (const scfa::remote::wire::SEntityRecord& record : views.frame.entities) {
+            if (
+              !record.isUnit || (record.id >> 28u) != 0u ||
+              static_cast<std::int32_t>((record.id >> 20u) & 0xFFu) != views.army
+            ) {
+              continue;
+            }
+            if (first == nullptr || record.id < first->id) {
+              first = &record;
+            }
+            if (record.id > scheduledCursor && (unit == nullptr || record.id < unit->id)) {
+              unit = &record;
+            }
+          }
+          unit = unit != nullptr ? unit : first;
+          if (unit == nullptr) {
+            ++scheduledSkipped;
+            continue;
+          }
+          scheduledCursor = unit->id;
+          const auto quantizer = scfa::remote::wire::SPositionQuantizer::ForMap(views.mapX, views.mapZ);
+          const float step = (scheduledOrders.size() % 2u) == 0u ? 8.0f : -8.0f;
+          SendCommand(
+            link,
+            kOpIssueCommand,
+            OrderPayload(
+              unit->id,
+              (views.source << 24u) | nextCommand++,
+              moho::EUnitCommandType::UNITCOMMAND_Move,
+              kGroundTarget,
+              quantizer.x.Decode(unit->position[0]) + step,
+              quantizer.z.Decode(unit->position[2])
+            )
+          );
+          asked.push_back("scheduled order");
+          askedAt.push_back(link.ReliableSends());
+          scheduledWaiting.push_back(scheduledOrders.size());
+          SScheduledOrder order;
+          order.givenAt = elapsed - playAt;
+          order.givenBeat = views.frame.beat;
+          order.burst = due.count;
+          scheduledOrders.push_back(order);
+        }
+      }
+    }
     orderWanted = Due(options.orderAt, elapsed) || orderWanted;
     if (options.orderEvery > 0.0 && nextOrderAt >= 0.0 && elapsed >= nextOrderAt) {
       // The last order is done with: counted when its view came (above), else given up on.
@@ -2187,7 +2407,7 @@ int main(
         watch.sentAt = elapsed;
         watch.sentBeat = views.frame.beat;
         // Repeated orders step 8 world units east and west of where the unit stands, in turn.
-        const auto quantizer = faf::remote::wire::SPositionQuantizer::ForMap(views.mapX, views.mapZ);
+        const auto quantizer = scfa::remote::wire::SPositionQuantizer::ForMap(views.mapX, views.mapZ);
         const float stepX = (ordersSent % 2u) == 0u ? 8.0f : -8.0f;
         const float targetX = repeat ? quantizer.x.Decode(unit->position[0]) + stepX : views.mapX * 0.5f;
         const float targetZ = repeat ? quantizer.z.Decode(unit->position[2]) : views.mapZ * 0.5f;
@@ -2199,6 +2419,7 @@ int main(
           )
         );
         asked.push_back("order");
+        askedAt.push_back(link.ReliableSends());
         ++ordersSent;
         if (repeat) {
           nextOrderAt = elapsed + options.orderEvery;
@@ -2217,7 +2438,7 @@ int main(
     blipWanted = Due(options.attackBlipAt, elapsed) || blipWanted;
     if (blipWanted && views.haveFrame && views.haveInfo) {
       const auto* const unit = OwnUnit(views);
-      const auto isBlip = [&views](const faf::remote::wire::SEntityRecord& record) {
+      const auto isBlip = [&views](const scfa::remote::wire::SEntityRecord& record) {
         // A blip of the player's own unit is theirs to leave out (remote/ViewPackets.h).
         return (record.id >> 28u) == 3u && static_cast<std::int32_t>((record.id >> 20u) & 0xFFu) != views.army;
       };
@@ -2239,6 +2460,7 @@ int main(
           )
         );
         asked.push_back("attack on a blip");
+        askedAt.push_back(link.ReliableSends());
         std::println(
           "probe {}: {:.1f} s: ordered unit 0x{:08x} to attack blip 0x{:08x}, as this view numbers it, at view beat {}",
           options.uid,
@@ -2266,6 +2488,7 @@ int main(
           )
         );
         asked.push_back("attack on a blip it was never shown");
+        askedAt.push_back(link.ReliableSends());
         std::println(
           "probe {}: {:.1f} s: ordered an attack on blip 0x{:08x}, which its view never had",
           options.uid,
@@ -2290,6 +2513,7 @@ int main(
           )
         );
         asked.push_back("attack on a unit it can't see");
+        askedAt.push_back(link.ReliableSends());
         std::println(
           "probe {}: {:.1f} s: ordered unit 0x{:08x} to attack unit 0x{:08x}, which its view {}, at view beat {}",
           options.uid,
@@ -2311,6 +2535,7 @@ int main(
         byte = static_cast<std::uint8_t>(fuzzRandom());
       }
       asked.push_back(nullptr);
+      askedAt.push_back(link.ReliableSends());
       SendCommand(link, static_cast<std::uint8_t>(kFuzzOps[fuzzRandom() % std::size(kFuzzOps)]), payload);
     }
     if (Due(options.floodAt, elapsed)) {
@@ -2356,7 +2581,7 @@ int main(
   );
   {
     // Plan WP10.13: what came compressed (`--no-view-compression`: nothing was offered).
-    const CClientLink::SCompressionStats& compression = link.CompressionStats();
+    const CClientLink::SCompressionStats compression = link.CompressionStats();
     std::println(
       "probe {}: compression: {}, {} messages came compressed, {} bytes from {} ({:.1f} %), {} failed, decoder {} KB",
       options.uid,
@@ -2395,8 +2620,8 @@ int main(
   {
     // Plan WP9.1 step 3: what the effects lanes carried. A beat is a tenth of a second of game time.
     const double perView = views.views != 0u ? 1.0 / static_cast<double>(views.views) : 0.0;
-    using faf::remote::client::EEffectSkip;
-    const faf::remote::client::SEffectApplyCounts& applied = views.effectApplier.Total();
+    using scfa::remote::client::EEffectSkip;
+    const scfa::remote::client::SEffectApplyCounts& applied = views.effectApplier.Total();
     std::string kinds;
     for (std::size_t kind = 0; kind < static_cast<std::size_t>(moho::EEffectOp::Count); ++kind) {
       if (views.effectOpsByKind[kind] != 0u) {
@@ -2444,7 +2669,7 @@ int main(
   }
   {
     // Plan WP5.14: what the command-records lanes carried, and what applying them did.
-    const faf::remote::wire::SCommandLaneCounts& commands = views.commands.Counts();
+    const scfa::remote::wire::SCommandLaneCounts& commands = views.commands.Counts();
     const double perView = views.views != 0u ? 1.0 / static_cast<double>(views.views) : 0.0;
     std::println(
       "probe {}: commands: {} of {} views with the lane, {} bytes ({:.1f} a view, the most {}), {:.2f} KB/s at 10 "
@@ -2534,21 +2759,107 @@ int main(
       views.lateMs.back()
     );
   }
+  // Issue #529: per beat, when its view came and when the game client's display (its view buffer at the defaults)
+  // started showing it; per scheduled order, the beat it ran in and when that beat's view came and was shown. Times
+  // are seconds after the first view, as the schedule's.
+  if ((!options.beatLogPath.empty() || !options.orderLogPath.empty()) && !views.arrivals.empty()) {
+    const scfa::remote::client::SDisplayRun shownRun = scfa::remote::client::RunDisplayModel(
+      views.arrivals, scfa::remote::client::EDisplayPolicy::Buffered, scfa::remote::client::SInterpConfig{}
+    );
+    const double zero = playAt >= 0.0 ? playAt : views.arrivals.front().localSeconds;
+    std::map<std::int32_t, double> arrived;
+    std::map<std::int32_t, double> stamped; // the server's clock in the view's frame (taken after the sim's beat)
+    for (const scfa::remote::client::SViewArrival& arrival : views.arrivals) {
+      arrived.try_emplace(arrival.beat, arrival.localSeconds - zero);
+      stamped.try_emplace(arrival.beat, arrival.serverSeconds);
+    }
+    std::map<std::int32_t, double> shown;
+    for (const scfa::remote::client::SBeatShown& beat : shownRun.shown) {
+      shown.try_emplace(beat.beat, beat.seconds - zero);
+    }
+    if (!options.beatLogPath.empty()) {
+      if (std::FILE* const file = std::fopen(options.beatLogPath.c_str(), "w"); file != nullptr) {
+        // ready_s (issue #529): when the link had the view whole, before this program's own work on views queued it.
+        // server_s: the server's clock when the sim had finished the beat (its own zero, not this program's).
+        std::println(file, "beat,arrived_s,shown_s,ready_s,server_s");
+        for (const auto& [beat, at] : arrived) {
+          const auto it = shown.find(beat);
+          const auto ready = views.readyByBeat.find(beat);
+          std::println(
+            file,
+            "{},{:.4f},{:.4f},{:.4f},{:.3f}",
+            beat,
+            at,
+            it != shown.end() ? it->second : -1.0,
+            ready != views.readyByBeat.end() ? ready->second - zero : -1.0,
+            stamped[beat]
+          );
+        }
+        std::fclose(file);
+      }
+    }
+    if (!options.orderLogPath.empty()) {
+      if (std::FILE* const file = std::fopen(options.orderLogPath.c_str(), "w"); file != nullptr) {
+        std::println(file, "seq,given_s,given_beat,ran_beat,answer_s,arrived_s,arrived_beat,shown_s,shown_beat,burst");
+        std::size_t seq = 0;
+        for (const SScheduledOrder& order : scheduledOrders) {
+          double arrivedAt = -1.0;
+          double shownAt = -1.0;
+          std::int32_t arrivedBeat = -1;
+          std::int32_t shownBeat = -1;
+          if (order.answeredAt >= 0.0) {
+            const auto ran = static_cast<std::int32_t>(order.answerBeat);
+            if (const auto it = arrived.lower_bound(ran); it != arrived.end()) {
+              arrivedBeat = it->first;
+              arrivedAt = it->second;
+            }
+            if (const auto it = shown.lower_bound(ran); it != shown.end()) {
+              shownBeat = it->first;
+              shownAt = it->second;
+            }
+          }
+          std::println(
+            file,
+            "{},{:.4f},{},{},{:.4f},{:.4f},{},{:.4f},{},{}",
+            seq++,
+            order.givenAt,
+            order.givenBeat,
+            order.answeredAt >= 0.0 ? static_cast<long long>(order.answerBeat) : -1LL,
+            order.answeredAt,
+            arrivedAt,
+            arrivedBeat,
+            shownAt,
+            shownBeat,
+            order.burst
+          );
+        }
+        std::fclose(file);
+      }
+    }
+    std::println(
+      "probe {}: scheduled orders: {} given, {} answered, {} due with no unit",
+      options.uid,
+      scheduledOrders.size(),
+      scheduledOrders.size() - scheduledWaiting.size() - ordersLostWithChannel,
+      scheduledSkipped
+    );
+  }
   if (!options.displayModel.empty() && !views.arrivals.empty()) {
     // Plan WP10.9, WPR.14: the game client's display played over the arrivals measured here, before the view buffer
     // and with it; and how far off a made-up beat would have shown the moving entities.
     if (FILE* const file = std::fopen(options.displayModel.c_str(), "w"); file != nullptr) {
       std::println(file, "# beat server_seconds local_seconds");
-      for (const faf::remote::client::SViewArrival& arrival : views.arrivals) {
+      for (const scfa::remote::client::SViewArrival& arrival : views.arrivals) {
         std::println(file, "{} {:.4f} {:.4f}", arrival.beat, arrival.serverSeconds, arrival.localSeconds);
       }
       std::fclose(file);
     }
-    using faf::remote::client::EDisplayPolicy;
-    using faf::remote::client::SInterpConfig;
+    using scfa::remote::client::EDisplayPolicy;
+    using scfa::remote::client::SInterpConfig;
     const auto show = [&](const char* label, const EDisplayPolicy policy, const SInterpConfig& config) {
-      const faf::remote::client::SDisplayRun run = faf::remote::client::RunDisplayModel(views.arrivals, policy, config);
-      std::println("probe {}: {}", options.uid, faf::remote::client::DescribeDisplayRun(label, run));
+      const scfa::remote::client::SDisplayRun run =
+        scfa::remote::client::RunDisplayModel(views.arrivals, policy, config);
+      std::println("probe {}: {}", options.uid, scfa::remote::client::DescribeDisplayRun(label, run));
     };
     SInterpConfig off;
     off.enabled = false;

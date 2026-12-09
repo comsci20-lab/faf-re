@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary.
@@ -9,7 +11,7 @@
 // identical texels for the same file.
 //
 // Without d3dx11_43.dll (the DirectX End-User Runtime of June 2010), or with
-// FAF_IMAGECODEC_DIRECTXTEX=1, DirectXTex decodes instead (ImageCodecDirectXTex.cpp,
+// SCFA_IMAGECODEC_DIRECTXTEX=1, DirectXTex decodes instead (ImageCodecDirectXTex.cpp,
 // issue #318): the same formats, sizes and mip counts, and the file's own levels
 // byte for byte. The levels D3DX11 builds for a file without them come out within
 // about 32-45 dB of D3DX11's, as the two filter and BC-encode differently.
@@ -94,7 +96,7 @@ namespace gpg::gal::imaging
    * which took 25-45 ms for each 1024x1024 unit texture and serialised every load behind one
    * lock. The result has the same format, shape and bytes, except in the levels under 4x4,
    * where D3DX11's round trip changes a few bytes and this keeps the file's
-   * (`FAF_IMAGECODEC_VERIFY=1` decodes both ways and logs any other difference). Console
+   * (`SCFA_IMAGECODEC_VERIFY=1` decodes both ways and logs any other difference). Console
    * variable `ren_DdsDirectLoad`; 0 sends every file through D3DX11.
    */
   extern bool gDdsDirectLoad;
@@ -142,7 +144,7 @@ namespace gpg::gal::imaging
 
     /**
      * Encodes `image` (its first array slice) as an image file. A DDS falls back to WriteDds when
-     * D3DX11 reports E_NOTIMPL, as Wine's d3dx11_43.dll does; FAF_IMAGECODEC_OWN_DDS=1 always
+     * D3DX11 reports E_NOTIMPL, as Wine's d3dx11_43.dll does; SCFA_IMAGECODEC_OWN_DDS=1 always
      * writes it that way, to exercise that route on Windows.
      */
     HRESULT Encode(const Image& image, FileFormat format, std::vector<std::uint8_t>& outBytes);
@@ -152,7 +154,7 @@ namespace gpg::gal::imaging
     static HRESULT WriteDds(const Image& image, std::vector<std::uint8_t>& outBytes);
 
     /**
-     * Every DDS this process encodes goes through `WriteDds`, as with `FAF_IMAGECODEC_OWN_DDS`: the classic
+     * Every DDS this process encodes goes through `WriteDds`, as with `SCFA_IMAGECODEC_OWN_DDS`: the classic
      * header wherever the format has one, where D3DX11's saver writes the DX10 extension header that
      * D3D9's D3DX (the retail game's texture loader) can't read. The map editor sets it, so the texture
      * masks it saves into a `.scmap` load in every game version.

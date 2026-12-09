@@ -16,7 +16,7 @@
       "toolchainFile": "${sourceDir}/cmake/toolchains/clang-cl-x64.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "FAF_PGO_PROFILE": "${sourceDir}/cmake/pgo/headless-windows-x64.profdata"
+        "SCFA_PGO_PROFILE": "${sourceDir}/cmake/pgo/headless-windows-x64.profdata"
       }
     },
     {
@@ -30,19 +30,19 @@
       "name": "clang-x86-retail-layout",
       "displayName": "clang-cl x86 Release with the binary's exact container layout (checks the layout asserts)",
       "inherits": "clang-x86-release",
-      "cacheVariables": { "FAF_RETAIL_LAYOUT": "ON" }
+      "cacheVariables": { "SCFA_RETAIL_LAYOUT": "ON" }
     },
     {
       "name": "clang-x64-profile",
       "displayName": "clang-cl x64 Profile with Tracy (main_x64.exe)",
       "inherits": "clang-x64-release",
-      "cacheVariables": { "FAF_PGO_PROFILE": "", "FAF_ENABLE_TRACY": "ON" }
+      "cacheVariables": { "SCFA_PGO_PROFILE": "", "SCFA_ENABLE_TRACY": "ON" }
     },
     {
       "name": "clang-x86-profile",
       "displayName": "clang-cl x86 Profile with Tracy (main.exe)",
       "inherits": "clang-x86-release",
-      "cacheVariables": { "FAF_ENABLE_TRACY": "ON" }
+      "cacheVariables": { "SCFA_ENABLE_TRACY": "ON" }
     },
     {
       "name": "clang-x64-debug",
@@ -62,37 +62,37 @@
       "name": "clang-x64-release-noserver",
       "displayName": "clang-cl x64 Release without server mode (main_x64.exe)",
       "inherits": "clang-x64-release",
-      "cacheVariables": { "FAF_SERVER_MODE": "OFF" }
+      "cacheVariables": { "SCFA_SERVER_MODE": "OFF" }
     },
     {
       "name": "clang-x64-release-server",
       "displayName": "clang-cl x64 Release with server mode (main_x64.exe)",
       "inherits": "clang-x64-release",
-      "cacheVariables": { "FAF_PGO_PROFILE": "", "FAF_SERVER_MODE": "ON" }
+      "cacheVariables": { "SCFA_PGO_PROFILE": "", "SCFA_SERVER_MODE": "ON" }
     },
     {
       "name": "clang-x86-release-server",
       "displayName": "clang-cl x86 Release with server mode (main.exe)",
       "inherits": "clang-x86-release",
-      "cacheVariables": { "FAF_SERVER_MODE": "ON" }
+      "cacheVariables": { "SCFA_SERVER_MODE": "ON" }
     },
     {
       "name": "clang-x64-release-plain",
       "displayName": "clang-cl x64 Release, no profile (main_x64.exe)",
       "inherits": "clang-x64-release",
-      "cacheVariables": { "FAF_PGO_PROFILE": "" }
+      "cacheVariables": { "SCFA_PGO_PROFILE": "" }
     },
     {
       "name": "clang-x64-release-pgogen",
       "displayName": "clang-cl x64 Release (records a profile for clang-x64-release)",
       "inherits": "clang-x64-release",
-      "cacheVariables": { "FAF_PGO_GENERATE": "ON", "FAF_PGO_PROFILE": "" }
+      "cacheVariables": { "SCFA_PGO_GENERATE": "ON", "SCFA_PGO_PROFILE": "" }
     },
     {
       "name": "clang-x64-release-coverage",
       "displayName": "clang-cl x64 with llvm-cov coverage counters (tools/coverage/report.sh)",
       "inherits": "clang-x64-release",
-      "cacheVariables": { "FAF_PGO_PROFILE": "", "FAF_COVERAGE": "ON" }
+      "cacheVariables": { "SCFA_PGO_PROFILE": "", "SCFA_COVERAGE": "ON" }
     },
     {
       "name": "linux-clang-x64-release",
@@ -101,7 +101,7 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
       "toolchainFile": "${sourceDir}/cmake/toolchains/linux-clang-x64.cmake",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "FAF_PGO_PROFILE": "${sourceDir}/cmake/pgo/headless-linux-x64.profdata" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCFA_PGO_PROFILE": "${sourceDir}/cmake/pgo/headless-linux-x64.profdata" }
     },
     {
       "name": "linux-clang-x64-release-plain",
@@ -119,7 +119,7 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
       "toolchainFile": "${sourceDir}/cmake/toolchains/linux-clang-x64.cmake",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "FAF_COVERAGE": "ON" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCFA_COVERAGE": "ON" }
     },
     {
       "name": "linux-clang-x64-asan",
@@ -128,7 +128,7 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
       "toolchainFile": "${sourceDir}/cmake/toolchains/linux-clang-x64.cmake",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "FAF_ASAN": "ON" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "SCFA_ASAN": "ON" }
     },
     {
       "name": "linux-clang-x64-release-pgogen",
@@ -137,7 +137,7 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
       "toolchainFile": "${sourceDir}/cmake/toolchains/linux-clang-x64.cmake",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "FAF_PGO_GENERATE": "ON" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SCFA_PGO_GENERATE": "ON" }
     },
     {
       "name": "macos-clang-arm64-release",
@@ -198,7 +198,7 @@
     { "name": "linux-clang-x64-asan", "configurePreset": "linux-clang-x64-asan" },
     { "name": "clang-x64-release-coverage", "configurePreset": "clang-x64-release-coverage" },
     { "name": "linux-clang-x64-release-coverage", "configurePreset": "linux-clang-x64-release-coverage" },
-    { "name": "android-arm64-release", "configurePreset": "android-arm64-release", "targets": ["headless", "faf_sim_math_tests", "faf_x87_soft_tests", "faf-linux-toolchain-check", "faf-sim-link"] },
-    { "name": "android-x64-release", "configurePreset": "android-x64-release", "targets": ["headless", "faf_sim_math_tests", "faf_x87_soft_tests", "faf-linux-toolchain-check", "faf-sim-link"] }
+    { "name": "android-arm64-release", "configurePreset": "android-arm64-release", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_jobstream_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
+    { "name": "android-x64-release", "configurePreset": "android-x64-release", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_jobstream_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] }
   ]
 }

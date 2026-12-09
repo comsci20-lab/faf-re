@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: BC1 to BC3 on the CPU against DirectXTex (gpg/gal/backends/common/BlockCompression.h and
 // EncodeBc123WithDirectXTex): what the Vulkan backend reads back from a texture it decoded on the CPU decodes to
 // the texels it came from, and the decode stays within DirectXTex's own. And which textures a Vulkan device without

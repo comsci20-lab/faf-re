@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): WLD_LoadScenarioInfo,
 // the engine's scenario-file loader, moved unchanged out of CWldSession.cpp:
 // the lobby's launch builder (LaunchInfoBuilder.cpp) and the game server use it

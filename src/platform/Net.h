@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 /**
@@ -19,7 +21,7 @@
 
 #include "platform/PlatformDefines.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -36,7 +38,7 @@
 
 namespace platform::net
 {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   /// A socket: Winsock's SOCKET.
   using Socket = SOCKET;
   inline constexpr Socket kInvalidSocket = INVALID_SOCKET;

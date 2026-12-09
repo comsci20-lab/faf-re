@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: what DeviceVulkan checks against a device's limits (src/gpg/gal/backends/vulkan/VulkanLimits.h),
 // with limits made up here: Vulkan 1.3's required minimums (the specification's "Required Limits" table), which
 // a phone's GPU may report, and a desktop GPU's.

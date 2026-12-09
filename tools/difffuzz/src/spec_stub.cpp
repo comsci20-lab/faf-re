@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The direct-call lane for the spec rows: a machine-code builder that turns
 // one spec entry into a cdecl stub (in -> the ABI the spec describes -> out),
 // so a whole spec file of retail functions is callable without a hand-written

@@ -1,8 +1,8 @@
 name: Linux client
 
-# The native Linux engine (FAF_LINUX_CLIENT, issue #255) with the pinned toolchain, the same build as the
-# nightly release's build-linux job: faf_client, then every GoogleTest program of the Linux build
-# (faf_tests, cmake/FafTests.cmake) and ctest. Before this job nothing built the Linux client on a pull
+# The native Linux engine (SCFA_LINUX_CLIENT, issue #255) with the pinned toolchain, the same build as the
+# nightly release's build-linux job: scfa_client, then every GoogleTest program of the Linux build
+# (scfa_tests, cmake/ScfaTests.cmake) and ctest. Before this job nothing built the Linux client on a pull
 # request, so a change that broke it, or a Linux client fix with a test, was first built by the nightly.
 # A pull request's code runs here with a read-only token and no secrets, and only restores the cache.
 on:
@@ -15,7 +15,7 @@ on:
       - "tools/difffuzz/**"
       - "cmake/**"
       - "dependencies/patches/**"
-      - "data/fafengine/modules/lua/ui/launcher/**" # faf_lua_tests runs the launcher's update Lua
+      - "data/scfa/modules/lua/ui/launcher/**" # scfa_lua_tests runs the launcher's update Lua
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - ".github/workflows/linux-client.yml"
@@ -47,11 +47,11 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/FafDependencies.cmake') }}
+          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
       # The simulation's dependencies and the client's submodules; the client's configure fetches its downloads.
-      - run: cmake -DFAF_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/FafDependencies.cmake
-      - run: cmake --preset linux-clang-x64-release-plain -DFAF_LINUX_CLIENT=ON
-      - run: cmake --build --preset linux-clang-x64-release-plain --target faf_client faf_tests
+      - run: cmake -DSCFA_DEPENDENCIES_ONLY="WildMagic3p8;zlib-1.2.3;monocypher;zstd;vulkan;ffmpeg" -P cmake/ScfaDependencies.cmake
+      - run: cmake --preset linux-clang-x64-release-plain -DSCFA_LINUX_CLIENT=ON
+      - run: cmake --build --preset linux-clang-x64-release-plain --target scfa_client scfa_tests
       # The release's package must run on glibc 2.34 (tools/release/linux/package.sh, issue #394).
-      - run: python3 tools/release/linux/elf_glibc_versions.py --max 2.34 --report build/linux-clang-x64-release-plain/faf_client
+      - run: python3 tools/release/linux/elf_glibc_versions.py --max 2.34 --report build/linux-clang-x64-release-plain/scfa_client
       - run: ctest --test-dir build/linux-clang-x64-release-plain --output-on-failure -j 4 --timeout 600

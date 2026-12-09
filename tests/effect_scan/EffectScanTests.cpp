@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: gpg/gal/backends/d3d11/EffectScan.h finds what the std::regex patterns it replaced
 // find, on generated text made of the tokens those patterns care about.
 
@@ -34,9 +36,9 @@ namespace
     "foo",
     "Bar_1",
     "x",
-    "faf_foo",
-    "faf_Bar_1",
-    "faf_foox",
+    "scfa_foo",
+    "scfa_Bar_1",
+    "scfa_foox",
     "if",
     "(",
     ")",
@@ -137,7 +139,7 @@ namespace
     static const std::regex declaration(R"(\b(BlendState|DepthStencilState|RasterizerState)\s+(\w+)\s*\{)");
     static const std::regex techniqueHead(R"(\btechnique1[01]\s+(\w+)\s*(<(?:[^>"]|"[^"]*")*>)?\s*\{)");
     static const std::regex definitionVS(R"(\b\w+\s+FixedFuncVS\s*\([^;{]*\)\s*(:\s*\w+\s*)?\{)");
-    static const std::regex renamedFoo("(\\btechnique1[01]\\s+)faf_foo\\b");
+    static const std::regex renamedFoo("(\\btechnique1[01]\\s+)scfa_foo\\b");
 
     {
       Rows expected;

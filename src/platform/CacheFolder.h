@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (macOS client, issue #269): the folder the engine's caches go under. Windows and
@@ -20,7 +22,7 @@ namespace platform
   /// The cache root (the caches add their own subfolders); empty when the system names none.
   [[nodiscard]] inline std::filesystem::path CacheFolder()
   {
-#if FAFRE_PLATFORM_MACOS // ~/Library/Caches
+#if SCFA_PLATFORM_MACOS // ~/Library/Caches
     const char* const home = std::getenv("HOME");
     if (home == nullptr || home[0] != '/') {
       return {};

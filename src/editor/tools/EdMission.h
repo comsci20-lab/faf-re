@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -7,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Missions (FAF Studio's mission.lua): stages of action, objective, trigger and flow nodes, compiled into the map's
@@ -364,4 +366,4 @@ namespace faf::editor
   /** The mission as JSON (kept beside the map); empty for no stages and no dialogues. */
   [[nodiscard]] std::string SaveMission(const Mission& mission);
   [[nodiscard]] std::expected<Mission, std::string> LoadMission(const std::string& text);
-} // namespace faf::editor
+} // namespace scfa::editor

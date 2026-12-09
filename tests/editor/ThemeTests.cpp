@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's themes (src/editor/ui/EdTheme.cpp): colours in each spelling, a Lua theme file read as written, its
 // mistakes reported without losing what it got right, the built-in themes, and a folder's themes over them.
 
@@ -9,11 +11,11 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::BuiltInThemeSources;
-using faf::editor::EdTheme;
-using faf::editor::LoadThemes;
-using faf::editor::ParseThemeColor;
-using faf::editor::ReadTheme;
+using scfa::editor::BuiltInThemeSources;
+using scfa::editor::EdTheme;
+using scfa::editor::LoadThemes;
+using scfa::editor::ParseThemeColor;
+using scfa::editor::ReadTheme;
 
 namespace
 {
@@ -107,7 +109,7 @@ namespace
     AFoldersThemesJoinAndReplaceBuiltIns
   )
   {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_editor_theme_tests";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_editor_theme_tests";
     std::filesystem::create_directories(folder);
     std::ofstream(folder / "dark.lua") << "Theme = { name = 'Editor Dark', base = 'dark', accent = '#00ff00' }";
     std::ofstream(folder / "mine.lua") << "Theme = { base = 'light' }";

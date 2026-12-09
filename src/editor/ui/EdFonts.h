@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 struct ImFont;
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** Fonts the panels use besides the default (Segoe UI): headings, and codes to read out. Null when missing. */
   inline ImFont* gBoldFont = nullptr;
   inline ImFont* gMonoFont = nullptr;
-} // namespace faf::editor
+} // namespace scfa::editor

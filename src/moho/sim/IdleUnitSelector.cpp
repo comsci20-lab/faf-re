@@ -1,4 +1,6 @@
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "moho/sim/IdleUnitSelector.h"
 
 #include <cstddef>
@@ -15,7 +17,7 @@
 
 namespace moho
 {
-  FAF_LAYOUT_ASSERT(sizeof(IdleUnitSelector) == 0x20, "IdleUnitSelector complete-object size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(IdleUnitSelector) == 0x20, "IdleUnitSelector complete-object size must be 0x20");
 
   namespace
   {

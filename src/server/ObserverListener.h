@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -16,12 +18,12 @@
 
 // Engine addition, dedicated server (plan WP13.1; design research/WP13.1-observer-stream.md): observers watch the game
 // as a live replay. A game client opens `gpgnet://<server>:<port>/<token>` with `/replay` (the engine's replay reader,
-// `OpenGPGNetSocket`): it connects, sends `'G'` and the path with its NUL, and reads the replay's bytes. This listener
-// answers those requests from its own thread: an allowed token gets the replay log from its start, each byte no sooner
-// than the observer delay after the server wrote it; when the game is over and everything has gone, the connection
-// closes. Linux only, as the server.
+// `OpenLinkStreamSocket`): it connects, sends `'G'` and the path with its NUL, and reads the replay's bytes. This
+// listener answers those requests from its own thread: an allowed token gets the replay log from its start, each byte
+// no sooner than the observer delay after the server wrote it; when the game is over and everything has gone, the
+// connection closes. Linux only, as the server.
 
-namespace faf::server
+namespace scfa::server
 {
   class CObserverListener
   {
@@ -57,6 +59,11 @@ namespace faf::server
       std::string from;
     };
     [[nodiscard]] std::vector<SRequest> TakeRequests();
+    /**
+     * The held requests still waiting for the organiser's answer, oldest first (a request leaves the list when it is
+     * answered, its observer leaves, or 5 minutes pass): for a page opened after the `TakeRequests` report.
+     */
+    [[nodiscard]] std::vector<SRequest> Waiting() const;
     /** Watching now. */
     [[nodiscard]] std::size_t Observers() const noexcept
     {
@@ -83,12 +90,13 @@ namespace faf::server
     std::atomic<bool> mStop{false};
     std::atomic<std::size_t> mObservers{0};
     std::atomic<bool> mAllSent{false};
-    std::mutex mLock; // the tokens and the news
+    mutable std::mutex mLock; // the tokens, the requests and the news
     std::set<std::string> mTokens;
     std::set<std::string> mRefused;
     std::set<std::string> mReferees;
     std::vector<SRequest> mRequests;
+    std::vector<SRequest> mWaiting;
     bool mHoldUnknown = false;
     std::vector<std::string> mNews;
   };
-} // namespace faf::server
+} // namespace scfa::server

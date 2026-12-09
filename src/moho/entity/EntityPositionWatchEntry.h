@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -55,21 +57,21 @@ namespace moho
     std::uint8_t mPad19[3];
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(EntityPositionWatchEntry) == 0x1C, "EntityPositionWatchEntry size must be 0x1C");
-  FAF_LAYOUT_ASSERT(
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(EntityPositionWatchEntry) == 0x1C, "EntityPositionWatchEntry size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mLastPos) == 0x04,
     "EntityPositionWatchEntry::mLastPos offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mRadius) == 0x10,
     "EntityPositionWatchEntry::mRadius offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mLastTickUpdated) == 0x14,
     "EntityPositionWatchEntry::mLastTickUpdated offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityPositionWatchEntry, mEnabled) == 0x18,
     "EntityPositionWatchEntry::mEnabled offset must be 0x18"
   );

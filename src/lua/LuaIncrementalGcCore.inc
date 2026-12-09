@@ -1059,12 +1059,12 @@ namespace
 	}
 } // namespace
 
-extern "C" void faf_lua51_gc_abandon(global_State* const g)
+extern "C" void scfa_lua51_gc_abandon(global_State* const g)
 {
 	IncrAbandon(g);
 }
 
-extern "C" void faf_lua51_gc_register_vm(lua_State* const L, const int role)
+extern "C" void scfa_lua51_gc_register_vm(lua_State* const L, const int role)
 {
 	if (L == nullptr || L->l_G == nullptr) {
 		return;
@@ -1088,7 +1088,7 @@ extern "C" void faf_lua51_gc_register_vm(lua_State* const L, const int role)
 	}
 }
 
-extern "C" void faf_lua51_gc_release(global_State* const g)
+extern "C" void scfa_lua51_gc_release(global_State* const g)
 {
 	if (g == nullptr) {
 		return;
@@ -1103,7 +1103,7 @@ extern "C" void faf_lua51_gc_release(global_State* const g)
 	Release(g);
 }
 
-extern "C" void faf_lua51_gc_step(lua_State* const L)
+extern "C" void scfa_lua51_gc_step(lua_State* const L)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(L->l_G)) {
 		return;
@@ -1112,7 +1112,7 @@ extern "C" void faf_lua51_gc_step(lua_State* const L)
 	IncrStep(L);
 }
 
-extern "C" bool faf_lua51_gc_slice(lua_State* const L, const int workBudget, const bool forceStart)
+extern "C" bool scfa_lua51_gc_slice(lua_State* const L, const int workBudget, const bool forceStart)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(L->l_G)) {
 		return true;
@@ -1121,7 +1121,7 @@ extern "C" bool faf_lua51_gc_slice(lua_State* const L, const int workBudget, con
 	return IncrSlice(L, workBudget, forceStart);
 }
 
-extern "C" void faf_lua51_gc_full(lua_State* const L)
+extern "C" void scfa_lua51_gc_full(lua_State* const L)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(L->l_G)) {
 		return;
@@ -1130,12 +1130,12 @@ extern "C" void faf_lua51_gc_full(lua_State* const L)
 	IncrFullGC(L);
 }
 
-extern "C" void faf_lua51_gc_link(lua_State* const L, GCObject* const object, const int typeTag)
+extern "C" void scfa_lua51_gc_link(lua_State* const L, GCObject* const object, const int typeTag)
 {
 	IncrLink(L, object, typeTag);
 }
 
-extern "C" void faf_lua51_gc_color_userdata(lua_State* const L, Udata* const userdata)
+extern "C" void scfa_lua51_gc_color_userdata(lua_State* const L, Udata* const userdata)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(L->l_G)) {
 		return;
@@ -1147,7 +1147,7 @@ extern "C" void faf_lua51_gc_color_userdata(lua_State* const L, Udata* const use
 	);
 }
 
-extern "C" void faf_lua51_gc_color_thread(lua_State* const L, lua_State* const thread)
+extern "C" void scfa_lua51_gc_color_thread(lua_State* const L, lua_State* const thread)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(L->l_G)) {
 		return;
@@ -1159,22 +1159,22 @@ extern "C" void faf_lua51_gc_color_thread(lua_State* const L, lua_State* const t
 	);
 }
 
-extern "C" void faf_lua51_gc_link_upval(lua_State* const L, UpVal* const upvalue)
+extern "C" void scfa_lua51_gc_link_upval(lua_State* const L, UpVal* const upvalue)
 {
 	IncrLinkUpVal(L, upvalue);
 }
 
-extern "C" void faf_lua51_gc_barrier_f(lua_State* const L, GCObject* const object, GCObject* const value)
+extern "C" void scfa_lua51_gc_barrier_f(lua_State* const L, GCObject* const object, GCObject* const value)
 {
 	IncrBarrierF(L, object, value);
 }
 
-extern "C" void faf_lua51_gc_barrier_back(lua_State* const L, Table* const table)
+extern "C" void scfa_lua51_gc_barrier_back(lua_State* const L, Table* const table)
 {
 	IncrBarrierBack(L, table);
 }
 
-extern "C" void faf_lua51_gc_barrier_value(
+extern "C" void scfa_lua51_gc_barrier_value(
 	lua_State* const L,
 	GCObject* const object,
 	const TObject* const value)
@@ -1183,7 +1183,7 @@ extern "C" void faf_lua51_gc_barrier_value(
 }
 
 
-extern "C" void faf_lua51_gc_mark_object(global_State* const g, GCObject* const object)
+extern "C" void scfa_lua51_gc_mark_object(global_State* const g, GCObject* const object)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(g)) {
 		return;
@@ -1198,7 +1198,7 @@ extern "C" void faf_lua51_gc_mark_object(global_State* const g, GCObject* const 
 
 // Ported from Lua 5.1.5 lstring.c: luaS_resize() bails out while the
 // collector is sweeping the string table.
-extern "C" bool faf_lua51_gc_sweep_string_active(lua_State* const L)
+extern "C" bool scfa_lua51_gc_sweep_string_active(lua_State* const L)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(L->l_G)) {
 		return false;
@@ -1207,7 +1207,7 @@ extern "C" bool faf_lua51_gc_sweep_string_active(lua_State* const L)
 	return state != nullptr && state->state == EState::SweepString;
 }
 
-extern "C" void faf_lua51_gc_revive_string(lua_State* const L, GCObject* const object)
+extern "C" void scfa_lua51_gc_revive_string(lua_State* const L, GCObject* const object)
 {
 	if (!moho::lua_IncrementalGC || !IsUiState(L->l_G)) {
 		return;

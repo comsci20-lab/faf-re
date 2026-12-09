@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CoreTestSupport.h"
 
 #include <atomic>
@@ -7,7 +9,7 @@
 #include "gpg/core/utils/Global.h"
 #include "platform/Platform.h"
 
-namespace faf_core_tests
+namespace scfa_core_tests
 {
   namespace
   {
@@ -44,8 +46,8 @@ namespace faf_core_tests
 
   TempDir::TempDir()
   {
-    const std::string name =
-      "faf_core_tests_" + std::to_string(::GetCurrentProcessId()) + "_" + std::to_string(gTempDirCounter.fetch_add(1u));
+    const std::string name = "scfa_core_tests_" + std::to_string(::GetCurrentProcessId()) + "_" +
+      std::to_string(gTempDirCounter.fetch_add(1u));
     mPath = std::filesystem::temp_directory_path() / name;
     std::error_code error;
     std::filesystem::remove_all(mPath, error);
@@ -125,4 +127,4 @@ namespace faf_core_tests
     }
     return out;
   }
-} // namespace faf_core_tests
+} // namespace scfa_core_tests

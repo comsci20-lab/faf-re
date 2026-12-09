@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Retail call recorder: an x86 DLL loaded into the original ForgedAlliance.exe
 // while it plays a replay. Each hooked function's entry jumps to a stub that
 // saves every register and the whole FPU/SSE state (pushad, fxsave), records
@@ -18,7 +20,7 @@
 //     and writes them to <file>, for compare_sets.py. The DLL is the same for the
 //     original game and for our instrumented build (see README).
 //   otherwise: the built-in kValueHooks, written call by call to
-//     RETAIL_RECORDER_OUT in faf_math_dump's values format.
+//     RETAIL_RECORDER_OUT in scfa_math_dump's values format.
 #include <windows.h>
 #include <tlhelp32.h>
 
@@ -1635,7 +1637,7 @@ BOOL WINAPI DllMain(
         gOut = std::fopen(gOutPath, "wb");
       }
       if (gOut != nullptr) {
-        std::fprintf(gOut, "# retail call recorder: ForgedAlliance.exe calls, faf_math_dump values format\n");
+        std::fprintf(gOut, "# retail call recorder: ForgedAlliance.exe calls, scfa_math_dump values format\n");
         std::fflush(gOut);
       }
     }

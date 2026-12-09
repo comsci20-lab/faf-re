@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Convert layers (FAF Studio's stratumconv.lua, the paint masks part): moves a map's paint from one terrain shader's
@@ -15,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** What each painted layer (stratum 0-7) holds: its strongest byte and the mean slope of the ground under its paint.
    */
@@ -121,4 +123,4 @@ namespace faf::editor
     const std::array<int, 8>& arrangement,
     std::uint8_t remapped
   );
-} // namespace faf::editor
+} // namespace scfa::editor

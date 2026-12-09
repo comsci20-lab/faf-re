@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/lights/LightField.h"
 #include "gpg/gal/D3D9Utils.h"
 
@@ -96,8 +98,8 @@ namespace moho::lights
       float sun[4];    // unit vector towards the sun, 1 when it is above the horizon
       float misc[4]; // frame seed, occluder count, temporal blend of the visibility (1: history not usable), shadows on
       float hist[4]; // window shift in cells since the previous frame (x, z), 1 when the history is usable
-      float water[4]; // water bodies (the variant with FAF_WATER_LEVELS): the word offset of the level table, blocks in
-                      // x, blocks in z
+      float water[4]; // water bodies (the variant with SCFA_WATER_LEVELS): the word offset of the level table, blocks
+                      // in x, blocks in z
     };
 
     // One source for the three programs: the compute pass, the fullscreen vertex shader and the copy into the atlas.
@@ -112,7 +114,7 @@ cbuffer FieldConstants : register(b0)
     float4 gSun;      // towards the sun, 1 when it is up
     float4 gMisc;     // frame seed, caster count, visibility blend, shadows on
     float4 gHist;     // window shift in cells (x, z), history usable
-#if FAF_WATER_LEVELS
+#if SCFA_WATER_LEVELS
     float4 gWater;    // water bodies: the word offset of the level table behind the heights, blocks in x, blocks in z
 #endif
 };
@@ -201,10 +203,10 @@ float GroundAt(float2 xz)
     return lerp(lerp(h00, h10, f.x), lerp(h01, h11, f.x), f.y);
 }
 
-// FAF_WATER_LEVELS is defined (to 1, in front of this text) only for a map with water bodies. Without it every line below compiles to what the
+// SCFA_WATER_LEVELS is defined (to 1, in front of this text) only for a map with water bodies. Without it every line below compiles to what the
 // field was before water bodies (the compiler turns the same lines into other instructions once a branch is added, and the last bits of the
 // field, and so of the frames, changed).
-#if FAF_WATER_LEVELS
+#if SCFA_WATER_LEVELS
 // The level of the water over a world position (-10000: none). A map with water bodies has a level per 2 x 2 block (the water map's texel),
 // 16 bits each in the words that follow the heights.
 float WaterLevelAt(float2 xz)
@@ -225,7 +227,7 @@ float3 WaterTransmit(float3 p, float3 q)
     {
         return float3(1, 1, 1);
     }
-#if FAF_WATER_LEVELS
+#if SCFA_WATER_LEVELS
     float dp = p.y - WaterLevelAt(p.xz);
     float dq = q.y - WaterLevelAt(q.xz);
 #else
@@ -305,7 +307,7 @@ void FieldCS(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID, uint index : 
     float cs = gOrigin.z;
     float2 xz = gOrigin.xy + ((float2)cell + 0.5) * cs;
     float ground = GroundAt(xz);
-#if FAF_WATER_LEVELS
+#if SCFA_WATER_LEVELS
     float level = WaterLevelAt(xz);
     float surface = max(ground, level);
 #else
@@ -501,7 +503,7 @@ void FieldCS(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID, uint index : 
     {
         sunVis = gSun.w > 2.5 ? 0.0 : (gSun.w > 1.5 ? (((gid.x + gid.y) & 1u) != 0u ? 0.2 : 1.0) : SunVisCell(p)); // 2: checker, 3: no sun anywhere (debug)
     }
-#if FAF_WATER_LEVELS
+#if SCFA_WATER_LEVELS
     Field[at + 2] = float4(sunVis, level, 0.0, 0.0);
 #else
     Field[at + 2] = float4(sunVis, 0.0, 0.0, 0.0);
@@ -795,7 +797,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
     if (s.heightAge < 1000000U) {
       ++s.heightAge;
     }
-    // The pass for a map with water bodies is the same text with FAF_WATER_LEVELS defined in front of it, compiled the
+    // The pass for a map with water bodies is the same text with SCFA_WATER_LEVELS defined in front of it, compiled the
     // first time one is lit; when it does not compile the map is lit at the one level of its sea, as before.
     const auto ensureLevelsProgram = [&]() {
       if (s.computeLevels != nullptr) {
@@ -804,7 +806,7 @@ float4 FieldCopyPS(float4 position : SV_Position) : SV_Target
       if (s.levelsProgramFailed) {
         return false;
       }
-      static const std::string source = std::string("#define FAF_WATER_LEVELS 1\n") + kSource;
+      static const std::string source = std::string("#define SCFA_WATER_LEVELS 1\n") + kSource;
       GpuProgramDesc desc;
       desc.name = "LightFieldComputeLevels";
       desc.source = source.c_str();

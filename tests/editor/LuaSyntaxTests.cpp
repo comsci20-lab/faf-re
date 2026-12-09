@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Script Editor's Lua colouring (src/editor/doc/EdLuaSyntax.cpp).
 
 #include "editor/doc/EdLuaSyntax.h"
@@ -6,7 +8,7 @@
 
 namespace
 {
-  using faf::editor::LuaSpanKind;
+  using scfa::editor::LuaSpanKind;
 
   /** The kind at the start of `piece` in `text`. */
   LuaSpanKind KindAt(
@@ -15,7 +17,7 @@ namespace
   )
   {
     const std::size_t at = text.find(piece);
-    for (const auto& span : faf::editor::LuaSpans(text)) {
+    for (const auto& span : scfa::editor::LuaSpans(text)) {
       if (span.start <= at && at < span.end) {
         return span.kind;
       }
@@ -29,7 +31,7 @@ namespace
   )
   {
     const std::string text = "local x = 1 -- one\nfunction OnPopulate()\n  LOG('hi', x)\nend\n";
-    const auto spans = faf::editor::LuaSpans(text);
+    const auto spans = scfa::editor::LuaSpans(text);
     ASSERT_FALSE(spans.empty());
     std::size_t at = 0;
     for (const auto& span : spans) {

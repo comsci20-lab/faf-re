@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -8,7 +10,7 @@
 namespace moho
 {
   /**
-   * Engine addition (issues #218, #219): desync telemetry, on by default and sent to the faf-re
+   * Engine addition (issues #218, #219): desync telemetry, on by default and sent to the scfa-re
    * desync server (`kTelemetryDefaultHost`); `/notelemetry` or `telemetry_Enabled 0` turns it off.
    * Only live multiplayer games send: one `faf.desync` log record per player whose hash differed
    * from ours at the first desync, and one `faf.game.end` record at the game's end, as OTLP/HTTP
@@ -17,7 +19,7 @@ namespace moho
    */
   extern bool telemetry_Enabled;
 
-  /// The faf-re desync server, behind Cloudflare. The Windows build posts `https://`; the Linux
+  /// The scfa-re desync server, behind Cloudflare. The Windows build posts `https://`; the Linux
   /// build has no TLS library and posts plain `http://`, which the server also accepts.
   inline constexpr const char kTelemetryDefaultHost[] = "fafre-metrics.draiget.dev";
 

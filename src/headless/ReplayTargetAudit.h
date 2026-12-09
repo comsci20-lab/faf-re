@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -35,12 +37,12 @@ namespace moho
   struct CMessage;
 } // namespace moho
 
-namespace faf::remote
+namespace scfa::remote
 {
   class CViewFrames;
 }
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayTargetAudit
   {
@@ -94,7 +96,7 @@ namespace faf::headless
     remote::CViewFrames& mViews;
     std::unique_ptr<LuaPlus::LuaState> mLuaState; // the decoder's own, apart from the sim's
     fa::auto_ptr<gpg::Stream> mNoRecording;
-    faf::remote::client::CRemoteClientManager mCapture;
+    scfa::remote::client::CRemoteClientManager mCapture;
     std::unique_ptr<moho::CMarshaller> mMarshaller;
     CSink mSink;
     std::unique_ptr<moho::CDecoder> mDecoder;
@@ -107,4 +109,4 @@ namespace faf::headless
     std::string mExamples;
     std::uint32_t mExampleCount = 0;
   };
-} // namespace faf::headless
+} // namespace scfa::headless

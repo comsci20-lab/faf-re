@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/script/ScriptedDecal.h"
@@ -57,7 +59,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<ScriptedDecal>) == 0x08,
     "CScrLuaMetatableFactory<ScriptedDecal> size must be 0x08"
   );

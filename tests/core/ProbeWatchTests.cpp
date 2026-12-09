@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The debugging probes and memory watches (src/gpg/core/diagnostics/ProbeWatch.cpp, armed in the game by /w, /p,
-// faf_watch, faf_probe and FADeepProbe requests from Lua): the spec parsers turn down what they can't arm, a watch on
+// scfa_watch, scfa_probe and FADeepProbe requests from Lua): the spec parsers turn down what they can't arm, a watch on
 // a variable reports the write to it, and the crash report's section lists it. Windows only: watches use the debug
 // registers, as in the game. Probes (an int3 written into code) are not run here: one on a function of this test
 // program stopped the process, which wasn't looked into yet.
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 
 #include "gpg/core/diagnostics/CrashReport.h"
 #include "gpg/core/diagnostics/ProbeWatch.h"

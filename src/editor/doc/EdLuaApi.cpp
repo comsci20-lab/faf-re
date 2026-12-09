@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdLuaApi.h"
 
 #include <algorithm>
 #include <cctype>
 #include <set>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -491,4 +493,4 @@ namespace faf::editor
     }
     return problems;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

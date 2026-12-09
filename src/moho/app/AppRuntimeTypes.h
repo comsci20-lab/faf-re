@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdarg>
@@ -92,7 +94,7 @@ public:
    */
   void OnSize(ShellSizeEvent& event);
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   /**
    * Engine addition: OnSize on POSIX only marks the size as pending; the main loop calls this
    * between frames, and the device follows once the size has stopped changing for 150 ms. A bind
@@ -259,11 +261,17 @@ namespace moho
     [[nodiscard]] const wchar_t* SeverityPrefix() const noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, isReplayEntry) == 0x0, "moho::CWinLogLine::isReplayEntry offset must be 0x0");
-  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, sequenceIndex) == 0x4, "moho::CWinLogLine::sequenceIndex offset must be 0x4");
-  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, categoryMask) == 0x8, "moho::CWinLogLine::categoryMask offset must be 0x8");
-  FAF_LAYOUT_ASSERT(offsetof(CWinLogLine, text) == 0xC, "moho::CWinLogLine::text offset must be 0xC");
-  FAF_LAYOUT_ASSERT(sizeof(CWinLogLine) == 0x28, "moho::CWinLogLine size must be 0x28");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWinLogLine, isReplayEntry) == 0x0,
+    "moho::CWinLogLine::isReplayEntry offset must be 0x0"
+  );
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWinLogLine, sequenceIndex) == 0x4,
+    "moho::CWinLogLine::sequenceIndex offset must be 0x4"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CWinLogLine, categoryMask) == 0x8, "moho::CWinLogLine::categoryMask offset must be 0x8");
+  SCFA_LAYOUT_ASSERT(offsetof(CWinLogLine, text) == 0xC, "moho::CWinLogLine::text offset must be 0xC");
+  SCFA_LAYOUT_ASSERT(sizeof(CWinLogLine) == 0x28, "moho::CWinLogLine size must be 0x28");
 
   /**
    * Runtime owner for the global log-window target (`sLogWindowTarget`).
@@ -353,17 +361,17 @@ namespace moho
     void AppendPendingLine(const CWinLogLine& line);
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CWinLogTarget, dialog) == 0x8, "moho::CWinLogTarget::dialog offset must be 0x8");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWinLogTarget, dialog) == 0x8, "moho::CWinLogTarget::dialog offset must be 0x8");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWinLogTarget, mCommittedLines) == 0xC,
     "moho::CWinLogTarget::mCommittedLines offset must be 0xC"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWinLogTarget, lock) == 0x1C, "moho::CWinLogTarget::lock offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWinLogTarget, lock) == 0x1C, "moho::CWinLogTarget::lock offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWinLogTarget, mPendingLines) == 0x24,
     "moho::CWinLogTarget::mPendingLines offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CWinLogTarget) == 0x34, "moho::CWinLogTarget size must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(CWinLogTarget) == 0x34, "moho::CWinLogTarget size must be 0x34");
 
   /**
    * The log window (RTTI `.?AVWWinLogWindow@Moho@@`, 0x004F4270), a wx dialog in the binary: the

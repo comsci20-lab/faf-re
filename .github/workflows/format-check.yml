@@ -8,7 +8,7 @@ name: Format
 # the check it is held to. The PR's commits are fetched as data and only read by clang-format; nothing from
 # the PR is built or run.
 #
-# Fix a failure locally (clang-format 22, as pinned below):
+# Fix a failure locally (clang-format 23, as pinned below; .clang-format names c++23, which 22 rejects):
 #   git clang-format origin/master
 on:
   pull_request_target:
@@ -37,7 +37,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install clang-format
-        run: python -m pip install --disable-pip-version-check clang-format==22.1.8
+        run: python -m pip install --disable-pip-version-check clang-format==23.1.5
 
       - name: Check the lines the PR changes
         env:
@@ -77,7 +77,7 @@ jobs:
           {
             echo "### clang-format: ${count} file(s) need formatting"
             echo
-            echo 'Run `git clang-format origin/master` (clang-format 22) and push the result. Only the lines this PR changes are checked.'
+            echo 'Run `git clang-format origin/master` (clang-format 23) and push the result. Only the lines this PR changes are checked.'
             echo
             echo '```diff'
             head -c 60000 format.diff
@@ -86,8 +86,8 @@ jobs:
           exit 1
 
   # Platform guards ask src/platform/PlatformDefines.h: no compiler platform macros (_WIN32, __linux__,
-  # __ANDROID__, __APPLE__), and FAFRE_PLATFORM_LINUX / _MACOS / _ANDROID only with a comment naming what only that system has;
-  # code every POSIX system shares tests FAFRE_PLATFORM_POSIX. Only the lines the PR adds are checked.
+  # __ANDROID__, __APPLE__), and SCFA_PLATFORM_LINUX / _MACOS / _ANDROID only with a comment naming what only that system has;
+  # code every POSIX system shares tests SCFA_PLATFORM_POSIX. Only the lines the PR adds are checked.
   # The script is the base branch's (.github/scripts/platform_macros.py); the PR's commits are only read.
   # Check locally: python .github/scripts/platform_macros.py --diff origin/master HEAD
   platform-macros:

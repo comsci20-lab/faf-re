@@ -1,4 +1,5 @@
-#ifdef _WIN32
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_WINDOWS
 #include "moho/misc/OfflineTranslation.h"
 #include <Windows.h>
 #include <condition_variable>

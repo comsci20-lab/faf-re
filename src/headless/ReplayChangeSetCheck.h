@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -15,7 +17,7 @@
 // receives. Change-set entities the packet does not carry are counted by kind, apart for those
 // the focus army's view publishes (which the packet should have carried: a failure too).
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayChangeSetCheck final : public remote::CBeatChangeSet
   {
@@ -48,4 +50,4 @@ namespace faf::headless
     std::array<std::uint64_t, kKindCount> mUnpublishedByKind{}; // in the set, not published at this focus
     std::vector<std::string> mExamples;
   };
-} // namespace faf::headless
+} // namespace scfa::headless

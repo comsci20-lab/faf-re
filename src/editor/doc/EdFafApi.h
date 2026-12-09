@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -14,7 +16,7 @@
 #include "online/FafAuth.h"
 #include "online/Json.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The FAF login and API as the FAF client uses them (downlords-faf-client: application-prod.yml, TokenRetriever):
@@ -30,7 +32,7 @@ namespace faf::editor
   /** Where the session's lines go (the editor's log); none by default. */
   void SetFafLog(void (*log)(const char*)) noexcept;
 
-  /** The JSON reader, from faf_online since WP1 of the in-game launcher plan (src/online/Json.h). */
+  /** The JSON reader, from scfa_online since WP1 of the in-game launcher plan (src/online/Json.h). */
   using online::JsonNode;
   using online::ParseJson;
 
@@ -128,7 +130,7 @@ namespace faf::editor
   class EdFafSession
   {
   public:
-    /** The sign-in's state (faf_online's FafAuth, which holds the sign-in since WP1). */
+    /** The sign-in's state (scfa_online's FafAuth, which holds the sign-in since WP1). */
     using State = online::FafAuth::State;
 
     EdFafSession();
@@ -245,4 +247,4 @@ namespace faf::editor
     bool mPictureWorker = false;
     std::filesystem::path mPictureCache;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

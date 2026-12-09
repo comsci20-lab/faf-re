@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -66,11 +68,11 @@ namespace moho
     }
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SBeamBucketContainer, mVertexSheet) == 0x00,
     "SBeamBucketContainer::mVertexSheet offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SBeamBucketContainer) == 0x10, "SBeamBucketContainer size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SBeamBucketContainer) == 0x10, "SBeamBucketContainer size must be 0x10");
 
   /**
    * Ordering of the render buckets: ascending `sortScalar`, then the state
@@ -92,7 +94,7 @@ namespace moho
   /** The render-bucket map: 0x0C of `{proxy, head, size}`, nodes at 0x50. */
   using ParticleBucketMap = fa::map<SParticleBucketKey, SParticleRenderBucket*, ParticleBucketKeyLess>;
 
-  FAF_LAYOUT_ASSERT(sizeof(ParticleBucketMap) == 0x0C, "ParticleBucketMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(ParticleBucketMap) == 0x0C, "ParticleBucketMap size must be 0x0C");
 
   /**
    * What it does:
@@ -113,7 +115,7 @@ namespace moho
 
   using TrailBucketMap = fa::map<STrailBucketKey, STrailRenderBucket*, TrailBucketKeyLess>;
 
-  FAF_LAYOUT_ASSERT(sizeof(TrailBucketMap) == 0x0C, "TrailBucketMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(TrailBucketMap) == 0x0C, "TrailBucketMap size must be 0x0C");
 
   class CWorldParticles
   {
@@ -357,55 +359,55 @@ namespace moho
 
   struct CWorldParticlesLayoutVerifier
   {
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mParticleBuffers) == 0x04,
       "CWorldParticles::mParticleBuffers offset must be 0x04"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mAvailableParticleBuffers) == 0x10,
       "CWorldParticles::mAvailableParticleBuffers offset must be 0x10"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mTrailSegmentPool) == 0x1C,
       "CWorldParticles::mTrailSegmentPool offset must be 0x1C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mParticleBuckets) == 0x28,
       "CWorldParticles::mParticleBuckets offset must be 0x28"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mRefractingParticleBuckets) == 0x34,
       "CWorldParticles::mRefractingParticleBuckets offset must be 0x34"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mTrailBuckets) == 0x40,
       "CWorldParticles::mTrailBuckets offset must be 0x40"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mParticleBucketLookupKey) == 0x4C,
       "CWorldParticles::mParticleBucketLookupKey offset must be 0x4C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mCachedParticleBucket) == 0x88,
       "CWorldParticles::mCachedParticleBucket offset must be 0x88"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mTrailBucketLookupKey) == 0x8C,
       "CWorldParticles::mTrailBucketLookupKey offset must be 0x8C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mCachedTrailBucket) == 0xC0,
       "CWorldParticles::mCachedTrailBucket offset must be 0xC0"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mBeatsSincePause) == 0xC4,
       "CWorldParticles::mBeatsSincePause offset must be 0xC4"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CWorldParticles, mInstantiated) == 0xC8,
       "CWorldParticles::mInstantiated offset must be 0xC8"
     );
-    FAF_LAYOUT_ASSERT(offsetof(CWorldParticles, mBeams) == 0xCC, "CWorldParticles::mBeams offset must be 0xCC");
+    SCFA_LAYOUT_ASSERT(offsetof(CWorldParticles, mBeams) == 0xCC, "CWorldParticles::mBeams offset must be 0xCC");
   };
 
   extern CWorldParticles sWorldParticles;
@@ -442,6 +444,6 @@ namespace moho
    */
   int RebuildSharedTrailQuadIndexSheet();
 
-  FAF_LAYOUT_ASSERT(sizeof(CWorldParticles) == 0xDC, "CWorldParticles size must be 0xDC");
+  SCFA_LAYOUT_ASSERT(sizeof(CWorldParticles) == 0xDC, "CWorldParticles size must be 0xDC");
 
 } // namespace moho

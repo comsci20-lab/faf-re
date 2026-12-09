@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/command/SSTICommandVariableData.h"
 
 #include <cstddef>
@@ -36,7 +38,7 @@ namespace
     moho::SSTICommandVariableData mVariableData{}; // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTICommandVariableDataSlot, mVariableData) == 0x08,
     "SSTICommandVariableDataSlot::mVariableData offset must be 0x08"
   );

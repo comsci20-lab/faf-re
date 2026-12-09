@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -60,11 +62,11 @@ namespace moho
     std::uint8_t mOpaque55[0x03];            // +0x55
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(HSound) == 0x58, "HSound size must be 0x58");
-  FAF_LAYOUT_ASSERT(offsetof(HSound, mSimLoopLink) == 0x44, "HSound::mSimLoopLink offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(HSound, mLoopCue) == 0x4C, "HSound::mLoopCue offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(offsetof(HSound, mLoopOwnerContext) == 0x50, "HSound::mLoopOwnerContext offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(HSound, mAffectsDucking) == 0x54, "HSound::mAffectsDucking offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(sizeof(HSound) == 0x58, "HSound size must be 0x58");
+  SCFA_LAYOUT_ASSERT(offsetof(HSound, mSimLoopLink) == 0x44, "HSound::mSimLoopLink offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(HSound, mLoopCue) == 0x4C, "HSound::mLoopCue offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(offsetof(HSound, mLoopOwnerContext) == 0x50, "HSound::mLoopOwnerContext offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(HSound, mAffectsDucking) == 0x54, "HSound::mAffectsDucking offset must be 0x54");
 
   /**
    * VFTABLE: 0x00E0BAE8
@@ -90,7 +92,10 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CScrLuaMetatableFactory<HSound>) == 0x8, "CScrLuaMetatableFactory<HSound> size must be 0x8");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(CScrLuaMetatableFactory<HSound>) == 0x8,
+    "CScrLuaMetatableFactory<HSound> size must be 0x8"
+  );
 
   /**
    * Address: 0x004E4E60 (FUN_004E4E60, func_CreateLuaHSound)

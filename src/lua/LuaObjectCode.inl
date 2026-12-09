@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: the code generator and parser (lcode, lparser).
 
 /**
@@ -92,7 +94,7 @@ int addk(
   );
 
   functionProto->k[functionState->nk] = *valueObject;
-  faf_lua51_gc_barrier_value(
+  scfa_lua51_gc_barrier_value(
     functionState->L,
     valtogco(functionProto),
     valueObject
@@ -473,7 +475,7 @@ int setarrayvector(
   lua_State* const state
 )
 {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   // The binary's array is `size * 8` bytes (0x00927248), and realloc_0 moves it to a new block when it grows
   // past the old one or shrinks to half of it. Landing in the 896-byte class it takes the block the next
   // formation would have reused; ours is twice as big and doesn't come from that list (26910291 at tick 68348,
@@ -824,7 +826,7 @@ TObject* luaH_set(
   }
 
   table->flags = 0;
-  faf_lua51_gc_barrier_back(state, table);
+  scfa_lua51_gc_barrier_back(state, table);
   if (slot == &luaO_nilobject) {
     if (key->tt == LUA_TNIL) {
       luaG_runerror(state, "table index is nil");
@@ -854,7 +856,7 @@ TObject* luaH_setnum(
   const int key
 )
 {
-  faf_lua51_gc_barrier_back(state, table);
+  scfa_lua51_gc_barrier_back(state, table);
   const TObject* slot = luaH_getnum(table, key);
   if (slot == &luaO_nilobject) {
     TObject numericKey{};
@@ -934,7 +936,7 @@ int indexupvalue(
   );
 
   proto->upvalues[existingUpvalueCount] = name;
-  faf_lua51_gc_barrier_f(fs->L, valtogco(proto), valtogco(name));
+  scfa_lua51_gc_barrier_f(fs->L, valtogco(proto), valtogco(name));
   fs->upvalues[existingUpvalueCount] = *value;
   proto->nups = static_cast<lu_byte>(existingUpvalueCount + 1);
   return existingUpvalueCount;
@@ -1015,7 +1017,7 @@ namespace
       userdata->type = nullptr;
       userdata->tt = LUA_TUSERDATA;
       userdata->marked = 0u;
-      faf_lua51_gc_color_userdata(state, userdata);
+      scfa_lua51_gc_color_userdata(state, userdata);
 
       global_State* const globalState = state->l_G;
       userdata->metatable = DefaultUserdataMetatable(globalState);
@@ -1069,7 +1071,7 @@ extern "C" Udata* luaS_newudata(
   userdata->type = const_cast<gpg::RType*>(type);
   userdata->tt = LUA_TUSERDATA;
   userdata->marked = (type->dtrFunc_ != nullptr) ? 2u : 0u;
-  faf_lua51_gc_color_userdata(state, userdata);
+  scfa_lua51_gc_color_userdata(state, userdata);
 
   global_State* const globalState = state->l_G;
   userdata->metatable = DefaultUserdataMetatable(globalState);
@@ -1114,7 +1116,7 @@ namespace
     userdata->type = const_cast<gpg::RType*>(sourceType);
     userdata->tt = LUA_TUSERDATA;
     userdata->marked = (sourceType->dtrFunc_ != nullptr) ? 2u : 0u;
-    faf_lua51_gc_color_userdata(state, userdata);
+    scfa_lua51_gc_color_userdata(state, userdata);
 
     global_State* const globalState = state->l_G;
     userdata->metatable = DefaultUserdataMetatable(globalState);

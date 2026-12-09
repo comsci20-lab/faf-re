@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SimLuaPrivate.h"
 #include <utility>
 
@@ -144,6 +146,9 @@ namespace
       return nullptr;
     }
 
+#if SCFA_ARCH_64BIT
+    intelManager.DropSettled(); // sim_IntelSettledSkip: the caller may change the handle
+#endif
     return intelManager.mIntelHandles[handleSlot].get();
   }
 
@@ -3097,6 +3102,9 @@ int moho::cfunc_EntityEnableIntelL(
     }
   }
 
+#if SCFA_ARCH_64BIT
+  entity->NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
   entity->mVarDat.mIntelAttributes.SetEnabled(IntelAttributeLane(intelType), true);
   RequeueEntityCoordUpdate(*entity);
   return 0;
@@ -3183,6 +3191,9 @@ int moho::cfunc_EntityDisableIntelL(
     }
   }
 
+#if SCFA_ARCH_64BIT
+  entity->NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
   entity->mVarDat.mIntelAttributes.SetEnabled(IntelAttributeLane(intelType), false);
   RequeueEntityCoordUpdate(*entity);
   return 0;
@@ -3270,6 +3281,9 @@ int moho::cfunc_EntitySetIntelRadiusL(
   }
 
   if (IsIntelAttributeLane(intelType)) {
+#if SCFA_ARCH_64BIT
+    entity->NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
     entity->mVarDat.mIntelAttributes.SetIntelRadius(IntelAttributeLane(intelType), newRadius);
   }
 
@@ -3460,12 +3474,18 @@ int moho::cfunc_EntityInitIntelL(
   const Wm3::Vec3f position = entity->GetTransformWm3().pos_;
   for (std::size_t index = 0; index < CIntel::kHandleCount; ++index) {
     CIntelPosHandle* const handle = intelManager->mIntelHandles[index].get();
+#if SCFA_ARCH_64BIT
+    intelManager->DropSettled();
+#endif
     if (handle != nullptr) {
       handle->UpdatePos(currentTick, position);
     }
   }
 
   if (IsIntelAttributeLane(intelType)) {
+#if SCFA_ARCH_64BIT
+    entity->NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
     entity->mVarDat.mIntelAttributes.SetIntelRadius(IntelAttributeLane(intelType), static_cast<int>(radius));
   }
 
@@ -3528,6 +3548,9 @@ int moho::cfunc_EntityAddShooterL(
   Entity* const shooter = SCR_FromLua_Entity(shooterObject, state);
   if (shooter != nullptr) {
     (void)entity->mShooters.Add(shooter);
+#if SCFA_ARCH_64BIT
+    entity->SetTaskHint(Entity::kHintShooters); // sim_HotHints
+#endif
   }
 
   return 0;

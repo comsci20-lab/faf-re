@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <filesystem>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdDocument;
 
@@ -27,4 +29,4 @@ namespace faf::editor
    * a second time and compares the two files byte for byte. The map itself is not changed.
    */
   RoundTripResult RoundTripMap(EdDocument& document, const std::filesystem::path& folder);
-} // namespace faf::editor
+} // namespace scfa::editor

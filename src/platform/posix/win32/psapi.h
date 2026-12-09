@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (issue #255): <psapi.h> for the Linux client: the process memory counters the
 // render statistics show, read from /proc/self/status (VmRSS is the working set, VmHWM its peak,
 // VmData the private bytes). Fields have the Windows names and order.
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/psapi.h is for builds without the Windows SDK"
 #endif
 

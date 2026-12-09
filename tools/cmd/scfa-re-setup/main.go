@@ -1,7 +1,9 @@
-// scfa-re-setup installs the rebuilt engine from a GitHub release in one step. It checks that FAF's
-// client and Forged Alliance are installed and that the engine isn't running, downloads the release
-// package for this system, checks it against the release's SHA256SUMS.txt, unpacks it where the engine
-// runs from and adds a shortcut. Windows (x64, x86) and Linux (x64). Standard library and x/sys only.
+// scfa-re-setup installs the rebuilt engine from a GitHub release in one step. It finds Forged Alliance
+// (FAF's fa_path.lua, Steam, GOG or --fa-dir) and checks that the engine isn't running, downloads the
+// release package for this system, checks it against the release's SHA256SUMS.txt, unpacks it where the
+// engine runs from and adds a shortcut. Without FAF's client it signs in to FAF and downloads FAF's
+// latest game files itself. Windows (x64, x86) and Linux
+// (x64). Standard library and x/sys only.
 package main
 
 import (
@@ -10,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -27,6 +30,11 @@ usage: scfa-re-setup [options]
   --x86            (Windows) install the 32-bit engine into FAF's bin folder instead
   --faf-data DIR   FAF's data folder (default: C:\ProgramData\FAForever on Windows; on Linux
                    the client's data folder from ~/.faforever/client.prefs, else ~/.faforever)
+  --fa-dir DIR     the Forged Alliance folder, when setup doesn't find it in FAF's fa_path.lua,
+                   Steam or GOG
+  --game-files     sign in to FAF and bring FAF's game files to the latest version even when
+                   they're there already
+  --no-game-files  never download FAF's game files; they must be there (FAF's client's)
   --dir DIR        install into DIR instead of the default (bin_x64 next to FAF's bin on
                    Windows, ~/.local/share/faf-re/engine on Linux)
   --no-shortcut    don't add a desktop or menu shortcut
@@ -46,15 +54,18 @@ Used by the game's updater, which starts setup and then quits:
 `
 
 type options struct {
-	check      bool
-	tag        string
-	pkg        string
-	x86        bool
-	fafData    string
-	dir        string
-	noShortcut bool
-	uninstall  bool
-	yes        bool
+	check       bool
+	tag         string
+	pkg         string
+	x86         bool
+	fafData     string
+	faDir       string
+	gameFiles   bool
+	noGameFiles bool
+	dir         string
+	noShortcut  bool
+	uninstall   bool
+	yes         bool
 
 	waitPid      int
 	manifest     string
@@ -73,6 +84,9 @@ func main() {
 	fs.BoolVar(&o.x86, "x86", false, "")
 	fs.StringVar(&o.fafData, "faf-data", "", "")
 	fs.StringVar(&o.dir, "dir", "", "")
+	fs.StringVar(&o.faDir, "fa-dir", "", "")
+	fs.BoolVar(&o.gameFiles, "game-files", false, "")
+	fs.BoolVar(&o.noGameFiles, "no-game-files", false, "")
 	fs.BoolVar(&o.noShortcut, "no-shortcut", false, "")
 	fs.BoolVar(&o.uninstall, "uninstall", false, "")
 	fs.BoolVar(&o.yes, "yes", false, "")
@@ -106,6 +120,14 @@ func run(o options) int {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
 	}
+	if o.faDir != "" {
+		if sys.faDir, err = filepath.Abs(o.faDir); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			return 1
+		}
+	}
+	// The game's updater runs setup with no one at the console: FAF's sign-in waits for a person.
+	sys.noGameFiles = o.noGameFiles || o.manifest != "" || o.waitPid != 0
 	if o.uninstall {
 		if err := uninstall(sys, o); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
@@ -142,15 +164,33 @@ func run(o options) int {
 		return 1
 	}
 	installedTag = pkg.tag
+	engine := true
 	if m, err := readManifest(sys.installDir); err == nil && m.Version == pkg.tag && !o.yes {
-		if !ask(fmt.Sprintf("\n%s is already installed in %s. Install it again?", pkg.tag, sys.installDir), false) {
-			return 0
-		}
+		engine = ask(fmt.Sprintf("\n%s is already installed in %s. Install it again?", pkg.tag, sys.installDir), false)
 	} else if !o.yes {
 		if !ask(fmt.Sprintf("\nInstall %s into %s?", pkg.tag, sys.installDir), true) {
 			fmt.Println("Nothing was installed.")
 			return 0
 		}
+	}
+
+	// FAF's game files first: without them the engine can't start, and a declined sign-in changes nothing else.
+	if err := gameFilesStep(sys, o.gameFiles); err != nil {
+		fail(err)
+		fmt.Fprintln(os.Stderr, "The engine was not installed; run setup again to retry.")
+		return 1
+	}
+	if !engine {
+		// The install stays; a faf-uid an older setup put beside it goes.
+		if m, err := readManifest(sys.installDir); err == nil {
+			if kept := dropRetiredUid(sys.installDir, m.Extras); len(kept) != len(m.Extras) {
+				m.Extras = kept
+				if err := writeManifest(sys.installDir, m); err != nil {
+					fmt.Printf("  %s could not be updated: %v\n", manifestName, err)
+				}
+			}
+		}
+		return 0
 	}
 
 	if err := install(sys, o, pkg); err != nil {

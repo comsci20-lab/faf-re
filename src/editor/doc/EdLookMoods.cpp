@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdLookMoods.h"
 
 #include <cmath>
 
-namespace faf::editor
+namespace scfa::editor
 {
   const std::vector<LookMood>& LookMoods()
   {
@@ -277,4 +279,4 @@ namespace faf::editor
     out.bloom = mood.bloom;
     return out;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

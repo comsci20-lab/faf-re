@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -22,6 +25,10 @@ namespace moho
   class CUnitCaptureTask : public CCommandTask, public Listener<ECommandEvent>
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitCaptureTask
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Address: 0x00603F40 (FUN_00603F40, Moho::CUnitCaptureTask::CUnitCaptureTask)
      *
@@ -118,29 +125,29 @@ namespace moho
     SEconValue mCaptureRate;        // +0x5C
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitCaptureTask) == 0x64, "CUnitCaptureTask size must be 0x64");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitCaptureTask, mCommand) == 0x40, "CUnitCaptureTask::mCommand offset must be 0x40");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitCaptureTask) == 0x64, "CUnitCaptureTask size must be 0x64");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitCaptureTask, mCommand) == 0x40, "CUnitCaptureTask::mCommand offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mTargetEntity) == 0x44,
     "CUnitCaptureTask::mTargetEntity offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mHasStarted) == 0x4C,
     "CUnitCaptureTask::mHasStarted offset must be 0x4C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mCaptureProgress) == 0x50,
     "CUnitCaptureTask::mCaptureProgress offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mCaptureTime) == 0x54,
     "CUnitCaptureTask::mCaptureTime offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mConsumptionData) == 0x58,
     "CUnitCaptureTask::mConsumptionData offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCaptureTask, mCaptureRate) == 0x5C,
     "CUnitCaptureTask::mCaptureRate offset must be 0x5C"
   );

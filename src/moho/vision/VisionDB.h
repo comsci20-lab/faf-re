@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -122,14 +124,14 @@ namespace moho
       Wm3::Circle2f mPrevCircle; // +0x10
       Wm3::Circle2f mCurCircle;  // +0x1C
     };
-    FAF_LAYOUT_ASSERT(sizeof(Entry) == 0x28, "VisionDB::Entry size must be 0x28");
-    FAF_LAYOUT_ASSERT(offsetof(Entry, mParent) == 0x00, "VisionDB::Entry::mParent offset must be 0x00");
-    FAF_LAYOUT_ASSERT(offsetof(Entry, mContained) == 0x04, "VisionDB::Entry::mContained offset must be 0x04");
-    FAF_LAYOUT_ASSERT(offsetof(Entry, mNext) == 0x08, "VisionDB::Entry::mNext offset must be 0x08");
-    FAF_LAYOUT_ASSERT(offsetof(Entry, mIsReal) == 0x0C, "VisionDB::Entry::mIsReal offset must be 0x0C");
-    FAF_LAYOUT_ASSERT(offsetof(Entry, mVisible) == 0x0D, "VisionDB::Entry::mVisible offset must be 0x0D");
-    FAF_LAYOUT_ASSERT(offsetof(Entry, mPrevCircle) == 0x10, "VisionDB::Entry::mPrevCircle offset must be 0x10");
-    FAF_LAYOUT_ASSERT(offsetof(Entry, mCurCircle) == 0x1C, "VisionDB::Entry::mCurCircle offset must be 0x1C");
+    SCFA_LAYOUT_ASSERT(sizeof(Entry) == 0x28, "VisionDB::Entry size must be 0x28");
+    SCFA_LAYOUT_ASSERT(offsetof(Entry, mParent) == 0x00, "VisionDB::Entry::mParent offset must be 0x00");
+    SCFA_LAYOUT_ASSERT(offsetof(Entry, mContained) == 0x04, "VisionDB::Entry::mContained offset must be 0x04");
+    SCFA_LAYOUT_ASSERT(offsetof(Entry, mNext) == 0x08, "VisionDB::Entry::mNext offset must be 0x08");
+    SCFA_LAYOUT_ASSERT(offsetof(Entry, mIsReal) == 0x0C, "VisionDB::Entry::mIsReal offset must be 0x0C");
+    SCFA_LAYOUT_ASSERT(offsetof(Entry, mVisible) == 0x0D, "VisionDB::Entry::mVisible offset must be 0x0D");
+    SCFA_LAYOUT_ASSERT(offsetof(Entry, mPrevCircle) == 0x10, "VisionDB::Entry::mPrevCircle offset must be 0x10");
+    SCFA_LAYOUT_ASSERT(offsetof(Entry, mCurCircle) == 0x1C, "VisionDB::Entry::mCurCircle offset must be 0x1C");
 
     /**
      * VFTABLE: 0x00E422B4
@@ -195,9 +197,9 @@ namespace moho
       /// The entries `NewEntry` hands out next.
       fa::list<Entry*> mFreeEntries; // +0x10
     };
-    FAF_LAYOUT_ASSERT(sizeof(Pool) == 0x1C, "VisionDB::Pool size must be 0x1C");
-    FAF_LAYOUT_ASSERT(offsetof(Pool, mEntryBlocks) == 0x04, "VisionDB::Pool::mEntryBlocks offset must be 0x04");
-    FAF_LAYOUT_ASSERT(offsetof(Pool, mFreeEntries) == 0x10, "VisionDB::Pool::mFreeEntries offset must be 0x10");
+    SCFA_LAYOUT_ASSERT(sizeof(Pool) == 0x1C, "VisionDB::Pool size must be 0x1C");
+    SCFA_LAYOUT_ASSERT(offsetof(Pool, mEntryBlocks) == 0x04, "VisionDB::Pool::mEntryBlocks offset must be 0x04");
+    SCFA_LAYOUT_ASSERT(offsetof(Pool, mFreeEntries) == 0x10, "VisionDB::Pool::mFreeEntries offset must be 0x10");
 
     /**
      * VFTABLE: 0x00E422BC
@@ -240,9 +242,9 @@ namespace moho
       VisionDB* mDB; // +0x04
       Entry* mEntry; // +0x08
     };
-    FAF_LAYOUT_ASSERT(sizeof(Handle) == 0x0C, "VisionDB::Handle size must be 0x0C");
-    FAF_LAYOUT_ASSERT(offsetof(Handle, mDB) == 0x04, "VisionDB::Handle::mDB offset must be 0x04");
-    FAF_LAYOUT_ASSERT(offsetof(Handle, mEntry) == 0x08, "VisionDB::Handle::mEntry offset must be 0x08");
+    SCFA_LAYOUT_ASSERT(sizeof(Handle) == 0x0C, "VisionDB::Handle size must be 0x0C");
+    SCFA_LAYOUT_ASSERT(offsetof(Handle, mDB) == 0x04, "VisionDB::Handle::mDB offset must be 0x04");
+    SCFA_LAYOUT_ASSERT(offsetof(Handle, mEntry) == 0x08, "VisionDB::Handle::mEntry offset must be 0x08");
 
     /**
      * Address: 0x0081AE90 (FUN_0081AE90, sub_81AE90)
@@ -387,9 +389,9 @@ namespace moho
 
   struct VisionDBLayoutAsserts
   {
-    FAF_LAYOUT_ASSERT(offsetof(VisionDB, pool_) == 0x04, "VisionDB::pool_ offset must be 0x04");
-    FAF_LAYOUT_ASSERT(offsetof(VisionDB, rootNode_) == 0x20, "VisionDB::rootNode_ offset must be 0x20");
+    SCFA_LAYOUT_ASSERT(offsetof(VisionDB, pool_) == 0x04, "VisionDB::pool_ offset must be 0x04");
+    SCFA_LAYOUT_ASSERT(offsetof(VisionDB, rootNode_) == 0x20, "VisionDB::rootNode_ offset must be 0x20");
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(VisionDB) == 0x24, "VisionDB size must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(VisionDB) == 0x24, "VisionDB size must be 0x24");
 } // namespace moho

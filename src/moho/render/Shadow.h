@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -198,21 +200,21 @@ namespace moho
     std::shared_ptr<void> mUnreferencedResources[2]; // +0x308, +0x310
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mShadowFidelity) == 0x08, "Shadow::mShadowFidelity offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mShadowBlurEnabled) == 0x0C, "Shadow::mShadowBlurEnabled offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mShadowSize) == 0x10, "Shadow::mShadowSize offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mShadowCameraValid) == 0x14, "Shadow::mShadowCameraValid offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mCamera) == 0x18, "Shadow::mCamera offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mShadowMap) == 0x2E0, "Shadow::mShadowMap offset must be 0x2E0");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mBlurTargetA) == 0x2E8, "Shadow::mBlurTargetA offset must be 0x2E8");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mBlurTargetB) == 0x2F0, "Shadow::mBlurTargetB offset must be 0x2F0");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mDepthStencil) == 0x2F8, "Shadow::mDepthStencil offset must be 0x2F8");
-  FAF_LAYOUT_ASSERT(offsetof(Shadow, mQuadVertexSheet) == 0x300, "Shadow::mQuadVertexSheet offset must be 0x300");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mShadowFidelity) == 0x08, "Shadow::mShadowFidelity offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mShadowBlurEnabled) == 0x0C, "Shadow::mShadowBlurEnabled offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mShadowSize) == 0x10, "Shadow::mShadowSize offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mShadowCameraValid) == 0x14, "Shadow::mShadowCameraValid offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mCamera) == 0x18, "Shadow::mCamera offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mShadowMap) == 0x2E0, "Shadow::mShadowMap offset must be 0x2E0");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mBlurTargetA) == 0x2E8, "Shadow::mBlurTargetA offset must be 0x2E8");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mBlurTargetB) == 0x2F0, "Shadow::mBlurTargetB offset must be 0x2F0");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mDepthStencil) == 0x2F8, "Shadow::mDepthStencil offset must be 0x2F8");
+  SCFA_LAYOUT_ASSERT(offsetof(Shadow, mQuadVertexSheet) == 0x300, "Shadow::mQuadVertexSheet offset must be 0x300");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Shadow, mUnreferencedResources) == 0x308,
     "Shadow::mUnreferencedResources offset must be 0x308"
   );
-  FAF_LAYOUT_ASSERT(sizeof(Shadow) == 0x318, "Shadow size must be 0x318");
+  SCFA_LAYOUT_ASSERT(sizeof(Shadow) == 0x318, "Shadow size must be 0x318");
   static_assert(alignof(Shadow) == 8, "Shadow must be 8-aligned");
 
   /**

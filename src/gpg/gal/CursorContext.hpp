@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -55,8 +57,8 @@ namespace gpg::gal
     std::shared_ptr<Texture> texture_;   // +0x0C
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CursorContext, hotspotX_) == 0x04, "CursorContext::hotspotX_ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CursorContext, hotspotY_) == 0x08, "CursorContext::hotspotY_ offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CursorContext, texture_) == 0x0C, "CursorContext::texture_ offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(CursorContext) == 0x14, "CursorContext size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CursorContext, hotspotX_) == 0x04, "CursorContext::hotspotX_ offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CursorContext, hotspotY_) == 0x08, "CursorContext::hotspotY_ offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CursorContext, texture_) == 0x0C, "CursorContext::texture_ offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CursorContext) == 0x14, "CursorContext size must be 0x14");
 } // namespace gpg::gal

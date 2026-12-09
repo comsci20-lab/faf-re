@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/sim: helpers the pieces of the former CWldSession.cpp share.
@@ -88,7 +90,7 @@
 #include "moho/sim/FafGameVersion.h"
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
-#include "moho/net/CGpgNetInterface.h"
+#include "moho/net/LauncherLink.h"
 #include "moho/sim/DesyncRecorder.h"
 #include "moho/sim/SDesyncInfo.h"
 #include "moho/misc/TimeBar.h"
@@ -134,7 +136,7 @@
 #include "gpg/core/reflection/StaticInitPhase.h"
 #include "gpg/core/diagnostics/CrashReport.h"
 #include "moho/sim/Sim.h"
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include "remote/client/NetworkSimDriver.h"
 #include "remote/client/RemoteSimDriver.h"
 #include "remote/client/SessionSummary.h"
@@ -153,7 +155,7 @@ struct SFormationPreviewGhost
   std::shared_ptr<moho::MeshInstance> mMesh;     // +0x00
   std::shared_ptr<moho::MeshMaterial> mMaterial; // +0x08
 };
-FAF_LAYOUT_ASSERT(sizeof(SFormationPreviewGhost) == 0x10, "SFormationPreviewGhost size must be 0x10");
+SCFA_LAYOUT_ASSERT(sizeof(SFormationPreviewGhost) == 0x10, "SFormationPreviewGhost size must be 0x10");
 extern fa::vector<SFormationPreviewGhost> gFormationPreviews;
 namespace moho
 {
@@ -227,12 +229,12 @@ namespace moho
     void LoadTextures(LuaPlus::LuaObject rootTable, const char* key, LuaPlus::LuaState* state);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(UICommandGraphNode) == 0x54, "UICommandGraphNode size must be 0x54");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(UICommandGraphNode) == 0x54, "UICommandGraphNode size must be 0x54");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraphNode, mWaypointTexture) == 0x44,
     "UICommandGraphNode::mWaypointTexture offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraphNode, mArrowheadTexture) == 0x4C,
     "UICommandGraphNode::mArrowheadTexture offset must be 0x4C"
   );
@@ -396,7 +398,7 @@ namespace moho
       std::shared_ptr<ID3DTextureSheet> mTexture;     // +0x00
       fa::vector<CommandGraphEdge*> mEdges;           // +0x08
     };
-    FAF_LAYOUT_ASSERT(sizeof(CommandGraphTreeBucket) == 0x18, "CommandGraphTreeBucket size must be 0x18");
+    SCFA_LAYOUT_ASSERT(sizeof(CommandGraphTreeBucket) == 0x18, "CommandGraphTreeBucket size must be 0x18");
 
     /**
      * One `mCommandGraphTree` node. The bucket used to sit in a 0x18-byte raw
@@ -414,11 +416,11 @@ namespace moho
       std::uint8_t mIsSentinel;       // +0x25
       std::uint8_t pad_26[2];
     };
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CommandGraphTreeNode, mBucket) == 0x0C,
       "CommandGraphTreeNode::mBucket offset must be 0x0C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CommandGraphTreeNode, mColorOrAllocated) == 0x24,
       "CommandGraphTreeNode::mColorOrAllocated offset must be 0x24"
     );
@@ -474,22 +476,25 @@ namespace moho
       std::uint8_t mUnknown19_1B[0x03]{}; // +0x19, unconfirmed - not touched by FUN_00826960/FUN_008275B0
     };
 
-    FAF_LAYOUT_ASSERT(sizeof(CommandGraphEdge) == 0x1C, "CommandGraphEdge size must be 0x1C");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(sizeof(CommandGraphEdge) == 0x1C, "CommandGraphEdge size must be 0x1C");
+    SCFA_LAYOUT_ASSERT(
       offsetof(CommandGraphEdge, mBaseWidth) == 0x04,
       "CommandGraphEdge::mBaseWidth offset must be 0x04"
     );
-    FAF_LAYOUT_ASSERT(offsetof(CommandGraphEdge, mFromNode) == 0x08, "CommandGraphEdge::mFromNode offset must be 0x08");
-    FAF_LAYOUT_ASSERT(offsetof(CommandGraphEdge, mToNode) == 0x0C, "CommandGraphEdge::mToNode offset must be 0x0C");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
+      offsetof(CommandGraphEdge, mFromNode) == 0x08,
+      "CommandGraphEdge::mFromNode offset must be 0x08"
+    );
+    SCFA_LAYOUT_ASSERT(offsetof(CommandGraphEdge, mToNode) == 0x0C, "CommandGraphEdge::mToNode offset must be 0x0C");
+    SCFA_LAYOUT_ASSERT(
       offsetof(CommandGraphEdge, mLaneBDistribution) == 0x10,
       "CommandGraphEdge::mLaneBDistribution offset must be 0x10"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CommandGraphEdge, mLaneADistribution) == 0x14,
       "CommandGraphEdge::mLaneADistribution offset must be 0x14"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(CommandGraphEdge, mForceHighlightStyle) == 0x18,
       "CommandGraphEdge::mForceHighlightStyle offset must be 0x18"
     );
@@ -510,17 +515,17 @@ namespace moho
     using EdgeMap = fa::hash_map<DrawNodePair, CommandGraphEdge, EdgeKeyHashCompare>;
     using WidthMap = fa::hash_map<std::uint32_t, float>;
 
-    FAF_LAYOUT_ASSERT(sizeof(CountedPtr<CD3DFont>) == 0x04, "Debug font handle size must be 0x04");
-    FAF_LAYOUT_ASSERT(sizeof(DrawNodeMap) == 0x28, "DrawNodeMap size must be 0x28");
-    FAF_LAYOUT_ASSERT(sizeof(DrawNodeMap::value_type) == 0x80, "DrawNodeMap value size must be 0x80");
-    FAF_LAYOUT_ASSERT(offsetof(DrawNodeMap::value_type, second) == 0x08, "DrawNodeMap payload offset must be 0x08");
-    FAF_LAYOUT_ASSERT(sizeof(DrawNodePair) == 0x08, "DrawNodePair size must be 0x08");
-    FAF_LAYOUT_ASSERT(sizeof(EdgeKeyHashCompare) == 0x01, "EdgeKeyHashCompare size must be 0x01");
-    FAF_LAYOUT_ASSERT(sizeof(EdgeMap) == 0x28, "EdgeMap size must be 0x28");
-    FAF_LAYOUT_ASSERT(sizeof(EdgeMap::value_type) == 0x24, "EdgeMap value size must be 0x24");
-    FAF_LAYOUT_ASSERT(offsetof(EdgeMap::value_type, second) == 0x08, "EdgeMap payload offset must be 0x08");
-    FAF_LAYOUT_ASSERT(sizeof(WidthMap) == 0x28, "WidthMap size must be 0x28");
-    FAF_LAYOUT_ASSERT(sizeof(WidthMap::value_type) == 0x08, "WidthMap value size must be 0x08");
+    SCFA_LAYOUT_ASSERT(sizeof(CountedPtr<CD3DFont>) == 0x04, "Debug font handle size must be 0x04");
+    SCFA_LAYOUT_ASSERT(sizeof(DrawNodeMap) == 0x28, "DrawNodeMap size must be 0x28");
+    SCFA_LAYOUT_ASSERT(sizeof(DrawNodeMap::value_type) == 0x80, "DrawNodeMap value size must be 0x80");
+    SCFA_LAYOUT_ASSERT(offsetof(DrawNodeMap::value_type, second) == 0x08, "DrawNodeMap payload offset must be 0x08");
+    SCFA_LAYOUT_ASSERT(sizeof(DrawNodePair) == 0x08, "DrawNodePair size must be 0x08");
+    SCFA_LAYOUT_ASSERT(sizeof(EdgeKeyHashCompare) == 0x01, "EdgeKeyHashCompare size must be 0x01");
+    SCFA_LAYOUT_ASSERT(sizeof(EdgeMap) == 0x28, "EdgeMap size must be 0x28");
+    SCFA_LAYOUT_ASSERT(sizeof(EdgeMap::value_type) == 0x24, "EdgeMap value size must be 0x24");
+    SCFA_LAYOUT_ASSERT(offsetof(EdgeMap::value_type, second) == 0x08, "EdgeMap payload offset must be 0x08");
+    SCFA_LAYOUT_ASSERT(sizeof(WidthMap) == 0x28, "WidthMap size must be 0x28");
+    SCFA_LAYOUT_ASSERT(sizeof(WidthMap::value_type) == 0x08, "WidthMap value size must be 0x08");
 
     /**
      * `EstimateDrawNodeWorkTicks` (0x00826F10) reaches the game rules through
@@ -1075,59 +1080,59 @@ namespace moho
     CommandGraphTree mCommandGraphTree; // +0x0DD0
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(UICommandGraph::CommandGraphNode) == 0x54,
     "UICommandGraph::CommandGraphNode size must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(UICommandGraph::UICommandGraphDrawNode::mLaneA) == 0x18,
     "UICommandGraph::UICommandGraphDrawNode::mLaneA size must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(UICommandGraph::UICommandGraphDrawNode) == 0x78,
     "UICommandGraph::UICommandGraphDrawNode size must be 0x78"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mHelperLink) == 0x04,
     "UICommandGraphDrawNode::mHelperLink offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mPositionSum) == 0x0C,
     "UICommandGraphDrawNode::mPositionSum offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mWeight) == 0x18,
     "UICommandGraphDrawNode::mWeight offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mMeshInstance) == 0x20,
     "UICommandGraphDrawNode::mMeshInstance offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mOrientationHint) == 0x28,
     "UICommandGraphDrawNode::mOrientationHint offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mPreviousCentroid) == 0x34,
     "UICommandGraphDrawNode::mPreviousCentroid offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mLaneA) == 0x48,
     "UICommandGraphDrawNode::mLaneA offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandGraph::UICommandGraphDrawNode, mLaneB) == 0x60,
     "UICommandGraphDrawNode::mLaneB offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(UICommandGraph::CommandGraphTreeNode) == 0x28,
     "UICommandGraph::CommandGraphTreeNode size must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(UICommandGraph::CommandGraphTree) == 0x0C,
     "UICommandGraph::CommandGraphTree size must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(UICommandGraph) == 0xDDC, "UICommandGraph size must be 0xDDC");
+  SCFA_LAYOUT_ASSERT(sizeof(UICommandGraph) == 0xDDC, "UICommandGraph size must be 0xDDC");
   extern std::unique_ptr<ISTIDriver> sSimDriver;
 
   /**

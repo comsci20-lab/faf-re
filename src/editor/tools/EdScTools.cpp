@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdScTools.h"
 
 #include "editor/terrain/EdFieldCore.h"
@@ -8,7 +10,7 @@
 #include <memory>
 #include <numeric>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -505,4 +507,4 @@ namespace faf::editor
     report.over = distance > 0.0f ? overLength / distance : 0.0f;
     return report;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

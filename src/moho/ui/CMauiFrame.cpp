@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/UiPrivate.h"
 
 #include <unordered_map>
@@ -7,7 +9,7 @@
 namespace
 {
   /*
-   * FAF instrumentation (FAF_GPU_PROFILE), not in the binary: time spent in controls'
+   * FAF instrumentation (SCFA_GPU_PROFILE), not in the binary: time spent in controls'
    * Frame callbacks, totalled per Lua function prototype and engine control class, so
    * every closure made by one line of script (one per map marker, say) adds to one entry
    * named by its source line, and controls whose engine Frame does the work behind an
@@ -459,7 +461,7 @@ void moho::CMauiFrame::RenderChildControls(
       continue;
     }
 
-    FAF_PROFILE_COUNT("ui.rendered", 1);
+    SCFA_PROFILE_COUNT("ui.rendered", 1);
     childControl->DoRender(primBatcher, drawMask);
   }
 }
@@ -626,7 +628,7 @@ void moho::CMauiFrame::Frame(
   // cannot tear down the root while they're still iterating.
   std::shared_ptr<CMauiFrame> selfLock(mSelfWeak);
 
-  // FAF instrumentation (FAF_GPU_PROFILE), not in the binary: the walk's size and
+  // FAF instrumentation (SCFA_GPU_PROFILE), not in the binary: the walk's size and
   // each OnFrame callback's time by the source line that defines it.
   const bool profiling = gpg::gal::RenderProfiler::Enabled();
   std::uint32_t visited = 0U;
@@ -652,9 +654,9 @@ void moho::CMauiFrame::Frame(
     }
   }
 
-  FAF_PROFILE_COUNT("ui.controls", visited);
-  FAF_PROFILE_COUNT("ui.controls.invisible", invisible);
-  FAF_PROFILE_COUNT("ui.onframe.calls", ticked);
+  SCFA_PROFILE_COUNT("ui.controls", visited);
+  SCFA_PROFILE_COUNT("ui.controls.invisible", invisible);
+  SCFA_PROFILE_COUNT("ui.onframe.calls", ticked);
 
   PurgeDeleted();
   // selfLock dtor releases the pin here.

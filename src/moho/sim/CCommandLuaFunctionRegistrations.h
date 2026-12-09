@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 namespace LuaPlus
@@ -1018,7 +1020,7 @@ namespace moho
    */
   CScrLuaInitForm* register_UIZoomTo_LuaFuncDef();
   /**
-   * Address: None (faf-re addition)
+   * Address: None (scfa-re addition)
    *
    * What it does:
    * Publishes global Lua binder `IsTransportPreOrdersEnabled() -> bool`.
@@ -1026,7 +1028,7 @@ namespace moho
   CScrLuaInitForm* func_IsTransportPreOrdersEnabled_LuaFuncDef();
 
   /**
-   * Address: None (faf-re addition)
+   * Address: None (scfa-re addition)
    *
    * What it does:
    * Unwraps Lua callback context and forwards to `cfunc_IsTransportPreOrdersEnabledL`.
@@ -1034,7 +1036,7 @@ namespace moho
   int cfunc_IsTransportPreOrdersEnabled(lua_State* luaContext);
 
   /**
-   * Address: None (faf-re addition)
+   * Address: None (scfa-re addition)
    *
    * What it does:
    * Returns whether transport cargo pre-orders and drop ghosts are enabled.

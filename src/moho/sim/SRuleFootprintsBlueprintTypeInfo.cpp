@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SRuleFootprintsBlueprint.h"
 
 #include <cstddef>
@@ -49,7 +51,7 @@ namespace
     static gpg::RField* AddFields(gpg::RType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(SRuleFootprintsBlueprintTypeInfo) == 0x64,
     "SRuleFootprintsBlueprintTypeInfo size must be 0x64"
   );
@@ -74,7 +76,7 @@ namespace
    */
   void SRuleFootprintsBlueprintTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       sizeof(moho::SRuleFootprintsBlueprint) == 0x0C, "moho::SRuleFootprintsBlueprint is 0x0C bytes on x86"
     );
     size_ = sizeof(moho::SRuleFootprintsBlueprint);

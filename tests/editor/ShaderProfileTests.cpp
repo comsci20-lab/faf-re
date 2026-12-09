@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The terrain shader profiles of the shader browser (src/editor/tools/EdShaderProfiles.cpp, FAF Studio's shaders.lua):
 // every composite technique of FAF's effects/terrain.fx gets its family, its painted layers, a full layer table and
 // the mask range the brushes use; a shader the table doesn't know gets a plain entry.
@@ -11,8 +13,8 @@
 
 namespace
 {
-  using faf::editor::ShaderFamily;
-  using faf::editor::ShaderProfileOf;
+  using scfa::editor::ShaderFamily;
+  using scfa::editor::ShaderProfileOf;
 
   // Every composite technique of FAF's effects/terrain.fx.
   constexpr const char* kTechniques[] = {
@@ -29,9 +31,9 @@ namespace
   )
   {
     for (const char* const name : kTechniques) {
-      const faf::editor::ShaderProfile p = ShaderProfileOf(name);
+      const scfa::editor::ShaderProfile p = ShaderProfileOf(name);
       EXPECT_EQ(p.name, name);
-      EXPECT_EQ(p.remapped, faf::editor::RemappedStrata(name)) << name << ": the browser and the brushes agree";
+      EXPECT_EQ(p.remapped, scfa::editor::RemappedStrata(name)) << name << ": the browser and the brushes agree";
       EXPECT_FALSE(p.summary.empty()) << name;
       if (p.known) {
         EXPECT_EQ(p.rows.size(), 10u) << name << ": Base, layers 1-8, Upper";
@@ -61,7 +63,7 @@ namespace
     BiplanarShadersPutCliffsOnLayersThreeAndFour
   )
   {
-    const faf::editor::ShaderProfile b = ShaderProfileOf("Terrain151B");
+    const scfa::editor::ShaderProfile b = ShaderProfileOf("Terrain151B");
     EXPECT_NE(b.rows[3].albedo.find("side"), std::string::npos) << b.rows[3].albedo;
     EXPECT_NE(b.rows[4].albedo.find("side"), std::string::npos);
     EXPECT_EQ(b.rows[5].albedo.find("side"), std::string::npos);
@@ -75,7 +77,7 @@ namespace
     AnUnknownShaderGetsAPlainEntry
   )
   {
-    const faf::editor::ShaderProfile p = ShaderProfileOf("TerrainFuture9");
+    const scfa::editor::ShaderProfile p = ShaderProfileOf("TerrainFuture9");
     EXPECT_FALSE(p.known);
     EXPECT_EQ(p.family, ShaderFamily::Older);
     EXPECT_FALSE(p.convertible);

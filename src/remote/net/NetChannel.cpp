@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/net/NetChannel.h"
 
 #include <algorithm>
 #include <cstring>
 #include <ranges>
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   namespace
   {
@@ -13,6 +15,7 @@ namespace faf::remote::net
     constexpr std::uint32_t kAckAfterUnanswered = 4;
     constexpr std::uint32_t kMaxReorderThreshold = 64;
     constexpr std::uint32_t kMaxReorderTimeEighths = 16;
+    constexpr std::uint32_t kReorderTimeEighths = 9; // the start: ChannelStats::reorderTimeEighths
     // Redundant messages kept for repeats at most; older ones are given up.
     constexpr std::size_t kMaxLaneMessages = 512;
     // Consecutive timeouts double the retransmission timeout up to 2^this.
@@ -40,6 +43,7 @@ namespace faf::remote::net
     mStats.reorderThreshold = mConfig.lossThreshold;
     mNextSequence = std::max<std::uint32_t>(mConfig.firstSequence, 1);
     mSender.SetRepeats(mConfig.reliableRepeats, mConfig.redundantRepeatUs, mConfig.reliableRepeatMaxInFlight);
+    mSender.SetTimeoutCopy(mConfig.timeoutCopyUs);
   }
 
   NetChannel::~NetChannel()
@@ -362,6 +366,7 @@ namespace faf::remote::net
         }
       }
       mBackoff = 0;
+      mStats.rtoBackoff = 0;
       DropSettled(nowUs);
     }
 
@@ -420,6 +425,8 @@ namespace faf::remote::net
     mLargestAcked = std::max(mLargestAcked, header.ack);
     if (acked) {
       mBackoff = 0;
+      mStats.rtoBackoff = 0;
+      mLastProgressUs = nowUs;
     }
     DropSettled(nowUs);
   }
@@ -465,6 +472,7 @@ namespace faf::remote::net
         mSender.OnAcked(it->reliable);
         LaneAcked(it->redundant);
         ++mStats.spuriousLosses;
+        mLossesSinceSpurious = 0;
         --mStats.datagramsLost;
         ++mStats.datagramsAcked;
         if (it->lostByTime) {
@@ -565,6 +573,9 @@ namespace faf::remote::net
         continue;
       }
       const std::uint64_t age = nowUs - sent.sentUs;
+      // Issue #529 (ChannelConfig::timeoutFromProgress): the timeout restarts while acknowledgements bring progress.
+      const std::uint64_t timerAge =
+        mConfig.timeoutFromProgress && mLastProgressUs > sent.sentUs ? nowUs - mLastProgressUs : age;
       const bool behindAcked = sent.sequence < mLargestAcked;
       const std::uint32_t behind = behindAcked ? mLargestAcked - sent.sequence : 0;
       if (behindAcked && behind >= mStats.reorderThreshold) {
@@ -573,13 +584,20 @@ namespace faf::remote::net
       } else if (behindAcked && age >= reorderDelay) {
         sent.lostByTime = true;
         Resolve(sent, false);
-      } else if (age >= rto) {
+      } else if (timerAge >= rto && !(timedOut && mConfig.timeoutFromProgress)) {
+        // With timeoutFromProgress one timeout counts only the oldest datagram lost, as TCP resends one segment and
+        // doubles its timer (RFC 6298 5.4-5.5): the rest wait for the doubled timeout or for the acks to move.
+        sent.lostByTimeout = true;
         Resolve(sent, false);
         timedOut = true;
       }
     }
-    if (timedOut && mBackoff < kMaxBackoff) {
-      ++mBackoff;
+    if (timedOut) {
+      ++mStats.rtoTimeouts;
+      if (mBackoff < kMaxBackoff) {
+        ++mBackoff;
+      }
+      mStats.rtoBackoff = mBackoff;
     }
     DropSettled(nowUs);
   }
@@ -611,7 +629,7 @@ namespace faf::remote::net
         mRepeatsUntilUs = nowUs + mConfig.reliableRepeatHoldUs;
         mLostSeen = mStats.datagramsLost;
       }
-      const bool active = nowUs < mRepeatsUntilUs;
+      const bool active = nowUs < mRepeatsUntilUs && mStats.lossRecent >= mConfig.reliableRepeatMinLoss;
       if (active != mStats.reliableRepeatsActive) {
         mSender.SetRepeatsActive(active);
       }
@@ -635,8 +653,8 @@ namespace faf::remote::net
         return !m.sent;
       });
       const bool fresh = laneNew || !mUnreliableOut.empty() || mSender.HasPending();
-      const bool repeatDue =
-        (HasLaneRepeats() && nowUs - mLastLaneRepeatUs >= mConfig.redundantRepeatUs) || mSender.RepeatDue(nowUs);
+      const bool repeatDue = (HasLaneRepeats() && nowUs - mLastLaneRepeatUs >= mConfig.redundantRepeatUs) ||
+        mSender.RepeatDue(nowUs) || (mConfig.timeoutCopyUs != 0 && mSender.CopyDue(nowUs));
       if (!fresh && !(repeatDue && produced == 0)) {
         break;
       }
@@ -680,8 +698,17 @@ namespace faf::remote::net
           mLastLaneRepeatUs = nowUs;
         }
       }
+      // Issue #529: timeout copies due now ride in the room left too.
+      if (mConfig.timeoutCopyUs != 0 && budget > writer.Size()) {
+        mSender.WriteCopies(writer, budget - writer.Size(), reliable, nowUs);
+      }
       if (payload.size() == dataStart) {
         break;
+      }
+      if (!reliable.empty()) {
+        ++mStats.reliableDatagramsSent;
+      } else if (lane.empty() && writer.Size() > dataStart) {
+        ++mStats.unreliableOnlySent;
       }
       Emit(0, payload, std::move(reliable), std::move(lane), nowUs, out);
       ++produced;
@@ -703,6 +730,7 @@ namespace faf::remote::net
     }
     mStats.reliableBytesResent = mSender.BytesResent();
     mStats.reliableBytesRepeated = mSender.BytesRepeated();
+    mStats.reliableBytesCopied = mSender.BytesCopied();
   }
 
   void NetChannel::Emit(
@@ -770,8 +798,17 @@ namespace faf::remote::net
       ++mStats.datagramsAcked;
     } else {
       sent.lost = true;
-      mSender.OnLost(sent.reliable);
+      mSender.OnLost(sent.reliable, sent.lostByTimeout);
       ++mStats.datagramsLost;
+      // Issue #529: enough losses with none spurious: the path doesn't reorder that much (any more).
+      if (mConfig.reorderPersist != 0 && ++mLossesSinceSpurious >= mConfig.reorderPersist) {
+        mLossesSinceSpurious = 0;
+        if (mStats.reorderThreshold != mConfig.lossThreshold || mStats.reorderTimeEighths != kReorderTimeEighths) {
+          mStats.reorderThreshold = mConfig.lossThreshold;
+          mStats.reorderTimeEighths = kReorderTimeEighths;
+          ++mStats.reorderResets;
+        }
+      }
     }
     if (mConfig.congestionControl) {
       // Plan WP10.7: AIMD on the reliable bytes (RFC 5681). Grow by what was acked: the whole of it below the
@@ -811,5 +848,6 @@ namespace faf::remote::net
     mStats.lossRecent = static_cast<double>(mRecentLost) / static_cast<double>(mRecentCount);
     mStats.reliableBytesResent = mSender.BytesResent();
     mStats.reliableBytesRepeated = mSender.BytesRepeated();
+    mStats.reliableBytesCopied = mSender.BytesCopied();
   }
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

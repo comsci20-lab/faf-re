@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -34,7 +36,7 @@ namespace moho
 // A view that comes back holding nothing (`whole`) gets every shown command with a unit of its army, described whole,
 // and its client lets go of any other it held.
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** Every command the sim published, as the server keeps it; written on the sim thread once a beat. */
   class CCommandBook
@@ -209,4 +211,4 @@ namespace faf::remote
     std::unordered_map<std::uint32_t, SHeld> mHeld; // by sim id: every command it was given and not yet released
     SCounts mCounts;
   };
-} // namespace faf::remote
+} // namespace scfa::remote

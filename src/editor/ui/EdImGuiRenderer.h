@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -17,7 +19,7 @@ namespace gpg::gal
   class GpuProgram;
 } // namespace gpg::gal
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Draws Dear ImGui's frames through gal's GPU-program path (gpg/gal/GpuDriven.h), so the same
@@ -71,4 +73,4 @@ namespace faf::editor
     std::vector<std::uint8_t> mVertexStage;
     std::vector<std::uint32_t> mIndexStage;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

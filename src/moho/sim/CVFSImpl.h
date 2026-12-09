@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <algorithm>
@@ -65,10 +67,10 @@ namespace moho
     SFileWaitHandle* mZipHandle; // +0x38
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mDir) == 0x00, "SVFSMountPoint::mDir offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mMountpoint) == 0x1C, "SVFSMountPoint::mMountpoint offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mZipHandle) == 0x38, "SVFSMountPoint::mZipHandle offset must be 0x38");
-  FAF_LAYOUT_ASSERT(sizeof(SVFSMountPoint) == 0x3C, "SVFSMountPoint size must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mDir) == 0x00, "SVFSMountPoint::mDir offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mMountpoint) == 0x1C, "SVFSMountPoint::mMountpoint offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mZipHandle) == 0x38, "SVFSMountPoint::mZipHandle offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(sizeof(SVFSMountPoint) == 0x3C, "SVFSMountPoint size must be 0x3C");
 
   /**
    * VFTABLE: 0x00E03560
@@ -186,7 +188,7 @@ namespace moho
     void MountDirectoryLate(const std::filesystem::path& directory, gpg::StrArg mountpoint);
 
     /**
-     * Engine addition (faf-re-lua.nx2, moho/misc/FafLuaOverrides.cpp): one mounted file served
+     * Engine addition (scfa-lua.nx2, moho/misc/ScfaLuaOverrides.cpp): one mounted file served
      * from another place. Both paths are lowercase; `mDiskPath` is a path inside a zip archive,
      * in the form FindFile gives (`<archive>\lua\ui\uimain.lua`).
      */
@@ -211,7 +213,7 @@ namespace moho
 
     fa::vector<SVFSMountPoint> mMountpoints; // +0x04
 
-#if !FAF_RETAIL_LAYOUT
+#if !SCFA_RETAIL_LAYOUT
     // Engine additions after the binary's fields (SetFileReplacements): sorted by mMountedPath.
     // The retail layout (the layout check's build) has neither, and no replacements.
     std::vector<SFileReplacement> mReplacements;
@@ -229,8 +231,8 @@ namespace moho
   [[nodiscard]] CVirtualFileSystem*
   VFS_Create(const fa::vector<SVFSMountPoint>& mountpoints, const std::filesystem::path& launchDir);
 
-  FAF_LAYOUT_ASSERT(offsetof(CVFSImpl, mMountpoints) == 0x04, "CVFSImpl::mMountpoints offset must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(CVFSImpl) == 0x14, "CVFSImpl size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(CVFSImpl, mMountpoints) == 0x04, "CVFSImpl::mMountpoints offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(CVFSImpl) == 0x14, "CVFSImpl size must be 0x14");
 
   /**
    * Engine addition (`res_CacheFileLookups`): forgets every remembered `CVFSImpl::FindFile`

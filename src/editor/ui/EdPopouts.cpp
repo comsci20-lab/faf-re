@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdPopouts.h"
 
 #include "editor/ui/EdImGuiRenderer.h"
@@ -15,14 +17,14 @@
 #include <algorithm>
 #include <chrono>
 
-namespace faf::editor::popouts
+namespace scfa::editor::popouts
 {
   namespace
   {
-    constexpr const wchar_t* kPopoutClass = L"FafEditorPopout";
+    constexpr const wchar_t* kPopoutClass = L"ScfaEditorPopout";
 
     /**
-     * imgui_impl_win32.cpp's ImGui_ImplWin32_ViewportData (ImGui 1.92.4, cmake/FafDependencies.cmake), which the
+     * imgui_impl_win32.cpp's ImGui_ImplWin32_ViewportData (ImGui 1.92.4, cmake/ScfaDependencies.cmake), which the
      * backend keeps in each viewport's PlatformUserData; a pooled window takes the place of the one it made.
      */
     struct BackendViewportData
@@ -427,4 +429,4 @@ namespace faf::editor::popouts
     }
     return names;
   }
-} // namespace faf::editor::popouts
+} // namespace scfa::editor::popouts

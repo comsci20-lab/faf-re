@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see ShaderCompiler.h.
 
 #include "ShaderCompiler.h"
+#include "platform/EnvNames.h"
 #include "gpg/core/utils/EmbeddedFiles.h"
 
 #include <Windows.h>
@@ -8,26 +11,26 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <wrl/client.h>
 #endif
 
 #include <algorithm>
 #include <cctype>
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <d3d12shader.h>
 #include <ranges>
 
 #include "dxcapi.h"
 #else
 // The Linux client (issue #255): DXC through platform/posix/dxc/DxcGlue, which alone includes
-// DXC's headers; libdxcompiler.so from the executable's directory or FAF_DXC_DIR.
+// DXC's headers; libdxcompiler.so from the executable's directory or SCFA_DXC_DIR.
 #include "platform/posix/dxc/DxcGlue.h"
 #endif
 
 namespace gpg::gal::effects
 {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   using Microsoft::WRL::ComPtr;
 
   struct ShaderCompiler::Library
@@ -46,7 +49,7 @@ namespace gpg::gal::effects
 
   namespace
   {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     /**
      * Engine addition: a DXC compiler and utils object per thread. One object must not be used
      * by two threads at once, but separate objects compile in parallel, so the background
@@ -108,7 +111,7 @@ namespace gpg::gal::effects
     return compiler;
   }
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   ShaderCompiler::ShaderCompiler()
   {
     std::vector<std::string> directories;
@@ -121,7 +124,9 @@ namespace gpg::gal::effects
       }
       directories.push_back(narrow);
     }
-    if (const char* const configured = std::getenv("FAF_DXC_DIR"); configured != nullptr && configured[0] != '\0') {
+    if (
+      const char* const configured = std::getenv(SCFA_ENV("DXC_DIR")); configured != nullptr && configured[0] != '\0'
+    ) {
       directories.emplace_back(configured);
     }
     mLoadError = platform::posix::dxc::Load(directories, mVersion);
@@ -135,7 +140,9 @@ namespace gpg::gal::effects
   ShaderCompiler::ShaderCompiler()
   {
     std::vector<std::wstring> directories{ExecutableDirectory()};
-    if (const char* const configured = std::getenv("FAF_DXC_DIR"); configured != nullptr && configured[0] != '\0') {
+    if (
+      const char* const configured = std::getenv(SCFA_ENV("DXC_DIR")); configured != nullptr && configured[0] != '\0'
+    ) {
       std::wstring directory = Widen(configured);
       if (directory.back() != L'\\' && directory.back() != L'/') {
         directory += L'\\';
@@ -162,7 +169,7 @@ namespace gpg::gal::effects
       }
     }
     if (library->compiler == nullptr) {
-      mLoadError = "dxcompiler.dll not found next to the executable, in FAF_DXC_DIR or in the executable";
+      mLoadError = "dxcompiler.dll not found next to the executable, in SCFA_DXC_DIR or in the executable";
       delete library;
       return;
     }
@@ -240,19 +247,19 @@ namespace gpg::gal::effects
 
     const std::wstring entryName = Widen(entry.name);
     const wchar_t* profile = L"ps_6_0";
-    const wchar_t* stageDefine = L"FAF_PIXEL_STAGE=1";
+    const wchar_t* stageDefine = L"SCFA_PIXEL_STAGE=1";
     switch (entry.stage) {
     case ShaderStage::Vertex:
       profile = L"vs_6_0";
-      stageDefine = L"FAF_VERTEX_STAGE=1";
+      stageDefine = L"SCFA_VERTEX_STAGE=1";
       break;
     case ShaderStage::Hull:
       profile = L"hs_6_0";
-      stageDefine = L"FAF_HULL_STAGE=1";
+      stageDefine = L"SCFA_HULL_STAGE=1";
       break;
     case ShaderStage::Domain:
       profile = L"ds_6_0";
-      stageDefine = L"FAF_DOMAIN_STAGE=1";
+      stageDefine = L"SCFA_DOMAIN_STAGE=1";
       break;
     case ShaderStage::Pixel:
       break;
@@ -332,7 +339,7 @@ namespace gpg::gal::effects
     return Run(hlsl, arguments);
   }
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   CompiledShader ShaderCompiler::Run(
     const std::string_view hlsl,
     const std::vector<std::wstring>& arguments

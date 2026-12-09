@@ -12,7 +12,7 @@ import (
 
 // The launch path of a game on a dedicated game server (plan WP12.2; docs/LAUNCHER_ADAPTER_CONTRACT.md, "Games on a
 // game server"): the launcher gives the game one connection string, the server's address, this player's token and
-// uid, and nothing about any other player. The engine's side is src/moho/app/ServerLobbyUi.cpp.
+// uid, and nothing about any other player. The engine's side is src/moho/app/ServerRoomUi.cpp.
 const (
 	// DeliverGpgNet sends GPGNet's JoinServer in place of CreateLobby once the game reports Idle.
 	DeliverGpgNet = "gpgnet"

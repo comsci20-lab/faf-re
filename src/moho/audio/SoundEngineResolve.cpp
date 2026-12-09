@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): resolving sound parameters and
 // variables against the client's audio engines (banks, cues, global variables) and a
 // sound handle's loop-cue state, moved unchanged out of CSndParams.cpp, CSndVar.cpp and

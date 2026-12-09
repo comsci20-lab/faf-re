@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's water settings files (src/editor/doc/EdWaterPreset.cpp): FAForeverMapEditor's `.scmwtr`, read
 // and written.
 
@@ -84,8 +86,8 @@ namespace
     ReadsFafmesFile
   )
   {
-    faf::editor::WaterState water;
-    auto read = faf::editor::WaterFromScmwtr(kFafme, water);
+    scfa::editor::WaterState water;
+    auto read = scfa::editor::WaterFromScmwtr(kFafme, water);
     ASSERT_TRUE(read) << read.error();
     EXPECT_TRUE(water.enabled);
     EXPECT_FLOAT_EQ(water.elevation, 17.5f);
@@ -104,17 +106,17 @@ namespace
     WritesWhatItReads
   )
   {
-    faf::editor::WaterState water;
-    auto read = faf::editor::WaterFromScmwtr(kFafme, water);
+    scfa::editor::WaterState water;
+    auto read = scfa::editor::WaterFromScmwtr(kFafme, water);
     ASSERT_TRUE(read) << read.error();
-    faf::editor::WaterState again;
-    read = faf::editor::WaterFromScmwtr(faf::editor::WaterToScmwtr(water), again);
+    scfa::editor::WaterState again;
+    read = scfa::editor::WaterFromScmwtr(scfa::editor::WaterToScmwtr(water), again);
     ASSERT_TRUE(read) << read.error();
     EXPECT_TRUE(again == water);
     for (int i = 0; i < 6; ++i) {
       EXPECT_EQ(again.textures[i], water.textures[i]) << i;
     }
-    EXPECT_FALSE(faf::editor::WaterFromScmwtr("{ \"Lighting\": 1 }", again));
+    EXPECT_FALSE(scfa::editor::WaterFromScmwtr("{ \"Lighting\": 1 }", again));
   }
 
   TEST(
@@ -122,18 +124,18 @@ namespace
     MotionPresetsChangeOnlyTheWaves
   )
   {
-    faf::editor::WaterNumbers water;
+    scfa::editor::WaterNumbers water;
     water.mFresnelPower = 7.0f;
-    faf::editor::ApplyWaterMotionPreset(water, 0);
+    scfa::editor::ApplyWaterMotionPreset(water, 0);
     EXPECT_FLOAT_EQ(water.mNormal1Movement[0], 0.5f);
     EXPECT_FLOAT_EQ(water.mNormal1Movement[1], -0.95f);
     EXPECT_FLOAT_EQ(water.mNormalRepeatRate[3], 0.5f);
-    faf::editor::ApplyWaterMotionPreset(water, 1);
+    scfa::editor::ApplyWaterMotionPreset(water, 1);
     EXPECT_FLOAT_EQ(water.mNormal1Movement[0], 0.125f) << "calm: a quarter";
-    faf::editor::ApplyWaterMotionPreset(water, 2);
+    scfa::editor::ApplyWaterMotionPreset(water, 2);
     EXPECT_FLOAT_EQ(water.mNormal2Movement[1], -0.2375f);
     EXPECT_FLOAT_EQ(water.mNormalRepeatRate[0], 0.00135f);
     EXPECT_FLOAT_EQ(water.mFresnelPower, 7.0f) << "the rest kept";
-    EXPECT_STREQ(faf::editor::WaterMotionPresetName(3), "Ocean swell");
+    EXPECT_STREQ(scfa::editor::WaterMotionPresetName(3), "Ocean swell");
   }
 } // namespace

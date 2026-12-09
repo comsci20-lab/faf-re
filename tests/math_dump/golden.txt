@@ -1,4 +1,4 @@
-# faf_math_dump golden file (dedicated-server plan WPR.21): retail ForgedAlliance.exe 2025.7.1 run through tools/difffuzz
+# scfa_math_dump golden file (dedicated-server plan WPR.21): retail ForgedAlliance.exe 2025.7.1 run through tools/difffuzz
 # (difffuzz --dump), 1,000,000 iterations per target, seed 0x5EED2007, NaN outputs canonicalised. One line per target
 # and block of 65,536 iterations: target block input-hash output-hash. Regenerate only from retail, and keep this header:
 #   tools\difffuzz\build\difffuzz_release.exe --dump <file>

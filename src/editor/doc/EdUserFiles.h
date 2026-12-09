@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <filesystem>
@@ -6,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The editor's own files in the user's settings folder (FAF Studio's userdata.lua: every file has a format, a file
@@ -40,4 +42,4 @@ namespace faf::editor
 
   /** True when the arguments already say where the data is (`/init <file>`). */
   [[nodiscard]] bool HasInitArgument(const std::vector<std::string>& arguments);
-} // namespace faf::editor
+} // namespace scfa::editor

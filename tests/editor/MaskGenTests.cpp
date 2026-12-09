@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The mask generator (src/editor/tools/EdMaskGen.cpp, FAF Studio's maskgen.lua): rules on known ground, how rules
 // combine, every preset, and writing a mask into a layer.
 
@@ -13,18 +15,18 @@
 
 namespace
 {
-  using faf::editor::DescribeMaskRule;
-  using faf::editor::EvaluateMaskRules;
-  using faf::editor::MaskCombine;
-  using faf::editor::MaskGenContext;
-  using faf::editor::MaskGenRule;
-  using faf::editor::MaskLayerFields;
-  using faf::editor::MaskPresetRules;
-  using faf::editor::MaskPresets;
-  using faf::editor::MaskWriteMode;
-  using faf::editor::NewMaskRule;
-  using faf::editor::WriteMaskLayer;
-  namespace field = faf::editor::field;
+  using scfa::editor::DescribeMaskRule;
+  using scfa::editor::EvaluateMaskRules;
+  using scfa::editor::MaskCombine;
+  using scfa::editor::MaskGenContext;
+  using scfa::editor::MaskGenRule;
+  using scfa::editor::MaskLayerFields;
+  using scfa::editor::MaskPresetRules;
+  using scfa::editor::MaskPresets;
+  using scfa::editor::MaskWriteMode;
+  using scfa::editor::NewMaskRule;
+  using scfa::editor::WriteMaskLayer;
+  namespace field = scfa::editor::field;
 
   constexpr int kSide = 65;
 

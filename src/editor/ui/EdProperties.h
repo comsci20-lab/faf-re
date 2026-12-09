@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** What the Properties panel shows: the selection's active (first) item, by kind. */
   struct SelectionProperties
@@ -65,4 +67,4 @@ namespace faf::editor
     std::string key;
     std::string value;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

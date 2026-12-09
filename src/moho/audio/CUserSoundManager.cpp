@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/audio/CUserSoundManager.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -267,7 +269,7 @@ namespace
     SelfLinkedDwordNode12* mPrev; // +0x04
     std::uint32_t mLane08;        // +0x08
   };
-  FAF_LAYOUT_ASSERT(sizeof(SelfLinkedDwordNode12) == 0x0C, "SelfLinkedDwordNode12 size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SelfLinkedDwordNode12) == 0x0C, "SelfLinkedDwordNode12 size must be 0x0C");
 
   /**
    * Address: 0x008AE5D0 (FUN_008AE5D0)
@@ -513,7 +515,7 @@ namespace
     void* parent;      // +0x04
     void* right;       // +0x08
   };
-  FAF_LAYOUT_ASSERT(sizeof(PendingDestroyCueNodeLinks) == 0xC, "PendingDestroyCueNodeLinks size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(PendingDestroyCueNodeLinks) == 0xC, "PendingDestroyCueNodeLinks size must be 0x0C");
 
   /**
    * Address: 0x008AF8D0 (FUN_008AF8D0)

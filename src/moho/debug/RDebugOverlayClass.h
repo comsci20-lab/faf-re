@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -88,21 +90,21 @@ namespace moho
   [[nodiscard]]
   TDatList<RDebugOverlayClass, void>& GetDbgOverlays();
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RDebugOverlayClass, mOverlayClassPad0064) == 0x64,
     "RDebugOverlayClass::mOverlayClassPad0064 offset must be 0x64"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RDebugOverlayClass, mOverlayClassLink) == 0x68,
     "RDebugOverlayClass::mOverlayClassLink offset must be 0x68"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RDebugOverlayClass, mOverlayToken) == 0x70,
     "RDebugOverlayClass::mOverlayToken offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RDebugOverlayClass, mOverlayDescription) == 0x8C,
     "RDebugOverlayClass::mOverlayDescription offset must be 0x8C"
   );
-  FAF_LAYOUT_ASSERT(sizeof(RDebugOverlayClass) == 0xA8, "RDebugOverlayClass size must be 0xA8");
+  SCFA_LAYOUT_ASSERT(sizeof(RDebugOverlayClass) == 0xA8, "RDebugOverlayClass size must be 0xA8");
 } // namespace moho

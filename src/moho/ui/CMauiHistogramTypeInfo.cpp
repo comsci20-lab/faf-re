@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiHistogramTypeInfo.h"
 
 #include <cstdlib>
@@ -83,7 +85,7 @@ const char* CMauiHistogramTypeInfo::GetName() const
  */
 void CMauiHistogramTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiHistogram) == 0x134, "moho::CMauiHistogram is 0x134 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiHistogram) == 0x134, "moho::CMauiHistogram is 0x134 bytes on x86");
   size_ = sizeof(moho::CMauiHistogram);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <new>
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -135,14 +138,18 @@ namespace moho
     VTransform mCompositeTransform; // +0x00
     std::uint8_t mCompositeDirty;   // +0x1C
     std::uint8_t mCompositeIsLocal; // +0x1D
-    std::uint8_t pad_1E_1F[0x02]{};
-    VTransform mLocalTransform;   // +0x20
-    std::int32_t mIdx;            // +0x3C
-    CAniPose* mPose;              // +0x40
-    CAniPoseBone* mParent;        // +0x44
-    std::uint8_t mVisible;        // +0x48
-    std::uint8_t mSkipNextInterp; // +0x49
-    std::uint8_t pad_4A_4B[0x02]{};
+    // Engine change (64-bit): the two flags the per-step reset and visibility copies write sit next to the two above,
+    // in the padding, so those writes stay in the bone's first 64 bytes (and the bone is 80 bytes, not 88).
+    SCFA_PACKED_PLACE(std::uint8_t mVisible);
+    SCFA_PACKED_PLACE(std::uint8_t mSkipNextInterp);
+    SCFA_RETAIL_PLACE(std::uint8_t pad_1E_1F[0x02]{});
+    VTransform mLocalTransform;                     // +0x20
+    std::int32_t mIdx;                              // +0x3C
+    CAniPose* mPose;                                // +0x40
+    CAniPoseBone* mParent;                          // +0x44
+    SCFA_RETAIL_PLACE(std::uint8_t mVisible);       // +0x48
+    SCFA_RETAIL_PLACE(std::uint8_t mSkipNextInterp); // +0x49
+    SCFA_RETAIL_PLACE(std::uint8_t pad_4A_4B[0x02]{});
   };
 
   struct CAniPoseBoneArray
@@ -258,7 +265,7 @@ namespace moho
       const std::size_t count
     )
     {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
       if (count == kBinaryLaneBones) {
         static_assert(sizeof(CAniPoseBone) * kBinaryLaneBones <= SimBlockLane::kBlockBytes);
         void* const block = SimBlockLane::Allocate();
@@ -316,7 +323,7 @@ namespace moho
     /// the next formation's allocation, so that formation reuses the block (replay 27064121 at beat 7380).
     void FreeHeapBones() noexcept
     {
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
       if (capacity() == kBinaryLaneBones) {
         ::operator delete(mBegin);
         return;
@@ -331,6 +338,11 @@ namespace moho
     CAniPoseBone* mOriginal;     // +0x0C
     CAniPoseBone mInlineStorage; // +0x10
   };
+
+#if SCFA_ARCH_64BIT
+  /// Engine addition (64-bit): see `sim_PoseDeltaRest` in docs/SWITCHES.md.
+  extern bool sim_PoseDeltaRest;
+#endif
 
   class CAniPose
   {
@@ -397,19 +409,78 @@ namespace moho
     void NoteBoneWritten() noexcept
     {
       mKnownState &= static_cast<std::uint8_t>(~kBonesAtRest);
+#if SCFA_ARCH_64BIT
+      mWrittenBones = kAllBonesWritten;
+      NoteEdited();
+#endif
+    }
+
+    /// Engine addition (sim_PoseDeltaRest): bone `index`'s state was written past `MarkBoneDirty`.
+    void NoteBoneWrittenAt(
+      const int index
+    ) noexcept
+    {
+      mKnownState &= static_cast<std::uint8_t>(~kBonesAtRest);
+#if SCFA_ARCH_64BIT
+      mWrittenBones |= (index >= 0 && index < 64) ? (std::uint64_t{1} << index) : kAllBonesWritten;
+      NoteEdited();
+#else
+      (void)index;
+#endif
     }
 
     /// Engine addition (sim_PoseRestStart): a bone's visible flag was written from outside.
     void NoteBoneHidden() noexcept
     {
       mKnownState &= static_cast<std::uint8_t>(~kAllBonesVisible);
+      NoteVisibilityWritten();
+    }
+
+    /// Engine addition (sim_PoseVisibilityToken): a bone was made visible from outside.
+    void NoteBoneShown() noexcept
+    {
+      NoteVisibilityWritten();
     }
 
     /// Engine addition (sim_PoseRestStart): nothing is known about the bones any more.
     void ForgetKnownState() noexcept
     {
       mKnownState = 0u;
+#if SCFA_ARCH_64BIT
+      mWrittenBones = kAllBonesWritten;
+#endif
+      NoteVisibilityWritten();
     }
+
+    /// Engine addition (sim_PoseVisibilityToken): a bone's visible flag changed, so this pose no longer shares the
+    /// flags of the poses holding its token.
+    void NoteVisibilityWritten() noexcept
+    {
+#if SCFA_ARCH_64BIT
+      mVisibilityToken = 0u;
+      NoteEdited();
+#endif
+    }
+
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_PoseSteadySkip): counts the writes of anything of this pose (a bone's state, the world
+    /// transform): every write path above, `SetWorldTransform`, `UpdateBones` and `StartFromRest`. An actor that
+    /// remembers the count after its update knows whether anything wrote the pose since.
+    [[nodiscard]] std::uint32_t EditCount() const noexcept
+    {
+      return mEditCount;
+    }
+
+    /// Engine addition (sim_PoseSteadySkip, sim_PoseEditWatch): one more write of this pose, told to the watching
+    /// actor.
+    void NoteEdited() noexcept
+    {
+      ++mEditCount;
+      if (mEditWatch != nullptr) {
+        *mEditWatch = 1u;
+      }
+    }
+#endif
 
     /**
      * Address: 0x0054B6D0 (FUN_0054B6D0, ?CopyPose@CAniPose@Moho@@QAEXPBV12@_N@Z)
@@ -481,16 +552,49 @@ namespace moho
      */
     void MarkBoneDirty(int idx);
 
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_PoseDeltaRest): `UpdateBones` for a pose whose written bones are known: only those go
+    /// back to rest, and only they and the bones below them (all bones when the world transform moved) are marked
+    /// for a composite rebuild. Returns false, with nothing done, when the skeleton or the pose doesn't allow it.
+    [[nodiscard]] bool ResetWrittenBones(bool sameWorld);
+#endif
+
   public:
     std::shared_ptr<const CAniSkel> mSkeleton;   // +0x00
     float mScale;                                // +0x08
     VTransform mLocalTransform;                  // +0x0C
-    CAniPoseBoneArray mBones;                    // +0x28
+#if SCFA_ARCH_64BIT
+    // Engine change (64-bit): these four ahead of the bone array, whose inline bone slot pushed them two cache
+    // lines further; every pose step reads or writes them.
+    float mMaxOffset;
+    /// Engine addition (sim_PoseRestStart): what is known about the bones. Never saved.
+    std::uint8_t mKnownState = 0u;
+    /// Engine addition (sim_PoseVisibilityToken): poses with the same nonzero token hold the same bone visible flags.
+    /// Any write of a visible flag clears it; StartFromRest copies the previous pose's flags only when the tokens
+    /// differ, then takes the previous pose's token (giving it one first).
+    mutable std::uint32_t mVisibilityToken = 0u;
+    /// Engine addition (sim_PoseSteadySkip): see `EditCount`. Never saved.
+    std::uint32_t mEditCount = 0u;
+    /// Engine addition (sim_PoseEditWatch): the byte of the one actor watching this pose (CAniActor::WatchPoses), set
+    /// to 1 by every write `mEditCount` counts; null when no actor watches. Never copied, never saved.
+    std::uint8_t* mEditWatch = nullptr;
+    /// Engine addition (sim_PoseDeltaRest): bit i set when bone i's local transform, local-space flag or
+    /// interpolation-skip flag may differ from the rest pose (every such write goes through `MarkBoneDirty` or
+    /// `NoteBoneWritten`); all bits when unknown. Zero whenever `kBonesAtRest` is set. Never saved.
+    std::uint64_t mWrittenBones = kAllBonesWritten;
+    CAniPoseBoneArray mBones;
+#else
+    CAniPoseBoneArray mBones; // +0x28
     std::uint8_t pad_84_87[0x04]{};
     float mMaxOffset; // +0x88
     /// Engine addition (sim_PoseRestStart), in the binary's padding: what is known about the bones. Never saved.
     std::uint8_t mKnownState = 0u;
     std::uint8_t pad_8D_8F[0x03]{};
+#endif
+
+#if SCFA_ARCH_64BIT
+    static constexpr std::uint64_t kAllBonesWritten = ~std::uint64_t{0};
+#endif
 
     /// Every bone holds the skeleton's rest transform at `mScale`, no interpolation skip and no local space.
     static constexpr std::uint8_t kBonesAtRest = 1u;
@@ -498,39 +602,39 @@ namespace moho
     static constexpr std::uint8_t kAllBonesVisible = 2u;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAniPoseBone, mCompositeDirty) == 0x1C,
     "CAniPoseBone::mCompositeDirty offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAniPoseBone, mCompositeIsLocal) == 0x1D,
     "CAniPoseBone::mCompositeIsLocal offset must be 0x1D"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAniPoseBone, mLocalTransform) == 0x20,
     "CAniPoseBone::mLocalTransform offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CAniPoseBone, mIdx) == 0x3C, "CAniPoseBone::mIdx offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPoseBone, mPose) == 0x40, "CAniPoseBone::mPose offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPoseBone, mParent) == 0x44, "CAniPoseBone::mParent offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPoseBone, mVisible) == 0x48, "CAniPoseBone::mVisible offset must be 0x48");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPoseBone, mIdx) == 0x3C, "CAniPoseBone::mIdx offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPoseBone, mPose) == 0x40, "CAniPoseBone::mPose offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPoseBone, mParent) == 0x44, "CAniPoseBone::mParent offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPoseBone, mVisible) == 0x48, "CAniPoseBone::mVisible offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAniPoseBone, mSkipNextInterp) == 0x49,
     "CAniPoseBone::mSkipNextInterp offset must be 0x49"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CAniPoseBone) == 0x4C, "CAniPoseBone size must be 0x4C");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPoseBoneArray, mBegin) == 0x00, "CAniPoseBoneArray::mBegin offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CAniPoseBone) == 0x4C, "CAniPoseBone size must be 0x4C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPoseBoneArray, mBegin) == 0x00, "CAniPoseBoneArray::mBegin offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAniPoseBoneArray, mInlineStorage) == 0x10,
     "CAniPoseBoneArray::mInlineStorage offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CAniPoseBoneArray) == 0x5C, "CAniPoseBoneArray size must be 0x5C");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPose, mSkeleton) == 0x00, "CAniPose::mSkeleton offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPose, mScale) == 0x08, "CAniPose::mScale offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPose, mLocalTransform) == 0x0C, "CAniPose::mLocalTransform offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPose, mBones) == 0x28, "CAniPose::mBones offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(CAniPose, mMaxOffset) == 0x88, "CAniPose::mMaxOffset offset must be 0x88");
-  FAF_LAYOUT_ASSERT(sizeof(CAniPose) == 0x90, "CAniPose size must be 0x90");
+  SCFA_LAYOUT_ASSERT(sizeof(CAniPoseBoneArray) == 0x5C, "CAniPoseBoneArray size must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPose, mSkeleton) == 0x00, "CAniPose::mSkeleton offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPose, mScale) == 0x08, "CAniPose::mScale offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPose, mLocalTransform) == 0x0C, "CAniPose::mLocalTransform offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPose, mBones) == 0x28, "CAniPose::mBones offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniPose, mMaxOffset) == 0x88, "CAniPose::mMaxOffset offset must be 0x88");
+  SCFA_LAYOUT_ASSERT(sizeof(CAniPose) == 0x90, "CAniPose size must be 0x90");
 
   /**
    * VFTABLE: 0x00E1742C

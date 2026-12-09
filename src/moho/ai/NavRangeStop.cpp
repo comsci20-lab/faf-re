@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/NavRangeStop.h"
 
 #include <array>
@@ -256,8 +258,8 @@ namespace moho
 
   int NAV_AssistSpread() noexcept
   {
-    return FAF_FlowFieldTestSwitches() ? path_AssistSpread
-                                       : (kAssistSpreadOuterSpot | kAssistSpreadRangeStop | kCrowdArrival);
+    return SCFA_FlowFieldTestSwitches() ? path_AssistSpread
+                                        : (kAssistSpreadOuterSpot | kAssistSpreadRangeStop | kCrowdArrival);
   }
 
   float NAV_BuildRangeGap(

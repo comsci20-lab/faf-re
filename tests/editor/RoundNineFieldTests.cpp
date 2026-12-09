@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The seventh comparison with FAF Studio (field target): the unit icon's light edge and the difference picture.
 
 #include "editor/tools/EdUnitIcon.h"
@@ -9,7 +11,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   TEST(
     RoundNineField,

@@ -15,9 +15,9 @@ import { joinBlock } from "./plane/parts.ts";
 import { SlotsEditor } from "./slots.ts";
 import { confirmAction, toast } from "./ui.ts";
 
-const STORE_KEY = "faf-request.current";
-const STORE_NAME = "faf-request.player";
-const STORE_THEME = "faf-dashboard.theme";
+const STORE_KEY = "scfa-request.current";
+const STORE_NAME = "scfa-request.player";
+const STORE_THEME = "scfa-dashboard.theme";
 const FOLLOW_MS = 3000;
 
 const main = byId<HTMLElement>("main");

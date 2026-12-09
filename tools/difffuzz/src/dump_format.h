@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-// The hash file faf_math_dump writes and difffuzz --dump writes from retail's
+// The hash file scfa_math_dump writes and difffuzz --dump writes from retail's
 // outputs (dedicated-server plan WPR.21): one line per target and block of
 // kDumpBlock iterations, `target block input-hash output-hash`, FNV-1a over
 // the input words and the output words. The two files compare byte for byte.
@@ -80,8 +82,8 @@ namespace difffuzz
 
   // The values file (plan WPL.26): retail's actual outputs for a few dozen
   // inputs per target, one line each, `target iteration in-words -> out-words`
-  // in hex (the format of faf_math_dump --lines). difffuzz --values writes it
-  // from retail and faf_math_dump --values runs our function on each line's
+  // in hex (the format of scfa_math_dump --lines). difffuzz --values writes it
+  // from retail and scfa_math_dump --values runs our function on each line's
   // inputs, so a difference names the input and both values.
   inline void WriteValueLine(
     std::FILE* out,

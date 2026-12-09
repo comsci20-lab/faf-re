@@ -294,6 +294,19 @@
                   </div>
 
                   <div class="group">
+                    <div class="group-head"><h3>Observers</h3></div>
+                    <ul class="observer-requests" id="observer-requests" hidden></ul>
+                    <div class="field">
+                      <label for="observer-token">Observer's token <span class="dim">(a request to watch waits for an answer; a token approved before it asks gets straight in)</span></label>
+                      <input id="observer-token" placeholder="the token from the request" spellcheck="false" />
+                    </div>
+                    <div class="btn-row">
+                      <button class="btn" type="button" data-op="approve_observer">Approve</button>
+                      <button class="btn" type="button" data-op="refuse_observer">Refuse</button>
+                    </div>
+                  </div>
+
+                  <div class="group">
                     <div class="group-head"><h3>Network</h3></div>
                     <div class="field">
                       <label for="address">IP address <span class="dim">(handshake allowlist; an IPv6 address lists its /64)</span></label>

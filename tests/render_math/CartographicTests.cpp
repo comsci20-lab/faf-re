@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map's cartographic decal batches (moho/render/Cartographic.h) read and written without a device: the
 // stream format of CartographicDecalBatch::Read (0x007D5400) and Write (0x007D5650).
 

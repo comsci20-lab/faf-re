@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -51,12 +53,12 @@ namespace moho
     CRenFrame mFrame;                  // +0x20
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(BoundaryRenderer, mBoundaryRendererBody) == 0x04,
     "BoundaryRenderer::mBoundaryRendererBody offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(BoundaryRenderer, mFrame) == 0x20, "BoundaryRenderer::mFrame offset must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(BoundaryRenderer) == 0x68, "BoundaryRenderer size must be 0x68");
+  SCFA_LAYOUT_ASSERT(offsetof(BoundaryRenderer, mFrame) == 0x20, "BoundaryRenderer::mFrame offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(BoundaryRenderer) == 0x68, "BoundaryRenderer size must be 0x68");
 
   /**
    * Address: 0x007D01C0 (FUN_007D01C0, func_RenBoundary)

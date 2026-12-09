@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issues #256, #407): platform::window (src/platform/Window.h) on SDL3, for every
 // platform. Windows are SDL windows; their events become platform::window events. What one system
 // alone needs is behind platform/sdl/WindowSdlPlatform.h.
@@ -1204,8 +1206,27 @@ namespace platform::window
       auto& pick = *static_cast<FolderPick*>(userdata);
       const SDL_PropertiesID properties = SDL_CreateProperties();
       (void)SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, pick.title.c_str());
-      if (!pick.location.empty()) {
-        (void)SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, pick.location.c_str());
+      // The dialog opens in the folder asked for, or the nearest one above it that exists (the frame dump's
+      // default, Desktop/SC_CAPTURE, often doesn't). Windows' folder dialog takes only backslashes: given a
+      // path with `/` (the engine writes them), SDL's modern dialog fails and its old fallback ignores it.
+      std::string location = pick.location;
+#if SCFA_PLATFORM_WINDOWS
+      for (char& c : location) {
+        if (c == '/') {
+          c = '\\';
+        }
+      }
+#endif
+      while (!location.empty()) {
+        SDL_PathInfo info{};
+        if (SDL_GetPathInfo(location.c_str(), &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
+          break;
+        }
+        const std::size_t cut = location.find_last_of("/\\");
+        location.resize(cut == std::string::npos ? 0u : cut);
+      }
+      if (!location.empty()) {
+        (void)SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location.c_str());
       }
       (void)SDL_SetBooleanProperty(properties, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
       SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFOLDER, &OnFolderPicked, &pick, properties);
@@ -1283,6 +1304,58 @@ namespace platform::window
     }
     utf8Path = pick.path;
     return true;
+  }
+
+  bool SetClipboardText(
+    const char* const utf8Text
+  )
+  {
+    return gInitialized && utf8Text != nullptr && SDL_SetClipboardText(utf8Text);
+  }
+
+  std::string GetClipboardText()
+  {
+    if (!gInitialized || !SDL_HasClipboardText()) {
+      return {};
+    }
+    char* const text = SDL_GetClipboardText();
+    std::string result = text != nullptr ? text : "";
+    SDL_free(text);
+    return result;
+  }
+
+  bool ShowMessageBox(
+    const Handle window,
+    const char* const utf8Caption,
+    const char* const utf8Text,
+    const bool yesNo
+  )
+  {
+    const char* const caption = utf8Caption != nullptr ? utf8Caption : "";
+    const char* const text = utf8Text != nullptr ? utf8Text : "";
+    if (test::IsActive()) {
+      gpg::Logf("Message box '%s' answered by the test script (%s): %s", caption, yesNo ? "No" : "OK", text);
+      return false;
+    }
+    SDL_MessageBoxButtonData buttons[2]{};
+    int buttonCount = 0;
+    if (yesNo) {
+      buttons[buttonCount++] = {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "No"};
+      buttons[buttonCount++] = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Yes"};
+    } else {
+      buttons[buttonCount++] = {
+        SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 1, "OK"
+      };
+    }
+    SDL_MessageBoxData data{};
+    data.flags = SDL_MESSAGEBOX_INFORMATION;
+    data.window = gInitialized ? AsWindow(window) : nullptr;
+    data.title = caption;
+    data.message = text;
+    data.numbuttons = buttonCount;
+    data.buttons = buttons;
+    int chosen = 0;
+    return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
   }
 
   void sdl::AnswerNextFolderPick(
@@ -1408,11 +1481,17 @@ namespace platform::window
     const int height
   )
   {
-    if (window == nullptr) {
+    if (!gInitialized || window == nullptr) {
       return;
     }
-    const SDL_Rect area{x, y, width, height};
-    (void)SDL_SetTextInputArea(AsWindow(window), &area, 0);
+    SDL_Window* const sdlWindow = AsWindow(window);
+    const SDL_Rect area{
+      sdl::PixelsToWindowUnits(sdlWindow, x),
+      sdl::PixelsToWindowUnits(sdlWindow, y),
+      sdl::PixelsToWindowUnits(sdlWindow, width),
+      sdl::PixelsToWindowUnits(sdlWindow, height)
+    };
+    (void)SDL_SetTextInputArea(sdlWindow, &area, 0);
     (void)SDL_StartTextInput(AsWindow(window));
   }
 } // namespace platform::window

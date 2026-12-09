@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/tools/EdHeightFile.h"
@@ -9,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Heightmaps in from and out to other tools (the consolidated design's Terrain > Import / Export; FAF Studio's
@@ -200,4 +202,4 @@ namespace faf::editor
     FileStamp mSeen;    // the last one seen
     double mSince = -1.0;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CNetUDPConnector.h"
 
 #include "moho/net/NetPeerTransport.h"
@@ -533,7 +535,7 @@ int32_t CNetUDPConnector::ChooseTimeout(
  */
 void CNetUDPConnector::ReceiveData()
 {
-  FAF_PROFILE_ZONE_NAMED("CNetUDPConnector::ReceiveData");
+  SCFA_PROFILE_ZONE_NAMED("CNetUDPConnector::ReceiveData");
   TDatList<SNetPacket, void> acquiredPackets{};
 
   // Every packet of the batch stays allocated until the batch ends, so a
@@ -571,7 +573,7 @@ void CNetUDPConnector::ReceiveData()
     for (const SNetDeliveredDatagram& d : delivered) {
       // Engine addition (net_GameChannel): a game channel datagram goes to its connection whole, not through a
       // shipped packet's 512 bytes.
-      if (!d.bytes.empty() && d.bytes[0] == faf::remote::net::kDatagramTag) {
+      if (!d.bytes.empty() && d.bytes[0] == scfa::remote::net::kDatagramTag) {
         for (auto* connection : mConnections.owners()) {
           if (
             connection->GetAddr() == d.addrHost && connection->GetPort() == d.portHost &&
@@ -870,7 +872,7 @@ void CNetUDPConnector::LogPacket(
 
   // Lazy open
   if (!mPacketLogFile) {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     char* temp = nullptr;
     size_t tempLen = 0;
     if (_dupenv_s(&temp, &tempLen, "TEMP") != 0 || temp == nullptr) {
@@ -897,7 +899,7 @@ void CNetUDPConnector::LogPacket(
     }
 
     const unsigned localPort = GetLocalPort();
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     const fa::string path = gpg::STR_Printf("%s\\%s-%u.pktlog", temp, host, localPort);
 #else
     const fa::string path = gpg::STR_Printf("%s/%s-%u.pktlog", temp, host, localPort);
@@ -1093,7 +1095,7 @@ void CNetUDPConnector::Entry()
  */
 int32_t CNetUDPConnector::SendData()
 {
-  FAF_PROFILE_ZONE_NAMED("CNetUDPConnector::SendData");
+  SCFA_PROFILE_ZONE_NAMED("CNetUDPConnector::SendData");
   int timeout = -1;
   int64_t curTime = GetTime();
 

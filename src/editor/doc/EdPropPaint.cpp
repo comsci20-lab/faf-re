@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdPropPaint.h"
 
 #include <algorithm>
@@ -6,7 +8,7 @@
 
 #include "editor/doc/EdJson.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::string PaintSetToProppaintset(
     const std::vector<PropPaintEntry>& entries
@@ -81,4 +83,4 @@ namespace faf::editor
     }
     return static_cast<int>(entries.size()) - 1;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

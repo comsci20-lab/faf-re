@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Lighting panel's conversions (src/editor/ui/EdColourText.h, src/editor/doc/EdLighting.h): a colour's hex and
 // brightness (colours brighter than white keep their scale through a hex edit) and the sun's direction as an azimuth
 // and an elevation.
@@ -9,9 +11,9 @@
 
 namespace
 {
-  using faf::editor::ColourBrightness;
-  using faf::editor::ColourOfHex;
-  using faf::editor::HexOfColour;
+  using scfa::editor::ColourBrightness;
+  using scfa::editor::ColourOfHex;
+  using scfa::editor::HexOfColour;
 
   TEST(
     ColourText,
@@ -48,16 +50,16 @@ namespace
     const float direction[3] = {0.616f, 0.559f, 0.555f};
     float azimuth = 0.0f;
     float elevation = 0.0f;
-    faf::editor::SunAnglesOf(direction, azimuth, elevation);
+    scfa::editor::SunAnglesOf(direction, azimuth, elevation);
     EXPECT_NEAR(azimuth, 42.0f, 0.5f);
     EXPECT_NEAR(elevation, 34.0f, 0.5f);
     float back[3] = {};
-    faf::editor::SunDirectionOf(azimuth, elevation, back);
+    scfa::editor::SunDirectionOf(azimuth, elevation, back);
     for (int i = 0; i < 3; ++i) {
       EXPECT_NEAR(back[i], direction[i], 0.002f) << "component " << i;
     }
     const float up[3] = {0.0f, 0.0f, 0.0f};
-    faf::editor::SunAnglesOf(up, azimuth, elevation);
+    scfa::editor::SunAnglesOf(up, azimuth, elevation);
     EXPECT_FLOAT_EQ(elevation, 90.0f) << "a zero vector: straight up";
   }
 } // namespace

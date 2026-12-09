@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -41,22 +43,22 @@ namespace moho
     [[nodiscard]] fa::string FormatResolvedLine() const;
   };
 
-#if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_64BIT
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symbol) == 0x08, "SPlatSymbolInfo::symbol offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symDis) == 0x28, "SPlatSymbolInfo::symDis offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, filename) == 0x30, "SPlatSymbolInfo::filename offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineNum) == 0x50, "SPlatSymbolInfo::lineNum offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineDis) == 0x54, "SPlatSymbolInfo::lineDis offset must be 0x54");
-  FAF_LAYOUT_ASSERT(sizeof(SPlatSymbolInfo) == 0x58, "SPlatSymbolInfo size must be 0x58");
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symbol) == 0x08, "SPlatSymbolInfo::symbol offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symDis) == 0x28, "SPlatSymbolInfo::symDis offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, filename) == 0x30, "SPlatSymbolInfo::filename offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineNum) == 0x50, "SPlatSymbolInfo::lineNum offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineDis) == 0x54, "SPlatSymbolInfo::lineDis offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(sizeof(SPlatSymbolInfo) == 0x58, "SPlatSymbolInfo size must be 0x58");
 #else
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symbol) == 0x04, "SPlatSymbolInfo::symbol offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symDis) == 0x20, "SPlatSymbolInfo::symDis offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, filename) == 0x24, "SPlatSymbolInfo::filename offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineNum) == 0x40, "SPlatSymbolInfo::lineNum offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineDis) == 0x44, "SPlatSymbolInfo::lineDis offset must be 0x44");
-  FAF_LAYOUT_ASSERT(sizeof(SPlatSymbolInfo) == 0x48, "SPlatSymbolInfo size must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, addr) == 0x00, "SPlatSymbolInfo::addr offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symbol) == 0x04, "SPlatSymbolInfo::symbol offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, symDis) == 0x20, "SPlatSymbolInfo::symDis offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, filename) == 0x24, "SPlatSymbolInfo::filename offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineNum) == 0x40, "SPlatSymbolInfo::lineNum offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(SPlatSymbolInfo, lineDis) == 0x44, "SPlatSymbolInfo::lineDis offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(sizeof(SPlatSymbolInfo) == 0x48, "SPlatSymbolInfo size must be 0x48");
 #endif
 
   /**
@@ -240,8 +242,8 @@ namespace moho
    * ?WIN_GetClipboardText@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ
    *
    * What it does:
-   * Reads UTF-16 clipboard text from `CF_UNICODETEXT`, converts it to UTF-8,
-   * and returns empty text when clipboard ownership/data is unavailable.
+   * Returns the clipboard's text in UTF-8, empty when it holds none, through the
+   * window system (issue #409; the binary read `CF_UNICODETEXT` itself).
    */
   fa::string WIN_GetClipboardText();
 
@@ -311,8 +313,8 @@ namespace moho
    * Mangled: ?WIN_CopyToClipboard@Moho@@YA_NPB_W@Z
    *
    * What it does:
-   * Copies a wide-string payload to the Windows clipboard as
-   * `CF_UNICODETEXT`.
+   * Puts the text on the clipboard through the window system (issue #409; the
+   * binary wrote `CF_UNICODETEXT` itself).
    */
   bool WIN_CopyToClipboard(const wchar_t* text);
 

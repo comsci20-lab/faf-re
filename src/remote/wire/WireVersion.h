@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -12,7 +14,7 @@
 // version and the content-table hash (WP7.2). A client and server that differ in any of
 // them do not play together; there is no negotiation down to an older lane version.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   /** Bumped when the handshake or the datagram framing changes. */
   inline constexpr std::uint16_t kProtocolVersion = 1;
@@ -50,8 +52,11 @@ namespace faf::remote::wire
    * its place among the frame's last 15 masks (`CChangeHeaders`). Entities 13: a changed full
    * orientation whose baseline was full too carries a bit saying it goes as the step of each of its
    * three packed components from the baseline's (same largest component), in exponential-Golomb codes.
+   * Entities 14: the pose lane carries each unit's animation playback after its bones (plan WP8.5, PoseLane.h).
+   * Entities 15: a changed position carries a bit saying the sim moved the entity without a step of motion, and then
+   * where its beat started when that is not where it ended (`SEntityRecord::jumped`, issue #529).
    */
-  inline constexpr std::array<std::uint16_t, kLaneCount> kLaneVersions{13, 1, 1, 1, 1, 1};
+  inline constexpr std::array<std::uint16_t, kLaneCount> kLaneVersions{15, 1, 1, 1, 1, 1};
 
   [[nodiscard]] const char* LaneName(ELane lane) noexcept;
 
@@ -69,4 +74,4 @@ namespace faf::remote::wire
 
   /** Empty when the two can play together, otherwise why not (for the player and the log). */
   [[nodiscard]] std::optional<std::string> WireIncompatibility(const SWireHello& local, const SWireHello& remote);
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

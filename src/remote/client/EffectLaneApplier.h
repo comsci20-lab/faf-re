@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -37,7 +39,7 @@ namespace moho
   class RRuleGameRules;
 }
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   /**
    * Whether `rules` have the blueprint a create op names: an emitter's, a trail's, or a beam's (beam creates,
@@ -278,4 +280,4 @@ namespace faf::remote::client
     Holds mHolds;
     HasBlueprint mHasBlueprint;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

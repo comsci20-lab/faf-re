@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -47,7 +49,7 @@ namespace moho
 // Writes `<prefix>.beats.csv` (one line per beat), `<prefix>.worst.csv` (the unit-beats with the largest errors) and
 // `<prefix>.summary.txt`, which `Finish` returns too.
 
-namespace faf::headless
+namespace scfa::headless
 {
   class CReplayPoseDump
   {
@@ -70,7 +72,8 @@ namespace faf::headless
       std::span<const std::uint8_t> own,
       std::span<const std::uint8_t> team,
       std::span<const std::uint8_t> poses,
-      bool hasPoses
+      bool hasPoses,
+      std::vector<std::vector<std::uint8_t>> tables = {}
     );
     /** Lockstep's packet for the focused army (the runner's thread); applies the client's views queued so far. */
     void OnLockstepPacket(const moho::SSyncData& packet);
@@ -127,6 +130,9 @@ namespace faf::headless
       moho::VTransform cur;
       bool hasTransforms = false;
       const char* blueprint = nullptr; // client side: its blueprint id (static strings of the rules)
+      std::uint32_t tracks = 0;        // client side, plan WP8.5: the animations it plays itself
+      std::uint32_t coveredBones = 0;
+      bool clockStill = false; // client side: every track it plays steps 0  // and the bones it takes from them
     };
 
   private:
@@ -144,6 +150,7 @@ namespace faf::headless
       std::vector<std::uint8_t> team;
       std::vector<std::uint8_t> poses;
       bool hasPoses = false;
+      std::vector<std::vector<std::uint8_t>> tables; // the session tables' records sent before this view, in order
     };
 
     /** The army's client, as `CServerViewClient` builds it. */
@@ -218,6 +225,19 @@ namespace faf::headless
       std::uint64_t onScreen = 0;  // unit-beats inside the camera square (`SetCamera`)
       std::uint64_t onScreenOver = 0; // of them, drawn off by more than the limit
       double maxOnScreenError = 0.0;
+      // Plan WP8.5: unit-beats whose limbs move in lockstep (a bone under the pose's world transform moves more than
+      // 0.02 units or 2 degrees between its two poses), and of them those the client holds still (under a tenth of
+      // that): frozen limbs. All units, and inside the camera square.
+      std::uint64_t limbsMoving = 0;
+      std::uint64_t limbsFrozen = 0;
+      std::uint64_t limbsMovingOnScreen = 0;
+      std::uint64_t limbsFrozenOnScreen = 0;
+      // Plan WP8.5: the frozen ones on screen by the client's playback: no tracks, tracks but no bone taken from
+      // them, bones taken from them.
+      std::uint64_t frozenNoTracks = 0;
+      std::uint64_t frozenNothingCovered = 0;
+      std::uint64_t frozenCovered = 0;
+      std::uint64_t frozenCoveredClockStill = 0; // of those: every track the client plays steps 0
       double maxDrawnError = 0.0;  // drawn bones, world units
       double maxDrawnAngle = 0.0;  // degrees
       double maxLocalError = 0.0;  // bones under the pose's world transform, world units
@@ -251,10 +271,12 @@ namespace faf::headless
       std::uint64_t overBones = 0;
       std::uint64_t overBlend = 0;
       double maxError = 0.0;
+      std::uint64_t frozenNoTracks = 0; // plan WP8.5: on screen, frozen, the client playing no tracks
+      std::uint64_t frozenPlayed = 0;   // on screen, frozen, bones from its tracks
     };
     std::map<std::string, SBlueprintCounts> mByBlueprint;
     std::vector<std::string> mVisibleSamples; // the first unit-beats whose visible flags differ
     std::unordered_map<std::uint32_t, std::uint32_t> mVisibleBeatsByUnit; // beats each unit's flags differed
     std::vector<std::string> mLastSamples; // the first unit-beats whose `mLastTransform` is off
   };
-} // namespace faf::headless
+} // namespace scfa::headless

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/terrain/water/TerrainWaterLevelPatch.h"
 
 #include <regex>
@@ -8,19 +10,19 @@ namespace moho::water
   {
     constexpr const char* kDeclarations =
       R"HLSL(// ---- FAF water level map (TerrainWaterLevelPatch.cpp, docs/WATER_SIMULATION.md): the depth of the water at the pixel ----
-float4 fafWaterLevelParams;   // x: 1 = UtilityTextureC holds the level and the abyss of each block (a map with water bodies), y, z: its size in texels
+float4 scfaWaterLevelParams;   // x: 1 = UtilityTextureC holds the level and the abyss of each block (a map with water bodies), y, z: its size in texels
 
 // The depth the water tints a terrain pixel with. A map without water bodies: the G channel of the water map, as shipped (`stock` is
 // the shipped read). With bodies: the block's own level and abyss, read at the texel's centre (the linear filter then returns the
 // texel unmixed), and the depth taken at the pixel's own height. The channels are the bytes of the texel (B8G8R8A8): b the low and
 // g the high byte of the level, r the low and a the high byte of the abyss, in 1/128 unit; 0xFFFF is no water.
-float FafWaterDepth(float stock, float2 uv, float height)
+float ScfaWaterDepth(float stock, float2 uv, float height)
 {
-    if (fafWaterLevelParams.x < 0.5)
+    if (scfaWaterLevelParams.x < 0.5)
     {
         return stock;
     }
-    float2 size = fafWaterLevelParams.yz;
+    float2 size = scfaWaterLevelParams.yz;
     float2 texel = clamp(floor(uv * size), float2(0.0, 0.0), size - 1.0);
     float4 t = tex2Dlod(UtilitySamplerC, float4((texel + 0.5) / size, 0.0, 0.0));
     float4 b = floor(t * 255.0 + 0.5);
@@ -43,7 +45,7 @@ float FafWaterDepth(float stock, float2 uv, float height)
   )
   {
     TerrainWaterLevelPatchResult result;
-    if (source.find("FafWaterDepth") != std::string::npos) {
+    if (source.find("ScfaWaterDepth") != std::string::npos) {
       result.error = "terrain.fx: already patched";
       return result;
     }
@@ -78,7 +80,7 @@ float FafWaterDepth(float stock, float2 uv, float height)
       const std::string uv = direct ? "(" + m.str(2) + ".mTexWT * TerrainScale).xy" : "(" + m.str(2) + ").xy";
       const std::string var = direct ? m.str(2) : "inV";
       out.append(source, last, at - last);
-      out += "FafWaterDepth(" + fetch + ", " + uv + ", " + var + ".mTexWT.z)";
+      out += "ScfaWaterDepth(" + fetch + ", " + uv + ", " + var + ".mTexWT.z)";
       last = at + whole.size();
       ++result.sites;
     }

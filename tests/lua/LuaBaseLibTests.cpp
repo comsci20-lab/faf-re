@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The base library as the game opens it (luaopen_base 0x0090FD90, registration array in
 // LuaObjectAuxLib.inl): type, tonumber, tostring, assert, error, pcall, unpack, the raw
 // functions, next/pairs/ipairs, environments, loadstring, gcinfo, _G and _VERSION.
@@ -10,15 +12,15 @@
 #include "LuaTestSupport.h"
 #include "platform/PlatformDefines.h"
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include <stdlib.h>
 #endif
 
 namespace
 {
-  using faf_lua_tests::Contains;
+  using scfa_lua_tests::Contains;
 
-  class LuaBaseLib : public faf_lua_tests::LuaFixture
+  class LuaBaseLib : public scfa_lua_tests::LuaFixture
   {};
 
   // Fork: C functions have their own tag and type name. type() reads global_State::typenames
@@ -91,8 +93,8 @@ namespace
   {
     EXPECT_EQ(Num("return assert(5, 'unused')"), 5.0);
     EXPECT_EQ(Num("local a, b = assert(1, 2) return b == nil and 1 or 0"), 1.0); // only the first comes back
-    EXPECT_EQ(faf_lua_tests::FirstLine(Str("local ok, e = pcall(assert, false, 'custom') return e")), "custom");
-    EXPECT_EQ(faf_lua_tests::FirstLine(Str("local ok, e = pcall(assert, nil) return e")), "assertion failed!");
+    EXPECT_EQ(scfa_lua_tests::FirstLine(Str("local ok, e = pcall(assert, false, 'custom') return e")), "custom");
+    EXPECT_EQ(scfa_lua_tests::FirstLine(Str("local ok, e = pcall(assert, nil) return e")), "assertion failed!");
     EXPECT_TRUE(Contains(Str("local ok, e = pcall(function() assert(false) end) return e"), "assertion failed!"));
   }
 
@@ -259,10 +261,10 @@ namespace
       "~= nil"
     ));
     EXPECT_TRUE(
-      Check("local r, e = os.remove('faf_lua_tests_no_such_file.tmp') return r == nil and type(e) == 'string'")
+      Check("local r, e = os.remove('scfa_lua_tests_no_such_file.tmp') return r == nil and type(e) == 'string'")
     );
     EXPECT_TRUE(
-      Check("local f, e = io.open('faf_lua_tests_no_such_dir/x.txt', 'r') return f == nil and type(e) == 'string'")
+      Check("local f, e = io.open('scfa_lua_tests_no_such_dir/x.txt', 'r') return f == nil and type(e) == 'string'")
     );
   }
 
@@ -293,7 +295,7 @@ namespace
          and atEnd == nil and not closedOk)"));
   }
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   // Engine addition (issue #255): scripts join the engine's folders, which SHGetFolderPath ends with
   // '\', with their own names, and Windows finds a file whatever the case of its name. FAF's start-up
   // script deletes old compiled shaders as `SHGetFolderPath('LOCAL_APPDATA') .. 'Gas Powered

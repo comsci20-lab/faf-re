@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The string library (luaopen_string 0x00926EF0): len, sub, upper/lower, rep, byte/char,
 // format with the fork's %Q and %b additions, and the 5.0 pattern functions find, gfind and gsub.
 
@@ -8,9 +10,9 @@
 
 namespace
 {
-  using faf_lua_tests::Contains;
+  using scfa_lua_tests::Contains;
 
-  class LuaStringLib : public faf_lua_tests::LuaFixture
+  class LuaStringLib : public scfa_lua_tests::LuaFixture
   {};
 
   TEST_F(

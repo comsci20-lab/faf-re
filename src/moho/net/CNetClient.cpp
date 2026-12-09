@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CNetClient.h"
 
 #include <utility>
@@ -8,7 +10,7 @@
 #include "CRejoinFeed.h"
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
-#include "ELobbyMsg.h"
+#include "MatchLobbyMsg.h"
 #include "gpg/core/time/Timer.h"
 #include "gpg/core/utils/Logging.h"
 #include "INetConnection.h"
@@ -37,7 +39,7 @@ CNetClient::CNetClient(
   auto* const dispatcher = static_cast<CMessageDispatcher*>(mConnection);
   dispatcher->PushReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, this);
   dispatcher->PushReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, this);
-  dispatcher->PushReceiver(MSGTYPE_LobbyBase, MSGTYPE_LobbyEnd, this);
+  dispatcher->PushReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, this);
 }
 
 /**
@@ -192,7 +194,7 @@ void CNetClient::ReceiveMessage(
   if (mManager->mPeerFeatures->EveryoneSupports(*mManager, EPeerFeature::Rejoin)) {
     // A player who quits says goodbye, and that link ends cleanly (`LOBMSG_ConnLostEof`): they
     // left, as in any game. Only a link that was lost keeps the seat for them.
-    if (message->GetType().raw() == std::to_underlying(ELobbyMsg::LOBMSG_ConnLostErrored)) {
+    if (message->GetType().raw() == std::to_underlying(EMatchLobbyMsg::LOBMSG_ConnLostErrored)) {
       mManager->mPeerFeatures->NoteRejoinLost(mIndex);
       gpg::Logf("REJOIN: link to client %d:%s lost, seat held", mIndex, mNickname.c_str());
       return;
@@ -215,7 +217,7 @@ void CNetClient::ReplaceConnection(
     auto* const previous = static_cast<CMessageDispatcher*>(mConnection);
     previous->RemoveReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, this);
     previous->RemoveReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, this);
-    previous->RemoveReceiver(MSGTYPE_LobbyBase, MSGTYPE_LobbyEnd, this);
+    previous->RemoveReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, this);
     mConnection->ScheduleDestroy();
   }
 
@@ -223,5 +225,5 @@ void CNetClient::ReplaceConnection(
   auto* const dispatcher = static_cast<CMessageDispatcher*>(mConnection);
   dispatcher->PushReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, this);
   dispatcher->PushReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, this);
-  dispatcher->PushReceiver(MSGTYPE_LobbyBase, MSGTYPE_LobbyEnd, this);
+  dispatcher->PushReceiver(MSGTYPE_MatchLobbyBase, MSGTYPE_MatchLobbyEnd, this);
 }

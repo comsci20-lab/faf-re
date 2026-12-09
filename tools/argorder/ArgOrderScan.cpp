@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.24): lists the calls and constructions whose
 // result could depend on the order their arguments are evaluated in.
 //
@@ -10,7 +12,7 @@
 //
 //   <file>:<line>:<col> <callee> | arg<i>: <callees in that argument> | ...
 //
-// Usage: faf-argorder-scan <source> -- <compiler arguments...>
+// Usage: scfa-argorder-scan <source> -- <compiler arguments...>
 //
 // Built against the system's libclang-18 (only the shared library is installed, no headers,
 // so the stable C API's few declarations are spelled out below).

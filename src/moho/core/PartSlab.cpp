@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/core/PartSlab.h"
 
 #include <cstdint>
@@ -20,7 +22,9 @@ namespace moho
     constexpr std::size_t kHeader = 16u;
     constexpr std::uint64_t kInSlab = 0x4241'4C53'5452'4150ull; // "PARTSLAB"
     constexpr std::uint64_t kOnHeap = 0x5041'4548'5452'4150ull; // "PARTHEAP"
-    thread_local char* tNext = nullptr;
+    // The open scope's cursor (the owner's own, so every allocation moves it at once: a scope skipped by a longjmp
+    // leaves no stale copy to hand the same memory out twice) and the end of its block.
+    thread_local char** tCursor = nullptr;
     thread_local char* tEnd = nullptr;
   } // namespace
 
@@ -29,15 +33,30 @@ namespace moho
   )
   {
     const std::size_t need = (size + kHeader + 15u) & ~std::size_t{15u};
-    if (tNext != nullptr && static_cast<std::size_t>(tEnd - tNext) >= need) {
-      char* const header = tNext;
-      tNext += need;
+    if (tCursor != nullptr && *tCursor != nullptr && static_cast<std::size_t>(tEnd - *tCursor) >= need) {
+      char* const header = *tCursor;
+      *tCursor += need;
       std::memcpy(header, &kInSlab, sizeof(kInSlab));
       return header + kHeader;
     }
     char* const header = static_cast<char*>(::operator new(size + kHeader));
     std::memcpy(header, &kOnHeap, sizeof(kOnHeap));
     return header + kHeader;
+  }
+
+  void CPartSlab::ResetThread() noexcept
+  {
+    tCursor = nullptr;
+    tEnd = nullptr;
+  }
+
+  void CPartSlab::ForgetCursor(
+    char** const cursor
+  ) noexcept
+  {
+    if (tCursor == cursor) {
+      ResetThread();
+    }
   }
 
   void CPartSlab::Free(
@@ -60,18 +79,16 @@ namespace moho
     char*& next,
     char* const end
   ) noexcept
-    : mNext(next)
-    , mOuterNext(tNext)
+    : mOuterCursor(tCursor)
     , mOuterEnd(tEnd)
   {
-    tNext = next;
+    tCursor = next != nullptr ? &next : nullptr;
     tEnd = next != nullptr ? end : nullptr;
   }
 
   CPartSlab::CScope::~CScope()
   {
-    mNext = tNext;
-    tNext = mOuterNext;
+    tCursor = mOuterCursor;
     tEnd = mOuterEnd;
   }
 } // namespace moho

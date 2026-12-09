@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // EDITOR GPU compute: helpers shared by the generator and filter GPU ops (EdGpuGen.cpp, EdGpuGenFilt.cpp). Internal: no
 // other file includes it. See docs/projects/editor/GPU_COMPUTE.md
 // ("Generator and filter kernels").
@@ -16,7 +18,7 @@
 #include "editor/terrain/gpu/EdGpu.h"
 #include "editor/terrain/gpu/EdGpuOps.h"
 
-namespace faf::editor::gpu::gen
+namespace scfa::editor::gpu::gen
 {
   using field::Grid;
   using field::OpArgs;
@@ -90,7 +92,7 @@ namespace faf::editor::gpu::gen
       one.assign(1, T());
       src = &one;
     }
-    FAF_GPU_TRY(MakeBuffer(ex, static_cast<u32>(src->size()), out));
+    SCFA_GPU_TRY(MakeBuffer(ex, static_cast<u32>(src->size()), out));
     return UploadBuffer(ex, *out, src->data(), src->size() * sizeof(T));
   }
 
@@ -117,7 +119,7 @@ namespace faf::editor::gpu::gen
       return UploadGrid(ex, *g, m.field);
     }
     const float zero = 0.0f;
-    FAF_GPU_TRY(MakeBuffer(ex, 1, m.dummy));
+    SCFA_GPU_TRY(MakeBuffer(ex, 1, m.dummy));
     return UploadBuffer(ex, *m.dummy, &zero, 4);
   }
 
@@ -272,13 +274,13 @@ namespace faf::editor::gpu::gen
       return std::unexpected(std::string("kernel ") + kernel + " is missing");
     }
     Field res;
-    FAF_GPU_TRY(MakeField(ex, s.w, s.h, res));
+    SCFA_GPU_TRY(MakeField(ex, s.w, s.h, res));
     b.Uav(0, res.R());
-    FAF_GPU_TRY(DispatchBands(ex, *k, static_cast<u32>(s.w), static_cast<u32>(s.h), unitsPerCell, params, b));
+    SCFA_GPU_TRY(DispatchBands(ex, *k, static_cast<u32>(s.w), static_cast<u32>(s.h), unitsPerCell, params, b));
     Grid result = NewGrid(s);
-    FAF_GPU_TRY(DownloadGrid(ex, res, result));
+    SCFA_GPU_TRY(DownloadGrid(ex, res, result));
     out = std::move(result);
     return OpResult::Done;
   }
 
-} // namespace faf::editor::gpu::gen
+} // namespace scfa::editor::gpu::gen

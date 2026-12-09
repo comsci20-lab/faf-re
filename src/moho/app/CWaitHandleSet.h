@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include "legacy/thread/Condition.h"
 #include <cstddef>
@@ -38,7 +40,7 @@ namespace moho
      */
     HANDLE* AppendHandle(HANDLE* pos, unsigned count, const HANDLE* value);
   };
-  FAF_LAYOUT_ASSERT(sizeof(CWaitHandle) == 0x0C, "CWaitHandle size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CWaitHandle) == 0x0C, "CWaitHandle size must be 0x0C");
 
   class CWaitHandleSet
   {
@@ -96,17 +98,23 @@ namespace moho
   };
 
 #if defined(MOHO_ABI_MSVC8_COMPAT)
-  FAF_LAYOUT_ASSERT(offsetof(CWaitHandleSet, handleSet) == 0x0C, "CWaitHandleSet::handleSet offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CWaitHandleSet, handleSet) == 0x0C, "CWaitHandleSet::handleSet offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWaitHandleSet, activeWaiters) == 0x18,
     "CWaitHandleSet::activeWaiters offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CWaitHandleSet, objectSender) == 0x1C, "CWaitHandleSet::objectSender offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CWaitHandleSet, mutatorCount) == 0x34, "CWaitHandleSet::mutatorCount offset must be 0x34");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWaitHandleSet, objectSender) == 0x1C,
+    "CWaitHandleSet::objectSender offset must be 0x1C"
+  );
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CWaitHandleSet, mutatorCount) == 0x34,
+    "CWaitHandleSet::mutatorCount offset must be 0x34"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWaitHandleSet, objectReceiver) == 0x38,
     "CWaitHandleSet::objectReceiver offset must be 0x38"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CWaitHandleSet) == 0x50, "CWaitHandleSet size must be 0x50");
+  SCFA_LAYOUT_ASSERT(sizeof(CWaitHandleSet) == 0x50, "CWaitHandleSet size must be 0x50");
 #endif
 } // namespace moho

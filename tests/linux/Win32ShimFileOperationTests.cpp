@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issue #255): the POSIX SHFileOperation deletes as Windows' shell does. The engine
 // deletes saves, replays and profiles with it (DISK_Recycle: FO_DELETE with FOF_ALLOWUNDO, the
 // recycle bin) and purges its cache (USER_PurgeAppCacheDir: "<cache>\*"). Its paths are joined with
 // backslashes below the documents folder, and Windows finds a file whatever the case of its name.
 
 #include <gtest/gtest.h>
+#include "platform/EnvNames.h"
 
 #include <Windows.h>
 
@@ -243,7 +246,7 @@ namespace
   }
 
   // A save, replay or profile on another file system than the home trash (a second disk, a USB
-  // stick): FAF_TEST_OTHER_DISK or /dev/shm plays that disk, where it is a file system of its own (a container, most
+  // stick): SCFA_TEST_OTHER_DISK or /dev/shm plays that disk, where it is a file system of its own (a container, most
   // desktops); the home trash stays below the test's root in /tmp.
   class ShellFileOperationOtherDisk : public ShellFileOperation
   {
@@ -301,10 +304,10 @@ namespace
       mCleanUp.push_back(trash + "/info/" + name + ".trashinfo");
     }
 
-    /** The other disk's mount point: FAF_TEST_OTHER_DISK (a USB stick, a second drive), else /dev/shm. */
+    /** The other disk's mount point: SCFA_TEST_OTHER_DISK (a USB stick, a second drive), else /dev/shm. */
     static const char* Disk()
     {
-      const char* const chosen = std::getenv("FAF_TEST_OTHER_DISK");
+      const char* const chosen = std::getenv(SCFA_ENV("TEST_OTHER_DISK"));
       return chosen != nullptr && chosen[0] == '/' ? chosen : "/dev/shm";
     }
     std::string mDiskFolder;

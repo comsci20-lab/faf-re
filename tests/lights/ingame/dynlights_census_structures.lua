@@ -1,5 +1,5 @@
 -- Census scene for structures, build effects, shields and a nuke (docs/DYNAMIC_LIGHTS.md, "Census"). Not part of the engine: copy this file as
--- <exe folder>/fafengine/lua/test/dynlights_test.lua and dynlights_camera.lua next to it, start a skirmish with
+-- <exe folder>/scfa/lua/test/dynlights_test.lua and dynlights_camera.lua next to it, start a skirmish with
 -- /con "ren_DynLights=4;ren_DynLightsCensus=900;ren_DynLightsLog=60".
 --
 --   t = 10 s   structures of the four factions in a grid in front of the camera (factories, power, mass, radar, shields, defences, artillery)

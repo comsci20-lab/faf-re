@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "IArmy.h"
@@ -180,5 +182,5 @@ namespace moho
   // vfptr (+0x00), four bytes of alignment padding, then the 8-byte-aligned
   // IArmy payload (+0x08..+0x1E8). Together with alignof(IArmy) == 8 this pins
   // the base at +0x08, which is what every IArmy accessor call site assumes.
-  FAF_LAYOUT_ASSERT(sizeof(SimArmy) == 0x1E8, "SimArmy size must be 0x1E8");
+  SCFA_LAYOUT_ASSERT(sizeof(SimArmy) == 0x1E8, "SimArmy size must be 0x1E8");
 } // namespace moho

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -6,7 +8,7 @@
  * Engine addition (#262): the x87 instruction sequences of legacy/math/X87Routines.h in software,
  * bit for bit what the x87 unit stores, for targets without one (ARM64). The functions here have
  * the routines' signatures; X87Soft.cpp also defines the routines' C names (msvc8_x87_*) when the
- * build takes the software (FAF_SOFT_X87), and a test can link both these and the assembly on
+ * build takes the software (SCFA_SOFT_X87), and a test can link both these and the assembly on
  * x86-64 to compare them on real hardware (tools/x87-oracle).
  *
  * Model of the hardware:

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdSelfTests.h"
 
 #include "editor/ui/EdControls.h"
@@ -10,7 +12,7 @@
 #include <cstdio>
 #include <numeric>
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdSelfTests::Add(
     const std::string& name,
@@ -179,4 +181,4 @@ namespace faf::editor
     }
     ImGui::End();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

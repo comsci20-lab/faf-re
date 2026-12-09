@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CWldSessionLoaderImpl.h"
 #include "platform/X87Precision.h"
 
@@ -70,7 +72,7 @@ namespace moho
 
     bool IsInterlockedLoadingEnabled()
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       const char* const cmdLine = GetCommandLineA();
       return cmdLine && std::strstr(cmdLine, "/interlocked") != nullptr;
 #else

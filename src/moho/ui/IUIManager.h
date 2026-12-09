@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -142,7 +144,7 @@ namespace moho
     [[nodiscard]] static CUIManager* Create();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(IUIManager) == 0x4, "moho::IUIManager size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(IUIManager) == 0x4, "moho::IUIManager size must be 0x4");
 
   extern CUIManager* g_UIManager;
 
@@ -177,8 +179,8 @@ namespace moho
     ~UICommandModeData();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(UICommandModeData) == 0x30, "moho::UICommandModeData size must be 0x30");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(UICommandModeData) == 0x30, "moho::UICommandModeData size must be 0x30");
+  SCFA_LAYOUT_ASSERT(
     offsetof(UICommandModeData, mPayload) == 0x1C,
     "moho::UICommandModeData::mPayload offset must be 0x1C"
   );
@@ -287,6 +289,13 @@ namespace moho
    * Lua state.
    */
   [[nodiscard]] bool UI_UpdateDisconnectDialogCallback();
+
+  /**
+   * Engine addition (issue #190): in a game on a game server, the server has sent nothing for a while (`quiet`), or
+   * is heard from again after that. Calls `/lua/ui/uimain.lua:OnServerGameQuiet(quiet)` when the UI has one (the
+   * engine's hook of uimain.lua defines it).
+   */
+  void UI_NoteServerGameQuiet(bool quiet);
 
   /// Engine addition (issue #275): the screen of a client started with /rejoin, before it has a session.
   [[nodiscard]] bool UI_StartRejoinScreen();

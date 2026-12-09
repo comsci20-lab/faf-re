@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (in-game launcher plan, WP4): a match's live replay, passed on to FAF's replay service, as
@@ -17,17 +19,17 @@
 #include <string>
 #include <thread>
 
-#include "netbridge/Socket.h"
+#include "online/link/LinkSocket.h"
 #include "platform/Http.h"
 
-namespace faf::online
+namespace scfa::online
 {
   struct ReplayRelaySettings
   {
     std::string userServiceUrl = "https://user.faforever.com";
     /** A WebSocket address used as it is, instead of asking the user service (tests, a local stack). */
     std::string webSocketUrl;
-    std::string userAgent = "faf-re-client";
+    std::string userAgent = "scfa-re-client";
     /** The most a stream may hold (as the Rust client's MAX_REPLAY_BYTES). */
     std::size_t maxBytes = 512u * 1024u * 1024u;
   };
@@ -72,8 +74,8 @@ namespace faf::online
     ReplayRelaySettings mSettings;
     TokenSource mTokens;
     std::function<void(const char*)> mLog;
-    netbridge::SocketHandle mListener = netbridge::kInvalidSocket;
-    netbridge::SocketHandle mGame = netbridge::kInvalidSocket;
+    link::SocketHandle mListener = link::kInvalidSocket;
+    link::SocketHandle mGame = link::kInvalidSocket;
     platform::http::WebSocket mSocket;
     std::thread mThread;
     std::atomic<bool> mStop{false};
@@ -90,4 +92,4 @@ namespace faf::online
     bool mDone = false; ///< the stream ended and the relay stopped trying
     bool mAllSent = false;
   };
-} // namespace faf::online
+} // namespace scfa::online

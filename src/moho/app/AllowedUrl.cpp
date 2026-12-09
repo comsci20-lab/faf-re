@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/AllowedUrl.h"
 
 #include <cwctype>
@@ -5,7 +7,7 @@
 #include <vector>
 
 #include <Windows.h>
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <shellapi.h>
 #else
 #include <strings.h>
@@ -63,7 +65,7 @@ namespace moho
     const std::vector<std::wstring> allowedProtocols = DISK_GetAllowedProtocols();
     for (const std::wstring& allowedProtocol : allowedProtocols) {
       if (SameProtocol(protocolName, allowedProtocol)) {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
         (void)::ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #else
         platform::posix::OpenUrl(gpg::STR_WideToUtf8(url.c_str()).c_str());

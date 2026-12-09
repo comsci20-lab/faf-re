@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The particle editor's node graph (src/editor/graph/EdEffectGraph.cpp): emitters into graphs and back, the curve
 // nodes, the pins' kinds, FAF's effect templates.
 
 #include "editor/graph/EdEffectGraph.h"
+#include "platform/EnvNames.h"
 #include "TestEnv.h"
 
 #include <gtest/gtest.h>
@@ -14,7 +17,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   bool SameEmitter(
     const EmitterBlueprint& a,
@@ -136,9 +139,9 @@ namespace
     TheGamesEmittersAndTemplates
   )
   {
-    const std::string folder = faf::editor::test::EnvText("FAF_RETAIL_EMITTERS");
+    const std::string folder = scfa::editor::test::EnvText(SCFA_ENV("RETAIL_EMITTERS"));
     if (folder.empty()) {
-      GTEST_SKIP() << "FAF_RETAIL_EMITTERS is not set";
+      GTEST_SKIP() << "SCFA_RETAIL_EMITTERS is not set";
     }
     int checked = 0;
     for (const auto& entry : std::filesystem::directory_iterator(folder)) {

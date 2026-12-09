@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/console/CConCommand.h"
 #include "moho/console/ConCommandJoin.h"
 
@@ -181,7 +183,7 @@ namespace
     return static_cast<float>(std::atof(TokenDataOrEmpty(token)));
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(Wm3::Vector2f) == 0x8, "Wm3::Vector2f size must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(Wm3::Vector2f) == 0x8, "Wm3::Vector2f size must be 0x8");
 
   [[nodiscard]]
   fa::string JoinConCommandTokens(
@@ -1340,7 +1342,7 @@ void moho::CON_Debug_Throw(
 )
 {
   (void)args;
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   throw std::exception("Hope you really wanted to do this...");
 #else
   // Engine addition (dedicated-server plan WPL.5): std::exception has no message

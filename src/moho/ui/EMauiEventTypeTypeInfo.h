@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -52,5 +54,5 @@ namespace moho
     void AddEnums();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EMauiEventTypeTypeInfo) == 0x78, "EMauiEventTypeTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EMauiEventTypeTypeInfo) == 0x78, "EMauiEventTypeTypeInfo size must be 0x78");
 } // namespace moho

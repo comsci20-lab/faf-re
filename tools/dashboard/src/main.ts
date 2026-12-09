@@ -29,11 +29,11 @@ import { overviewView } from "./views/overview.ts";
 import { queueView } from "./views/queue.ts";
 import { serviceView } from "./views/service.ts";
 
-const STORE_URL = "faf-dashboard.url";
-const STORE_SERVICE_URL = "faf-dashboard.service-url";
-const STORE_MODE = "faf-dashboard.mode";
-const STORE_TOKEN = "faf-dashboard.token";
-const STORE_THEME = "faf-dashboard.theme";
+const STORE_URL = "scfa-dashboard.url";
+const STORE_SERVICE_URL = "scfa-dashboard.service-url";
+const STORE_MODE = "scfa-dashboard.mode";
+const STORE_TOKEN = "scfa-dashboard.token";
+const STORE_THEME = "scfa-dashboard.theme";
 const CONNECT_TIME_MS = 5000;
 const PROBE_MS = 3000;
 /** server-host's port unless its --listen says otherwise. */

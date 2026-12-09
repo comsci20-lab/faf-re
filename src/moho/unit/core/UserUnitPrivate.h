@@ -1,8 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/unit/core: helpers the pieces of the former UserUnit.cpp share.
 
-// Auto-generated from IDA VFTABLE/RTTI scan.
 #include "moho/unit/core/UserUnit.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 
@@ -73,7 +74,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<UserUnit>) == 0x08,
     "CScrLuaMetatableFactory<UserUnit> size must be 0x08"
   );
@@ -198,7 +199,10 @@ namespace
 
       case EUserQueueEdit::Remove: {
         // No null test on the helper (0x008B70C5..0x008B70D9): a null one
-        // matches the first retired link.
+        // matches the first retired link. A rebuild only holds live links
+        // (primary links are filtered for null above, Adds push live helpers),
+        // so a null Remove, which the helper destructor now leaves behind,
+        // matches nothing.
         auto found = manager.resolvedLinks.begin();
         while (found != manager.resolvedLinks.end() && found->GetObjectPtr() != pending.mHelper) {
           ++found;

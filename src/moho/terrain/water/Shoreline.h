@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -128,9 +130,9 @@ namespace moho
     std::int32_t mShorelineTris;                     // +0xAC
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mSpatialDb) == 0x04, "Shoreline::mSpatialDb offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mCells) == 0x94, "Shoreline::mCells offset must be 0x94");
-  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mVertexSheet) == 0xA4, "Shoreline::mVertexSheet offset must be 0xA4");
-  FAF_LAYOUT_ASSERT(offsetof(Shoreline, mShorelineTris) == 0xAC, "Shoreline::mShorelineTris offset must be 0xAC");
-  FAF_LAYOUT_ASSERT(sizeof(Shoreline) == 0xB0, "Shoreline size must be 0xB0");
+  SCFA_LAYOUT_ASSERT(offsetof(Shoreline, mSpatialDb) == 0x04, "Shoreline::mSpatialDb offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(Shoreline, mCells) == 0x94, "Shoreline::mCells offset must be 0x94");
+  SCFA_LAYOUT_ASSERT(offsetof(Shoreline, mVertexSheet) == 0xA4, "Shoreline::mVertexSheet offset must be 0xA4");
+  SCFA_LAYOUT_ASSERT(offsetof(Shoreline, mShorelineTris) == 0xAC, "Shoreline::mShorelineTris offset must be 0xAC");
+  SCFA_LAYOUT_ASSERT(sizeof(Shoreline) == 0xB0, "Shoreline size must be 0xB0");
 } // namespace moho

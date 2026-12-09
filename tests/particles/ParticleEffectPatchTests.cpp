@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the particle.fx source patch (src/moho/particles/ParticleEffectPatch): it must refuse text it does not
 // recognise and leave it untouched, patch a minimal source that has the shape the patch relies on, and, when
-// FAF_STOCK_FX_DIR names a folder with FAF's stock particle.fx (extract it from effects.nx2; the file is not part of
+// SCFA_STOCK_FX_DIR names a folder with FAF's stock particle.fx (extract it from effects.nx2; the file is not part of
 // this repository), patch it completely and consistently.
 
 #include <cstdlib>
+#include "platform/EnvNames.h"
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -202,8 +205,8 @@ TEST(
   EXPECT_EQ(Count(text, "float4 FlashParams"), 1U);
   EXPECT_EQ(Count(text, "FlashParams.x > 0"), 1U);
   // The size test stands before the pull and takes the position the CPU's estimate has; a large quad is not pulled.
-  EXPECT_LT(text.find("bool fafLarge = LRIsLarge("), text.find("FlashParams.x > 0"));
-  EXPECT_TRUE(text.contains("!inFlat && !fafLarge && FlashParams.x > 0"));
+  EXPECT_LT(text.find("bool scfaLarge = LRIsLarge("), text.find("FlashParams.x > 0"));
+  EXPECT_TRUE(text.contains("!inFlat && !scfaLarge && FlashParams.x > 0"));
   // Lifetimes are in game ticks, and the pull never reaches the camera or divides by its distance of 0.
   EXPECT_TRUE(text.contains("float4 FlashParams = float4(0, 2.5, 6, 0);"));
   EXPECT_TRUE(text.contains("pos += toCamera * min(flashPull / max(length(toCamera), 0.001), 0.5);"));
@@ -212,9 +215,9 @@ TEST(
   EXPECT_TRUE(text.contains("LRCull(Size.x + (Size.y * t), -pos.z)"));
 
   // The soft edge follows the particle's size: both vertex shaders hand it on, every soft shader passes it.
-  EXPECT_EQ(Count(text, "float mFafSize : TEXCOORD7;"), 1U);
-  EXPECT_EQ(Count(text, "Out.mFafSize = Size.x + (Size.y * t);"), 2U);
-  EXPECT_EQ(Count(text, "inData.mPos.z, inData.mFafSize, "), 5U);
+  EXPECT_EQ(Count(text, "float mScfaSize : TEXCOORD7;"), 1U);
+  EXPECT_EQ(Count(text, "Out.mScfaSize = Size.x + (Size.y * t);"), 2U);
+  EXPECT_EQ(Count(text, "inData.mPos.z, inData.mScfaSize, "), 5U);
 
   // A patched source is not patched twice.
   std::string again = text;
@@ -228,9 +231,9 @@ TEST(
   StockParticleFx
 )
 {
-  const char* const directory = std::getenv("FAF_STOCK_FX_DIR");
+  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
   if (directory == nullptr) {
-    std::printf("particle.fx check skipped (FAF_STOCK_FX_DIR is not set)\n");
+    std::printf("particle.fx check skipped (SCFA_STOCK_FX_DIR is not set)\n");
     return;
   }
   std::ifstream in(std::string(directory) + "/particle.fx", std::ios::binary);

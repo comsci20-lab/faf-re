@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's keymap (src/editor/ui/EdKeymap.cpp): keys.ini read and written (only what differs from the
 // defaults, problems said and the rest kept), the two key slots of Settings > Keys, Windows key codes named as the
 // registry writes keys, which chords the panels keep for text fields and navigation, and a key shared by two commands.
@@ -7,18 +9,18 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::ChordOf;
-using faf::editor::EdCommand;
-using faf::editor::EdCommands;
-using faf::editor::EdKeyDefaults;
-using faf::editor::KeyDefaults;
-using faf::editor::KeySlot;
-using faf::editor::PanelsKeepChord;
-using faf::editor::ReadKeymap;
-using faf::editor::RunsOverGame;
-using faf::editor::VirtualKeyName;
-using faf::editor::WithKeySlot;
-using faf::editor::WriteKeymap;
+using scfa::editor::ChordOf;
+using scfa::editor::EdCommand;
+using scfa::editor::EdCommands;
+using scfa::editor::EdKeyDefaults;
+using scfa::editor::KeyDefaults;
+using scfa::editor::KeySlot;
+using scfa::editor::PanelsKeepChord;
+using scfa::editor::ReadKeymap;
+using scfa::editor::RunsOverGame;
+using scfa::editor::VirtualKeyName;
+using scfa::editor::WithKeySlot;
+using scfa::editor::WriteKeymap;
 
 namespace
 {

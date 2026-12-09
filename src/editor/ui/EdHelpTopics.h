@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** One help topic (design §8 Help): a panel's, a tool's, or the view's. */
   struct EdHelpTopic
@@ -38,4 +40,4 @@ namespace faf::editor
     const char* text;
   };
   [[nodiscard]] const std::vector<EdTourStep>& TourSteps();
-} // namespace faf::editor
+} // namespace scfa::editor

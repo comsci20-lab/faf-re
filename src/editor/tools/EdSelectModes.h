@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** Select › All, None, Invert, Same type (design §5 Select): over the kind the active tool selects. */
   enum class SelectMode
@@ -28,4 +30,4 @@ namespace faf::editor
     const std::vector<std::size_t>& selected,
     SelectMode mode
   );
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/CAiSiloBuildImpl.h"
 #include "moho/misc/EconomyRequestRelease.h"
 
@@ -514,6 +516,7 @@ void CAiSiloBuildImpl::SiloAssistWithResource(
 
   mUnit->mUnitVarDat.mResourcesSpent.ENERGY += energyCharged;
   mUnit->mUnitVarDat.mResourcesSpent.MASS += massCharged;
+  mUnit->NoteBeatAccumulated(); // engine addition, sim_UnitFlagLists
   mUnit->mUnitVarDat.mWorkProgress = mCurSegments / mSegments;
 
   mSegmentSpent.energy -= energyCharged;
@@ -638,6 +641,7 @@ void CAiSiloBuildImpl::SiloTick()
     mUnit->mUnitVarDat.mMaintainenceCost.MASS = mSegmentCost.mass;
     mUnit->mUnitVarDat.mResourcesSpent.ENERGY += granted.energy;
     mUnit->mUnitVarDat.mResourcesSpent.MASS += granted.mass;
+    mUnit->NoteBeatAccumulated(); // engine addition, sim_UnitFlagLists
     mCurSegments += advance;
     mUnit->mUnitVarDat.mWorkProgress = mCurSegments / mSegments;
 

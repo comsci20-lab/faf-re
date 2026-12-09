@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4): mwPlyGetHdrInf, moved unchanged
 // out of moho/audio/SofdecRuntime.cpp (see the notice there: a compatibility
 // name over moho/movie/sfd, not CRI code). It only parses an SFD header, which

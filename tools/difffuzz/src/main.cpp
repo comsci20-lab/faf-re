@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // difffuzz - differential fuzzing of pure leaf functions: the retail
 // ForgedAlliance.exe (mapped, never run) against the recovered C++ compiled
 // from src. No replay, no engine startup. See ..\README.md.
@@ -176,7 +178,7 @@ namespace
   }
 
   /// The generators run under the Windows default control word 0x027F (53-bit
-  /// precision), as faf_math_dump runs them on every platform: under _PC_24 the
+  /// precision), as scfa_math_dump runs them on every platform: under _PC_24 the
   /// x87 rounds their double arithmetic, and their inputs would differ.
   void SetGeneratorFpEnv() noexcept
   {
@@ -335,7 +337,7 @@ namespace
     const char* filter = nullptr;
     std::string image;
     bool list = false;
-    const char* dump = nullptr;   // retail's outputs in faf_math_dump's format
+    const char* dump = nullptr;   // retail's outputs in scfa_math_dump's format
     const char* values = nullptr; // retail's values for sampled inputs (dump_format.h)
     const char* lines = nullptr;  // retail's values for every input from `from` on
     unsigned long long from = 0;
@@ -375,10 +377,10 @@ namespace
       "  --snan     allow signaling NaNs in generated inputs\n"
       "  --strict-nan  count NaN-payload-only differences as mismatches\n"
       "  --skip-extreme  drop inputs that are denormal/inf/NaN or outside 2^-63..2^63\n"
-      "  --dump FILE  also write retail's outputs as faf_math_dump writes ours (dump_format.h)\n"
+      "  --dump FILE  also write retail's outputs as scfa_math_dump writes ours (dump_format.h)\n"
       "  --values FILE  also write retail's values for up to 64 sampled inputs per target\n"
       "  --lines FILE [--from N]  also write retail's values for every input from iteration N on\n"
-      "                 (faf_math_dump --lines writes ours in the same format, to diff a failing block)\n"
+      "                 (scfa_math_dump --lines writes ours in the same format, to diff a failing block)\n"
       "  --spec FILE  call every auto-callable function of the retail-recorder spec file directly\n"
       "                 (spec rows, no hand-written thunks); --dump/--values then write those rows' files\n"
       "  --spec-iters N  iterations per spec row (default 100000)\n"
@@ -743,7 +745,7 @@ int main(
     if (crashed) {
       ++failed;
     } else if (mismatches == 0 && tg.ours == nullptr) {
-      std::printf("[RETAIL] %-22s 0x%08X  %llu retail calls (ours: faf_math_dump)\n", tg.name, tg.va, done - skipped);
+      std::printf("[RETAIL] %-22s 0x%08X  %llu retail calls (ours: scfa_math_dump)\n", tg.name, tg.va, done - skipped);
     } else if (mismatches == 0) {
       std::printf(
         "[PASS] %-22s 0x%08X  %llu/%llu bit-identical", tg.name, tg.va, done - skipped - nanPayload, done - skipped

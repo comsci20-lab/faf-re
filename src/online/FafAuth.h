@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (in-game launcher plan, WP1): signing in to FAF, shared by the map editor and the game's launcher.
@@ -18,7 +20,7 @@
 #include "online/Json.h"
 #include "platform/Http.h"
 
-namespace faf::online
+namespace scfa::online
 {
   /** Where and as whom a program signs in. The defaults are FAF's main servers and the FAF client's id. */
   struct FafEndpoints
@@ -149,4 +151,4 @@ namespace faf::online
     std::uint64_t mSignInGeneration = 0; ///< under mLock; a sign-in or a logout moves it on
     std::vector<std::thread> mThreads;
   };
-} // namespace faf::online
+} // namespace scfa::online

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/terrain/water/WaterOcean.h"
 
 #include <algorithm>
@@ -813,19 +815,19 @@ float4 waterOceanParams;   // x: 1 = on, y: how much of the height lifts the gri
 float4 waterOceanSizes;    // 1 / the length each cascade repeats over
 float4 waterOceanHulls[16]; // x, z, 1 / radius^2, 1 = a hull: the water stays at the sea's level there
 
-float4 FafOceanTap(float cascade, float row, float2 xz, float invLength)
+float4 ScfaOceanTap(float cascade, float row, float2 xz, float invLength)
 {
     float2 f = frac(xz * invLength) * 256.0;
     float2 uv = float2((cascade * 258.0 + 1.5 + f.x) / 774.0, (row * 258.0 + 1.5 + f.y) / 516.0);
     return tex2Dlod(waterOceanSampler, float4(uv, 0, 0));
 }
 
-float FafOceanAmplitude(float2 xz)
+float ScfaOceanAmplitude(float2 xz)
 {
     return tex2Dlod(waterOceanFieldSampler, float4(xz / waterGridParams.zw, 0, 0)).r;
 }
 
-float FafOceanHullCalm(float2 xz)
+float ScfaOceanHullCalm(float2 xz)
 {
     float calm = 1.0;
     [unroll] for (int i = 0; i < 16; ++i)
@@ -839,23 +841,23 @@ float FafOceanHullCalm(float2 xz)
 }
 
 // where the ocean moves a vertex of the projected grid: the two longer cascades (the third is ripples for the normal)
-float3 FafOceanOffset(float2 xz)
+float3 ScfaOceanOffset(float2 xz)
 {
-    float amp = FafOceanAmplitude(xz) * FafOceanHullCalm(xz);
-    float4 d = FafOceanTap(0.0, 0.0, xz, waterOceanSizes.x) + FafOceanTap(1.0, 0.0, xz, waterOceanSizes.y);
+    float amp = ScfaOceanAmplitude(xz) * ScfaOceanHullCalm(xz);
+    float4 d = ScfaOceanTap(0.0, 0.0, xz, waterOceanSizes.x) + ScfaOceanTap(1.0, 0.0, xz, waterOceanSizes.y);
     return float3(d.x, d.y * waterOceanParams.y, d.z) * amp;
 }
 
 // slope x, slope z, whitecaps, amplitude at a place of the undisplaced surface; footprint: the world size of a pixel
 // (a cascade whose samples are much smaller than a pixel fades, it would only shimmer)
-float4 FafOceanSurface(float2 xz, float footprint)
+float4 ScfaOceanSurface(float2 xz, float footprint)
 {
-    float amp = FafOceanAmplitude(xz);
+    float amp = ScfaOceanAmplitude(xz);
     float4 r = float4(0, 0, 0, amp);
     float3 fade = 1.0 - smoothstep(0.75, 3.0, footprint * waterOceanSizes.xyz * 256.0);
-    float4 s0 = FafOceanTap(0.0, 1.0, xz, waterOceanSizes.x);
-    float4 s1 = FafOceanTap(1.0, 1.0, xz, waterOceanSizes.y);
-    float4 s2 = FafOceanTap(2.0, 1.0, xz, waterOceanSizes.z);
+    float4 s0 = ScfaOceanTap(0.0, 1.0, xz, waterOceanSizes.x);
+    float4 s1 = ScfaOceanTap(1.0, 1.0, xz, waterOceanSizes.y);
+    float4 s2 = ScfaOceanTap(2.0, 1.0, xz, waterOceanSizes.z);
     r.xy = (s0.xy * fade.x + s1.xy * fade.y + s2.xy * fade.z) * amp;
     r.z = saturate(max(s0.z * fade.x, s1.z * fade.y)) * amp;
     return r;
@@ -866,13 +868,13 @@ float4 FafOceanSurface(float2 xz, float footprint)
     // The normal and whitecaps of the ocean, in a water pixel shader that has `N` (y up) and the grid's uv of the
     // undisplaced surface (the vertex shader sets it before the ocean moves the vertex).
     constexpr const char* kOceanPixelHlsl =
-      "\n    float4 fafOcean = float4(0.0, 0.0, 0.0, 0.0);"
-      "\n    float2 fafOceanXz = inV.mTexUV * waterGridParams.zw;"
-      "\n    float fafOceanFoot = length(fwidth(fafOceanXz));"
+      "\n    float4 scfaOcean = float4(0.0, 0.0, 0.0, 0.0);"
+      "\n    float2 scfaOceanXz = inV.mTexUV * waterGridParams.zw;"
+      "\n    float scfaOceanFoot = length(fwidth(scfaOceanXz));"
       "\n    if (waterOceanParams.x > 0.5 && waterGridParams.x > 0.5)"
       "\n    {"
-      "\n        fafOcean = FafOceanSurface(fafOceanXz, fafOceanFoot);"
-      "\n        N = normalize(N + float3(-fafOcean.x, 0.0, -fafOcean.y) * waterOceanParams.z);"
+      "\n        scfaOcean = ScfaOceanSurface(scfaOceanXz, scfaOceanFoot);"
+      "\n        N = normalize(N + float3(-scfaOcean.x, 0.0, -scfaOcean.y) * waterOceanParams.z);"
       "\n    }";
 
     std::size_t CountOf(
@@ -895,11 +897,11 @@ float4 FafOceanSurface(float2 xz, float footprint)
     SimPatchResult result;
     const std::string grid = "\t\tinTexUV = inPos.xz / waterGridParams.zw;\n";
     const std::string normal = " * waterGridParams2.y * 0.9);";
-    const std::string foam = "float fafFoam = FafWaterFoam(ViewPosition.xz - inV.mViewVec.xz);";
-    const std::string declarationsEnd = "float3 FafWaterGridPosition(float2 uv, float elevation)";
+    const std::string foam = "float scfaFoam = ScfaWaterFoam(ViewPosition.xz - inV.mViewVec.xz);";
+    const std::string declarationsEnd = "float3 ScfaWaterGridPosition(float2 uv, float elevation)";
     if (
       CountOf(source, grid) != 1 || CountOf(source, normal) != 1 || CountOf(source, foam) != 1 ||
-      CountOf(source, declarationsEnd) != 1 || source.find("FafOceanTap") != std::string::npos ||
+      CountOf(source, declarationsEnd) != 1 || source.find("ScfaOceanTap") != std::string::npos ||
       source.find(normal) > source.find(foam)
     ) {
       result.error = "the anchors of the wave simulation's patch were not found exactly once in the expected order";
@@ -907,14 +909,14 @@ float4 FafOceanSurface(float2 xz, float footprint)
     }
     std::string text = source;
     // the foam first (it comes last in the text, so the earlier places do not move)
-    text.insert(text.find(foam) + foam.size(), "\n    fafFoam = max(fafFoam, fafOcean.z * waterOceanParams.w);");
+    text.insert(text.find(foam) + foam.size(), "\n    scfaFoam = max(scfaFoam, scfaOcean.z * waterOceanParams.w);");
     text.insert(text.find(normal) + normal.size(), kOceanPixelHlsl);
     // the grid: its uv stays the undisplaced place (the pixel shader reads the ocean there), then the ocean moves it
     text.insert(
       text.find(grid) + grid.size(),
       "\t\tif (waterOceanParams.x > 0.5)\n"
       "\t\t{\n"
-      "\t\t\tinPos.xyz += FafOceanOffset(inPos.xz);\n"
+      "\t\t\tinPos.xyz += ScfaOceanOffset(inPos.xz);\n"
       "\t\t}\n"
     );
     text.insert(text.find(declarationsEnd), kOceanDeclarations);
@@ -928,17 +930,17 @@ float4 FafOceanSurface(float2 xz, float footprint)
   )
   {
     SimPatchResult result;
-    const std::string bend = "\n    N = normalize(N + float3(fafBend.x, 0.0, fafBend.y));";
-    const std::string foam = "float fafFoam = FafWaterFoam(worldPos.xz);";
+    const std::string bend = "\n    N = normalize(N + float3(scfaBend.x, 0.0, scfaBend.y));";
+    const std::string foam = "float scfaFoam = ScfaWaterFoam(worldPos.xz);";
     if (
       CountOf(source, bend) != 1 || CountOf(source, foam) != 1 || source.find(bend) > source.find(foam) ||
-      source.find("fafOceanXz") != std::string::npos
+      source.find("scfaOceanXz") != std::string::npos
     ) {
       result.error = "the anchors of the wave simulation's patch of WaterHdPS were not found exactly once in order";
       return result;
     }
     std::string text = source;
-    text.insert(text.find(foam) + foam.size(), "\n    fafFoam = max(fafFoam, fafOcean.z * waterOceanParams.w);");
+    text.insert(text.find(foam) + foam.size(), "\n    scfaFoam = max(scfaFoam, scfaOcean.z * waterOceanParams.w);");
     text.insert(text.find(bend) + bend.size(), kOceanPixelHlsl);
     source = std::move(text);
     result.patched = true;

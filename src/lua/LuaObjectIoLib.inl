@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of LuaObject.cpp, included there: the io library (liolib).
 
 /**
@@ -13,7 +15,7 @@ public:
   explicit LuaIoPath(
     const char* const path
   )
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
     : mPath(platform::posix::NativePath(path))
 #else
     : mPath(path)
@@ -22,7 +24,7 @@ public:
 
   [[nodiscard]] const char* c_str() const noexcept
   {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
     return mPath.c_str();
 #else
     return mPath;
@@ -30,7 +32,7 @@ public:
   }
 
 private:
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   std::string mPath;
 #else
   const char* mPath;
@@ -842,7 +844,7 @@ int io_execute(
  * Removes one filesystem path from Lua arg-1 and returns standard
  * io-library success/error tuple via `pushresult`.
  */
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 /**
  * Engine addition (issue #255): os.remove and os.rename as the MSVC CRT runs them. Its remove()
  * deletes files only (DeleteFile), where POSIX remove() also deletes an empty folder; its rename()
@@ -943,7 +945,7 @@ int io_tmpname(
   lua_State* const state
 )
 {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   char tempName[L_tmpnam]{};
   if (std::tmpnam(tempName) != tempName) {
     return luaL_error(state, "unable to generate a unique filename in `tmpname'");

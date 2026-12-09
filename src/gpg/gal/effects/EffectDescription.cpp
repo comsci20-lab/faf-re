@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see EffectDescription.h.
 
 #include "EffectDescription.h"
+#include "platform/EnvNames.h"
 #include "EffectText.h"
 
 #include <algorithm>
@@ -272,11 +275,11 @@ namespace gpg::gal::effects
       }
     }
 
-    // Diagnostics: FAF_GAL_D3D10_ALPHA_BLEND=1 keeps the state packs' alpha blend.
+    // Diagnostics: SCFA_GAL_D3D10_ALPHA_BLEND=1 keeps the state packs' alpha blend.
     [[nodiscard]] bool UseDirect3D9AlphaBlend() noexcept
     {
       static const bool keepPacks = [] {
-        const char* const value = std::getenv("FAF_GAL_D3D10_ALPHA_BLEND");
+        const char* const value = std::getenv(SCFA_ENV("GAL_D3D10_ALPHA_BLEND"));
         return value != nullptr && value[0] == '1';
       }();
       return !keepPacks;

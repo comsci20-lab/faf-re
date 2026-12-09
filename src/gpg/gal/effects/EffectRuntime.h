@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary.
@@ -102,7 +104,7 @@ namespace gpg::gal::effects
      */
     [[nodiscard]] const CompiledEntry& Shader(std::uint32_t entry);
 
-    /** Compiles every entry now (FAF_SHADER_PRECOMPILE=1). */
+    /** Compiles every entry now (SCFA_SHADER_PRECOMPILE=1). */
     void CompileAll();
 
     /**
@@ -191,7 +193,7 @@ namespace gpg::gal::effects
     std::uint64_t mHash = 0xCBF29CE484222325ULL;
   };
 
-  /** The directory compiled shaders are kept in (FAF_SHADER_CACHE_DIR, else under %LOCALAPPDATA%). */
+  /** The directory compiled shaders are kept in (SCFA_SHADER_CACHE_DIR, else under %LOCALAPPDATA%). */
   [[nodiscard]] const std::string& ShaderCacheDirectory();
 
   /**

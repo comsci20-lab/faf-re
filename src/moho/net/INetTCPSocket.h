@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/streams/Stream.h"
@@ -52,7 +54,7 @@ namespace moho
     INetTCPSocket(const INetTCPSocket&) = delete;
     INetTCPSocket& operator=(const INetTCPSocket&) = delete;
   };
-  FAF_LAYOUT_ASSERT(sizeof(INetTCPSocket) == 0x1C, "INetTCPSocket size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(INetTCPSocket) == 0x1C, "INetTCPSocket size must be 0x1C");
 
   /**
    * Address: 0x004830A0 (FUN_004830A0)

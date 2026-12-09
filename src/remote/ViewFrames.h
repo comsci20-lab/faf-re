@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -38,7 +40,7 @@ namespace moho
   class EntityDB;
 }
 
-namespace faf::remote
+namespace scfa::remote
 {
   class CViewFrames : public CViewPackets
   {
@@ -91,6 +93,9 @@ namespace faf::remote
       mSession = &session;
       mSharedRecords.SetSessionTables(&session);
       mSharedStats.SetReadEvery(statsEveryBeats);
+      if (mPosesOn && PoseTracksSwitch()) {
+        mPoses.EnableTracks(session); // plan WP8.5: poses came first (a bench's `--view-tables`)
+      }
     }
     /**
      * Plan WP11.5 (#178), on the sim thread before a beat's frames are encoded: the sim rate and the server's clock
@@ -109,6 +114,9 @@ namespace faf::remote
     {
       mPosesOn = true;
       mPoses.InstallHook(); // #118: the animation step marks the bones it changed
+      if (mSession != nullptr && PoseTracksSwitch()) {
+        mPoses.EnableTracks(*mSession); // plan WP8.5: the clients play the units' animations (names in the session)
+      }
     }
     [[nodiscard]] bool PosesOn() const noexcept
     {
@@ -458,4 +466,4 @@ namespace faf::remote
     std::vector<std::unordered_set<std::uint32_t>> mRetiring; // per view: deleted or erased, still held
     std::vector<std::vector<std::uint32_t>> mRetired;         // per view: no longer held; retired next beat
   };
-} // namespace faf::remote
+} // namespace scfa::remote

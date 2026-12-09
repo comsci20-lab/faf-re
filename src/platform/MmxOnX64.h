@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // MMX intrinsics for x64 builds.
@@ -11,7 +13,7 @@
 // rounding averages. Nothing here is compiled on x86, where the real
 // intrinsics are used.
 
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
 
 #include <mmintrin.h>
 

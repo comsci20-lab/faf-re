@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // EDITOR GPU compute backend (docs/projects/editor/GPU_COMPUTE.md). A SEPARATE Direct3D 11 device with compute shaders
 // (cs_5_0) next to the game's Direct3D 11 renderer: the field engine's heavy ops (erosion, generators, filters) can run
 // there and fall back to the CPU ops on any problem.
@@ -33,13 +35,13 @@
 
 /** Returns the error of `expr` (a std::expected) from the enclosing function, which returns a std::expected too: a row
  * of device calls stops at the first one that fails, with its message. */
-#define FAF_GPU_TRY(...)                                                                                               \
+#define SCFA_GPU_TRY(...)                                                                                              \
   do {                                                                                                                 \
-    if (auto fafGpuTry = (__VA_ARGS__); !fafGpuTry)                                                                    \
-      return std::unexpected(std::move(fafGpuTry.error()));                                                            \
+    if (auto scfaGpuTry = (__VA_ARGS__); !scfaGpuTry)                                                                  \
+      return std::unexpected(std::move(scfaGpuTry.error()));                                                           \
   } while (false)
 
-namespace faf::editor::gpu
+namespace scfa::editor::gpu
 {
   using u32 = std::uint32_t;
   using u64 = std::uint64_t;
@@ -312,7 +314,7 @@ namespace faf::editor::gpu
       int h
     )
     {
-      FAF_GPU_TRY(MakeField(ex, w, h, f[0]));
+      SCFA_GPU_TRY(MakeField(ex, w, h, f[0]));
       return MakeField(ex, w, h, f[1]);
     }
     [[nodiscard]] Field& Src()
@@ -386,4 +388,4 @@ namespace faf::editor::gpu
    * `targetMs`, `remaining` iterations left. */
   [[nodiscard]] u32 NextBatch(u32 batch, double ms, double targetMs, u32 remaining);
 
-} // namespace faf::editor::gpu
+} // namespace scfa::editor::gpu

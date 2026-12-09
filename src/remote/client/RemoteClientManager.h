@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <functional>
@@ -20,7 +22,7 @@
 // answers from the server's `Roster` messages, and chat goes through the server (`Chat`,
 // remote/SeatRoster.h, applied by CNetworkSimDriver).
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   class CRemoteClientManager;
 
@@ -113,6 +115,25 @@ namespace faf::remote::client
     }
     /** The roster client of a session client index, or null. */
     [[nodiscard]] CRosterClient* RosterClient(int index) const noexcept;
+    /**
+     * Issue #190: how long the server has sent nothing, in milliseconds (0 while it talks). Every other client still
+     * connected reports at least that as its quiet time, so the game's Connectivity dialog opens as it does when
+     * lockstep peers go quiet, and closes when the server talks again.
+     */
+    void SetServerQuietMs(
+      const float ms
+    ) noexcept
+    {
+      mServerQuietMs = ms;
+    }
+    [[nodiscard]] float ServerQuietMs() const noexcept
+    {
+      return mServerQuietMs;
+    }
+    [[nodiscard]] int LocalIndex() const noexcept
+    {
+      return mLocalIndex;
+    }
 
     moho::IClient* CreateLocalClient(const char* name, int idx, int32_t ownerId, unsigned int sourceId) override;
     moho::IClient* CreateNetClient(
@@ -158,6 +179,7 @@ namespace faf::remote::client
     bool mHaveServerSimRate = false;
     int mServerSimRate = 0;
     int mLocalIndex = -1;
+    float mServerQuietMs = 0.0f;                         // on the game's thread, as the roster
     std::vector<std::unique_ptr<CRosterClient>> mRoster; // by client index; null where none
   };
 
@@ -166,4 +188,4 @@ namespace faf::remote::client
    * own, standing in for the server). `localIndex`: the receiving client's entry.
    */
   [[nodiscard]] wire::SRoster ReadRoster(moho::IClientManager& manager, int localIndex);
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

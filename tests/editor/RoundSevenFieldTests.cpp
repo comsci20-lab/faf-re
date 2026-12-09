@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The fifth comparison with FAF Studio (field target): mission flags in the test play, dialogue lines with a
 // voice-over, video and portrait.
 
@@ -9,7 +11,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   TEST(
     RoundSevenField,

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayEffectDump.h"
 
 #include <algorithm>
@@ -22,7 +24,7 @@
 
 // Engine addition, server mode: see ReplayEffectDump.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -108,7 +110,7 @@ namespace faf::headless
 
   fa::vector<moho::GeomCamera3> CReplayEffectDump::EverywhereCamera()
   {
-    // As faf_server_probe's `--host-effects`: no frustum plane, and a zero viewport puts every point at depth 0.
+    // As scfa_server_probe's `--host-effects`: no frustum plane, and a zero viewport puts every point at depth 0.
     moho::GeomCamera3 everywhere;
     everywhere.solid2 = moho::CGeomSolid3{};
     everywhere.viewport = moho::VMatrix4{};
@@ -1085,4 +1087,4 @@ namespace faf::headless
     );
     return out;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

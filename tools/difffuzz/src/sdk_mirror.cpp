@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Definitions the recovered math TUs under test need but which live in
 // src files too entangled to compile standalone. Each one is a verbatim
 // copy of the engine source it names; keep them in sync (a stale mirror tests
@@ -7,7 +9,7 @@
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector3f.h"
 
-// DIFFFUZZ_ENGINE_LINKED (faf_math_dump, linked against the engine's objects):
+// DIFFFUZZ_ENGINE_LINKED (scfa_math_dump, linked against the engine's objects):
 // the engine defines QuatCrossAdd itself, so only the manipulator mirrors
 // below are compiled.
 #if !defined(DIFFFUZZ_ENGINE_LINKED)
@@ -432,7 +434,7 @@ namespace mirror
     outRows[15] = 1.0f;
   }
 
-  /// Mirrors src\moho\math\Wm3AxisAlignedBox3FafExtras.cpp moho::AxisAlignedBoundsFromBox
+  /// Mirrors src\moho\math\Wm3AxisAlignedBox3ScfaExtras.cpp moho::AxisAlignedBoundsFromBox
   /// (0x004FE2D0) with Wild Magic's ContAlignedBox (Containment\Wm3ContBox3.cpp:24-127, no
   /// validity mask) inlined: that TU needs half of Wild Magic. Its box has identity axes,
   /// and the radius still multiplies them in, as both the engine and retail do.

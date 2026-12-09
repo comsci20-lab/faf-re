@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Environment extras: symmetric decal places (the middle mirrored, not the corner), the generated water masks, the
 // shipped moods.
 
@@ -9,7 +11,7 @@
 
 #include <cmath>
 
-namespace faf::editor
+namespace scfa::editor
 {
   TEST(
     DecalSymmetry,
@@ -82,4 +84,4 @@ namespace faf::editor
     EXPECT_NEAR(elevation, dusk->elevation, 0.01f);
     EXPECT_EQ(FindLookMood("nope"), nullptr);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

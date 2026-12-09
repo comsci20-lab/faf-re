@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -49,7 +51,7 @@
 // channel times out when nothing arrives for timeoutUs, which the server's disconnect
 // handling (WP3.5) reads from State().
 
-namespace faf::remote::net
+namespace scfa::remote::net
 {
   struct ChannelConfig
   {
@@ -81,6 +83,12 @@ namespace faf::remote::net
      */
     std::uint64_t reliableRepeatHoldUs = 0;
     /**
+     * Issue #529: with a hold, repeats also only while the share of the last 256 datagrams counted lost
+     * (`ChannelStats::lossRecent`) is at least this, so a link that loses one datagram now and then sends no copies.
+     * 0: any loss starts the hold.
+     */
+    double reliableRepeatMinLoss = 0.0;
+    /**
      * A datagram after this long without one means the path is back (an outage, a route change): whatever is in
      * flight is resent at once and the timeout backoff starts over, instead of waiting out a timer that doubled
      * through the outage. 0: off.
@@ -92,9 +100,32 @@ namespace faf::remote::net
     std::uint64_t keepaliveIntervalUs = 250'000;
     std::uint64_t timeoutUs = 10'000'000;
     std::uint32_t lossThreshold = 3;
+    /**
+     * Issue #529: after this many datagrams counted lost with none of them found spurious since, the reordering
+     * allowance (which each spurious loss raises) goes back to its start, as RFC 8985 6.2 does after 16 loss
+     * recoveries. Without it one reordered burst (a game's first whole view through a jittery path) raised it to its
+     * most for good, and every later loss waited for the time rule or the timeout. 0: it only grows.
+     */
+    std::uint32_t reorderPersist = 16;
+    /**
+     * Issue #529: reliable bytes resent after a resend timeout go once more this long after the resend unless acked by
+     * then (ReliableSender::SetTimeoutCopy). In a run of losses the resend is often lost too, and without a copy the
+     * next try waits for the doubled timeout. 0: no copies.
+     */
+    std::uint64_t timeoutCopyUs = 0;
     std::uint64_t initialRttUs = 100'000;
     std::uint64_t minRtoUs = 50'000;
     std::uint64_t maxRtoUs = 2'000'000;
+    /**
+     * Issue #529: run a datagram's resend timeout from the later of its send and the last acknowledgement that acked
+     * something new, as TCP restarts its retransmission timer on progress (RFC 6298 5.3). Without it the timeout runs
+     * from each datagram's own send, so on a slow uplink the datagrams queued behind others that keep being acked are
+     * counted lost one timeout after they were handed over, sent again behind themselves, and forgotten before their
+     * late acknowledgement (a 44,891-byte order on 256 kbit/s: 328 counted lost where the link lost 7). And a timeout
+     * counts only the oldest datagram lost, as TCP resends one segment and doubles its timer (RFC 6298 5.4-5.5); the
+     * others are found by the acknowledgements that follow or by the doubled timeout. Off by default.
+     */
+    bool timeoutFromProgress = false;
     /**
      * Plan WP10.7: keep a congestion window on the reliable stream (AIMD as TCP Reno, RFC 5681): it starts at
      * initialWindowDatagrams, grows by the bytes acked until the first loss and by about a datagram an RTT after,
@@ -138,6 +169,10 @@ namespace faf::remote::net
     std::uint64_t bytesSent = 0;
     std::uint64_t ackOnlySent = 0;
     std::uint64_t keepalivesSent = 0;
+    /** Issue #529: datagrams carrying reliable stream bytes (new, resent, repeated or copied), and those carrying
+     * only unreliable messages. With ackOnlySent and keepalivesSent they say what a link's datagrams are. */
+    std::uint64_t reliableDatagramsSent = 0;
+    std::uint64_t unreliableOnlySent = 0;
     std::uint64_t datagramsReceived = 0;
     std::uint64_t bytesReceived = 0;
     std::uint64_t duplicatesDropped = 0;
@@ -154,6 +189,8 @@ namespace faf::remote::net
     /** The reordering allowance now: datagrams, and eighths of an RTT. */
     std::uint32_t reorderThreshold = 0;
     std::uint32_t reorderTimeEighths = 9;
+    /** Issue #529: times the allowance went back to its start (`ChannelConfig::reorderPersist`). */
+    std::uint64_t reorderResets = 0;
 
     /** Redundant lane: messages sent, repeats sent, messages that ran out of
      * repeats before an ack, and on the receiving side repeats dropped. */
@@ -165,6 +202,8 @@ namespace faf::remote::net
     std::uint64_t reliableBytesResent = 0;
     /** Reliable bytes sent again as repeats (ChannelConfig::reliableRepeats). */
     std::uint64_t reliableBytesRepeated = 0;
+    /** Issue #529: reliable bytes sent again as timeout copies (ChannelConfig::timeoutCopyUs). */
+    std::uint64_t reliableBytesCopied = 0;
     /** Times a datagram ended a silence of resendAfterSilenceUs and everything in flight went again. */
     std::uint64_t silenceRecoveries = 0;
     /** Whether reliable repeats are on now (reliableRepeatHoldUs). */
@@ -182,6 +221,9 @@ namespace faf::remote::net
     std::uint64_t rttMinUs = 0;
     std::uint64_t rttSamples = 0;
     std::uint64_t rtoUs = 0;
+    /** Resend timeouts in a row now (each doubles the timeout, up to 6), and timeouts in all. */
+    std::uint32_t rtoBackoff = 0;
+    std::uint64_t rtoTimeouts = 0;
     /** Plan WP10.7: the congestion window now (bytes; 0 without congestion control) and its cuts. */
     std::uint64_t congestionWindow = 0;
     std::uint64_t congestionCuts = 0;
@@ -257,6 +299,7 @@ namespace faf::remote::net
       bool acked = false;
       bool lost = false; // kept a while: a late ack takes the loss back
       bool lostByTime = false;
+      bool lostByTimeout = false;   // issue #529: counted lost by the resend timeout (its resend gets a timeout copy)
       std::uint32_t lostBehind = 0; // how far behind the largest acked it was counted lost
       std::vector<StreamRange> reliable;
       std::uint64_t reliableBytes = 0;      // plan WP10.7: the reliable bytes it carried, in flight until resolved
@@ -332,7 +375,9 @@ namespace faf::remote::net
     std::uint32_t mNextSequence = 1;
     std::deque<SentDatagram> mSent; // ack-eliciting datagrams not yet acked, by sequence
     std::uint32_t mLargestAcked = 0;
+    std::uint32_t mLossesSinceSpurious = 0; // issue #529: datagrams counted lost since the last spurious one
     std::uint32_t mBackoff = 0; // retransmission timeouts in a row
+    std::uint64_t mLastProgressUs = 0; // issue #529: when an acknowledgement last acked something new
     // Plan WP10.7 (`ChannelConfig::congestionControl`): the window, the slow-start threshold, and when the last cut
     // was made (a loss of a datagram sent before it makes no second cut).
     double mCongestionBytes = 0.0;
@@ -367,4 +412,4 @@ namespace faf::remote::net
     std::deque<std::vector<std::uint8_t>> mUnreliableIn;
     ReceiveWindow mLaneIn;
   };
-} // namespace faf::remote::net
+} // namespace scfa::remote::net

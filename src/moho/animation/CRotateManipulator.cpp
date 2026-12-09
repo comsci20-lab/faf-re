@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/AniPoseBones.h"
+#include "moho/core/PartSlab.h"
 #include "moho/animation/CRotateManipulator.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -399,6 +402,7 @@ bool moho::CRotateManipulator::SetCurrentAngle(
   moho::EulerRollToQuat(&mAxis, &rotation, angleRadians);
   watchedBone->Rotate(rotation);
   mCurrentAngle = angleRadians;
+  ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
   return true;
 }
 
@@ -458,52 +462,10 @@ bool moho::CRotateManipulator::ManipulatorUpdate()
     }
   }
 
-  if (mSpinDown != 0u && mAccel != 0.0f) {
-    const float spinDownTargetSpeed = mTargetSpeed * kSpinDownTargetScale;
-    if (mSpeed > spinDownTargetSpeed) {
-      // 0x00643987..0x006439C3 compares the signed `mAccel` (not its
-      // magnitude) against `|speed|`: only an ordered `accel > |speed|` snaps
-      // to the spin-down speed; equality, a negative accel, or NaN steps by
-      // `_copysign(accel, -speed)`.
-      if (mAccel > std::fabs(mSpeed)) {
-        mSpeed = spinDownTargetSpeed;
-      } else {
-        mSpeed += std::copysign(mAccel, -mSpeed);
-      }
-      mCurrentAngle = moho::NormalizeAngleSignedRadians(mCurrentAngle + mSpeed);
-      EventSetSignaled(false);
-    } else if (std::fabs(mCurrentAngle) <= spinDownTargetSpeed) {
-      mCurrentAngle *= kSpinDownAngleDampen;
-      mSpeed = 0.0f;
-      EventSetSignaled(true);
-    } else {
-      mCurrentAngle = moho::NormalizeAngleSignedRadians(mCurrentAngle + spinDownTargetSpeed);
-      EventSetSignaled(false);
-    }
-  } else if (mHasGoal != 0u) {
-    const float goalDelta = moho::NormalizeAngleSignedRadians(mGoalAngle - mCurrentAngle);
-    if (mSpeed >= std::fabs(goalDelta)) {
-      mCurrentAngle = mGoalAngle;
-      EventSetSignaled(true);
-    } else {
-      mCurrentAngle += std::copysign(mSpeed, goalDelta);
-      EventSetSignaled(false);
-    }
-  } else {
-    if (mAccel != 0.0f && mSpeed != mTargetSpeed) {
-      // 0x00643B14..0x00643B52: same signed-accel test as the spin-down lane;
-      // only an ordered `accel > |diff|` snaps to the target speed.
-      const float diff = mTargetSpeed - mSpeed;
-      if (mAccel > std::fabs(diff)) {
-        mSpeed = mTargetSpeed;
-      } else {
-        mSpeed += std::copysign(mAccel, diff);
-      }
-    }
-
-    EventSetSignaled(mTargetSpeed == mSpeed);
-    mCurrentAngle = moho::NormalizeAngleSignedRadians(mCurrentAngle + mSpeed);
-  }
+  const SRotateStep stepped = NextRotateStep();
+  mSpeed = stepped.mSpeed;
+  mCurrentAngle = stepped.mAngle;
+  EventSetSignaled(stepped.mSignal);
 
   if (CAniPoseBone* const watchedBone = moho::ResolvePoseBone(mOwnerActor, watchedBinding->mBoneIndex)) {
     Wm3::Quaternionf rotation{};
@@ -512,6 +474,95 @@ bool moho::CRotateManipulator::ManipulatorUpdate()
   }
 
   return true;
+}
+
+/**
+ * 0x00643950..0x00643B98 of `ManipulatorUpdate` (0x00643860) without its stores: the speed (+0x98), the angle
+ * (+0x90) and the signal (+0x04, or EventSetSignaled(true)) the spin-down, goal or free-spin branch leaves, from the
+ * goal angle as it stands. Its own function (engine refactor) so that `EvaluatePoseStep` predicts the step with the
+ * same instructions.
+ */
+moho::CRotateManipulator::SRotateStep moho::CRotateManipulator::NextRotateStep() const
+{
+  float speed = mSpeed;
+  float angle = mCurrentAngle;
+  bool signal = false;
+  if (mSpinDown != 0u && mAccel != 0.0f) {
+    const float spinDownTargetSpeed = mTargetSpeed * kSpinDownTargetScale;
+    if (speed > spinDownTargetSpeed) {
+      // 0x00643987..0x006439C3 compares the signed `mAccel` (not its
+      // magnitude) against `|speed|`: only an ordered `accel > |speed|` snaps
+      // to the spin-down speed; equality, a negative accel, or NaN steps by
+      // `_copysign(accel, -speed)`.
+      if (mAccel > std::fabs(speed)) {
+        speed = spinDownTargetSpeed;
+      } else {
+        speed += std::copysign(mAccel, -speed);
+      }
+      angle = moho::NormalizeAngleSignedRadians(angle + speed);
+      signal = false;
+    } else if (std::fabs(angle) <= spinDownTargetSpeed) {
+      angle *= kSpinDownAngleDampen;
+      speed = 0.0f;
+      signal = true;
+    } else {
+      angle = moho::NormalizeAngleSignedRadians(angle + spinDownTargetSpeed);
+      signal = false;
+    }
+  } else if (mHasGoal != 0u) {
+    const float goalDelta = moho::NormalizeAngleSignedRadians(mGoalAngle - angle);
+    if (speed >= std::fabs(goalDelta)) {
+      angle = mGoalAngle;
+      signal = true;
+    } else {
+      angle += std::copysign(speed, goalDelta);
+      signal = false;
+    }
+  } else {
+    if (mAccel != 0.0f && speed != mTargetSpeed) {
+      // 0x00643B14..0x00643B52: same signed-accel test as the spin-down lane;
+      // only an ordered `accel > |diff|` snaps to the target speed.
+      const float diff = mTargetSpeed - speed;
+      if (mAccel > std::fabs(diff)) {
+        speed = mTargetSpeed;
+      } else {
+        speed += std::copysign(mAccel, diff);
+      }
+    }
+
+    signal = mTargetSpeed == speed;
+    angle = moho::NormalizeAngleSignedRadians(angle + speed);
+  }
+  return SRotateStep{angle, speed, signal};
+}
+
+/**
+ * Engine addition (sim_PoseSteadySkip), not in the binary. The update writes the speed, the angle and the signal,
+ * and turns the watched bone by the angle about the axis; a follow bone also sets the goal angle from that bone's
+ * composite (0x006438B5), which the pose gives only after this tick's earlier manipulators ran: such a rotator
+ * counts as changing. Steady when the step would leave speed, angle and signal as they are (no waiter woken).
+ */
+std::uint8_t moho::CRotateManipulator::EvaluatePoseStep(
+  bool& outSteady
+) const
+{
+  outSteady = false;
+  const SAniManipBinding* const watchedBinding = mWatchBones.begin();
+  if (watchedBinding == nullptr || (watchedBinding->mFlags & kWatchBoneActiveFlag) == 0u) {
+    outSteady = true;
+    return kPoseWriteNone;
+  }
+  if (mFollowBone >= 0) {
+    return kPoseWriteUnknown;
+  }
+  const std::uint8_t kind =
+    moho::ResolvePoseBone(mOwnerActor, watchedBinding->mBoneIndex) != nullptr ? kPoseWriteTurn : kPoseWriteNone;
+
+  const SRotateStep stepped = NextRotateStep();
+  outSteady = std::memcmp(&stepped.mSpeed, &mSpeed, sizeof(float)) == 0 &&
+    std::memcmp(&stepped.mAngle, &mCurrentAngle, sizeof(float)) == 0 && stepped.mSignal == mTriggered &&
+    (!stepped.mSignal || mWaitLinks.mNext == &mWaitLinks);
+  return kind;
 }
 
 /**
@@ -581,8 +632,10 @@ int moho::cfunc_CreateRotatorL(
     LuaPlus::LuaState::Error(state, kInvalidAxisError, axisArg.GetString());
   }
 
-  moho::CRotateManipulator* const manipulator =
-    new moho::CRotateManipulator(axis, unit->SimulationRef, unit->AniActor, watchedBoneIndex);
+  moho::CRotateManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+    const moho::SUnitPartScope partScope(unit);
+    return new moho::CRotateManipulator(axis, unit->SimulationRef, unit->AniActor, watchedBoneIndex);
+  }();
 
   if (argumentCount >= 4 && lua_type(rawState, 4) != LUA_TNIL) {
     LuaPlus::LuaStackObject goalArg(state, 4);
@@ -1045,7 +1098,7 @@ void moho::CRotateManipulatorTypeInfo::Init()
 gpg::RRef moho::CRotateManipulatorTypeInfo::NewRef()
 {
   auto* const storage =
-    static_cast<moho::CRotateManipulator*>(::operator new(sizeof(moho::CRotateManipulator), std::nothrow));
+    static_cast<moho::CRotateManipulator*>(SCFA_PART_SLAB_RAW_NEW(moho::CRotateManipulator, std::nothrow));
   moho::CRotateManipulator* object = nullptr;
   if (storage) {
     object = new (storage) moho::CRotateManipulator();

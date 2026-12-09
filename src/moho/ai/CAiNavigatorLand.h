@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -200,14 +202,14 @@ namespace moho
     SAiNavigatorGoal mGoal;             // +0x74
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CAiNavigatorLand) == 0x98, "CAiNavigatorLand size must be 0x98");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CAiNavigatorLand) == 0x98, "CAiNavigatorLand size must be 0x98");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiNavigatorLand, mPathNavigator) == 0x68,
     "CAiNavigatorLand::mPathNavigator offset must be 0x68"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiNavigatorLand, mDestinationEntity) == 0x6C,
     "CAiNavigatorLand::mDestinationEntity offset must be 0x6C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CAiNavigatorLand, mGoal) == 0x74, "CAiNavigatorLand::mGoal offset must be 0x74");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiNavigatorLand, mGoal) == 0x74, "CAiNavigatorLand::mGoal offset must be 0x74");
 } // namespace moho

@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstring>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The water shader's numbers, as moho::WaterShaderNumericState lays them out (the document copies one into the
@@ -55,4 +57,4 @@ namespace faf::editor
         std::memcmp(&shader, &other.shader, sizeof(shader)) == 0;
     }
   };
-} // namespace faf::editor
+} // namespace scfa::editor

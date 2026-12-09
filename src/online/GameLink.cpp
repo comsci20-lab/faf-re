@@ -1,13 +1,15 @@
-// Engine addition (in-game launcher plan, WP4): the launcher's GPGNet side of a match (src/online/GameLink.h).
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Engine addition (in-game launcher plan, WP4): the launcher's launcher link side of a match (src/online/GameLink.h).
 
 #include "online/GameLink.h"
 
 #include <cmath>
 
-namespace faf::online
+namespace scfa::online
 {
-  using netbridge::GpgArg;
-  using netbridge::GpgMessage;
+  using link::LinkArg;
+  using link::LinkMessage;
 
   namespace
   {
@@ -27,35 +29,35 @@ namespace faf::online
     }
   } // namespace
 
-  GpgMessage LobbyToGpg(
+  LinkMessage LobbyToLink(
     const JsonNode& message
   )
   {
-    GpgMessage out;
+    LinkMessage out;
     out.command = message.String("command");
     if (const JsonNode* const args = message.Get("args"); args != nullptr && args->kind == JsonNode::Kind::Array) {
       for (const JsonNode& arg : args->items) {
         if (arg.kind == JsonNode::Kind::Number) {
-          out.args.push_back(GpgArg::Int(static_cast<std::int32_t>(std::llround(arg.number))));
+          out.args.push_back(LinkArg::Int(static_cast<std::int32_t>(std::llround(arg.number))));
         } else if (arg.kind == JsonNode::Kind::Bool) {
-          out.args.push_back(GpgArg::Int(arg.boolean ? 1 : 0)); // GPGNet has no booleans
+          out.args.push_back(LinkArg::Int(arg.boolean ? 1 : 0)); // launcher link has no booleans
         } else if (arg.kind == JsonNode::Kind::String) {
-          out.args.push_back(GpgArg::Str(arg.text));
+          out.args.push_back(LinkArg::Str(arg.text));
         } else {
-          out.args.push_back(GpgArg::Str(ToJson(arg)));
+          out.args.push_back(LinkArg::Str(ToJson(arg)));
         }
       }
     }
     return out;
   }
 
-  JsonNode GpgToLobby(
-    const GpgMessage& message
+  JsonNode LinkToLobby(
+    const LinkMessage& message
   )
   {
     std::vector<JsonNode> args;
-    for (const GpgArg& arg : message.args) {
-      args.push_back(arg.kind == GpgArg::Kind::Int ? JsonNumber(arg.number) : JsonString(GameString(arg.text)));
+    for (const LinkArg& arg : message.args) {
+      args.push_back(arg.kind == LinkArg::Kind::Int ? JsonNumber(arg.number) : JsonString(GameString(arg.text)));
     }
     return JsonObject({
       {"command", JsonString(message.command)},
@@ -66,7 +68,7 @@ namespace faf::online
 
   GameLink::GameLink()
   {
-    (void)netbridge::SocketsInit();
+    (void)link::SocketsInit();
   }
 
   GameLink::~GameLink()
@@ -98,15 +100,15 @@ namespace faf::online
 
   std::expected<std::uint16_t, std::string> GameLink::Listen()
   {
-    if (mListener == netbridge::kInvalidSocket) {
-      mListener = netbridge::ListenTcp("127.0.0.1", 0);
-      if (mListener == netbridge::kInvalidSocket) {
+    if (mListener == link::kInvalidSocket) {
+      mListener = link::ListenTcp("127.0.0.1", 0);
+      if (mListener == link::kInvalidSocket) {
         return std::unexpected(
-          "no GPGNet listener on 127.0.0.1 (error " + std::to_string(netbridge::LastSocketError()) + ")"
+          "no GPGNet listener on 127.0.0.1 (error " + std::to_string(link::LastSocketError()) + ")"
         );
       }
     }
-    return netbridge::LocalPort(mListener);
+    return link::LocalPort(mListener);
   }
 
   void GameLink::Start(
@@ -127,8 +129,8 @@ namespace faf::online
     mStop = true;
     {
       std::lock_guard<std::mutex> lock(mLock);
-      netbridge::CloseSocket(mListener); // ends a waiting accept
-      netbridge::CloseSocket(mGame);     // ends a waiting recv
+      link::CloseSocket(mListener); // ends a waiting accept
+      link::CloseSocket(mGame);     // ends a waiting recv
     }
     if (mThread.joinable()) {
       mThread.join();
@@ -138,15 +140,15 @@ namespace faf::online
 
   void GameLink::Run()
   {
-    // In slices, so Stop is seen on every system (netbridge::WaitReadable).
+    // In slices, so Stop is seen on every system (link::WaitReadable).
     int ready = 0;
-    while (!mStop.load() && (ready = netbridge::WaitReadable(mListener, 200)) == 0) {}
+    while (!mStop.load() && (ready = link::WaitReadable(mListener, 200)) == 0) {}
     if (mStop.load() || ready < 0) {
       return;
     }
-    const netbridge::SocketHandle game = ::accept(mListener, nullptr, nullptr);
-    netbridge::NoSigPipe(game);
-    if (game == netbridge::kInvalidSocket) {
+    const link::SocketHandle game = ::accept(mListener, nullptr, nullptr);
+    link::NoSigPipe(game);
+    if (game == link::kInvalidSocket) {
       if (!mStop.load()) {
         Log("the game didn't connect");
       }
@@ -158,10 +160,10 @@ namespace faf::online
     }
     mConnected = true;
     Log("the game connected");
-    netbridge::GpgDecoder decoder;
+    link::LinkDecoder decoder;
     char buffer[16384];
     while (!mStop.load()) {
-      const int waited = netbridge::WaitReadable(game, 200);
+      const int waited = link::WaitReadable(game, 200);
       if (waited == 0) {
         continue;
       }
@@ -182,7 +184,7 @@ namespace faf::online
     mConnected = false;
     {
       std::lock_guard<std::mutex> lock(mLock);
-      netbridge::CloseSocket(mGame); // no-op when Stop closed it
+      link::CloseSocket(mGame); // no-op when Stop closed it
       mInLobby = false;
     }
     if (!mStop.load()) {
@@ -191,12 +193,12 @@ namespace faf::online
   }
 
   void GameLink::Handle(
-    const GpgMessage& message
+    const LinkMessage& message
   )
   {
     if (message.command == "GameState" && !message.args.empty()) {
       const std::string state = message.args[0].text;
-      std::vector<GpgMessage> held;
+      std::vector<LinkMessage> held;
       {
         std::lock_guard<std::mutex> lock(mLock);
         mGameState = state;
@@ -206,22 +208,22 @@ namespace faf::online
         }
       }
       if (state == "Idle") {
-        Write({"IceServers", {GpgArg::Str(mSettings.iceServersJson)}});
+        Write({"IceServers", {LinkArg::Str(mSettings.iceServersJson)}});
         Write(
           {"CreateLobby",
-           {GpgArg::Int(mSettings.initMode),
-            GpgArg::Int(0),
-            GpgArg::Str(mSettings.login),
-            GpgArg::Int(mSettings.playerId),
-            GpgArg::Int(1)}}
+           {LinkArg::Int(mSettings.initMode),
+            LinkArg::Int(0),
+            LinkArg::Str(mSettings.login),
+            LinkArg::Int(mSettings.playerId),
+            LinkArg::Int(1)}}
         );
       }
-      for (const GpgMessage& out : held) {
+      for (const LinkMessage& out : held) {
         Write(out);
       }
     }
     if (mToLobby) {
-      mToLobby(GpgToLobby(message));
+      mToLobby(LinkToLobby(message));
     }
   }
 
@@ -229,7 +231,7 @@ namespace faf::online
     const JsonNode& message
   )
   {
-    GpgMessage out = LobbyToGpg(message);
+    LinkMessage out = LobbyToLink(message);
     {
       std::lock_guard<std::mutex> lock(mLock);
       if (!mInLobby) {
@@ -241,14 +243,14 @@ namespace faf::online
   }
 
   void GameLink::Write(
-    const GpgMessage& message
+    const LinkMessage& message
   )
   {
-    const std::string bytes = netbridge::EncodeGpg(message);
+    const std::string bytes = link::EncodeLink(message);
     std::lock_guard<std::mutex> lock(mLock);
-    if (mGame == netbridge::kInvalidSocket || !netbridge::SendAll(mGame, bytes.data(), bytes.size())) {
+    if (mGame == link::kInvalidSocket || !link::SendAll(mGame, bytes.data(), bytes.size())) {
       return;
     }
-    Log("to game: " + netbridge::DescribeGpg(message));
+    Log("to game: " + link::DescribeLink(message));
   }
-} // namespace faf::online
+} // namespace scfa::online

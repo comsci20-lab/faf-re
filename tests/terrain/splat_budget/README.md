@@ -1,7 +1,7 @@
 # Terrain splat budget tests
 
-`faf_splat_budget_tests` includes the production `SplatBudget.h`,
-`CWldSplat::SplatVertex` and `FastVectorN`. It links `faf_engine` and `gtest_main`,
+`scfa_splat_budget_tests` includes the production `SplatBudget.h`,
+`CWldSplat::SplatVertex` and `FastVectorN`. It links `scfa_engine` and `gtest_main`,
 inherits the engine's headers, compiler configuration and existing forced
 `platform/LayoutAsserts.h`, and does not replace its allocator or bypass its
 container assertions. The target is excluded from the default build and registered with CTest's
@@ -10,7 +10,7 @@ container assertions. The target is excluded from the default build and register
 From a configured Windows checkout:
 
 ```powershell
-cmake --build --preset clang-x64-release --target faf_splat_budget_tests
+cmake --build --preset clang-x64-release --target scfa_splat_budget_tests
 ctest --test-dir build/clang-x64-release -R '^splat_budget$' --output-on-failure
 ```
 

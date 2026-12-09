@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // fa::vector (src/legacy/containers/Vector.h) against std::vector, and the vector<bool> word
 // helpers in fa::detail that the terrain edit buffer and the animation manipulators use.
 
@@ -18,9 +20,9 @@
 
 namespace
 {
-  using faf_container_tests::Tracked;
-  using faf_container_tests::TrackedCopyRelocated;
-  using faf_container_tests::Values;
+  using scfa_container_tests::Tracked;
+  using scfa_container_tests::TrackedCopyRelocated;
+  using scfa_container_tests::Values;
 
   /** A trivially copyable element wider than one word, for the memmove paths. */
   struct Pod12

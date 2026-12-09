@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -62,10 +64,10 @@ namespace moho
 
   // Exception objects use the SDK's current MSVC CRT/std::string ABI.
 #if defined(_MSC_VER) && _ITERATOR_DEBUG_LEVEL == 0
-#if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_64BIT
-  FAF_LAYOUT_ASSERT(sizeof(XException) == 0x140, "XException size must be 0x140");
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
+  SCFA_LAYOUT_ASSERT(sizeof(XException) == 0x140, "XException size must be 0x140");
 #else
-  FAF_LAYOUT_ASSERT(sizeof(XException) == 0xA8, "XException size must be 0xA8");
+  SCFA_LAYOUT_ASSERT(sizeof(XException) == 0xA8, "XException size must be 0xA8");
 #endif
 #endif
 } // namespace moho

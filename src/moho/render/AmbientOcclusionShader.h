@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition, not in the shipped binary.
@@ -44,7 +46,7 @@ cbuffer AoConstants : register(b0)
     float4 TerrainShadowSize; // terrain-shadow cells across and down, shadow map reach (0: none), unused
     row_major float4x4 ShadowMatrix; // world to the sun's clip space, terrain.fx's ShadowMatrix
     float4 ShadowParams;  // 1 when ShadowMap holds this frame's sun shadow (contact shadows only where it is sunlit), then unused
-    float4 ShadowCascades[9]; // the effects' faf_ShadowCascades (ren_ShadowCascades, gpg/gal/effects/ShadowCascades.h)
+    float4 ShadowCascades[9]; // the effects' scfa_ShadowCascades (ren_ShadowCascades, gpg/gal/effects/ShadowCascades.h)
     float4 RayParams;     // 1 when occlusion is traced (ren_RayAo), rays per point, ray lift per unit of camera distance,
                           // how far under the traced ground a drawn ground point can lie (RayTracedShadows.h [7].y)
 };
@@ -66,13 +68,13 @@ Texture2D<float> SceneDepth : register(t6);
 // The sun's shadow texture the terrain samples: green is 1 in sunlight, 0 in shadow (terrain.fx).
 Texture2D<float4> ShadowMap : register(t4);
 
-#ifdef FAF_RAY_QUERY
+#ifdef SCFA_RAY_QUERY
 // Engine addition (ren_RayAo): the device's ray-traced scene (gpg/gal/RayTracing.h, moho/render/RayScene.h).
 #ifdef __spirv__
 [[vk::binding(0, 2)]]
 #endif
 RaytracingAccelerationStructure RayScene : register(t0, space1);
-// Alpha-tested pieces (trees): as ModernHlsl.cpp's faf_ray_solid.
+// Alpha-tested pieces (trees): as ModernHlsl.cpp's scfa_ray_solid.
 #ifdef __spirv__
 [[vk::binding(1, 2)]]
 #endif
@@ -129,7 +131,7 @@ float TracedHit(float3 origin, float3 direction, float tMin, uint mask)
     return (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) ? query.CommittedRayT() : -1.0;
 }
 
-// How far under the traced ground `p` lies, 0 when it doesn't (ModernHlsl.cpp's faf_ray_under_ground): the
+// How far under the traced ground `p` lies, 0 when it doesn't (ModernHlsl.cpp's scfa_ray_under_ground): the
 // drawn ground is coarser than the traced height field with camera distance, by more than any fixed lift.
 float TracedUnderGround(float3 p)
 {
@@ -356,7 +358,7 @@ void AoCS(uint3 id : SV_DispatchThreadID)
 
     // Interleaved gradient noise turns the spiral per sample; the composite blur averages it out.
     const float spin = frac(52.9829189 * frac(dot(float2(id.xy), float2(0.06711056, 0.00583715)))) * 6.2831853;
-#ifdef FAF_RAY_QUERY
+#ifdef SCFA_RAY_QUERY
     if (RayParams.x > 0.0) {
         // Traced: the sun's shadows are traced in the lit passes too, so no contact shadow or terrain bake here.
         AoTerms[index] = float2(lerp(1.0, TracedOcclusion(center, normal, spin, distance), fade) * terrain, distance);

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -79,19 +81,19 @@ namespace moho
 
   using SAiNavigatorGoal = SNavGoal;
 
-  FAF_LAYOUT_ASSERT(sizeof(SNavGoal) == 0x24, "SNavGoal size must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, minX) == 0x00, "SNavGoal::minX offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, minZ) == 0x04, "SNavGoal::minZ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, maxX) == 0x08, "SNavGoal::maxX offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, maxZ) == 0x0C, "SNavGoal::maxZ offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux0) == 0x10, "SNavGoal::aux0 offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux1) == 0x14, "SNavGoal::aux1 offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux2) == 0x18, "SNavGoal::aux2 offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux3) == 0x1C, "SNavGoal::aux3 offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, aux4) == 0x20, "SNavGoal::aux4 offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, mPos1) == 0x00, "SNavGoal::mPos1 offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, mPos2) == 0x10, "SNavGoal::mPos2 offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SNavGoal, mLayer) == 0x20, "SNavGoal::mLayer offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(SNavGoal) == 0x24, "SNavGoal size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, minX) == 0x00, "SNavGoal::minX offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, minZ) == 0x04, "SNavGoal::minZ offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, maxX) == 0x08, "SNavGoal::maxX offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, maxZ) == 0x0C, "SNavGoal::maxZ offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, aux0) == 0x10, "SNavGoal::aux0 offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, aux1) == 0x14, "SNavGoal::aux1 offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, aux2) == 0x18, "SNavGoal::aux2 offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, aux3) == 0x1C, "SNavGoal::aux3 offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, aux4) == 0x20, "SNavGoal::aux4 offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, mPos1) == 0x00, "SNavGoal::mPos1 offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, mPos2) == 0x10, "SNavGoal::mPos2 offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SNavGoal, mLayer) == 0x20, "SNavGoal::mLayer offset must be 0x20");
 
   /**
    * Owns reflected metadata for `SNavGoal`.
@@ -150,7 +152,7 @@ namespace moho
   struct SNavGoalSerializer : gpg::SerSaveLoadHelper<SNavGoal>
   {};
 
-  FAF_LAYOUT_ASSERT(sizeof(SNavGoalTypeInfo) == 0x64, "SNavGoalTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SNavGoalTypeInfo) == 0x64, "SNavGoalTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC7D80 (FUN_00BC7D80, register_SNavGoalTypeInfo)

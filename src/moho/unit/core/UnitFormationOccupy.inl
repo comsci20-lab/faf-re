@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Unit.cpp, included there: formations and occupied ground.
 
 /**
@@ -51,7 +53,12 @@ IFormationInstance* Unit::GetFormation() const
   }
 
   const CUnitCommandQueue* const commandQueue = CommandQueue;
-  if (commandQueue != nullptr && !commandQueue->mCommandVec.empty()) {
+#if SCFA_ARCH_64BIT
+  const bool mayHaveCommands = QueueMayHaveCommands(); // sim_QueueHint: an idle unit's queue is not read
+#else
+  const bool mayHaveCommands = true;
+#endif
+  if (commandQueue != nullptr && mayHaveCommands && !commandQueue->mCommandVec.empty()) {
     CUnitCommand* const currentCommand = commandQueue->mCommandVec.front().GetObjectPtr();
     if (currentCommand != nullptr) {
       CAiFormationInstance* const commandFormation = currentCommand->mFormationInstance;
@@ -115,7 +122,7 @@ void Unit::UpdateInfoCache()
     return;
   }
 
-  const float speedMult = GetAttributes().moveSpeedMult;
+  const float speedMult = std::as_const(*this).GetAttributes().moveSpeedMult;
   float topSpeed = 0.0f;
   if (!blueprint->Air.CanFly) {
     topSpeed = blueprint->Physics.MaxSpeed * speedMult;
@@ -609,6 +616,10 @@ bool Unit::CanReserveOgridRect(
 // 0x006A4990
 UnitAttributes& Unit::GetAttributes()
 {
+#if SCFA_ARCH_64BIT
+  NoteSyncColdChanged(); // sim_SyncUnitDelta: a caller may write them
+  std::atomic_ref<std::uint8_t>(mAttrFlagsHint).store(0u, std::memory_order_relaxed); // sim_HotHints
+#endif
   return mUnitVarDat.mAttributes;
 }
 

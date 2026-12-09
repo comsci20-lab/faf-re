@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -45,7 +47,7 @@
 // the client holds no record of it now (a lockstep client names that blip whether or not it still shows it). Any
 // other target is 0xF0000000 (the sim's "none").
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   /** The sim's "no entity" (`SSTITarget::mEntityId` of a target without one). */
   inline constexpr std::uint32_t kNoCommandEntity = 0xF0000000u;
@@ -233,4 +235,4 @@ namespace faf::remote::wire
     SCommandLane mLane;
     SCommandLaneCounts mCounts;
   };
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

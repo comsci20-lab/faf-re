@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // The map skeleton generator (FAF Studio's skeleton.lua, TERRAIN_GEN_DESIGN.md stage T6): from the start positions and
@@ -22,7 +24,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   enum class SkeletonStyle : std::uint8_t
   {
@@ -115,4 +117,4 @@ namespace faf::editor
     float water,
     KeptPathSet& ids
   );
-} // namespace faf::editor
+} // namespace scfa::editor

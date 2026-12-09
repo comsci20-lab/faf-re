@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <functional>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The start and resource generator (FAF Studio's layoutmarkers.lua): start positions from the map's start markers,
@@ -143,4 +145,4 @@ namespace faf::editor
     const std::vector<LayoutPoint>& starts,
     const std::vector<LayoutPoint>& occupied
   );
-} // namespace faf::editor
+} // namespace scfa::editor

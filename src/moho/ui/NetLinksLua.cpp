@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher, WP5b): the UI Lua's read of the game's own peer links (NETLINK_GetSnapshot, the
 // network panel's source), so the lobby screen can show each player's link: direct or relayed, its state and its
 // round trip. Read only; the links stay the netlink module's.
@@ -9,7 +11,7 @@
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
-#include "moho/net/LobbyPeerFeatures.h"
+#include "moho/net/MatchLobbyPeerFeatures.h"
 #include "moho/net/NetlinkPeers.h"
 
 namespace
@@ -48,7 +50,7 @@ namespace
   }
 
   /**
-   * table = FafNet_Links(): { mode = "native" | "in-engine" | "" (the links are an ICE adapter's, not the game's),
+   * table = ScfaNet_Links(): { mode = "native" | "" (no links of the game's own),
    * forceRelay = bool, peers = { { id (the FAF player id, as text), login, state, connected, localType, remoteType,
    * rttMs (-1 without a sample), lossPercent, attempts }, ... } }
    */
@@ -82,13 +84,14 @@ namespace
     return 1;
   }
 
-  /** string|nil FafNet_PeerStyle(id): the lobby player's own name colour (rrggbb), when they have a proven one. */
+  /** string|nil ScfaNet_PeerStyle(id): the lobby player's own name colour (rrggbb), when they have a proven one. */
   int PeerStyleBody(
     lua_State* const L
   )
   {
     const char* const id = lua_isstring(L, 1) ? lua_tostring(L, 1) : nullptr;
-    const std::string style = id != nullptr ? moho::CLobbyPeerFeatures::CurrentStyleOf(std::atoi(id)) : std::string{};
+    const std::string style =
+      id != nullptr ? moho::CMatchLobbyPeerFeatures::CurrentStyleOf(std::atoi(id)) : std::string{};
     if (style.empty()) {
       lua_pushnil(L);
     } else {
@@ -110,20 +113,20 @@ namespace
   {
     static moho::CScrLuaBinder links(
       moho::SCR_UserLuaInitSet(),
-      "FafNet_Links",
+      "ScfaNet_Links",
       &Binding<&LinksBody>,
       nullptr,
       "<global>",
-      "table FafNet_Links() - the game's own peer links (mode, forceRelay, peers: id, login, state, connected, "
+      "table ScfaNet_Links() - the game's own peer links (mode, forceRelay, peers: id, login, state, connected, "
       "localType, remoteType, rttMs, lossPercent, attempts)."
     );
     static moho::CScrLuaBinder peerStyle(
       moho::SCR_UserLuaInitSet(),
-      "FafNet_PeerStyle",
+      "ScfaNet_PeerStyle",
       &Binding<&PeerStyleBody>,
       nullptr,
       "<global>",
-      "string FafNet_PeerStyle(id) - a lobby player's own name colour (rrggbb), or nil."
+      "string ScfaNet_PeerStyle(id) - a lobby player's own name colour (rrggbb), or nil."
     );
   }
 

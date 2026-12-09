@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -83,8 +85,14 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SDelayedSubVizInfo) == 0x14, "SDelayedSubVizInfo size must be 0x14");
-  FAF_LAYOUT_ASSERT(sizeof(fa::vector<SDelayedSubVizInfo>) == 0x10, "fa::vector<SDelayedSubVizInfo> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SDelayedSubVizInfo) == 0x14, "SDelayedSubVizInfo size must be 0x14");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(fa::vector<SDelayedSubVizInfo>) == 0x10,
+    "fa::vector<SDelayedSubVizInfo> size must be 0x10"
+  );
+
+  /// Engine addition (64-bit): the intel point tests read a bit per cell instead of the cell byte (same result).
+  extern bool sim_IntelGridBits;
 
   class CIntelGrid
   {
@@ -165,6 +173,11 @@ namespace moho
         return false;
       }
 
+#if SCFA_ARCH_64BIT
+      if (sim_IntelGridBits) {
+        return CellBit(ux, uz);
+      }
+#endif
       return mGrid[uz * mWidth + ux] != 0;
     }
 
@@ -288,6 +301,23 @@ namespace moho
     std::uint32_t mHeight;                      // +0x0C
     fa::vector<SDelayedSubVizInfo> mUpdateList; // +0x10
     std::uint32_t mGridSize;                    // +0x20
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_IntelGridBits): bit x of row z is `mGrid[z * mWidth + x] != 0`, rows of `mBitWords`
+    /// 64-bit words. `Raster`, the only writer of the cells after construction, keeps it. The point tests read it:
+    /// an eighth of the bytes, so the grids the recon probes hit stay in the processor cache.
+    std::unique_ptr<std::uint64_t[]> mBits;
+    std::uint32_t mBitWords = 0;
+
+    [[nodiscard]] bool CellBit(
+      const std::uint32_t x,
+      const std::uint32_t z
+    ) const noexcept
+    {
+      return ((mBits[static_cast<std::size_t>(z) * mBitWords + (x >> 6u)] >> (x & 63u)) & 1u) != 0u;
+    }
+    /// Sets the bits of row `z`, columns [first, last), from the cells.
+    void RefreshBits(std::uint32_t z, std::uint32_t first, std::uint32_t last) noexcept;
+#endif
   };
 
   /**
@@ -325,15 +355,15 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CIntelGrid) == 0x24, "CIntelGrid size must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mMapData) == 0x00, "CIntelGrid::mMapData offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mGrid) == 0x04, "CIntelGrid::mGrid offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mWidth) == 0x08, "CIntelGrid::mWidth offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mHeight) == 0x0C, "CIntelGrid::mHeight offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mUpdateList) == 0x10, "CIntelGrid::mUpdateList offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(CIntelGrid, mGridSize) == 0x20, "CIntelGrid::mGridSize offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(CIntelGrid) == 0x24, "CIntelGrid size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelGrid, mMapData) == 0x00, "CIntelGrid::mMapData offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelGrid, mGrid) == 0x04, "CIntelGrid::mGrid offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelGrid, mWidth) == 0x08, "CIntelGrid::mWidth offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelGrid, mHeight) == 0x0C, "CIntelGrid::mHeight offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelGrid, mUpdateList) == 0x10, "CIntelGrid::mUpdateList offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(CIntelGrid, mGridSize) == 0x20, "CIntelGrid::mGridSize offset must be 0x20");
 
-  FAF_LAYOUT_ASSERT(sizeof(CIntelGridTypeInfo) == 0x64, "CIntelGridTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CIntelGridTypeInfo) == 0x64, "CIntelGridTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BC7920 (FUN_00BC7920, register_CIntelGridTypeInfo)

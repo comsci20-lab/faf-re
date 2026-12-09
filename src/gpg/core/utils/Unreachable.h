@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdio>
@@ -12,8 +14,8 @@
 // Lua or a file. It has its own header with no dependencies, so any target can use it (Global.h's x86 layout
 // asserts fail in targets that don't switch them off on x64).
 #if defined(NDEBUG)
-#define FAF_UNREACHABLE(...) std::unreachable()
+#define SCFA_UNREACHABLE(...) std::unreachable()
 #else
-#define FAF_UNREACHABLE(...)                                                                                           \
+#define SCFA_UNREACHABLE(...)                                                                                          \
   (std::fprintf(stderr, "Reached the unreachable: %s(%d)\n", __FILE__, __LINE__), std::abort())
 #endif

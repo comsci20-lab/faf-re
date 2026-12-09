@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's new maps (src/editor/doc/EdNewMap.cpp): start positions in a ring inside the map, the
 // scenario naming every army and the extra ones, and a preview chunk of the layout the game reads.
 
@@ -12,7 +14,7 @@
 
 namespace
 {
-  using faf::editor::NewMapSettings;
+  using scfa::editor::NewMapSettings;
 
   TEST(
     NewMap,
@@ -22,7 +24,7 @@ namespace
     NewMapSettings settings;
     settings.size = 2; // 512
     settings.players = 6;
-    const auto spawns = faf::editor::NewMapSpawns(settings);
+    const auto spawns = scfa::editor::NewMapSpawns(settings);
     ASSERT_EQ(spawns.size(), 6u);
     for (const auto& spawn : spawns) {
       EXPECT_NEAR(std::hypot(spawn.x - 256.0f, spawn.z - 256.0f), 512.0f * 0.35f, 1.0f);
@@ -30,7 +32,7 @@ namespace
     EXPECT_FLOAT_EQ(spawns[0].x, 256.0f); // the first at the top
     EXPECT_LT(spawns[0].z, 256.0f);
     settings.players = 1;
-    EXPECT_FLOAT_EQ(faf::editor::NewMapSpawns(settings)[0].x, 256.0f);
+    EXPECT_FLOAT_EQ(scfa::editor::NewMapSpawns(settings)[0].x, 256.0f);
   }
 
   TEST(
@@ -41,11 +43,11 @@ namespace
     NewMapSettings settings;
     settings.folder = "test_map.v0001";
     settings.players = 3;
-    const std::string scenario = faf::editor::NewMapScenarioText(settings, "test_map");
+    const std::string scenario = scfa::editor::NewMapScenarioText(settings, "test_map");
     EXPECT_NE(scenario.find("armies = {'ARMY_1','ARMY_2','ARMY_3',}"), std::string::npos);
     EXPECT_NE(scenario.find("map = '/maps/test_map.v0001/test_map.scmap'"), std::string::npos);
     EXPECT_NE(scenario.find("'ARMY_17 NEUTRAL_CIVILIAN'"), std::string::npos);
-    const std::string save = faf::editor::NewMapSaveText(settings);
+    const std::string save = scfa::editor::NewMapSaveText(settings);
     for (const char* const army : {"['ARMY_1'] =  ", "['ARMY_3'] =  ", "['ARMY_17'] =  ", "['NEUTRAL_CIVILIAN'] =  "}) {
       EXPECT_NE(save.find(army), std::string::npos) << army;
     }
@@ -59,7 +61,7 @@ namespace
   {
     NewMapSettings settings;
     settings.size = 3; // 1024
-    const std::vector<char> chunk = faf::editor::NewMapPreviewRecord(settings);
+    const std::vector<char> chunk = scfa::editor::NewMapPreviewRecord(settings);
     std::uint32_t word = 0;
     float size = 0.0f;
     std::memcpy(&word, chunk.data(), 4);
@@ -86,16 +88,16 @@ namespace
     settings.size = 3;  // 1024 wide
     settings.sizeZ = 2; // 512 deep
     settings.players = 2;
-    EXPECT_EQ(faf::editor::NewMapWidth(settings), 1024);
-    EXPECT_EQ(faf::editor::NewMapDepth(settings), 512);
-    const auto spawns = faf::editor::NewMapSpawns(settings);
+    EXPECT_EQ(scfa::editor::NewMapWidth(settings), 1024);
+    EXPECT_EQ(scfa::editor::NewMapDepth(settings), 512);
+    const auto spawns = scfa::editor::NewMapSpawns(settings);
     ASSERT_EQ(spawns.size(), 2U);
     EXPECT_FLOAT_EQ(spawns[0].x, 512.0f);
     EXPECT_FLOAT_EQ(spawns[0].z, 77.0f) << "the ring follows the depth: 256 - 0.35 x 512, to half units";
-    EXPECT_NE(faf::editor::NewMapScenarioText(settings, "m").find("size = {1024, 512}"), std::string::npos);
+    EXPECT_NE(scfa::editor::NewMapScenarioText(settings, "m").find("size = {1024, 512}"), std::string::npos);
     settings.sizeZ = -1;
-    EXPECT_EQ(faf::editor::NewMapDepth(settings), 1024) << "square";
+    EXPECT_EQ(scfa::editor::NewMapDepth(settings), 1024) << "square";
     settings.size = 0;
-    EXPECT_EQ(faf::editor::NewMapWidth(settings), 128) << "2.5 km";
+    EXPECT_EQ(scfa::editor::NewMapWidth(settings), 128) << "2.5 km";
   }
 } // namespace

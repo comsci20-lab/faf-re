@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -31,7 +34,7 @@ namespace moho
      */
     [[nodiscard]] bool NotEqual(const CollisionDBRect& other) const noexcept;
   };
-  FAF_LAYOUT_ASSERT(sizeof(CollisionDBRect) == 0x08, "CollisionDBRect size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CollisionDBRect) == 0x08, "CollisionDBRect size must be 0x08");
 
   /**
    * One pooled bucket-chain node of `EntityOccupationManager`: a shape is
@@ -42,12 +45,12 @@ namespace moho
     EntityCollisionCellNode* next; // +0x00
     CollisionShapeBase* owner;     // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(EntityCollisionCellNode) == 0x08, "EntityCollisionCellNode size must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(EntityCollisionCellNode) == 0x08, "EntityCollisionCellNode size must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityCollisionCellNode, next) == 0x00,
     "EntityCollisionCellNode::next offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityCollisionCellNode, owner) == 0x04,
     "EntityCollisionCellNode::owner offset must be 0x04"
   );
@@ -149,21 +152,24 @@ namespace moho
     }
 
   public:
+    SCFA_PACKED_PLACE(std::uint8_t mMarked);       // +0x0C
+    SCFA_PACKED_PLACE(std::uint8_t mPad0D[3]);     // +0x0D
+    SCFA_PACKED_PLACE(std::uint32_t mBucketFlags); // +0x10
     EntityOccupationManager* mSpatialGrid; // +0x08
-    std::uint8_t mMarked;                  // +0x0C
-    std::uint8_t mPad0D[3];                // +0x0D
-    std::uint32_t mBucketFlags;            // +0x10
+    SCFA_RETAIL_PLACE(std::uint8_t mMarked);       // +0x0C
+    SCFA_RETAIL_PLACE(std::uint8_t mPad0D[3]);     // +0x0D
+    SCFA_RETAIL_PLACE(std::uint32_t mBucketFlags); // +0x10
 
   private:
     void RelinkTo(const CollisionDBRect& rect);
   };
-  FAF_LAYOUT_ASSERT(sizeof(CollisionShapeBase) == 0x14, "CollisionShapeBase size must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CollisionShapeBase) == 0x14, "CollisionShapeBase size must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CollisionShapeBase, mSpatialGrid) == 0x08,
     "CollisionShapeBase::mSpatialGrid offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CollisionShapeBase, mMarked) == 0x0C, "CollisionShapeBase::mMarked offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CollisionShapeBase, mMarked) == 0x0C, "CollisionShapeBase::mMarked offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CollisionShapeBase, mBucketFlags) == 0x10,
     "CollisionShapeBase::mBucketFlags offset must be 0x10"
   );

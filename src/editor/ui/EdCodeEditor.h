@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * A Lua code input (the Script Editor; user ask 2026-11-11: a separate window with Lua highlighting): ImGui's
@@ -24,4 +26,4 @@ namespace faf::editor
 
   /** Scrolls the code input to a line at its next draw (a Check's error line). */
   void LuaCodeScrollTo(int line);
-} // namespace faf::editor
+} // namespace scfa::editor

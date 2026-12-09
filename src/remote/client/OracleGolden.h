@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition, server mode (plan WP4.4): the visibility oracle's golden test, in the game
@@ -17,8 +19,8 @@
 // sees its spot) is counted apart. One line per beat goes to the file; the running totals (every 500
 // compared beats) and the first 30 differences go to the log as `ORACLEGOLDEN` lines.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   /** Installs the check when the command line has `/oraclegolden <file>`; false otherwise. */
   bool InstallOracleGoldenFromCommandLine();
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The disk watch (src/moho/misc/CDiskWatch.cpp): FILE_Wild's wildcard matching, the listener's pattern filter and
 // pending-event hand-over, and on Windows a real directory watch that reports a file written into a temp folder.
 //
@@ -18,7 +20,7 @@
 #include "moho/misc/XFileError.h"
 #include "platform/PlatformDefines.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
 #endif
 
@@ -193,19 +195,19 @@ TEST(
   moho::CDiskWatch watch;
   EXPECT_FALSE(watch.AddDirectory(""));
   EXPECT_FALSE(watch.RemoveDirectoryW("c:\\not\\watched"));
-  const std::filesystem::path missing = std::filesystem::temp_directory_path() / "faf_diskwatch_missing_dir";
+  const std::filesystem::path missing = std::filesystem::temp_directory_path() / "scfa_diskwatch_missing_dir";
   EXPECT_FALSE(watch.AddDirectory(missing.string().c_str()));
   EXPECT_TRUE(watch.mDirWatchMap.empty());
 }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 TEST(
   DiskWatch,
   ReportsAFileWrittenIntoAWatchedDirectory
 )
 {
   const std::filesystem::path folder =
-    std::filesystem::temp_directory_path() / ("faf_diskwatch_" + std::to_string(::GetCurrentProcessId()));
+    std::filesystem::temp_directory_path() / ("scfa_diskwatch_" + std::to_string(::GetCurrentProcessId()));
   std::filesystem::create_directories(folder);
 
   {
@@ -260,7 +262,7 @@ TEST(
 )
 {
   const std::filesystem::path folder =
-    std::filesystem::temp_directory_path() / ("faf_diskwatch_g" + std::to_string(::GetCurrentProcessId()));
+    std::filesystem::temp_directory_path() / ("scfa_diskwatch_g" + std::to_string(::GetCurrentProcessId()));
   std::filesystem::create_directories(folder);
   {
     moho::CDiskWatchListener listener("*.lua");

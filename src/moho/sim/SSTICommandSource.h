@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -48,10 +50,13 @@ namespace moho
     std::int32_t mTimeouts; // +0x20
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SSTICommandSource, mIndex) == 0x00, "SSTICommandSource::mIndex offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SSTICommandSource, mName) == 0x04, "SSTICommandSource::mName offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SSTICommandSource, mTimeouts) == 0x20, "SSTICommandSource::mTimeouts offset must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(SSTICommandSource) == 0x24, "SSTICommandSource size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTICommandSource, mIndex) == 0x00, "SSTICommandSource::mIndex offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SSTICommandSource, mName) == 0x04, "SSTICommandSource::mName offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SSTICommandSource, mTimeouts) == 0x20,
+    "SSTICommandSource::mTimeouts offset must be 0x20"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(SSTICommandSource) == 0x24, "SSTICommandSource size must be 0x24");
 
   /**
    * Address: 0x007C84D0 (FUN_007C84D0, func_vec_SSTICommandSource_Append)

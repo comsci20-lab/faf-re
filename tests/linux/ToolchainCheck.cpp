@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.2): checks that the Linux, macOS and Android
 // toolchains build code the way the engine's simulation needs, and prints the facts later work
 // depends on (data model, default floating-point environment).
@@ -21,7 +23,7 @@
 
 namespace
 {
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
   std::uint16_t ReadX87ControlWord()
   {
     std::uint16_t cw = 0;
@@ -33,7 +35,7 @@ namespace
   // The thread's floating-point control state, printed.
   std::string FloatingPointControl()
   {
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
     return std::format("fcw=0x{:04X} mxcsr=0x{:08X}", ReadX87ControlWord(), platform::ReadMxcsr());
 #else
     return std::format("fpcr=0x{:08X}", platform::ReadFpcr());
@@ -132,14 +134,14 @@ TEST(
 )
 {
   std::println("main thread:   {}", FloatingPointControl());
-#if FAFRE_ARCH_X64
+#if SCFA_ARCH_X64
   EXPECT_EQ(platform::ReadMxcsr() & 0x8040u, 0u);
 #else
   EXPECT_EQ(platform::ReadFpcr(), platform::kSimFpcr);
 #endif
 }
 
-#if FAFRE_PLATFORM_MACOS_ARM64
+#if SCFA_PLATFORM_MACOS_ARM64
 // A new thread starts at FPCR 0 even when its creator runs with flush-to-zero (FPCR.FZ, bit 24)
 // and default NaN (bit 25): the kernel gives it the default, not the creator's value. The engine
 // relies on it instead of wrapping thread creation (platform/FpControl.h).
@@ -158,7 +160,7 @@ TEST(
   platform::WriteFpcr(saved);
   EXPECT_EQ(seen, platform::kSimFpcr);
 }
-#elif FAFRE_ARCH_ARM64
+#elif SCFA_ARCH_ARM64
 // Linux (Android) gives a new thread its creator's FPCR, as POSIX's pthread_create gives it the
 // creator's floating-point environment. The engine's threads start at 0 because the threads that
 // start them run at 0 (the main thread from platform/posix/FpEnvPosix.cpp), and every simulation

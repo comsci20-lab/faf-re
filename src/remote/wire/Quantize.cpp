@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/Quantize.h"
 
 #include <cmath>
@@ -5,7 +7,7 @@
 // Engine addition, server mode: see Quantize.h. Display-side code only: nothing here is
 // reachable from sim code, so the platform maths it uses cannot change sim results (I2b).
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   namespace
   {
@@ -149,4 +151,4 @@ namespace faf::remote::wire
     const double half = 0.5 * kTurn * static_cast<double>(yaw & 0xFFFFu) / 65536.0;
     return {0.0f, static_cast<float>(std::sin(half)), 0.0f, static_cast<float>(std::cos(half))};
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

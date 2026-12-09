@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -44,10 +46,10 @@ namespace moho
      */
     [[nodiscard]] static gpg::RType* StaticGetClass();
   };
-  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryHelper) == 0x04, "EntityCategoryHelper size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityCategoryHelper) == 0x04, "EntityCategoryHelper size must be 0x04");
 
   using EntityCategorySet = BVSet<const RBlueprint*, EntityCategoryHelper>;
-  FAF_LAYOUT_ASSERT(sizeof(EntityCategorySet) == 0x28, "EntityCategorySet size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityCategorySet) == 0x28, "EntityCategorySet size must be 0x28");
 
   /**
    * Address: 0x0052CBD0 (FUN_0052CBD0, Moho::EntityCategory::end)
@@ -62,7 +64,7 @@ namespace moho
     BVIntSet* mSet;         // +0x04
     std::int32_t mCurBit;   // +0x08
   };
-  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryIterator) == 0x0C, "EntityCategoryIterator size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityCategoryIterator) == 0x0C, "EntityCategoryIterator size must be 0x0C");
 
   /**
    * Address family:
@@ -158,7 +160,7 @@ namespace moho
      */
     void Init() override;
   };
-  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryHelperTypeInfo) == 0x64, "EntityCategoryHelperTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityCategoryHelperTypeInfo) == 0x64, "EntityCategoryHelperTypeInfo size must be 0x64");
 
   /**
    * Canonical SerSaveLoadHelper<EntityCategoryHelper>, vtable 0x00E162C4.
@@ -168,7 +170,10 @@ namespace moho
    */
   struct EntityCategoryHelperSerializer : gpg::SerSaveLoadHelper<EntityCategoryHelper>
   {};
-  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryHelperSerializer) == 0x14, "EntityCategoryHelperSerializer size must be 0x14");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(EntityCategoryHelperSerializer) == 0x14,
+    "EntityCategoryHelperSerializer size must be 0x14"
+  );
 
   /**
    * Address: 0x00BC8F10 (FUN_00BC8F10, register_EntityCategoryHelperTypeInfoStartup)

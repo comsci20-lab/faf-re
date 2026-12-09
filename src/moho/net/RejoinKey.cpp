@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/net/RejoinKey.h"
 
 #include <algorithm>
@@ -30,7 +32,7 @@ namespace moho
         return args[0].c_str();
       }
       std::error_code ignored;
-      return (std::filesystem::temp_directory_path(ignored) / "faf_rejoin_seat.key").string();
+      return (std::filesystem::temp_directory_path(ignored) / "scfa_rejoin_seat.key").string();
     }
 
     void FillRandom(

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // EDITOR GPU compute: GPU implementations of field ops, the policy and the self test. See EdGpuOps.h and
 // docs/projects/editor/GPU_COMPUTE.md.
 //
@@ -24,7 +26,7 @@
 
 // constant buffer structs of the kernels: the very files the kernels include (so the layouts cannot differ); inside a
 // namespace that has the HLSL scalar type names
-namespace faf::editor::gpu::hk
+namespace scfa::editor::gpu::hk
 {
   using uint = std::uint32_t;
 #include "editor/terrain/gpu/blur_params.hlsli"
@@ -32,9 +34,9 @@ namespace faf::editor::gpu::hk
 #include "editor/terrain/gpu/filt_lerpmask_params.hlsli"
 #include "editor/terrain/gpu/reduce_params.hlsli"
 #include "editor/terrain/gpu/scale_params.hlsli"
-} // namespace faf::editor::gpu::hk
+} // namespace scfa::editor::gpu::hk
 
-namespace faf::editor::gpu
+namespace scfa::editor::gpu
 {
   using field::Grid;
   using field::GridPtr;
@@ -312,8 +314,8 @@ namespace faf::editor::gpu
     int r = 0;
     const std::vector<float> weights = MakeKernel(true, sigma, r);
     std::unique_ptr<Resource> kbuf;
-    FAF_GPU_TRY(MakeBuffer(ex, static_cast<u32>(weights.size()), kbuf));
-    FAF_GPU_TRY(UploadBuffer(ex, *kbuf, weights.data(), weights.size() * 4));
+    SCFA_GPU_TRY(MakeBuffer(ex, static_cast<u32>(weights.size()), kbuf));
+    SCFA_GPU_TRY(UploadBuffer(ex, *kbuf, weights.data(), weights.size() * 4));
     hk::BlurParams params{};
     params.w = static_cast<std::uint32_t>(w);
     params.h = static_cast<std::uint32_t>(h);
@@ -321,7 +323,7 @@ namespace faf::editor::gpu
     params.vertical = 0;
     Bindings b0;
     b0.Srv(0, src).Srv(1, *kbuf).Uav(0, tmp);
-    FAF_GPU_TRY(DispatchGrid(ex, *kernel, params.w, params.h, params, b0));
+    SCFA_GPU_TRY(DispatchGrid(ex, *kernel, params.w, params.h, params, b0));
     params.vertical = 1;
     Bindings b1;
     b1.Srv(0, tmp).Srv(1, *kbuf).Uav(0, dst);
@@ -383,10 +385,10 @@ namespace faf::editor::gpu
       // 2. upload, two passes (x then z) over a ping-pong pair, download into a local grid
       PingPong pp;
       std::unique_ptr<Resource> kbuf;
-      FAF_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
-      FAF_GPU_TRY(MakeField(ex, src->w, src->h, pp.f[1]));
-      FAF_GPU_TRY(MakeBuffer(ex, static_cast<u32>(weights.size()), kbuf));
-      FAF_GPU_TRY(UploadBuffer(ex, *kbuf, weights.data(), weights.size() * 4));
+      SCFA_GPU_TRY(UploadGrid(ex, *src, pp.f[0]));
+      SCFA_GPU_TRY(MakeField(ex, src->w, src->h, pp.f[1]));
+      SCFA_GPU_TRY(MakeBuffer(ex, static_cast<u32>(weights.size()), kbuf));
+      SCFA_GPU_TRY(UploadBuffer(ex, *kbuf, weights.data(), weights.size() * 4));
       hk::BlurParams params{};
       params.w = static_cast<std::uint32_t>(src->w);
       params.h = static_cast<std::uint32_t>(src->h);
@@ -395,7 +397,7 @@ namespace faf::editor::gpu
         params.vertical = pass;
         Bindings b;
         b.Srv(0, pp.Src().R()).Srv(1, *kbuf).Uav(0, pp.Dst().R());
-        FAF_GPU_TRY(DispatchGrid(ex, *kernel, params.w, params.h, params, b));
+        SCFA_GPU_TRY(DispatchGrid(ex, *kernel, params.w, params.h, params, b));
         pp.Flip();
       }
       Field* resultField = &pp.Src();
@@ -407,19 +409,19 @@ namespace faf::editor::gpu
         if (lerpKernel == nullptr) {
           return std::unexpected("kernel filt_lerpmask is missing");
         }
-        FAF_GPU_TRY(UploadGrid(ex, *src, orig));
-        FAF_GPU_TRY(UploadGrid(ex, *mask, mfield));
-        FAF_GPU_TRY(MakeField(ex, src->w, src->h, blended));
+        SCFA_GPU_TRY(UploadGrid(ex, *src, orig));
+        SCFA_GPU_TRY(UploadGrid(ex, *mask, mfield));
+        SCFA_GPU_TRY(MakeField(ex, src->w, src->h, blended));
         hk::LerpMaskParams lp{};
         lp.w = params.w;
         lp.h = params.h;
         Bindings lb;
         lb.Srv(0, orig.R()).Srv(1, pp.Src().R()).Srv(2, mfield.R()).Uav(0, blended.R());
-        FAF_GPU_TRY(DispatchGrid(ex, *lerpKernel, lp.w, lp.h, lp, lb));
+        SCFA_GPU_TRY(DispatchGrid(ex, *lerpKernel, lp.w, lp.h, lp, lb));
         resultField = &blended;
       }
       Grid result(src->w, src->h, src->cell, src->ox, src->oz);
-      FAF_GPU_TRY(DownloadGrid(ex, *resultField, result));
+      SCFA_GPU_TRY(DownloadGrid(ex, *resultField, result));
       out = std::move(result);
       return OpResult::Done;
     }
@@ -486,17 +488,17 @@ namespace faf::editor::gpu
         for (std::uint32_t i = 0; i < n; ++i)
           in[i] = static_cast<float>(i % 97) * 0.25f - 3.0f;
         std::unique_ptr<Resource> a, b;
-        FAF_GPU_TRY(MakeBuffer(ex, n, a));
-        FAF_GPU_TRY(MakeBuffer(ex, n, b));
-        FAF_GPU_TRY(UploadBuffer(ex, *a, in.data(), n * 4));
+        SCFA_GPU_TRY(MakeBuffer(ex, n, a));
+        SCFA_GPU_TRY(MakeBuffer(ex, n, b));
+        SCFA_GPU_TRY(UploadBuffer(ex, *a, in.data(), n * 4));
         hk::ScaleParams p{};
         p.count = n;
         p.scale = 1.5f;
         p.offset = -0.75f;
         Bindings bind;
         bind.Srv(0, *a).Uav(0, *b);
-        FAF_GPU_TRY(DispatchGrid(ex, *k, n, 1, p, bind));
-        FAF_GPU_TRY(ex.Download(*b, res.data(), n * 4));
+        SCFA_GPU_TRY(DispatchGrid(ex, *k, n, 1, p, bind));
+        SCFA_GPU_TRY(ex.Download(*b, res.data(), n * 4));
         double worst = 0.0;
         for (std::uint32_t i = 0; i < n; ++i)
           worst = std::max(worst, static_cast<double>(std::fabs(res[i] - (in[i] * 1.5f - 0.75f))));
@@ -528,17 +530,17 @@ namespace faf::editor::gpu
         for (std::uint32_t i = 0; i < n; ++i)
           in[i] = static_cast<float>(i % 7); // small integers: exact sums in any order
         std::unique_ptr<Resource> a, b;
-        FAF_GPU_TRY(MakeBuffer(ex, n, a));
-        FAF_GPU_TRY(MakeBuffer(ex, groups, b));
-        FAF_GPU_TRY(UploadBuffer(ex, *a, in.data(), n * 4));
+        SCFA_GPU_TRY(MakeBuffer(ex, n, a));
+        SCFA_GPU_TRY(MakeBuffer(ex, groups, b));
+        SCFA_GPU_TRY(UploadBuffer(ex, *a, in.data(), n * 4));
         hk::ReduceParams p{};
         p.count = n;
         Bindings bind;
         bind.Srv(0, *a).Uav(0, *b);
         Groups g;
         g.x = groups;
-        FAF_GPU_TRY(ex.Dispatch(*k, g, &p, static_cast<u32>(sizeof(p)), bind));
-        FAF_GPU_TRY(ex.Download(*b, res.data(), groups * 4));
+        SCFA_GPU_TRY(ex.Dispatch(*k, g, &p, static_cast<u32>(sizeof(p)), bind));
+        SCFA_GPU_TRY(ex.Download(*b, res.data(), groups * 4));
         std::uint32_t wrong = 0;
         for (std::uint32_t gi = 0; gi < groups; ++gi) {
           float expect = 0.0f;
@@ -620,11 +622,11 @@ namespace faf::editor::gpu
             in[static_cast<std::size_t>(z) * sw + x] = static_cast<float>((x * 7 + z * 13) % 31) / 31.0f;
         Field f;
         std::unique_ptr<Resource> tex;
-        FAF_GPU_TRY(MakeField(ex, sw, sh, f));
-        FAF_GPU_TRY(UploadField(ex, f, in.data()));
-        FAF_GPU_TRY(MakeTextureFromField(ex, f, tex));
+        SCFA_GPU_TRY(MakeField(ex, sw, sh, f));
+        SCFA_GPU_TRY(UploadField(ex, f, in.data()));
+        SCFA_GPU_TRY(MakeTextureFromField(ex, f, tex));
         Field out;
-        FAF_GPU_TRY(MakeField(ex, dw, dh, out));
+        SCFA_GPU_TRY(MakeField(ex, dw, dh, out));
         hk::FieldParams p{};
         p.w = dw;
         p.h = dh;
@@ -632,9 +634,9 @@ namespace faf::editor::gpu
         p.srcH = sh;
         Bindings bind;
         bind.Srv(0, *tex).Uav(0, out.R());
-        FAF_GPU_TRY(DispatchGrid(ex, *k, dw, dh, p, bind));
+        SCFA_GPU_TRY(DispatchGrid(ex, *k, dw, dh, p, bind));
         std::vector<float> res(static_cast<std::size_t>(dw) * dh);
-        FAF_GPU_TRY(DownloadField(ex, out, res.data()));
+        SCFA_GPU_TRY(DownloadField(ex, out, res.data()));
         double worst = 0.0;
         const auto texel = [&](int x, int z) {
           return in
@@ -709,4 +711,4 @@ namespace faf::editor::gpu
     }
     return rep;
   }
-} // namespace faf::editor::gpu
+} // namespace scfa::editor::gpu

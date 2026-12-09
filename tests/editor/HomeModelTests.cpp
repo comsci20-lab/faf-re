@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's start screen (src/editor/ui/EdHomeModel.cpp): same-size cards filling a row, the search over the
 // maps here, the vault searches it runs, how long ago a map changed, and New's five kinds.
 
@@ -5,13 +7,13 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::CardGrid;
-using faf::editor::LocalMatches;
-using faf::editor::MostPlayedQuery;
-using faf::editor::NewKinds;
-using faf::editor::TypedQuery;
-using faf::editor::UploadsQuery;
-using faf::editor::WhenText;
+using scfa::editor::CardGrid;
+using scfa::editor::LocalMatches;
+using scfa::editor::MostPlayedQuery;
+using scfa::editor::NewKinds;
+using scfa::editor::TypedQuery;
+using scfa::editor::UploadsQuery;
+using scfa::editor::WhenText;
 
 namespace
 {

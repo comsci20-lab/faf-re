@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The editor's frame pacing (FAF Studio's EdPerfPolicy): what the frame rate is capped at now. Behind other
@@ -22,4 +24,4 @@ namespace faf::editor
 
   /** Frames per second to cap at; 0 for none. */
   [[nodiscard]] int PacedFps(const PacingState& state) noexcept;
-} // namespace faf::editor
+} // namespace scfa::editor

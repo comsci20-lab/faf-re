@@ -22,9 +22,9 @@ import zipfile
 README = """FAF map editor
 ==============
 
-Run FafEditor_x64.exe. It finds Forged Alliance Forever's game data by itself (FAF's init_faf.lua next to it, or in
+Run ScfaEditor_x64.exe. It finds Forged Alliance Forever's game data by itself (FAF's init_faf.lua next to it, or in
 the FAF client's bin_x64 / bin folders, or under %ProgramData%\\FAForever). To point it somewhere else, start it with
-    FafEditor_x64.exe /init <path to init_faf.lua>
+    ScfaEditor_x64.exe /init <path to init_faf.lua>
 
 It draws with Direct3D 12 or Vulkan. Your settings, layout and keys are kept in %LOCALAPPDATA%\\FAForever\\Editor.
 MAP_EDITOR.md describes every tool. manifest.json lists the package's files with their SHA-256.
@@ -41,9 +41,9 @@ def sha256(path: pathlib.Path) -> str:
 
 def collect(build: pathlib.Path, repo: pathlib.Path) -> list[tuple[pathlib.Path, str]]:
     editor = build / "src" / "editor"
-    files = [(editor / "FafEditor_x64.exe", "FafEditor_x64.exe")]
-    if (editor / "FafEditor_x64.pdb").exists():
-        files.append((editor / "FafEditor_x64.pdb", "FafEditor_x64.pdb"))
+    files = [(editor / "ScfaEditor_x64.exe", "ScfaEditor_x64.exe")]
+    if (editor / "ScfaEditor_x64.pdb").exists():
+        files.append((editor / "ScfaEditor_x64.pdb", "ScfaEditor_x64.pdb"))
     files.append((repo / "docs" / "MAP_EDITOR.md", "MAP_EDITOR.md"))
     missing = [str(source) for source, _ in files if not source.exists()]
     if missing:
@@ -52,7 +52,7 @@ def collect(build: pathlib.Path, repo: pathlib.Path) -> list[tuple[pathlib.Path,
 
 
 def make(build: pathlib.Path, out: pathlib.Path, version: str, repo: pathlib.Path) -> pathlib.Path:
-    folder = out / f"FafEditor-{version}"
+    folder = out / f"ScfaEditor-{version}"
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
@@ -63,10 +63,10 @@ def make(build: pathlib.Path, out: pathlib.Path, version: str, repo: pathlib.Pat
     for item in sorted(folder.iterdir()):
         manifest["files"].append({"path": item.name, "bytes": item.stat().st_size, "sha256": sha256(item)})
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    archive = out / f"FafEditor-{version}.zip"
+    archive = out / f"ScfaEditor-{version}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
         for item in sorted(folder.iterdir()):
-            zipped.write(item, f"FafEditor-{version}/{item.name}")
+            zipped.write(item, f"ScfaEditor-{version}/{item.name}")
     print(f"package: {folder} ({len(manifest['files'])} files), {archive} ({archive.stat().st_size} bytes)")
     return archive
 
@@ -88,8 +88,8 @@ def test(archive: pathlib.Path) -> bool:
             if not item.exists() or item.stat().st_size != entry["bytes"] or sha256(item) != entry["sha256"]:
                 print(f"test: {entry['path']} differs from the manifest")
                 bad += 1
-        if not (folders[0] / "FafEditor_x64.exe").exists():
-            print("test: no FafEditor_x64.exe")
+        if not (folders[0] / "ScfaEditor_x64.exe").exists():
+            print("test: no ScfaEditor_x64.exe")
             bad += 1
         print(f"test: {len(manifest['files'])} files checked in '{folders[0]}', {bad} wrong")
         return bad == 0

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The size of the DDS files a material bake writes (src/editor/graph/EdTextureBake.h DdsFileSize): the header and
 // every mip level, as the Materials workspace's Stats say them.
 
@@ -5,8 +7,8 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::DdsFileSize;
-using faf::editor::DdsKind;
+using scfa::editor::DdsFileSize;
+using scfa::editor::DdsKind;
 
 namespace
 {

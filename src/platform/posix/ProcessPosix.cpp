@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher plan, WP2): platform::process on POSIX (src/platform/Process.h): posix_spawn
 // with both outputs through pipes, in a process group of its own, so a timeout ends the program and what it started.
 
@@ -22,7 +24,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#if FAFRE_PLATFORM_MACOS
+#if SCFA_PLATFORM_MACOS
 #include <crt_externs.h> // _NSGetArgc, _NSGetArgv: macOS only
 #include <mach-o/dyld.h> // _NSGetExecutablePath: macOS only
 #endif
@@ -38,7 +40,7 @@ namespace platform::process
     if (url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0) {
       return std::unexpected("not a web address: " + url);
     }
-#if FAFRE_PLATFORM_MACOS
+#if SCFA_PLATFORM_MACOS
     const std::string program = "open"; // macOS's opener (LaunchServices)
 #else
     const std::string program = "xdg-open";
@@ -61,7 +63,7 @@ namespace platform::process
 
   std::expected<std::string, std::string> CurrentProgram()
   {
-#if FAFRE_PLATFORM_MACOS
+#if SCFA_PLATFORM_MACOS
     char path[PATH_MAX];
     std::uint32_t size = sizeof(path);
     if (::_NSGetExecutablePath(path, &size) != 0) { // macOS only
@@ -82,7 +84,7 @@ namespace platform::process
   std::vector<std::string> CurrentArgs()
   {
     std::vector<std::string> args;
-#if FAFRE_PLATFORM_MACOS
+#if SCFA_PLATFORM_MACOS
     const int count = *::_NSGetArgc(); // macOS only
     char** const values = *::_NSGetArgv();
     for (int i = 1; i < count && values != nullptr && values[i] != nullptr; ++i) {

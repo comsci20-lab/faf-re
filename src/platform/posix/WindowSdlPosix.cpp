@@ -1,5 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issues #256, #407): what the SDL3 window layer (src/platform/sdl/WindowSdl.cpp)
-// needs on POSIX systems. The engine's Win32 window, cursor, clipboard and message-box calls go
+// needs on POSIX systems. The engine's Win32 window, cursor and message-box calls go
 // to the POSIX <Windows.h> (src/platform/posix/Win32WindowPosix.cpp), which answers from the state
 // published here and acts through the hooks set here.
 
@@ -188,38 +190,7 @@ namespace
     const bool yesNo
   )
   {
-    if (!yesNo) {
-      (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, utf8Caption, utf8Text, AsWindow(window));
-      return true;
-    }
-    const SDL_MessageBoxButtonData buttons[] = {
-      {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "No"},
-      {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Yes"},
-    };
-    SDL_MessageBoxData data{};
-    data.flags = SDL_MESSAGEBOX_INFORMATION;
-    data.window = AsWindow(window);
-    data.title = utf8Caption;
-    data.message = utf8Text;
-    data.numbuttons = 2;
-    data.buttons = buttons;
-    int chosen = 0;
-    return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
-  }
-
-  bool SetClipboardText(
-    const char* const utf8Text
-  )
-  {
-    return SDL_SetClipboardText(utf8Text);
-  }
-
-  std::string GetClipboardText()
-  {
-    char* const text = SDL_GetClipboardText();
-    std::string result = text != nullptr ? text : "";
-    SDL_free(text);
-    return result;
+    return platform::window::ShowMessageBox(window, utf8Caption, utf8Text, yesNo);
   }
 
   bool OpenUrlHook(
@@ -255,8 +226,6 @@ namespace platform::window::sdl
     platform::posix::gSetCursorHook = &SetCursorHook;
     platform::posix::gShowCursorHook = &ShowCursorHook;
     platform::posix::gMessageBoxHook = &MessageBoxHook;
-    platform::posix::gSetClipboardTextHook = &SetClipboardText;
-    platform::posix::gGetClipboardTextHook = &GetClipboardText;
     platform::posix::gOpenUrlHook = &OpenUrlHook;
     platform::posix::gWindowEventsPendingHook = &EventsPending;
   }
@@ -357,7 +326,7 @@ namespace platform::window::sdl
     const unsigned int sdlModifiers
   )
   {
-#if FAFRE_PLATFORM_MACOS // Command-key shortcuts belong to macOS and the app menu
+#if SCFA_PLATFORM_MACOS // Command-key shortcuts belong to macOS and the app menu
     // Command itself still reaches the game (its key state, a binding of its own); what is pressed
     // while it is held doesn't, so Cmd+S never fires the game's S binding.
     return (sdlModifiers & SDL_KMOD_GUI) != 0u && virtualKey != VK_LWIN && virtualKey != VK_RWIN;

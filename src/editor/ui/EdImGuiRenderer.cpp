@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdImGuiRenderer.h"
 
 #include <unordered_map>
@@ -12,7 +14,7 @@
 #include "gpg/gal/TextureContext.h"
 #include "imgui.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -206,7 +208,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     }
 
     ImGuiIO& io = ImGui::GetIO();
-    io.BackendRendererName = "faf_gal";
+    io.BackendRendererName = "scfa_gal";
     io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
     return true;
   }
@@ -390,4 +392,4 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
       listIndexBase += static_cast<std::uint32_t>(list->IdxBuffer.Size);
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

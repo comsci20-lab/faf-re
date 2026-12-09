@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -9,7 +11,7 @@
 // the UI shows as numbers (health, fuel, progress, shield) are not quantised: they travel as
 // exact float bits.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   /** One axis: `value = minValue + q * step`, `q` in `[0, 2^bits)`. */
   struct SAxisQuantizer
@@ -60,4 +62,4 @@ namespace faf::remote::wire
   /** The yaw of a yaw-only (x, y, z, w) quaternion in 1/65536 turns. */
   [[nodiscard]] std::uint32_t QuantizeYaw(const std::array<float, 4>& q) noexcept;
   [[nodiscard]] std::array<float, 4> YawToQuaternion(std::uint32_t yaw) noexcept;
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

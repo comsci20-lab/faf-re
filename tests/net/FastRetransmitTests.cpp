@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // net_FastRetransmit (issue #237): how long a lost DATA packet keeps the
 // receiver waiting, with the switch off and on.
 //
@@ -18,8 +20,8 @@
 //      In games at 50 ms round trip and 2 % loss a lost packet came back in a
 //      median of 100.2 ms with the switch off and 66.5-68.7 ms with it on.
 //
-// Build: cmake --build --preset clang-x64-release --target faf_fast_retransmit_tests
-// Run:   build\clang-x64-release\tests\faf_fast_retransmit_tests.exe   (exit code = failures)
+// Build: cmake --build --preset clang-x64-release --target scfa_fast_retransmit_tests
+// Run:   build\clang-x64-release\tests\scfa_fast_retransmit_tests.exe   (exit code = failures)
 
 #include "NetTestSupport.h"
 
@@ -37,6 +39,8 @@
 #include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -128,6 +132,58 @@ namespace
     }
   };
 
+  // One way of a handshake: `dropAll` loses every datagram; with `holdConnect` the next CONNECT is kept back (and any
+  // after it lost) until Release() delivers it.
+  struct HandshakePipe final : INetPeerTransport
+  {
+    CNetUDPConnector* to = nullptr;
+    std::uint32_t fromAddr = 0;
+    std::uint16_t fromPort = 0;
+    std::atomic<bool> dropAll{false};
+    std::atomic<bool> holdConnect{false};
+    std::atomic<int> connects{0};
+    std::atomic<bool> holding{false};
+    std::mutex mutex;
+    std::vector<unsigned char> held;
+
+    void SendDatagram(
+      const void* data,
+      const std::size_t size
+    ) override
+    {
+      const auto* bytes = static_cast<const unsigned char*>(data);
+      if (size > 0 && bytes[0] == PT_Connect) {
+        connects.fetch_add(1);
+        if (holdConnect.load()) {
+          std::lock_guard lock(mutex);
+          if (held.empty()) {
+            held.assign(bytes, bytes + size);
+            holding = true;
+          }
+          return;
+        }
+      }
+      if (dropAll.load()) {
+        return;
+      }
+      NET_DeliverFromPeerTransport(to, fromAddr, fromPort, data, size);
+    }
+
+    bool Release()
+    {
+      std::vector<unsigned char> bytes;
+      {
+        std::lock_guard lock(mutex);
+        bytes.swap(held);
+      }
+      if (bytes.empty()) {
+        return false;
+      }
+      NET_DeliverFromPeerTransport(to, fromAddr, fromPort, bytes.data(), bytes.size());
+      return true;
+    }
+  };
+
   void Write(
     INetConnection* c,
     const int index
@@ -147,6 +203,9 @@ namespace
     int resends = 0;
     double resendAfterMs = -1; // from the loss to the sender's first resend of that packet
     double longestWaitMs = 0;
+    float pingAB = 0.0f; // each side's ping of the other at the end
+    float pingBA = 0.0f;
+    std::int64_t pingSamples = 0; // ping samples both sides took during the run
   };
 
   // A sends `count` messages to B, one every `intervalMs`; the first new
@@ -161,6 +220,7 @@ namespace
   {
     net_FastRetransmit = fast ? 1 : 0;
     Result r;
+    const std::int64_t samplesBefore = gNetTraffic.pingSamples.load();
     auto* a = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
     auto* b = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
     if (a == nullptr || b == nullptr) {
@@ -220,6 +280,9 @@ namespace
     }
     r.dropped = toB->dropped.load() == 1;
     r.resends = toB->resent.load();
+    r.pingAB = ab->GetPing();
+    r.pingBA = ba->GetPing();
+    r.pingSamples = gNetTraffic.pingSamples.load() - samplesBefore;
     if (r.resends > 0) {
       r.resendAfterMs = std::chrono::duration<double, std::milli>(toB->resentAt - toB->lostAt).count();
     }
@@ -254,6 +317,7 @@ TEST(
 )
 {
   ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  net_DuplicateGapMs = 0; // copies (default 20) would count as the lost packet's resend
   auto median = [](const int intervalMs, const int count, const bool fast, const char* label) {
     double resends[3];
     for (double& w : resends) {
@@ -279,6 +343,7 @@ TEST(
 )
 {
   ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  net_DuplicateGapMs = 0; // copies (default 20) would count as the lost packet's resend
   auto median = [](const int intervalMs, const int count, const bool fast, const char* label) {
     double resends[3];
     for (double& w : resends) {
@@ -296,4 +361,174 @@ TEST(
   Check(gameOff >= 90, "game rate, switch off: resent by the timer (100 ms)");
   Check(gameOn >= 0 && gameOn + 20 <= gameOff, "game rate, switch on: resent at least 20 ms sooner");
   net_FastRetransmit = 0;
+}
+
+// Issue #529 (net_DuplicateGapMs): at the game's rate, the lost packet's copy 20 ms after its first send repairs the
+// loss before any resend timer; every message still arrives once and in order (the copy of a packet that did arrive
+// is dropped as a repeat), and the copies answer nothing: they add no ping samples and leave A's ping as it was. B's
+// ping is not compared: B sends little but acknowledgements, so it takes a few samples, each timed to A's next DATA
+// packet, which leaves at once or about 24 ms later (0.1 or 24 ms, by the run's phase alone). Then the default gate:
+// no copy before the connection has resent something, copies after it.
+TEST(
+  Existing_FastRetransmit,
+  Duplicates
+)
+{
+  ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  net_FastRetransmit = 0;
+  net_DuplicateGapMs = 0;
+  const Result plain = RunRetransmit(66, 40, false);
+  Report("no copies", plain);
+
+  net_DuplicateGapMs = 20;
+  net_DuplicateLossySeconds = 0; // always
+  const std::int64_t copiesBefore = gNetTraffic.duplicates.load();
+  const Result copied = RunRetransmit(66, 40, false);
+  const std::int64_t copies = gNetTraffic.duplicates.load() - copiesBefore;
+  Report("a copy 20 ms after each DATA packet", copied);
+  std::println(
+    "  copies {}; ping a->b {:.1f} / {:.1f} ms, b->a {:.1f} / {:.1f} ms, samples {} / {} (without / with copies)",
+    static_cast<long long>(copies),
+    plain.pingAB,
+    copied.pingAB,
+    plain.pingBA,
+    copied.pingBA,
+    static_cast<long long>(plain.pingSamples),
+    static_cast<long long>(copied.pingSamples)
+  );
+  Check(copies >= 30, "copies: about one for each DATA packet");
+  Check(
+    copied.resendAfterMs >= 15 && copied.resendAfterMs <= 45,
+    "copies: the lost packet's copy leaves about 20 ms after it"
+  );
+  Check(copied.longestWaitMs + 40 <= plain.longestWaitMs, "copies: the longest wait is at least 40 ms shorter");
+  Check(
+    copied.pingSamples <= plain.pingSamples + copies / 4,
+    "copies: no ping samples from the copies (at most a quarter as many more as there were copies)"
+  );
+  Check(std::abs(copied.pingAB - plain.pingAB) <= 10.0f, "copies: A's ping within 10 ms of the run without copies");
+
+  net_DuplicateLossySeconds = 10; // the default: only after a resend
+  const std::int64_t gatedBefore = gNetTraffic.duplicates.load();
+  const Result gated = RunRetransmit(66, 40, false);
+  const std::int64_t gatedCopies = gNetTraffic.duplicates.load() - gatedBefore;
+  Report("copies after a resend only", gated);
+  std::println("  gated copies {}", static_cast<long long>(gatedCopies));
+  Check(gated.resendAfterMs >= 90, "gate: the first loss, before any resend, waits for the resend timer");
+  Check(gatedCopies >= 5, "gate: after that resend the next DATA packets get copies");
+  net_DuplicateGapMs = 0;
+}
+
+namespace
+{
+  struct LateConnectResult
+  {
+    bool held = false;         // a CONNECT of a's was kept back while b answered
+    bool bothUp = false;       // a's first message reached b before that CONNECT
+    bool delivered = false;    // the late CONNECT then reached b
+    bool bUp = false;          // b's connection to a is still up after it
+    bool aliveAfter = false;   // a's next message reached b
+    bool pendingAfter = false; // b made a new pending connection for a
+  };
+
+  // Both sides connect to each other, as the game's peers do. b's datagrams are lost at first, so a keeps sending
+  // CONNECTs while b answers the first; one of them is kept back, b's ANSWER is let through, a comes up and its first
+  // message brings b up, and only then does the kept CONNECT arrive: the late copy that jitter delivers after the DATA
+  // the peer sent a few ms after it (issue #529, a 16 % loss lab game that never started).
+  LateConnectResult RunLateConnect(
+    const bool guard
+  )
+  {
+    net_LateConnectGuard = guard ? 1 : 0;
+    LateConnectResult r;
+    auto* a = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+    auto* b = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+    if (a == nullptr || b == nullptr) {
+      return r;
+    }
+    constexpr std::uint32_t kAddrA = 0xC6336401; // 198.51.100.1
+    constexpr std::uint32_t kAddrB = 0xC6336402; // 198.51.100.2
+    auto toB = std::make_shared<HandshakePipe>();
+    toB->to = b;
+    toB->fromAddr = kAddrA;
+    toB->fromPort = 1;
+    auto toA = std::make_shared<HandshakePipe>();
+    toA->to = a;
+    toA->fromAddr = kAddrB;
+    toA->fromPort = 2;
+    toA->dropAll = true;
+    NET_SetPeerTransport(a, kAddrB, 2, toB);
+    NET_SetPeerTransport(b, kAddrA, 1, toA);
+
+    INetConnection* ab = a->Connect(kAddrB, 2);
+    INetConnection* ba = b->Connect(kAddrA, 1);
+    Arrivals atB;
+    ba->PushReceiver(kMessageType, kMessageType + 1, &atB);
+
+    // a's first CONNECT puts b in Answering; wait for a's resend a second later, then keep the next one back.
+    (void)net_test::Pump(a, b, [&] {
+      return toB->connects.load() >= 2;
+    });
+    toB->holdConnect = true;
+    r.held = net_test::Pump(a, b, [&] {
+      return toB->holding.load();
+    });
+    toA->dropAll = false;
+    Write(ab, 0);
+    r.bothUp = net_test::Pump(a, b, [&] {
+      return atB.order.size() >= 1;
+    });
+
+    r.delivered = toB->Release();
+    (void)net_test::Pump(a, b, [&, until = Clock::now() + std::chrono::milliseconds(200)] {
+      return Clock::now() >= until;
+    });
+    {
+      fa::recursive_mutex::scoped_lock lock{b->lock_};
+      r.bUp = static_cast<CNetUDPConnection*>(ba)->GetConnectionState() == kNetStateEstablishing;
+    }
+    Write(ab, 1);
+    r.aliveAfter = net_test::Pump(a, b, [&] {
+      return atB.order.size() >= 2;
+    });
+    u_long pendingAddr = 0;
+    u_short pendingPort = 0;
+    r.pendingAfter = b->FindNextAddress(pendingAddr, pendingPort);
+
+    ba->RemoveReceiver(kMessageType, kMessageType + 1, &atB);
+    (void)net_test::EndConnected(a, ab, b, ba);
+    net_LateConnectGuard = 1;
+    return r;
+  }
+} // namespace
+
+// Issue #529 (net_LateConnectGuard): a late CONNECT of the session a connection is already up with. As shipped (0) it
+// ends the connection and leaves a pending one that nothing accepts once the game loads; with the guard (the default)
+// the connection stays up and carries the next message.
+TEST(
+  Existing_FastRetransmit,
+  LateConnect
+)
+{
+  ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  net_FastRetransmit = 0;
+  for (const bool guard : {false, true}) {
+    const LateConnectResult r = RunLateConnect(guard);
+    std::println(
+      "  net_LateConnectGuard {}: held {}, up before {}, delivered {}, b up after {}, next message {}, new pending {}",
+      guard ? 1 : 0,
+      r.held,
+      r.bothUp,
+      r.delivered,
+      r.bUp,
+      r.aliveAfter,
+      r.pendingAfter
+    );
+    Check(r.held && r.bothUp && r.delivered, "a CONNECT kept back, both sides up, then the CONNECT delivered");
+    if (guard) {
+      Check(r.bUp && r.aliveAfter && !r.pendingAfter, "guard: b's connection stays up and carries the next message");
+    } else {
+      Check(!r.bUp && !r.aliveAfter && r.pendingAfter, "as shipped: b's connection ends and a pending one is made");
+    }
+  }
 }

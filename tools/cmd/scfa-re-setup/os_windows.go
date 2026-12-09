@@ -80,6 +80,46 @@ func steamRoots() []string {
 	return append(roots, `C:\Program Files (x86)\Steam`)
 }
 
+// findFAInGOG looks for Forged Alliance among the games GOG Galaxy and GOG's installers record in the registry
+// (HKLM\SOFTWARE\[WOW6432Node\]GOG.com\Games\<id>: path, gameName).
+func findFAInGOG() string {
+	for _, base := range []string{`SOFTWARE\WOW6432Node\GOG.com\Games`, `SOFTWARE\GOG.com\Games`} {
+		games, err := registry.OpenKey(registry.LOCAL_MACHINE, base, registry.ENUMERATE_SUB_KEYS)
+		if err != nil {
+			continue
+		}
+		ids, _ := games.ReadSubKeyNames(-1)
+		games.Close()
+		for _, id := range ids {
+			key, err := registry.OpenKey(registry.LOCAL_MACHINE, base+`\`+id, registry.QUERY_VALUE)
+			if err != nil {
+				continue
+			}
+			name, _, _ := key.GetStringValue("gameName")
+			dir, _, _ := key.GetStringValue("path")
+			key.Close()
+			if strings.Contains(strings.ToLower(name), "forged alliance") && isFAInstall(dir) {
+				return filepath.Clean(dir)
+			}
+		}
+	}
+	return ""
+}
+
+// documentsFolder is the user's Documents folder, where FA and FAF's client keep the vault (maps, mods).
+func documentsFolder() string {
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_Documents, 0)
+	if err != nil {
+		return ""
+	}
+	return dir
+}
+
+// openBrowser opens a page in the default browser, if there is one; setup prints the address either way.
+func openBrowser(page string) {
+	exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", page).Start()
+}
+
 func freeBytes(dir string) (uint64, error) {
 	p, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
@@ -117,30 +157,30 @@ func launchArgs(s *system) string {
 // WScript.Shell (Go has no .lnk writer); the values travel in the environment, so nothing needs quoting.
 func createShortcuts(s *system) ([]string, error) {
 	os.MkdirAll(filepath.Join(s.fafData, "logs"), 0o755)
-	name := "Forged Alliance (faf-re).lnk"
+	name := "Forged Alliance (scfa-re).lnk"
 	if s.arch == "x86" {
-		name = "Forged Alliance (faf-re x86).lnk"
+		name = "Forged Alliance (scfa-re x86).lnk"
 	}
 	const script = `$ErrorActionPreference = 'Stop'
 $ws = New-Object -ComObject WScript.Shell
 foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
   if (-not $dir) { continue }
-  $p = Join-Path $dir $env:FAFRE_LNK
+  $p = Join-Path $dir $env:SCFA_LNK
   $l = $ws.CreateShortcut($p)
-  $l.TargetPath = $env:FAFRE_TARGET
-  $l.Arguments = $env:FAFRE_ARGS
-  $l.WorkingDirectory = $env:FAFRE_DIR
-  $l.IconLocation = $env:FAFRE_TARGET + ',0'
+  $l.TargetPath = $env:SCFA_TARGET
+  $l.Arguments = $env:SCFA_ARGS
+  $l.WorkingDirectory = $env:SCFA_DIR
+  $l.IconLocation = $env:SCFA_TARGET + ',0'
   $l.Description = 'The rebuilt Forged Alliance engine'
   $l.Save()
   Write-Output $p
 }`
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
 	cmd.Env = append(os.Environ(),
-		"FAFRE_LNK="+name,
-		"FAFRE_TARGET="+filepath.Join(s.installDir, s.exeName),
-		"FAFRE_ARGS="+launchArgs(s),
-		"FAFRE_DIR="+s.installDir)
+		"SCFA_LNK="+name,
+		"SCFA_TARGET="+filepath.Join(s.installDir, s.exeName),
+		"SCFA_ARGS="+launchArgs(s),
+		"SCFA_DIR="+s.installDir)
 	out, err := cmd.Output()
 	if err != nil {
 		var ee *exec.ExitError
@@ -159,10 +199,14 @@ foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFo
 	return links, nil
 }
 
-func afterInstall(s *system) {
-	fmt.Println("Start it with the \"Forged Alliance (faf-re)\" shortcut, or from that folder with:")
+func afterInstall(s *system, shortcut bool) {
+	if shortcut {
+		fmt.Println("Start it with the \"Forged Alliance (scfa-re)\" shortcut, or from that folder with:")
+	} else {
+		fmt.Println("Start it from that folder with:")
+	}
 	fmt.Printf("  %s %s\n", s.exeName, launchArgs(s))
-	fmt.Println("If the game crashes, it writes faf_crash_<date>.txt next to the exe; please attach it, with the")
+	fmt.Println("If the game crashes, it writes scfa_crash_<date>.txt next to the exe; please attach it, with the")
 	fmt.Println("log, to an issue at https://github.com/Draiget/scfa-re/issues.")
 }
 

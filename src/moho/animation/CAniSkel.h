@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -23,15 +26,15 @@ namespace moho
     std::int32_t mBoneIndex; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAniSkelBoneNameIndex, mBoneName) == 0x00,
     "SAniSkelBoneNameIndex::mBoneName offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAniSkelBoneNameIndex, mBoneIndex) == 0x04,
     "SAniSkelBoneNameIndex::mBoneIndex offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SAniSkelBoneNameIndex) == 0x08, "SAniSkelBoneNameIndex size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SAniSkelBoneNameIndex) == 0x08, "SAniSkelBoneNameIndex size must be 0x08");
 
   struct SAniSkelBone
   {
@@ -54,23 +57,26 @@ namespace moho
     float mBoundsMaxZ;          // +0x54
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoneName) == 0x00, "SAniSkelBone::mBoneName offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoneName) == 0x00, "SAniSkelBone::mBoneName offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAniSkelBone, mParentBoneIndex) == 0x04,
     "SAniSkelBone::mParentBoneIndex offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SAniSkelBone, mLocalTransform) == 0x08,
     "SAniSkelBone::mLocalTransform offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoneTransform) == 0x24, "SAniSkelBone::mBoneTransform offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinX) == 0x40, "SAniSkelBone::mBoundsMinX offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinY) == 0x44, "SAniSkelBone::mBoundsMinY offset must be 0x44");
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinZ) == 0x48, "SAniSkelBone::mBoundsMinZ offset must be 0x48");
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxX) == 0x4C, "SAniSkelBone::mBoundsMaxX offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxY) == 0x50, "SAniSkelBone::mBoundsMaxY offset must be 0x50");
-  FAF_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxZ) == 0x54, "SAniSkelBone::mBoundsMaxZ offset must be 0x54");
-  FAF_LAYOUT_ASSERT(sizeof(SAniSkelBone) == 0x58, "SAniSkelBone size must be 0x58");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SAniSkelBone, mBoneTransform) == 0x24,
+    "SAniSkelBone::mBoneTransform offset must be 0x24"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinX) == 0x40, "SAniSkelBone::mBoundsMinX offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinY) == 0x44, "SAniSkelBone::mBoundsMinY offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMinZ) == 0x48, "SAniSkelBone::mBoundsMinZ offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxX) == 0x4C, "SAniSkelBone::mBoundsMaxX offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxY) == 0x50, "SAniSkelBone::mBoundsMaxY offset must be 0x50");
+  SCFA_LAYOUT_ASSERT(offsetof(SAniSkelBone, mBoundsMaxZ) == 0x54, "SAniSkelBone::mBoundsMaxZ offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(sizeof(SAniSkelBone) == 0x58, "SAniSkelBone size must be 0x58");
 
   class CAniSkel
   {
@@ -166,17 +172,30 @@ namespace moho
      */
     void CollectChildBoneIndices(std::int32_t parentBoneIndex, fa::vector<std::int32_t>& outIndices) const;
 
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_PoseDeltaRest): fills `mSubtreeMasks` from the bones' parent indices. Both constructors
+    /// call it after the bones are set.
+    void BuildSubtreeMasks();
+
+    /// Engine addition (sim_PoseDeltaRest): per bone, the bits of the bone itself and of every bone below it. Empty
+    /// when the skeleton has more than 64 bones or a bone whose parent does not come before it, because a pose then
+    /// takes the binary's whole-pose steps.
+    fa::vector<std::uint64_t> mSubtreeMasks;
+#endif
+
   public:
+    SCFA_PACKED_PLACE(fa::vector<SAniSkelBone> mBones);                    // +0x0C
+    SCFA_PACKED_PLACE(fa::vector<SAniSkelBoneNameIndex> mBoneNameToIndex); // +0x1C
     std::shared_ptr<const SScmFile> mFile;              // +0x04
-    fa::vector<SAniSkelBone> mBones;                    // +0x0C
-    fa::vector<SAniSkelBoneNameIndex> mBoneNameToIndex; // +0x1C
+    SCFA_RETAIL_PLACE(fa::vector<SAniSkelBone> mBones); // +0x0C
+    SCFA_RETAIL_PLACE(fa::vector<SAniSkelBoneNameIndex> mBoneNameToIndex); // +0x1C
 
   protected:
     CAniSkel() = default;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CAniSkel, mFile) == 0x04, "CAniSkel::mFile offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CAniSkel, mBones) == 0x0C, "CAniSkel::mBones offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CAniSkel, mBoneNameToIndex) == 0x1C, "CAniSkel::mBoneNameToIndex offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(sizeof(CAniSkel) == 0x2C, "CAniSkel size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniSkel, mFile) == 0x04, "CAniSkel::mFile offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniSkel, mBones) == 0x0C, "CAniSkel::mBones offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CAniSkel, mBoneNameToIndex) == 0x1C, "CAniSkel::mBoneNameToIndex offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(CAniSkel) == 0x2C, "CAniSkel size must be 0x2C");
 } // namespace moho

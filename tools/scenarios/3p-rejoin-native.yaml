@@ -2,7 +2,7 @@ name: 3p-rejoin-native
 description: >
   A crash with no ICE adapter at all (docs/LAUNCHER_NATIVE_NETWORK.md). The game's links die
   with it. mpemu plays the changed FAF client: it stays up, starts the game again with /rejoin
-  and player ids, and sends it the peers again, so the game builds new links. FAF_TEST_BIND:
+  and player ids, and sends it the peers again, so the game builds new links. SCFA_TEST_BIND:
   see 2p-contract-bridge.yaml. Run with -advertise and -turn-ip set to that address. Uses
   mpemu-rejoin-orders. Do not click into the game windows.
 timeout: 20m
@@ -10,7 +10,7 @@ timeout: 20m
 mode: contract
 contract:
   adapter: native
-  nativeBind: '%FAF_TEST_BIND%'
+  nativeBind: '%SCFA_TEST_BIND%'
 lobby: auto
 map: faf_re_lockstep
 gameOptions:

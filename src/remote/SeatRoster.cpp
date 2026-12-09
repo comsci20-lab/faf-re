@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/SeatRoster.h"
 
 #include <algorithm>
@@ -6,7 +8,7 @@
 
 // Engine addition, server mode: see SeatRoster.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   std::vector<std::uint8_t> EncodeRosterMessage(
     const wire::SRoster& roster
@@ -114,4 +116,4 @@ namespace faf::remote
     mTokens -= 1.0;
     return true;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

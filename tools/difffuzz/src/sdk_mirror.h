@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Mirrored engine functions whose home TUs cannot compile standalone (see
@@ -79,7 +81,7 @@ namespace mirror
   float WrapPositiveModulo(float value, float range) noexcept;
 
   // Fourth wave: the standalone build's copies of engine functions in TUs it
-  // does not compile. faf_math_dump calls the engine's own definitions instead
+  // does not compile. scfa_math_dump calls the engine's own definitions instead
   // (DIFFFUZZ_ENGINE_LINKED in targets_math.cpp), except RATE_GameRateToSpeed
   // and ProjectBoxOntoAxis, which the engine keeps in anonymous namespaces.
   int RATE_GameRateToSpeed(float rate);
@@ -95,7 +97,7 @@ namespace mirror
   /// moho::AxisAlignedBoundsFromBox with Wm3::ContAlignedBox inlined.
   void AxisAlignedBoundsFromBox(const Wm3::Box3f& box, float* outMin, float* outMax);
 
-  // Sixth wave (faf_math_dump calls the engine's own definitions).
+  // Sixth wave (scfa_math_dump calls the engine's own definitions).
   /// moho::CHeightField::GetElevation on the field's data, width and height.
   float HeightFieldElevation(const std::uint16_t* data, int width, int height, float x, float z);
   /// moho::CRandomStream::FRand(lower, upper) on a CMersenneTwister's state and k.

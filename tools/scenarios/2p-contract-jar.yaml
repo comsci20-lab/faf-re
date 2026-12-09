@@ -12,7 +12,7 @@ lobby: auto
 map: SCMP_009
 
 contract:
-  nativeDir: '%FAF_ADAPTER_DIR%'   # a folder holding a copy of faf-ice-adapter.jar
+  nativeDir: '%SCFA_ADAPTER_DIR%'   # a folder holding a copy of faf-ice-adapter.jar
   adapter: jar
 
 game:

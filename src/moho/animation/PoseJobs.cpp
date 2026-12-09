@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/PoseJobs.h"
 
 #include <cstdint>
@@ -18,7 +20,9 @@
 #include "moho/animation/CSlaveManipulator.h"
 #include "moho/animation/CSlideManipulator.h"
 #include "moho/animation/CStorageManipulator.h"
+#include "moho/animation/CThrustManipulator.h"
 #include "moho/animation/IAniManipulator.h"
+#include "moho/collision/CCollisionManipulator.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/CEconomy.h"
@@ -251,12 +255,20 @@ namespace moho
       sQueueUnit = &unit;
       sSawStorage = false;
       // An 11-bone pose update allocates from the sim thread's block list in the sim's order (see SimBlockLane).
+#if SCFA_ARCH_64BIT
+      // sim_PoseLaneMirror: the unit's copy of the actor's lane flag (a line the motion tick already read), not the
+      // pose's bone array, on the sim thread before every pose job.
+      if (sim_PoseLaneMirror ? unit.mPoseInBinaryLane : unit.AniActor->mPoseInBinaryLane) {
+        return false;
+      }
+#else
       if (
         const CAniPose* const pose = unit.AniActor->mPose.get();
         pose != nullptr && pose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones
       ) {
         return false;
       }
+#endif
       sAimCount = 0;
       return unit.AniActor->AllEnabledManipulators(&IsQueueable);
     }
@@ -319,6 +331,11 @@ namespace moho
     gpg::Die("sim_ParallelPose: aim manipulator updated in a pose job it was not queued with");
   }
 
+  bool POSE_JobsLikely() noexcept
+  {
+    return sim_ParallelPose && !IsSimWorkerThread() && CSimWorkerPool::ParallelEnabled();
+  }
+
   bool POSE_InJob() noexcept
   {
     return tJobInputs != nullptr;
@@ -378,6 +395,131 @@ namespace moho
       CSimJobStream::Get().Finish(entry->mTicket);
       sPoseJobs.mReaderTaken += TakenBySimThread() - taken;
     }
+  }
+
+  namespace
+  {
+#if SCFA_ARCH_64BIT
+    /// A type whose `EvaluatePoseStep` reports both: steady, and the same writes as the last full update.
+    template <class TManipulator>
+    [[nodiscard]] bool EvaluatesSteady(
+      const IAniManipulator& manipulator
+    )
+    {
+      bool steady = false;
+      const std::uint8_t kind = static_cast<const TManipulator&>(manipulator).EvaluatePoseStep(steady);
+      return steady && kind != IAniManipulator::kPoseWriteUnknown && kind == manipulator.mPoseWriteKind;
+    }
+#endif
+
+    template <class TManipulator>
+    [[nodiscard]] std::uint8_t EvaluatedWriteKind(
+      const IAniManipulator& manipulator
+    )
+    {
+      bool steady = false;
+      return static_cast<const TManipulator&>(manipulator).EvaluatePoseStep(steady);
+    }
+  } // namespace
+
+  bool POSE_ManipulatorSteady(
+    const IAniManipulator& manipulator
+  )
+  {
+#if SCFA_ARCH_64BIT
+    // Descriptor addresses, as in IsOwnPoseManipulator.
+    const std::type_info* const type = &typeid(manipulator);
+    if (type == &typeid(CAimManipulator)) {
+      bool steady = false;
+      const std::uint8_t kind = static_cast<const CAimManipulator&>(manipulator).EvaluatePoseStep(steady);
+      return steady && kind != IAniManipulator::kPoseWriteUnknown && kind == manipulator.mPoseWriteKind;
+    }
+    if (type == &typeid(CAnimationManipulator)) {
+      return static_cast<const CAnimationManipulator&>(manipulator).IsPoseSteady();
+    }
+    if (type == &typeid(CStorageManipulator)) {
+      bool steady = false;
+      const std::uint8_t kind = static_cast<const CStorageManipulator&>(manipulator).EvaluatePoseStep(steady);
+      return steady && kind != IAniManipulator::kPoseWriteUnknown && kind == manipulator.mPoseWriteKind;
+    }
+    if (type == &typeid(CRotateManipulator)) {
+      bool steady = false;
+      const std::uint8_t kind = static_cast<const CRotateManipulator&>(manipulator).EvaluatePoseStep(steady);
+      return steady && kind != IAniManipulator::kPoseWriteUnknown && kind == manipulator.mPoseWriteKind;
+    }
+    if (type == &typeid(CBuilderArmManipulator)) {
+      return EvaluatesSteady<CBuilderArmManipulator>(manipulator);
+    }
+    if (type == &typeid(CSlideManipulator)) {
+      return EvaluatesSteady<CSlideManipulator>(manipulator);
+    }
+    if (type == &typeid(CFootPlantManipulator)) {
+      return EvaluatesSteady<CFootPlantManipulator>(manipulator);
+    }
+    if (type == &typeid(CCollisionManipulator)) {
+      return EvaluatesSteady<CCollisionManipulator>(manipulator);
+    }
+    if (type == &typeid(CSlaveManipulator)) {
+      return EvaluatesSteady<CSlaveManipulator>(manipulator);
+    }
+    if (type == &typeid(CThrustManipulator)) {
+      return EvaluatesSteady<CThrustManipulator>(manipulator);
+    }
+#else
+    (void)manipulator;
+#endif
+    return false;
+  }
+
+  std::uint8_t POSE_PoseWriteKindBefore(
+    const IAniManipulator& manipulator,
+    bool& outKnownAfter
+  )
+  {
+    outKnownAfter = false;
+    const std::type_info* const type = &typeid(manipulator);
+    bool steady = false;
+    if (type == &typeid(CAimManipulator)) {
+      return static_cast<const CAimManipulator&>(manipulator).EvaluatePoseStep(steady);
+    }
+    if (type == &typeid(CStorageManipulator)) {
+      return static_cast<const CStorageManipulator&>(manipulator).EvaluatePoseStep(steady);
+    }
+    if (type == &typeid(CRotateManipulator)) {
+      return static_cast<const CRotateManipulator&>(manipulator).EvaluatePoseStep(steady);
+    }
+    if (type == &typeid(CBuilderArmManipulator)) {
+      return EvaluatedWriteKind<CBuilderArmManipulator>(manipulator);
+    }
+    if (type == &typeid(CSlideManipulator)) {
+      return EvaluatedWriteKind<CSlideManipulator>(manipulator);
+    }
+    if (type == &typeid(CFootPlantManipulator)) {
+      return static_cast<const CFootPlantManipulator&>(manipulator).PoseWriteKind();
+    }
+    if (type == &typeid(CCollisionManipulator)) {
+      return CCollisionManipulator::kPoseWriteNone;
+    }
+    if (type == &typeid(CSlaveManipulator)) {
+      return EvaluatedWriteKind<CSlaveManipulator>(manipulator);
+    }
+    if (type == &typeid(CThrustManipulator)) {
+      return EvaluatedWriteKind<CThrustManipulator>(manipulator);
+    }
+    if (type == &typeid(CAnimationManipulator)) {
+      outKnownAfter = true;
+    }
+    return IAniManipulator::kPoseWriteUnknown;
+  }
+
+  std::uint8_t POSE_PoseWriteKindAfter(
+    const IAniManipulator& manipulator
+  )
+  {
+    if (&typeid(manipulator) == &typeid(CAnimationManipulator)) {
+      return static_cast<const CAnimationManipulator&>(manipulator).PoseWriteKindOfLastUpdate();
+    }
+    return IAniManipulator::kPoseWriteUnknown;
   }
 
   void POSE_FinishStage()

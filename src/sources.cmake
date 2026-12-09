@@ -6,10 +6,10 @@
 # register before any dependent type's Init() runs). Objects are passed to the
 # linker in this order.
 #
-# Paths are relative to src/. ${FAF_DEPENDENCIES_DIR} is the dependencies/
+# Paths are relative to src/. ${SCFA_DEPENDENCIES_DIR} is the dependencies/
 # tree (FX11's sources compile into the engine directly).
 
-set(FAF_ENGINE_SOURCES
+set(SCFA_ENGINE_SOURCES
   gpg/core/algorithms/Cluster.cpp
   gpg/core/algorithms/MD5.cpp
   gpg/core/algorithms/SHA256.cpp
@@ -114,12 +114,12 @@ set(FAF_ENGINE_SOURCES
   gpg/gal/PipelineDiskCache.cpp
   gpg/gal/backends/dxgi/DxgiFactory.cpp
   gpg/gal/backends/dxgi/DxgiSwapChain.cpp
-  ${FAF_DEPENDENCIES_DIR}/FX11/d3dxGlobal.cpp
-  ${FAF_DEPENDENCIES_DIR}/FX11/EffectAPI.cpp
-  ${FAF_DEPENDENCIES_DIR}/FX11/EffectLoad.cpp
-  ${FAF_DEPENDENCIES_DIR}/FX11/EffectNonRuntime.cpp
-  ${FAF_DEPENDENCIES_DIR}/FX11/EffectReflection.cpp
-  ${FAF_DEPENDENCIES_DIR}/FX11/EffectRuntime.cpp
+  ${SCFA_DEPENDENCIES_DIR}/FX11/d3dxGlobal.cpp
+  ${SCFA_DEPENDENCIES_DIR}/FX11/EffectAPI.cpp
+  ${SCFA_DEPENDENCIES_DIR}/FX11/EffectLoad.cpp
+  ${SCFA_DEPENDENCIES_DIR}/FX11/EffectNonRuntime.cpp
+  ${SCFA_DEPENDENCIES_DIR}/FX11/EffectReflection.cpp
+  ${SCFA_DEPENDENCIES_DIR}/FX11/EffectRuntime.cpp
   gpg/core/reflection/Reflection.cpp
   gpg/core/reflection/ReflectionRefAdapters.cpp
   gpg/core/reflection/ReflectionPointerTypes.cpp
@@ -195,8 +195,9 @@ set(FAF_ENGINE_SOURCES
   moho/misc/XFileError.cpp
   moho/misc/TimeBar.cpp
   moho/misc/TimeBarRender.cpp
+  moho/misc/GameFilesUpdate.cpp
   moho/misc/StartupHelpers.cpp
-  moho/misc/FafLuaOverrides.cpp
+  moho/misc/ScfaLuaOverrides.cpp
   moho/app/StartupClientHelpers.cpp
   moho/misc/IConOutputHandler.cpp
   moho/misc/MiscellaneousExtractor.cpp
@@ -789,6 +790,7 @@ set(FAF_ENGINE_SOURCES
   moho/effects/rendering/CEfxEmitterTypeInfo.cpp
   moho/effects/rendering/CEffectManagerImpl.cpp
   moho/effects/rendering/EffectHost.cpp
+  moho/effects/rendering/EffectSteps.cpp
   moho/effects/rendering/CHostedEffectManager.cpp
   moho/effects/rendering/SEfxCurve.cpp
   moho/effects/rendering/CEffectManagerImplTypeInfo.cpp
@@ -879,8 +881,8 @@ set(FAF_ENGINE_SOURCES
   moho/unit/EUnitCommandQueueStatusTypeInfo.cpp
   moho/unit/CUnitCommand.cpp
   moho/vision/VisionDB.cpp
-  moho/math/Wm3Segment3FafExtras.cpp
-  moho/math/Wm3AxisAlignedBox3FafExtras.cpp
+  moho/math/Wm3Segment3ScfaExtras.cpp
+  moho/math/Wm3AxisAlignedBox3ScfaExtras.cpp
   moho/math/Wm3Queries.cpp
   moho/math/Wm3FoundationStatics.cpp
   moho/unit/CUnitCommandQueueReflection.cpp
@@ -1052,11 +1054,11 @@ set(FAF_ENGINE_SOURCES
   moho/render/camera/CameraImpl.cpp
   moho/debug/CPathDebuggerTypeInfo.cpp
   moho/debug/CPathDebugger.cpp
-  moho/net/CGpgNetInterface.cpp
+  moho/net/LauncherLink.cpp
   moho/net/IClientMgrUIInterface.cpp
   moho/net/CWldUiInterface.cpp
   moho/net/CHostManager.cpp
-  moho/net/CLobby.cpp
+  moho/net/MatchLobby.cpp
   moho/net/LaunchInfoBuilder.cpp
   moho/net/CDiscoveryServiceTypeInfo.cpp
   moho/net/SPeer.cpp
@@ -1073,8 +1075,8 @@ set(FAF_ENGINE_SOURCES
   moho/net/CNetUDPConnection.cpp
   moho/net/CNetUDPConnector.cpp
   moho/net/CDiscoveryService.cpp
-  moho/net/CLobbyTypeInfo.cpp
-  moho/net/LobbyPeerFeatures.cpp
+  moho/net/MatchLobbyTypeInfo.cpp
+  moho/net/MatchLobbyPeerFeatures.cpp
   moho/mesh/ShaderDictionary.cpp
   moho/mesh/MeshResource.cpp
   moho/mesh/SpatialDb.cpp
@@ -1161,9 +1163,10 @@ set(FAF_ENGINE_SOURCES
   moho/app/LauncherLibrary.cpp
   moho/app/LauncherPaths.cpp
   moho/app/LauncherUpdates.cpp
+  moho/app/ResumableDownload.cpp
   moho/app/UpdateRules.cpp
   moho/app/OnlineLauncher.cpp
-  moho/app/ServerLobbyUi.cpp
+  moho/app/ServerRoomUi.cpp
   moho/app/UserWorkerPool.cpp
   moho/app/CWaitHandleSet.cpp
   moho/app/IWinApp.cpp
@@ -1199,6 +1202,7 @@ set(FAF_ENGINE_SOURCES
   moho/movie/sfd/DirectSoundMovieSink.cpp
   moho/movie/sfd/SfdMetadata.cpp
   moho/core/MemoryPool.cpp
+  moho/core/TypePool.cpp
   # The application shell over SDL3 (issues #407, #412): client only (sim_sources.cmake).
   platform/shell/Shell.cpp
   platform/sdl/WindowSdl.cpp

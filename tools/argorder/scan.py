@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run faf-argorder-scan on every faf_sim translation unit of a Linux build (plan WPL.24).
+"""Run scfa-argorder-scan on every scfa_sim translation unit of a Linux build (plan WPL.24).
 
 Usage: scan.py <build dir> <scanner> <output file> [jobs]
-Reads <build dir>/compile_commands.json, scans each faf_sim TU with its own compiler arguments
+Reads <build dir>/compile_commands.json, scans each scfa_sim TU with its own compiler arguments
 and writes the sorted, de-duplicated report (one line per call; see ArgOrderScan.cpp).
 """
 import json
@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 build, scanner, output = sys.argv[1], sys.argv[2], sys.argv[3]
 jobs = int(sys.argv[4]) if len(sys.argv) > 4 else 4
 entries = [e for e in json.load(open(os.path.join(build, "compile_commands.json")))
-           if "faf_sim.dir" in e.get("output", e.get("command", "")) and e["file"].endswith(".cpp")]
+           if "scfa_sim.dir" in e.get("output", e.get("command", "")) and e["file"].endswith(".cpp")]
 
 
 def arguments(entry):

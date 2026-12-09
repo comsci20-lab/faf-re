@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -68,9 +70,9 @@ namespace moho
    */
   void register_sSolidTextureMap();
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CD3DSolidBatchTexture, mColor) == 0x20,
     "CD3DSolidBatchTexture::mColor offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CD3DSolidBatchTexture) == 0x24, "CD3DSolidBatchTexture size must be 0x24");
+  SCFA_LAYOUT_ASSERT(sizeof(CD3DSolidBatchTexture) == 0x24, "CD3DSolidBatchTexture size must be 0x24");
 } // namespace moho

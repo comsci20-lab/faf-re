@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 #include <cstddef>
 
 #include <memory>
@@ -321,6 +323,14 @@ namespace moho
     void ProcessGameChannelDatagram(const std::uint8_t* data, std::size_t size);
 
   private:
+    /**
+     * Engine addition, issue #529 (net_DuplicateGapMs): the copy of a DATA packet still waiting for its ack, with its
+     * first send's serial and answering nothing, without touching its resend timer or count. Kept in a table beside
+     * the connection, whose layout stays the binary's. Caller holds the connector lock.
+     */
+    void SendDuplicate(SNetPacket* packet, std::int64_t nowUs);
+    /** net_DuplicateGapMs: the copies that are due go out; ms to the next one, -1 for none. */
+    int SendDueDuplicates(std::int64_t nowUs);
     /** Game channel: starts it when the transport offers it; whether the stream now goes on it. */
     bool StartGameChannel();
     /** Game channel: SendData's established state; the next wake in ms. */
@@ -465,6 +475,6 @@ namespace moho
     gpg::MD5Context mTotalBytesReceivedMD5;
     gpg::MD5Context mTotalBytesDispatchedMD5;
   };
-  FAF_LAYOUT_ASSERT(sizeof(CNetUDPConnection) == 0xFE8, "CNetUDPConnection size must be 0xFE8");
+  SCFA_LAYOUT_ASSERT(sizeof(CNetUDPConnection) == 0xFE8, "CNetUDPConnection size must be 0xFE8");
 
 } // namespace moho

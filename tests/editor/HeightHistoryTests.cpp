@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's height undo (src/editor/undo/EdHeightHistory.cpp): undo gives back the same bytes, redo
 // the stroke's, as the plan's stage 3 asks.
 
@@ -12,13 +14,13 @@
 
 namespace
 {
-  using faf::editor::ApplyHeightBrush;
-  using faf::editor::HeightBrush;
-  using faf::editor::HeightBrushMode;
-  using faf::editor::HeightBrushRects;
-  using faf::editor::HeightHistory;
-  using faf::editor::SampleRect;
-  using faf::editor::Symmetry;
+  using scfa::editor::ApplyHeightBrush;
+  using scfa::editor::HeightBrush;
+  using scfa::editor::HeightBrushMode;
+  using scfa::editor::HeightBrushRects;
+  using scfa::editor::HeightHistory;
+  using scfa::editor::SampleRect;
+  using scfa::editor::Symmetry;
 
   constexpr int kSize = 129;
 

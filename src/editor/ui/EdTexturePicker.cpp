@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdTexturePicker.h"
 #include "editor/ui/EdControls.h"
 #include "editor/ui/EdThemeColors.h"
@@ -11,7 +13,7 @@
 #include <cstdio>
 #include <utility>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -240,4 +242,4 @@ namespace faf::editor
     ImGui::PopID();
     return picked;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

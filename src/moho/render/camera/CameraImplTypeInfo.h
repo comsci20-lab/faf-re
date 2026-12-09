@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -30,7 +32,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CameraImplTypeInfo) == 0x64, "CameraImplTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CameraImplTypeInfo) == 0x64, "CameraImplTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BDF5C0 (FUN_00BDF5C0, register_CameraImplTypeInfo)

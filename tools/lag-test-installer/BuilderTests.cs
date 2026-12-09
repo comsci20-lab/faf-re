@@ -10,7 +10,7 @@ internal static class BuilderTests
     static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
     static void FakeEngine(string directory)
     {
-        Directory.CreateDirectory(Path.Combine(directory, "fafengine"));
+        Directory.CreateDirectory(Path.Combine(directory, "scfa"));
         using (var writer = new BinaryWriter(File.Create(Path.Combine(directory, "main_x64.exe"))))
         {
             writer.Write((ushort)0x5a4d); writer.BaseStream.Position = 0x3c; writer.Write(64);
@@ -41,8 +41,8 @@ internal static class BuilderTests
             Assert(Setup.Detect(prefs, new[] { engine }).Single() == custom, "Executable command detection");
             File.WriteAllText(prefs, original);
             string output = Path.Combine(root, "output"); FakeEngine(output);
-            // A real build carries its own fafengine Lua; the installer copies it as built.
-            string builtLobby = Path.Combine(output, "fafengine", "lua", "ui", "lobby");
+            // A real build carries its own scfa Lua; the installer copies it as built.
+            string builtLobby = Path.Combine(output, "scfa", "lua", "ui", "lobby");
             Directory.CreateDirectory(builtLobby);
             foreach (string name in Setup.Hooks) File.WriteAllBytes(Path.Combine(builtLobby, name), Setup.Resource(name));
             File.WriteAllBytes(Path.Combine(output, "dxcompiler.dll"), new byte[] { 1, 2, 3 });
@@ -52,11 +52,11 @@ internal static class BuilderTests
             Assert(Setup.IsEngine(engine), "Build did not install engine");
             Assert(File.ReadAllText(Path.Combine(engine, "init_faf.lua")) == "-- local init", "Initialization scripts");
             foreach (string name in Setup.Hooks)
-                Assert(File.ReadAllBytes(Path.Combine(engine, "fafengine", "lua", "ui", "lobby", name)).SequenceEqual(Setup.Resource(name)), "Lag Test payload");
+                Assert(File.ReadAllBytes(Path.Combine(engine, "scfa", "lua", "ui", "lobby", name)).SequenceEqual(Setup.Resource(name)), "Lag Test payload");
             Assert(Setup.Threading(engine)[0] == 0 && Setup.Threading(engine)[1] == Setup.MaximumWorkers, "Default threading selection");
             int chosenWorkers = Math.Min(2, Setup.MaximumWorkers);
             Setup.SetThreading(engine, true, chosenWorkers);
-            string lobbyPath = Path.Combine(engine, "fafengine", "lua", "ui", "lobby", "lobby.lua");
+            string lobbyPath = Path.Combine(engine, "scfa", "lua", "ui", "lobby", "lobby.lua");
             Assert(File.ReadAllText(lobbyPath).Contains("local microchipSimWorkers = " + chosenWorkers), "Enabled worker count not applied");
             Assert(Setup.Threading(engine)[0] == 1 && Setup.Threading(engine)[1] == chosenWorkers, "Threading selection not persisted");
             Setup.InstallHooks(engine);
@@ -70,7 +70,7 @@ internal static class BuilderTests
             catch (ArgumentOutOfRangeException) { }
             Assert(File.ReadAllText(prefs) == original, "Threading changed FAF client settings");
             Assert(Setup.LagTestInstalled(engine) && Setup.LagTestCurrent(engine), "Current Lag Test not detected with custom worker setting");
-            string scorePath = Path.Combine(engine, "fafengine", "lua", "ui", "lobby", "connectionscore.lua");
+            string scorePath = Path.Combine(engine, "scfa", "lua", "ui", "lobby", "connectionscore.lua");
             File.WriteAllText(scorePath, "-- old version");
             Assert(Setup.LagTestInstalled(engine) && !Setup.LagTestCurrent(engine), "Outdated Lag Test not detected");
             File.Delete(scorePath);

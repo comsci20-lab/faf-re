@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -22,11 +25,14 @@ namespace moho
    */
   struct REffectBlueprint : public gpg::RObject
   {
+    SCFA_PACKED_PLACE(std::uint8_t HighFidelity{1}); // +0x24
+    SCFA_PACKED_PLACE(std::uint8_t MedFidelity{1});  // +0x25
+    SCFA_PACKED_PLACE(std::uint8_t LowFidelity{1});  // +0x26
     RRuleGameRules* mOwnerRules;  // +0x04
     RResId BlueprintId;           // +0x08
-    std::uint8_t HighFidelity{1}; // +0x24
-    std::uint8_t MedFidelity{1};  // +0x25
-    std::uint8_t LowFidelity{1};  // +0x26
+    SCFA_RETAIL_PLACE(std::uint8_t HighFidelity{1}); // +0x24
+    SCFA_RETAIL_PLACE(std::uint8_t MedFidelity{1});  // +0x25
+    SCFA_RETAIL_PLACE(std::uint8_t LowFidelity{1});  // +0x26
     std::uint8_t pad_0027{0};     // +0x27
 
     /**
@@ -84,25 +90,25 @@ namespace moho
     [[nodiscard]] virtual REmitterBlueprint* IsEmitter();
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REffectBlueprint, mOwnerRules) == 0x04,
     "REffectBlueprint::mOwnerRules offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REffectBlueprint, BlueprintId) == 0x08,
     "REffectBlueprint::BlueprintId offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REffectBlueprint, HighFidelity) == 0x24,
     "REffectBlueprint::HighFidelity offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REffectBlueprint, MedFidelity) == 0x25,
     "REffectBlueprint::MedFidelity offset must be 0x25"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REffectBlueprint, LowFidelity) == 0x26,
     "REffectBlueprint::LowFidelity offset must be 0x26"
   );
-  FAF_LAYOUT_ASSERT(sizeof(REffectBlueprint) == 0x28, "REffectBlueprint size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(REffectBlueprint) == 0x28, "REffectBlueprint size must be 0x28");
 } // namespace moho

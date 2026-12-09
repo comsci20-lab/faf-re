@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -51,6 +55,10 @@ namespace moho
   class MOHO_CLANG_EMPTY_BASE_LAYOUT CLuaTask : public CTask, public InstanceCounter<CLuaTask>
   {
   public:
+    SCFA_TYPE_POOLED(
+      CLuaTask
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Address: 0x004C9570 (FUN_004C9570, ??0CLuaTask@Moho@@QAE@@Z)
      *
@@ -113,9 +121,11 @@ namespace moho
 
   public:
     // 0x18: reserved/unknown dword (constructor 0x004C9570 does not initialize it).
+    SCFA_PACKED_PLACE(LuaPlus::LuaState* mLuaState); // 0x1C
+    SCFA_PACKED_PLACE(std::int32_t mResumeArgCount); // 0x20
     std::uint32_t mReserved18;
-    LuaPlus::LuaState* mLuaState; // 0x1C
-    std::int32_t mResumeArgCount; // 0x20
+    SCFA_RETAIL_PLACE(LuaPlus::LuaState* mLuaState); // 0x1C
+    SCFA_RETAIL_PLACE(std::int32_t mResumeArgCount); // 0x20
     bool* mExecuteDestroyedFlag;  // 0x24
   };
 
@@ -150,15 +160,15 @@ namespace moho
     static void AddBase_CTask(gpg::RType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CLuaTask) == 0x28, "CLuaTask size must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(CLuaTask, mReserved18) == 0x18, "CLuaTask::mReserved18 offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(CLuaTask, mLuaState) == 0x1C, "CLuaTask::mLuaState offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(CLuaTask, mResumeArgCount) == 0x20, "CLuaTask::mResumeArgCount offset must be 0x20");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CLuaTask) == 0x28, "CLuaTask size must be 0x28");
+  SCFA_LAYOUT_ASSERT(offsetof(CLuaTask, mReserved18) == 0x18, "CLuaTask::mReserved18 offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(CLuaTask, mLuaState) == 0x1C, "CLuaTask::mLuaState offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(CLuaTask, mResumeArgCount) == 0x20, "CLuaTask::mResumeArgCount offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CLuaTask, mExecuteDestroyedFlag) == 0x24,
     "CLuaTask::mExecuteDestroyedFlag offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CLuaTaskTypeInfo) == 0x64, "CLuaTaskTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CLuaTaskTypeInfo) == 0x64, "CLuaTaskTypeInfo size must be 0x64");
 
   /**
    * Address: 0x004CA890 (FUN_004CA890, cfunc_WaitFor)

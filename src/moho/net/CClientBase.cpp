@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CClientBase.h"
 
 #include <utility>
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -12,7 +15,7 @@
 #include "CMessage.h"
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
-#include "ELobbyMsg.h"
+#include "MatchLobbyMsg.h"
 #include "gpg/core/streams/BinaryReader.h"
 #include "gpg/core/streams/MemBufferStream.h"
 #include "gpg/core/utils/Logging.h"
@@ -314,6 +317,13 @@ void CClientBase::Process(
       int32_t beatDelta = 0;
       reader.ReadExact(beatDelta);
       mQueuedBeat += static_cast<uint32_t>(beatDelta);
+      if (net_DebugLevel >= 2) {
+        // Engine addition (issue #529): when each peer's beat came in, on the wall clock every process on the machine
+        // shares, to set against the sender's "beat issued" line (SimDriver) and find the late one behind a stall.
+        const double wallMs =
+          std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count();
+        gpg::Debugf("BEATIN client %d beat %u at %.3f", mIndex, mQueuedBeat, wallMs);
+      }
 
       CMessage ackMessage(EClientMsg::CLIMSG_Ack);
       CMessageStream ackStream(ackMessage, CMessageStream::Access::kReadWrite);
@@ -368,6 +378,15 @@ void CClientBase::Process(
       const int32_t previousAck = mLatestAckReceived[ackClientIndex];
       if (ackBeat > previousAck) {
         mLatestAckReceived[ackClientIndex] = ackBeat;
+        if (net_DebugLevel >= 2) {
+          // Engine addition (issue #529 follow-up): client mIndex has client ackClientIndex's beats up to ackBeat,
+          // on the shared wall clock (BEATIN above): a beat waits for these too (IsReadyForBeat).
+          const double wallMs =
+            std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count();
+          gpg::Debugf(
+            "ACKIN client %d acks client %d beat %d at %.3f", mIndex, static_cast<int>(ackClientIndex), ackBeat, wallMs
+          );
+        }
       } else {
         gpg::Logf(
           "CClientBase::Process(): ignoring out of sequence ACK from client %d for %d (beat=%d, prevack=%d)",
@@ -483,8 +502,8 @@ void CClientBase::Process(
     reader.ReadExact(mSimRate);
     return;
 
-  case std::to_underlying(ELobbyMsg::LOBMSG_ConnLostErrored):
-  case std::to_underlying(ELobbyMsg::LOBMSG_ConnLostEof):
+  case std::to_underlying(EMatchLobbyMsg::LOBMSG_ConnLostErrored):
+  case std::to_underlying(EMatchLobbyMsg::LOBMSG_ConnLostEof):
     Eject();
     mManager->mInterface->NoteDisconnect(this);
     return;

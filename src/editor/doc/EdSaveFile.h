@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
@@ -6,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * One named entry of a `_save.lua` block (a marker, an area): its name and its properties in file order,
@@ -239,4 +241,4 @@ namespace faf::editor
    * `ScenarioUtils.InitializeArmies()`) or off (both removed). The same text for a script that already has it as asked.
    */
   std::string WithScriptEffects(const std::string& script, bool on);
-} // namespace faf::editor
+} // namespace scfa::editor

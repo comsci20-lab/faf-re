@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Make symmetric with options (FAF Studio's `symmetrize` op, src/editor/terrain/EdFieldSc.cpp): the part copied, a
@@ -11,7 +13,7 @@
 #include <expected>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** How a group of copies gets its value. */
   enum class SymmetryCombine
@@ -74,4 +76,4 @@ namespace faf::editor
     int fieldHeight,
     const SymmetrizeOptions& options
   );
-} // namespace faf::editor
+} // namespace scfa::editor

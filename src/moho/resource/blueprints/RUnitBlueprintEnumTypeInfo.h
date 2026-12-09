@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/reflection/Reflection.h"
@@ -46,7 +48,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(ERuleBPUnitBuildRestrictionTypeInfo) == 0x78,
     "ERuleBPUnitBuildRestrictionTypeInfo size must be 0x78"
   );
@@ -93,7 +95,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(ERuleBPUnitWeaponBallisticArcTypeInfo) == 0x78,
     "ERuleBPUnitWeaponBallisticArcTypeInfo size must be 0x78"
   );
@@ -140,7 +142,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(ERuleBPUnitWeaponTargetTypeTypeInfo) == 0x78,
     "ERuleBPUnitWeaponTargetTypeTypeInfo size must be 0x78"
   );
@@ -185,7 +187,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(ERuleBPUnitMovementTypeTypeInfo) == 0x78,
     "ERuleBPUnitMovementTypeTypeInfo size must be 0x78"
   );
@@ -230,7 +232,10 @@ namespace moho
     static void AddEnums(gpg::REnumType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ERuleBPUnitCommandCapsTypeInfo) == 0x78, "ERuleBPUnitCommandCapsTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(ERuleBPUnitCommandCapsTypeInfo) == 0x78,
+    "ERuleBPUnitCommandCapsTypeInfo size must be 0x78"
+  );
 
   /**
    * Owns the reflected enum descriptor for `ERuleBPUnitToggleCaps`.
@@ -272,7 +277,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ERuleBPUnitToggleCapsTypeInfo) == 0x78, "ERuleBPUnitToggleCapsTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(ERuleBPUnitToggleCapsTypeInfo) == 0x78, "ERuleBPUnitToggleCapsTypeInfo size must be 0x78");
 
   /**
    * Owns the reflected enum descriptor for `UnitWeaponRangeCategory`.
@@ -314,7 +319,7 @@ namespace moho
     static void AddEnums(gpg::REnumType* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(UnitWeaponRangeCategoryTypeInfo) == 0x78,
     "UnitWeaponRangeCategoryTypeInfo size must be 0x78"
   );

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdScenarioInfo.h"
 #include "editor/EdApp.h"
 #include "editor/terrain/gpu/EdGpuOps.h"
@@ -154,7 +156,7 @@ namespace moho
   extern bool ren_TerrainSurface; // the height field's surface drawn (WRenViewport.cpp)
 } // namespace moho
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -333,8 +335,9 @@ namespace faf::editor
       return false;
     }
 
-    // The panels' scale the user chose (the toolbar's - / % / +), kept in layout.ini as [FafEditor][Ui] Scale=<x>: read
-    // there at the first frame (-1 until then), the one in use written back.
+    // The panels' scale the user chose (the toolbar's - / % / +), kept in layout.ini as [ScfaEditor][Ui] Scale=<x>
+    // ([FafEditor] before 2026-12-08, still read): read there at the first frame (-1 until then), the one in use
+    // written back.
     float gUiScaleRead = -1.0f;
     float gUiScaleNow = 1.0f;
     // While the QA runs press buttons: Windows' file dialogs are modal and stop the frame loop, so they don't open
@@ -433,7 +436,7 @@ namespace faf::editor
     // The editor's panels: a child window of the game's frame under the game's viewport, with its own head on
     // the device (moho::gAppBeforeDeviceCreate). The game draws its head 0 into the viewport, which the editor
     // keeps over the middle of the dock layout; ImGui draws head 1 here, around it.
-    constexpr wchar_t kPanelWindowClass[] = L"FafMapEditorPanels";
+    constexpr wchar_t kPanelWindowClass[] = L"ScfaMapEditorPanels";
     HWND gPanelWindow = nullptr;
     /** Pop-out windows made with the device (settings.ini Popouts, `/nopopouts` none). */
     int gPopoutHeads = 4;
@@ -560,7 +563,7 @@ namespace faf::editor
       if (code) {
         return false;
       }
-      const std::filesystem::path probe = folder / "maps" / ".faf_editor_write_check";
+      const std::filesystem::path probe = folder / "maps" / ".scfa_editor_write_check";
       bool written = false;
       {
         std::ofstream out(probe, std::ios::binary);
@@ -3316,7 +3319,7 @@ namespace faf::editor
             // And a model of its own: a 4-unit cube from an OBJ.
             {
               std::error_code ec;
-              const std::filesystem::path obj = std::filesystem::temp_directory_path(ec) / "FafEditor" / "labcube.obj";
+              const std::filesystem::path obj = std::filesystem::temp_directory_path(ec) / "ScfaEditor" / "labcube.obj";
               std::filesystem::create_directories(obj.parent_path(), ec);
               std::ofstream cube(obj, std::ios::binary | std::ios::trunc);
               cube << "v -2 0 -2\nv 2 0 -2\nv 2 4 -2\nv -2 4 -2\nv -2 0 2\nv 2 0 2\nv 2 4 2\nv -2 4 2\n"
@@ -5725,7 +5728,7 @@ namespace faf::editor
         for (const std::string& line : mLog.Tail(400)) {
           out << line << "\n";
         }
-        // The newest crash report the engine wrote beside the exe (faf_crash_<date>_<time>.txt).
+        // The newest crash report the engine wrote beside the exe (scfa_crash_<date>_<time>.txt).
         std::filesystem::path newest;
         std::filesystem::file_time_type newestTime{};
         std::error_code ignored;
@@ -5734,7 +5737,7 @@ namespace faf::editor
         for (const auto& item :
              std::filesystem::directory_iterator(std::filesystem::path(exe).parent_path(), ignored)) {
           const std::string name = item.path().filename().string();
-          if (name.starts_with("faf_crash_") && item.path().extension() == ".txt") {
+          if (name.starts_with("scfa_crash_") && item.path().extension() == ".txt") {
             const auto written = item.last_write_time(ignored);
             if (newest.empty() || written > newestTime) {
               newest = item.path();
@@ -7983,7 +7986,7 @@ namespace faf::editor
         }
         EdTools& tools = mShell->Tools();
         EdGenerate& generate = mShell->Generate();
-        const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_r8test";
+        const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_r8test";
         std::error_code ec;
         std::filesystem::create_directories(folder, ec);
         const int width = mDocument.Facts().fieldWidth;
@@ -9626,12 +9629,21 @@ namespace faf::editor
       ImGui::CreateContext();
       {
         ImGuiSettingsHandler handler;
-        handler.TypeName = "FafEditor";
-        handler.TypeHash = ImHashStr("FafEditor");
+        handler.TypeName = "ScfaEditor";
+        handler.TypeHash = ImHashStr("ScfaEditor");
         handler.ReadOpenFn = &UiSettingsOpen;
         handler.ReadLineFn = &UiSettingsLine;
         handler.WriteAllFn = &UiSettingsWrite;
         ImGui::AddSettingsHandler(&handler);
+        // The section's name before 2026-12-08: read, so an older layout.ini keeps its scale, theme and panels, and
+        // written back under the new name only.
+        ImGuiSettingsHandler old;
+        old.TypeName = "FafEditor";
+        old.TypeHash = ImHashStr("FafEditor");
+        old.ReadOpenFn = &UiSettingsOpen;
+        old.ReadLineFn = &UiSettingsLine;
+        old.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler*, ImGuiTextBuffer*) {};
+        ImGui::AddSettingsHandler(&old);
       }
       // A test run (its options) writes back the workspace and panels it read, not the ones it showed.
       gTestRun = IsTestRunCommandLine();
@@ -11342,7 +11354,7 @@ namespace faf::editor
       }
       mScene.SetCursorInView(MouseOverView());
       {
-        // FAF_GPU_PROFILE=<frames> lists the editor's own frame stages beside the render passes.
+        // SCFA_GPU_PROFILE=<frames> lists the editor's own frame stages beside the render passes.
         const gpg::gal::RenderProfileScope profileScene("EdSceneUpdate");
         const EdPerf::Scope perfScene("scene update");
         mScene.Update(
@@ -12284,7 +12296,7 @@ namespace faf::editor
           );
         }
       } else {
-        made = faf::editor::MakeMapTexture(terrain->heights, terrain->width, terrain->height, target, options, size);
+        made = scfa::editor::MakeMapTexture(terrain->heights, terrain->width, terrain->height, target, options, size);
       }
       if (!made) {
         PostStatusMessage("The map-wide texture wasn't made: " + made.error());
@@ -14279,7 +14291,7 @@ namespace faf::editor
       const ResizeOptions& o = request.options;
       r.geometry = MakeResizeGeometry(o);
       std::error_code ec;
-      r.dir = std::filesystem::temp_directory_path(ec) / "FafEditor" / "resize";
+      r.dir = std::filesystem::temp_directory_path(ec) / "ScfaEditor" / "resize";
       std::filesystem::create_directories(r.dir, ec);
       // The heights: written, read, resized, written again for the new map to read.
       const auto exported = mScene.ExportHeights(r.dir / "heights_old.png", 0, 1.0f);
@@ -14475,7 +14487,7 @@ namespace faf::editor
       PreviewGround& use = ground != nullptr ? *ground : fresh;
       if (!use.ready) {
         std::error_code ec;
-        const std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / "FafEditor";
+        const std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / "ScfaEditor";
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path file = dir / "preview_heights.png";
         const auto exported = mScene.ExportHeights(file, 0, 1.0f);
@@ -17724,4 +17736,4 @@ namespace faf::editor
     }
     return exitCode;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

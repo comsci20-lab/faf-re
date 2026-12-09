@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The fifth comparison with FAF Studio (brush target): builder calls, the unit wizard's new blueprint fields, the
 // erosion brushes' settings.
 
@@ -15,7 +17,7 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   TEST(
     RoundSeven,
@@ -45,8 +47,8 @@ namespace
     TheWizardWritesMotionTypeAndWhatTheUnitBuilds
   )
   {
-#ifdef FAF_UNITWIZ_DATA
-    std::ifstream in(FAF_UNITWIZ_DATA, std::ios::binary);
+#ifdef SCFA_UNITWIZ_DATA
+    std::ifstream in(SCFA_UNITWIZ_DATA, std::ios::binary);
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     UnitWizardData data;
     const auto loaded = LoadUnitWizardData(text, data);

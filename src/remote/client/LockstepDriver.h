@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition, server mode (plan WP11): which lockstep driver a session runs on.
@@ -7,7 +9,7 @@ namespace moho
   class ISTIDriver;
 }
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   /**
    * `driver` itself, or the lockstep driver a loopback remote driver stands in for the server
@@ -15,4 +17,4 @@ namespace faf::remote::client
    * under /loopback means the stand-in.
    */
   [[nodiscard]] moho::ISTIDriver* LockstepDriverOf(moho::ISTIDriver* driver) noexcept;
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

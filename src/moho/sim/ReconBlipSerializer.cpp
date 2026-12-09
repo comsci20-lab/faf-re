@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 
 #include <cstdint>
 #include <cstdlib>
@@ -65,7 +67,7 @@ namespace moho
     archive->Read(gpg::RTypeOf<Wm3::Vector3f>(), &mJamOffset, ownerRef);
     archive->Read(gpg::RTypeOf<moho::SSTIUnitConstantData>(), &mUnitConstDat, ownerRef);
     archive->Read(gpg::RTypeOf<moho::SSTIUnitVariableData>(), &mUnitVarDat, ownerRef);
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     {
       fa::vector<moho::SPerArmyReconInfo> records;
       archive->Read(gpg::RTypeOf<fa::vector<moho::SPerArmyReconInfo>>(), &records, ownerRef);
@@ -95,7 +97,7 @@ namespace moho
     archive->Write(gpg::RTypeOf<Wm3::Vector3f>(), &mJamOffset, ownerRef);
     archive->Write(gpg::RTypeOf<moho::SSTIUnitConstantData>(), &mUnitConstDat, ownerRef);
     archive->Write(gpg::RTypeOf<moho::SSTIUnitVariableData>(), &mUnitVarDat, ownerRef);
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     {
       const fa::vector<moho::SPerArmyReconInfo> records = mReconDat.ToVector();
       archive->Write(gpg::RTypeOf<fa::vector<moho::SPerArmyReconInfo>>(), &records, ownerRef);

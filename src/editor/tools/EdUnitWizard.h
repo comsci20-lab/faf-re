@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // The new unit wizard (FAF Studio's unitwiz.lua and unitcheck.lua, MOD_UNIT_EDITOR_DESIGN.md stage S4): a unit with its
@@ -30,7 +32,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The editor's built-in data files (tools/data, EmbedData.cmake): a file's text, or empty. */
   const std::string& EmbeddedEditorData(const std::string& name);
@@ -251,4 +253,4 @@ namespace faf::editor
     const std::string& folder,
     std::vector<std::string>& report
   );
-} // namespace faf::editor
+} // namespace scfa::editor

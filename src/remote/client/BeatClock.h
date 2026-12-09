@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -9,7 +11,7 @@
 // manager) and the skew the driver reports (`GetSimSpeed`), which this clock computes, so the
 // display neither runs ahead of the frames nor falls behind them.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   class CBeatClock
   {
@@ -78,4 +80,4 @@ namespace faf::remote::client
     std::uint32_t mShownBeat = 0;
     std::int64_t mTargetBacklog;
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

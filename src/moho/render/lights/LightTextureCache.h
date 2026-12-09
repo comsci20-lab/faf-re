@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -25,7 +27,7 @@ namespace moho::lights
   // Looks up the DDS file of a virtual path ("/textures/particles/glow_03.dds"). The first call for a path hands the
   // read and the decode to a worker thread (the render thread spent up to 14 ms of a frame on two maps), later calls
   // answer Pending until TrimTextureCache, once a frame, has taken the result into the cache. The pointer stays valid
-  // until the next TrimTextureCache. FAF_LIGHT_TEXTURES_SYNC=1 reads on the calling thread as before (never Pending).
+  // until the next TrimTextureCache. SCFA_LIGHT_TEXTURES_SYNC=1 reads on the calling thread as before (never Pending).
   [[nodiscard]] TextureState FindTexture(const std::string& path, const TexEntry*& out);
 
   // FindTexture as one pointer: nullptr while the texture is pending or when it failed. For callers whose answer for a

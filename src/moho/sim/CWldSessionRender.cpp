@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/CWldSessionPrivate.h"
+#include "platform/EnvNames.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include <ranges>
 
@@ -226,21 +229,21 @@ namespace moho
       // constructor (0x0085F740) nor `operator=` (0x0085CB00) copies it.
     };
 
-    FAF_LAYOUT_ASSERT(sizeof(UnitIconData) == 0x34, "UnitIconData size must be 0x34");
-    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mBlueprint) == 0x04, "UnitIconData::mBlueprint offset must be 0x04");
-    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldX) == 0x08, "UnitIconData::mWorldX offset must be 0x08");
-    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldZ) == 0x10, "UnitIconData::mWorldZ offset must be 0x10");
-    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mIconTexture) == 0x14, "UnitIconData::mIconTexture offset must be 0x14");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(sizeof(UnitIconData) == 0x34, "UnitIconData size must be 0x34");
+    SCFA_LAYOUT_ASSERT(offsetof(UnitIconData, mBlueprint) == 0x04, "UnitIconData::mBlueprint offset must be 0x04");
+    SCFA_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldX) == 0x08, "UnitIconData::mWorldX offset must be 0x08");
+    SCFA_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldZ) == 0x10, "UnitIconData::mWorldZ offset must be 0x10");
+    SCFA_LAYOUT_ASSERT(offsetof(UnitIconData, mIconTexture) == 0x14, "UnitIconData::mIconTexture offset must be 0x14");
+    SCFA_LAYOUT_ASSERT(
       offsetof(UnitIconData, mPausedTexture) == 0x1C,
       "UnitIconData::mPausedTexture offset must be 0x1C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(UnitIconData, mStunnedTexture) == 0x24,
       "UnitIconData::mStunnedTexture offset must be 0x24"
     );
-    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mIsFriendly) == 0x2C, "UnitIconData::mIsFriendly offset must be 0x2C");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(offsetof(UnitIconData, mIsFriendly) == 0x2C, "UnitIconData::mIsFriendly offset must be 0x2C");
+    SCFA_LAYOUT_ASSERT(
       offsetof(UnitIconData, mIsFormationGhost) == 0x30,
       "UnitIconData::mIsFormationGhost offset must be 0x30"
     );
@@ -367,56 +370,59 @@ namespace moho
       void LoadPauseAndStunnedRestTextures(CWldSession* session);
     };
 
-    FAF_LAYOUT_ASSERT(sizeof(StrategicIconAux) == 0xAC, "StrategicIconAux size must be 0xAC");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(sizeof(StrategicIconAux) == 0xAC, "StrategicIconAux size must be 0xAC");
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mViewportWidth) == 0x08,
       "StrategicIconAux::mViewportWidth offset must be 0x08"
     );
-    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mSession) == 0x10, "StrategicIconAux::mSession offset must be 0x10");
-    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mBatcher) == 0x14, "StrategicIconAux::mBatcher offset must be 0x14");
-    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mCamera) == 0x18, "StrategicIconAux::mCamera offset must be 0x18");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(offsetof(StrategicIconAux, mSession) == 0x10, "StrategicIconAux::mSession offset must be 0x10");
+    SCFA_LAYOUT_ASSERT(offsetof(StrategicIconAux, mBatcher) == 0x14, "StrategicIconAux::mBatcher offset must be 0x14");
+    SCFA_LAYOUT_ASSERT(offsetof(StrategicIconAux, mCamera) == 0x18, "StrategicIconAux::mCamera offset must be 0x18");
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mTickFraction) == 0x1C,
       "StrategicIconAux::mTickFraction offset must be 0x1C"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mWhiteTexture) == 0x20,
       "StrategicIconAux::mWhiteTexture offset must be 0x20"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mGenericIcons) == 0x28,
       "StrategicIconAux::mGenericIcons offset must be 0x28"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mPauseRestTexture) == 0x38,
       "StrategicIconAux::mPauseRestTexture offset must be 0x38"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mStunnedRestTexture) == 0x40,
       "StrategicIconAux::mStunnedRestTexture offset must be 0x40"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mGroundIcons) == 0x48,
       "StrategicIconAux::mGroundIcons offset must be 0x48"
     );
-    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mAirIcons) == 0x58, "StrategicIconAux::mAirIcons offset must be 0x58");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
+      offsetof(StrategicIconAux, mAirIcons) == 0x58,
+      "StrategicIconAux::mAirIcons offset must be 0x58"
+    );
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mHighPriorityIcons) == 0x68,
       "StrategicIconAux::mHighPriorityIcons offset must be 0x68"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mSelectedIcons) == 0x78,
       "StrategicIconAux::mSelectedIcons offset must be 0x78"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mLifebarIcons) == 0x88,
       "StrategicIconAux::mLifebarIcons offset must be 0x88"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mSelfColor) == 0x98,
       "StrategicIconAux::mSelfColor offset must be 0x98"
     );
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mUnidentifiedColor) == 0xA8,
       "StrategicIconAux::mUnidentifiedColor offset must be 0xA8"
     );
@@ -2155,7 +2161,7 @@ namespace moho
       EmitUnitIcon(icon, PlaceUnitIcon(icon, aux), aux);
     }
     /**
-     * Engine diagnostics (`ui_IconRecords`): with FAF_ICON_RECORDS_CHECK=1 in the environment,
+     * Engine diagnostics (`ui_IconRecords`): with SCFA_ICON_RECORDS_CHECK=1 in the environment,
      * every frame classifies the in-view list both ways - from the units, as the original pass,
      * and from the records - and compares what each stores (run, unit, position bits, flags,
      * texture), logging the totals every 300 calls and the first few differences.
@@ -2170,7 +2176,7 @@ namespace moho
       static const bool sEnabled = [] {
         char value[8] = {};
         std::size_t length = 0u;
-        return ::getenv_s(&length, value, sizeof(value), "FAF_ICON_RECORDS_CHECK") == 0 && length != 0u &&
+        return ::getenv_s(&length, value, sizeof(value), SCFA_ENV("ICON_RECORDS_CHECK")) == 0 && length != 0u &&
           value[0] == '1';
       }();
       if (!sEnabled) {
@@ -2252,7 +2258,7 @@ namespace moho
     }
 
     /**
-     * Engine diagnostics (`ren_GpuIconClassify`): with FAF_ICON_GPU_CHECK=<n> in the environment,
+     * Engine diagnostics (`ren_GpuIconClassify`): with SCFA_ICON_GPU_CHECK=<n> in the environment,
      * every n-th GPU-classified draw of a view also classifies that frame on the CPU, builds the
      * records the CPU path would draw, reads back what the GPU drew, and compares the two - count
      * and every record, bit for bit. Returns 0 when off.
@@ -2262,7 +2268,7 @@ namespace moho
       static const std::uint32_t sInterval = [] {
         char value[16] = {};
         std::size_t length = 0u;
-        if (::getenv_s(&length, value, sizeof(value), "FAF_ICON_GPU_CHECK") != 0 || length == 0u) {
+        if (::getenv_s(&length, value, sizeof(value), SCFA_ENV("ICON_GPU_CHECK")) != 0 || length == 0u) {
           return 0u;
         }
         return static_cast<std::uint32_t>(std::max(0, std::atoi(value)));

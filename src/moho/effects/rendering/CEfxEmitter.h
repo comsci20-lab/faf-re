@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -28,6 +32,10 @@ namespace moho
   class CEfxEmitter : public CEffectImpl
   {
   public:
+    SCFA_TYPE_POOLED(
+      CEfxEmitter
+    ) // engine addition (sim_TypePools): its own dense pool
+
     static gpg::RType* sType;
 
     /**
@@ -227,7 +235,11 @@ namespace moho
 
   private:
     friend struct CEfxEmitterLayoutVerifier;
+    friend class CEffectSteps; // engine addition (sim_EffectSteps): reads and writes mLife
 
+    SCFA_PACKED_PLACE(gpg::fastvector_n<SEfxCurve, kEmitterCurveCount> mCurves); // +0x198
+    SCFA_PACKED_PLACE(float mTotalEmissions);                                    // +0x644
+    SCFA_PACKED_PLACE(std::uint32_t mLife);                                      // +0x648
     EmitterType mEmitterType;                    // +0x190
     [[maybe_unused]] std::uint8_t mPad194[0x04]; // +0x194
     /**
@@ -249,10 +261,10 @@ namespace moho
      * `mEnd` spelled `reinterpret_cast<SEfxCurve*>(&mBlueprint)` -- the
      * capacity-end of the window happens to be the address of the next member.
      */
-    gpg::fastvector_n<SEfxCurve, kEmitterCurveCount> mCurves; // +0x198
+    SCFA_RETAIL_PLACE(gpg::fastvector_n<SEfxCurve, kEmitterCurveCount> mCurves); // +0x198
     REmitterBlueprint* mBlueprint;                            // +0x640
-    float mTotalEmissions;                                    // +0x644
-    std::uint32_t mLife;                                      // +0x648
+    SCFA_RETAIL_PLACE(float mTotalEmissions);                 // +0x644
+    SCFA_RETAIL_PLACE(std::uint32_t mLife);                   // +0x648
     SWorldParticle mParticle;                                 // +0x64C
     bool mValid;                                              // +0x6D8
     [[maybe_unused]] std::uint8_t mPad6D9[0x03];              // +0x6D9
@@ -266,26 +278,26 @@ namespace moho
 
   struct CEfxEmitterLayoutVerifier
   {
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mEmitterType) == 0x190, "CEfxEmitter::mEmitterType offset must be 0x190");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mCurves) == 0x198, "CEfxEmitter::mCurves offset must be 0x198");
-    FAF_LAYOUT_ASSERT(sizeof(CEfxEmitter::mCurves) == 0x4A8, "CEfxEmitter::mCurves size must be 0x4A8");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mEmitterType) == 0x190, "CEfxEmitter::mEmitterType offset must be 0x190");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mCurves) == 0x198, "CEfxEmitter::mCurves offset must be 0x198");
+    SCFA_LAYOUT_ASSERT(sizeof(CEfxEmitter::mCurves) == 0x4A8, "CEfxEmitter::mCurves size must be 0x4A8");
+    SCFA_LAYOUT_ASSERT(
       offsetof(CEfxEmitter, mCurves.inlineVec_) == 0x1A8,
       "CEfxEmitter::mCurves inline window offset must be 0x1A8"
     );
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mBlueprint) == 0x640, "CEfxEmitter::mBlueprint offset must be 0x640");
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mBlueprint) == 0x640, "CEfxEmitter::mBlueprint offset must be 0x640");
+    SCFA_LAYOUT_ASSERT(
       offsetof(CEfxEmitter, mTotalEmissions) == 0x644,
       "CEfxEmitter::mTotalEmissions offset must be 0x644"
     );
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mLife) == 0x648, "CEfxEmitter::mLife offset must be 0x648");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mParticle) == 0x64C, "CEfxEmitter::mParticle offset must be 0x64C");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mValid) == 0x6D8, "CEfxEmitter::mValid offset must be 0x6D8");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mZCurveMask) == 0x6DC, "CEfxEmitter::mZCurveMask offset must be 0x6DC");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mMaxLifetime) == 0x6E0, "CEfxEmitter::mMaxLifetime offset must be 0x6E0");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mVisible) == 0x6E4, "CEfxEmitter::mVisible offset must be 0x6E4");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mLastUpdate) == 0x6E8, "CEfxEmitter::mLastUpdate offset must be 0x6E8");
-    FAF_LAYOUT_ASSERT(offsetof(CEfxEmitter, mPos) == 0x6EC, "CEfxEmitter::mPos offset must be 0x6EC");
-    FAF_LAYOUT_ASSERT(sizeof(CEfxEmitter) == 0x6F8, "CEfxEmitter size must be 0x6F8");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mLife) == 0x648, "CEfxEmitter::mLife offset must be 0x648");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mParticle) == 0x64C, "CEfxEmitter::mParticle offset must be 0x64C");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mValid) == 0x6D8, "CEfxEmitter::mValid offset must be 0x6D8");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mZCurveMask) == 0x6DC, "CEfxEmitter::mZCurveMask offset must be 0x6DC");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mMaxLifetime) == 0x6E0, "CEfxEmitter::mMaxLifetime offset must be 0x6E0");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mVisible) == 0x6E4, "CEfxEmitter::mVisible offset must be 0x6E4");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mLastUpdate) == 0x6E8, "CEfxEmitter::mLastUpdate offset must be 0x6E8");
+    SCFA_LAYOUT_ASSERT(offsetof(CEfxEmitter, mPos) == 0x6EC, "CEfxEmitter::mPos offset must be 0x6EC");
+    SCFA_LAYOUT_ASSERT(sizeof(CEfxEmitter) == 0x6F8, "CEfxEmitter size must be 0x6F8");
   };
 } // namespace moho

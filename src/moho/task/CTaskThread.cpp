@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CTaskThread.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <exception>
 #include <new>
@@ -18,6 +21,7 @@
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
+#include "moho/core/MemoryPool.h"
 #include "moho/misc/StatItem.h"
 
 using namespace moho;
@@ -370,7 +374,7 @@ namespace
       int executeResult = 0;
       try {
         // Profile builds: one zone per task type, so a stage's time splits by what ran.
-        FAF_PROFILE_ZONE_TRANSIENT(typeid(*task).name());
+        SCFA_PROFILE_ZONE_TRANSIENT(typeid(*task).name());
         executeResult = task->Execute();
       } catch (const std::exception& ex) {
         gpg::Warnf("Unhandled error -- aborting thread: %s", ex.what());
@@ -481,7 +485,7 @@ gpg::RType* CTaskThread::GetPointerType()
   return cached;
 }
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
 namespace moho
 {
   bool task_WalkAhead = true;
@@ -490,6 +494,114 @@ namespace moho
     "A task stage's walk loads the threads and tasks a few places ahead (same order).",
     &task_WalkAhead
   );
+
+  bool sim_TaskThreadPool = true;
+  TConVar<bool> gTConVar_sim_TaskThreadPool(
+    "sim_TaskThreadPool",
+    "Task threads come from one dense pool of cache-line blocks (read once, at the first thread).",
+    &sim_TaskThreadPool
+  );
+
+  namespace
+  {
+    /// The pool, latched at the first thread: on, every thread of this size comes from it. UI stages create threads
+    /// on the main thread while the sim creates its own, so the pool takes a spin lock. Never freed: threads of
+    /// static stages die after every destructor order guarantee.
+    struct STaskThreadPool
+    {
+      std::atomic_flag mLock = ATOMIC_FLAG_INIT;
+      MemoryPool* mPool = nullptr;
+      int mState = -1; // -1 not decided, 0 off, 1 on
+    };
+
+    STaskThreadPool& TaskThreadPool() noexcept
+    {
+      static STaskThreadPool sPool;
+      return sPool;
+    }
+
+    class CPoolLock
+    {
+    public:
+      explicit CPoolLock(
+        STaskThreadPool& pool
+      ) noexcept
+        : mPool(pool)
+      {
+        while (mPool.mLock.test_and_set(std::memory_order_acquire)) {}
+      }
+      ~CPoolLock()
+      {
+        mPool.mLock.clear(std::memory_order_release);
+      }
+      CPoolLock(const CPoolLock&) = delete;
+      CPoolLock& operator=(const CPoolLock&) = delete;
+
+    private:
+      STaskThreadPool& mPool;
+    };
+  } // namespace
+
+  void* CTaskThread::operator new(
+    const std::size_t size
+  )
+  {
+    if (size == sizeof(CTaskThread)) {
+      STaskThreadPool& pool = TaskThreadPool();
+      const CPoolLock lock(pool);
+      if (pool.mState < 0) {
+        pool.mState = sim_TaskThreadPool ? 1 : 0;
+        if (pool.mState == 1) {
+          pool.mPool = new MemoryPool(sizeof(CTaskThread), 2048u);
+        }
+      }
+      if (pool.mState == 1) {
+        if (void* const block = pool.mPool->Allocate()) {
+          return block;
+        }
+        throw std::bad_alloc();
+      }
+    }
+    return ::operator new(size);
+  }
+
+  void* CTaskThread::operator new(
+    const std::size_t size,
+    const std::nothrow_t&
+  ) noexcept
+  {
+    try {
+      return CTaskThread::operator new(size);
+    } catch (...) {
+      return nullptr;
+    }
+  }
+
+  void CTaskThread::operator delete(
+    void* const block
+  ) noexcept
+  {
+    if (block == nullptr) {
+      return;
+    }
+    STaskThreadPool& pool = TaskThreadPool();
+    {
+      const CPoolLock lock(pool);
+      if (pool.mState == 1 && pool.mPool->Owns(block)) {
+        pool.mPool->Deallocate(block);
+        return;
+      }
+    }
+    ::operator delete(block);
+  }
+
+  void CTaskThread::operator delete(
+    void* const block,
+    const std::nothrow_t&
+  ) noexcept
+  {
+    CTaskThread::operator delete(block);
+  }
 } // namespace moho
 
 namespace
@@ -603,7 +715,7 @@ CTaskThread::CTaskThread()
 CTaskThread::~CTaskThread()
 {
   PopTaskStack(this);
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   WalkTrail::Forget(this);
 #endif
   // The bases then run in reverse: `InstanceCounter` (0x0040913A), the
@@ -721,13 +833,13 @@ void CTaskStage::UserFrame()
   auto* const stageSentinel = static_cast<TDatListItem<CTaskThread, void>*>(&mThreads);
   auto* const processedSentinel = static_cast<TDatListItem<CTaskThread, void>*>(&processed);
 
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
   WalkTrail trail;
 #endif
   auto* stageNode = mThreads.mNext;
   while (stageNode != stageSentinel) {
     auto* const thread = static_cast<CTaskThread*>(stageNode);
-#if FAFRE_ARCH_64BIT
+#if SCFA_ARCH_64BIT
     trail.Visit(thread);
 #endif
     thread->ListLinkBefore(&processed);

@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdTextureFiles.h"
 
 #include <gtest/gtest.h>
 
-namespace faf::editor
+namespace scfa::editor
 {
   TEST(
     TextureFiles,
@@ -37,4 +39,4 @@ namespace faf::editor
     EXPECT_EQ(MaskSetBase("C:/x/masks_9.png"), std::filesystem::path("C:/x/masks_9.png")) << "not a stratum";
     EXPECT_EQ(MaskSetBase("C:/x/plain.raw"), std::filesystem::path("C:/x/plain.raw"));
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/utils/Logging.h"
 #include "moho/ai/CAiNavigatorLand.h"
 
@@ -531,7 +533,7 @@ int CAiNavigatorLand::Execute()
 
   // Engine addition, flow-field pathing (NavRangeStop.h): a builder held by the crowd stops once it can work, and
   // a unit held by the crowd near a goal others reached counts as arrived.
-  const bool crowdRules = FAF_IsSimFixActive(EFafSimFix::FlowFieldPathing);
+  const bool crowdRules = SCFA_IsSimFixActive(EScfaSimFix::FlowFieldPathing);
   if (
     crowdRules &&
     (NAV_InBuildRangeStop(*mUnit) || ((NAV_AssistSpread() & kCrowdArrival) != 0 && NAV_CrowdArrived(*mUnit, mGoal)))

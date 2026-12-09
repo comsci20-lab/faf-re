@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -26,7 +28,7 @@ namespace lua
    * into it plus 16 MB - the address the other builds' range normally starts at - so a pointer's
    * bits, and with them the hash a pointer key takes in a table, are the same as theirs.
    */
-#if FAFRE_PLATFORM_MACOS // __PAGEZERO covers the low 4 GB
+#if SCFA_PLATFORM_MACOS // __PAGEZERO covers the low 4 GB
   /// The range's base less 16 MB, set once before any Lua object exists (ArenaReserve).
   inline std::uintptr_t gArenaBias = 0;
 #else
@@ -48,7 +50,7 @@ namespace lua
     return reinterpret_cast<void*>(bits != 0 ? gArenaBias + bits : 0);
   }
 
-  /** Reserves the range, once. Allocating does it too; FAF_HIGHMEM has to do it before it takes the rest. */
+  /** Reserves the range, once. Allocating does it too; SCFA_HIGHMEM has to do it before it takes the rest. */
   void ArenaReserve() noexcept;
 
   /** A block of at least `bytes`, 8-byte aligned, from the range. Null when the range is full. */
@@ -71,6 +73,7 @@ namespace lua
   /** What the range holds, for memory diagnostics. */
   struct ArenaUsage
   {
+    /** The address range reserved at start (2 GB, less in a crowded process). */
     std::size_t reservedBytes = 0;
     unsigned long lastCommitError = 0;
     std::size_t committedBytes = 0;
@@ -102,7 +105,7 @@ namespace lua
    *   size, so the next allocation finds its list link in cache. The same blocks in the same order.
    * - `gArenaHugePages` (lua_ArenaHugePages, Linux): the range is committed in 2 MB steps and advised
    *   for transparent huge pages, so table and string reads miss the TLB less. Addresses are unchanged.
-   *   The environment variable FAF_LUA_HUGEPAGES=0 turns it off before the first commit.
+   *   The environment variable SCFA_LUA_HUGEPAGES=0 turns it off before the first commit.
    */
   extern bool gArenaPrefetch;
   extern bool gArenaHugePages;

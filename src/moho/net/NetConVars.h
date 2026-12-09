@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -33,7 +35,6 @@ namespace moho
   extern int32_t net_DebugAlterOrdersTo;
   extern int32_t net_SocketRecvBuffer;
   extern int32_t net_SocketSendBuffer;
-  extern int32_t net_InEngineLinks;
   extern int32_t net_NativeNet;
   extern int32_t net_LogBeatWaitMs;
   extern int32_t net_LogTraffic;
@@ -51,6 +52,9 @@ namespace moho
   // Game channel: above 0, repeats only for this long after the start and after each loss (ms); 0: always. Next
   // connection.
   extern int32_t net_GameChannelRepeatHoldMs;
+  // Game channel (issue #529): above 0, each connection logs its loss counters (CHANSTATS) this often (s); 0: never.
+  // Live.
+  extern int32_t net_GameChannelStatsSec;
   // 1: the order delay (net_Lag) follows the round trip to the slowest peer (LagControl.h), between net_LagMin and
   // net_LagMax; 0 (default): net_Lag as set. Live.
   extern int32_t net_LagAuto;
@@ -63,18 +67,32 @@ namespace moho
     std::atomic<std::int64_t> packets{0};
     std::atomic<std::int64_t> bytes{0};
     std::atomic<std::int64_t> resends{0};
+    std::atomic<std::int64_t> duplicates{0}; // issue #529: net_DuplicateGapMs copies
     std::atomic<std::int64_t> acks{0};
     std::atomic<std::int64_t> pingSamples{0};
     std::atomic<std::int64_t> pingMicrosSum{0};
   };
   extern NetTrafficTotals gNetTraffic;
-  // Set once in-engine links exist; the headless builds have none. Logs what they have sent.
+  // Set once native links exist; the headless builds have none. Logs what they have sent.
   extern void (*gNetLinkTrafficLog)(int beat);
   extern int32_t net_TestBurstBeat;
   extern int32_t net_TestBurstBytes;
   extern int32_t net_NativeNetWebRtc;
   extern int32_t net_NativeNetRedundancy;
   extern int32_t net_NativeNetEncrypt;
+  extern int32_t net_NativeNetConsent;
+  extern int32_t net_NativeNetAlive;
+  extern int32_t net_DuplicateGapMs;
+  extern int32_t net_DuplicateLossySeconds;
+  extern int32_t net_LateConnectGuard;
+  extern int32_t net_ServerReconnect;
+  extern int32_t net_ServerLinkThread;
+  extern int32_t net_ServerLinkCongestion;
+  extern int32_t net_ServerLinkTimeoutFromAck;
+  extern float net_DebugServerLinkLoss;
+  extern float net_DebugServerLinkLossRun;
+  extern int32_t net_DebugServerLinkDelayMs;
+  extern int32_t net_DebugServerLinkJitterMs;
   extern int32_t net_FastRetransmit;
   extern float net_FastResendPings;
   extern int32_t net_FastAckDelay;

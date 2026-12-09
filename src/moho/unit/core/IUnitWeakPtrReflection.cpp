@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/core/IUnitWeakPtrReflection.h"
 
 #include <cstddef>
@@ -116,7 +118,7 @@ namespace
     InvokeFn invoke;   // +0x00
     void* boundObject; // +0x04
   };
-  FAF_LAYOUT_ASSERT(sizeof(BoundThiscallInvoker) == 0x08, "BoundThiscallInvoker size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(BoundThiscallInvoker) == 0x08, "BoundThiscallInvoker size must be 0x08");
 
   /**
    * Address: 0x00541900 (FUN_00541900, FA), 0x1012F280 (MohoEngine)
@@ -286,7 +288,7 @@ const gpg::RIndexed* moho::RWeakPtrType<moho::IUnit>::IsPointer() const
 
 void moho::RWeakPtrType<moho::IUnit>::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::WeakPtr<moho::IUnit>) == 0x08, "moho::WeakPtr<moho::IUnit> is 0x08 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::WeakPtr<moho::IUnit>) == 0x08, "moho::WeakPtr<moho::IUnit> is 0x08 bytes on x86");
   size_ = sizeof(moho::WeakPtr<moho::IUnit>);
   version_ = 1;
   serLoadFunc_ = &LoadWeakPtrIUnit;
@@ -361,7 +363,7 @@ const gpg::RIndexed* gpg::RFastVectorType<moho::WeakPtr<moho::IUnit>>::IsIndexed
 
 void gpg::RFastVectorType<moho::WeakPtr<moho::IUnit>>::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorInline<moho::WeakPtr<moho::IUnit>>) == 0x10,
     "gpg::core::FastVectorInline<moho::WeakPtr<moho::IUnit>> is 0x10 bytes on x86"
   );

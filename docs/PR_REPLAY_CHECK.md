@@ -11,6 +11,7 @@ Every replay here plays back on master with every recorded checksum matching, so
 - **Extended set:** the core set plus ten longer or larger games. Run it as well for changes to pathfinding, formations, x87 math helpers, engine functions the AI scripts call, and sim worker threading, where past divergences only showed up late in long games ([Where divergences came from](RETAIL_REPLAY_PARITY.md#where-divergences-came-from)).
 - **Performance switches:** play the core set with the switch on and with it off. Both runs must match ([Switches](SWITCHES.md)).
 - **Server mode:** for a server-mode build, also run the [focus gate](FOCUS_GATE.md) on the core set: the sim must give the same game whichever army it builds its view for.
+- **Routing spy:** the Replay check workflow plays each replay on linux-x64 with one sim worker through the view bench with Lua routing and the spy; a replay whose routed `Sync` reaches a player it shouldn't fails with the verdict `spy` ([parity-data README](../tools/parity-data/README.md)).
 
 ### Core set
 

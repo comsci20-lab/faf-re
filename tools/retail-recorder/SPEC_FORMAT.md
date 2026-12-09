@@ -27,7 +27,7 @@ Functions on `report.txt`'s review list (prototype and asm disagree, a struct pa
 
 ## Where results go
 
-Golden checksums use difffuzz's `--dump` format (`dump_format.h`: one line per target and block of 65,536 iterations, `name block input-hash output-hash`) and `--values` lines (`name iteration inputs -> outputs`, hex words, NaN outputs canonical). faf_math_dump checks a row named the same once it has an adapter that calls our function for that address (`targets_sim.cpp`, `ENGINE_ONLY(...)`).
+Golden checksums use difffuzz's `--dump` format (`dump_format.h`: one line per target and block of 65,536 iterations, `name block input-hash output-hash`) and `--values` lines (`name iteration inputs -> outputs`, hex words, NaN outputs canonical). scfa_math_dump checks a row named the same once it has an adapter that calls our function for that address (`targets_sim.cpp`, `ENGINE_ONLY(...)`).
 
 ## Calling the functions directly: `difffuzz --spec`
 
@@ -36,7 +36,7 @@ Golden checksums use difffuzz's `--dump` format (`dump_format.h`: one line per t
 - **What a row is:** every argument a `hashed` scalar on the **stack** (a plain cdecl function), and a non-void result. Entries with an unhashed argument (a pointer or struct: calling with a raw word faults, and the pointer it really wants is what `spec.py` could not type), a register argument (Hex-Rays' register placements miss unmarked `this` pointers, e.g. 0x00415560 reads `[esi]` before anything else), a callee-pop with a register result, or no result, are counted and skipped with a reason. Of the 3,916 entries in the 3-replay inventory spec, 346 qualify; most of the rest fail the Hex-Rays pointer-as-int check described above.
 - **Isolation:** each row runs in its own child process (`--spec-row N` selects one). A function whose error path reaches the OS kills its process (an assert calling `GetModuleFileNameA` through retail's SEH handler, which the in-process guard cannot catch), and a hung call (a walk that never finishes) is killed at `--row-timeout` seconds. The parent appends each child's output and reports the row as `[RETAIL]` or `[FAIL]`, so one bad row never ends the run.
 - **Inputs:** one shared generator draws each argument word as an integer edge case (0, 1, powers of two ±1, the int limits) or a float from `GenFloat` (`spec_rows.cpp`), so every platform replays the same stream; a row's stream is seeded from its index in the spec file, as difffuzz seeds a target's from its table index.
-- **What the output is for:** the spec rows are retail's side only. To turn a spec row into a checked test, add a normal difffuzz/faf_math_dump row for the function (a generator and an `ENGINE_ONLY` ours adapter); then `faf_math_dump --check golden.txt --values retail_values.txt` compares ours against retail on every build, and the spec run can regenerate retail's numbers for it at any time.
+- **What the output is for:** the spec rows are retail's side only. To turn a spec row into a checked test, add a normal difffuzz/scfa_math_dump row for the function (a generator and an `ENGINE_ONLY` ours adapter); then `scfa_math_dump --check golden.txt --values retail_values.txt` compares ours against retail on every build, and the spec run can regenerate retail's numbers for it at any time.
 
 ## Probe mode: real calls re-run with edge values
 

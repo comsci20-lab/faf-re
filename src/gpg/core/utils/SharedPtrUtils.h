@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <type_traits>
 #include <utility>
@@ -35,7 +37,7 @@ namespace moho
   class CIntelGrid;
   class CAniPose;
   class CDebugCanvas;
-  class CGpgNetInterface;
+  class CLauncherLink;
   class ISimResources;
   class PathPreviewFinder;
   class MeshMaterial;
@@ -126,8 +128,8 @@ namespace gpg
    * boost::weak_ptr<Moho::INetNATTraversalHandler>::weak_ptr(const shared_ptr&))
    * Address: 0x007BC5C0 (FUN_007BC5C0,
    * boost::weak_ptr<Moho::INetNATTraversalProvider>(const
-   * shared_ptr<Moho::CGpgNetInterface>&) -- the aliasing/upcast form:
-   * `CGpgNetInterface` derives from `INetNATTraversalProvider`, so the
+   * shared_ptr<Moho::CLauncherLink>&) -- the aliasing/upcast form:
+   * `CLauncherLink` derives from `INetNATTraversalProvider`, so the
    * binary shares the source's `shared_count`/`weak_count` control block
    * while rebinding the raw pointer to the base sub-object. Same
    * `_InterlockedExchangeAdd(&pi->weak_count_, 1)` shape as the

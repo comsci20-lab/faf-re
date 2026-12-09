@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -29,10 +31,13 @@ namespace moho
     std::int32_t mOriginalSource = -1;   // +0x14
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SLaunchCommandSources) == 0x18, "SLaunchCommandSources size must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(SLaunchCommandSources, mSrcs) == 0x00, "SLaunchCommandSources::mSrcs offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SLaunchCommandSources, v4) == 0x10, "SLaunchCommandSources::v4 offset must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SLaunchCommandSources) == 0x18, "SLaunchCommandSources size must be 0x18");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SLaunchCommandSources, mSrcs) == 0x00,
+    "SLaunchCommandSources::mSrcs offset must be 0x00"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(SLaunchCommandSources, v4) == 0x10, "SLaunchCommandSources::v4 offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SLaunchCommandSources, mOriginalSource) == 0x14,
     "SLaunchCommandSources::mOriginalSource offset must be 0x14"
   );
@@ -67,8 +72,11 @@ namespace moho
     BVIntSet mUnitSources; // +0x00
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ArmyLaunchInfo) == 0x20, "ArmyLaunchInfo size must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(ArmyLaunchInfo, mUnitSources) == 0x00, "ArmyLaunchInfo::mUnitSources offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(sizeof(ArmyLaunchInfo) == 0x20, "ArmyLaunchInfo size must be 0x20");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(ArmyLaunchInfo, mUnitSources) == 0x00,
+    "ArmyLaunchInfo::mUnitSources offset must be 0x00"
+  );
 
   class LaunchInfoNew;
   class LaunchInfoLoad;
@@ -136,27 +144,27 @@ namespace moho
     std::uint8_t pad_89[3];                     // +0x89
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mGameRules) == 0x04, "LaunchInfoBase::mGameRules offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mMap) == 0x08, "LaunchInfoBase::mMap offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mGameMods) == 0x0C, "LaunchInfoBase::mGameMods offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mGameRules) == 0x04, "LaunchInfoBase::mGameRules offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mMap) == 0x08, "LaunchInfoBase::mMap offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mGameMods) == 0x0C, "LaunchInfoBase::mGameMods offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(LaunchInfoBase, mScenarioInfo) == 0x28,
     "LaunchInfoBase::mScenarioInfo offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LaunchInfoBase, mArmyLaunchInfo) == 0x44,
     "LaunchInfoBase::mArmyLaunchInfo offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LaunchInfoBase, mCommandSources) == 0x54,
     "LaunchInfoBase::mCommandSources offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mLanguage) == 0x6C, "LaunchInfoBase::mLanguage offset must be 0x6C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(LaunchInfoBase, mLanguage) == 0x6C, "LaunchInfoBase::mLanguage offset must be 0x6C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(LaunchInfoBase, mCheatsEnabled) == 0x88,
     "LaunchInfoBase::mCheatsEnabled offset must be 0x88"
   );
-  FAF_LAYOUT_ASSERT(sizeof(LaunchInfoBase) == 0x8C, "LaunchInfoBase size must be 0x8C");
+  SCFA_LAYOUT_ASSERT(sizeof(LaunchInfoBase) == 0x8C, "LaunchInfoBase size must be 0x8C");
 
   class LaunchInfoNew final : public LaunchInfoBase
   {
@@ -210,10 +218,10 @@ namespace moho
     std::int32_t mInitSeed;         // +0xA0
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoNew, mProps) == 0x8C, "LaunchInfoNew::mProps offset must be 0x8C");
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoNew, mStrVec) == 0x90, "LaunchInfoNew::mStrVec offset must be 0x90");
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoNew, mInitSeed) == 0xA0, "LaunchInfoNew::mInitSeed offset must be 0xA0");
-  FAF_LAYOUT_ASSERT(sizeof(LaunchInfoNew) == 0xA4, "LaunchInfoNew size must be 0xA4");
+  SCFA_LAYOUT_ASSERT(offsetof(LaunchInfoNew, mProps) == 0x8C, "LaunchInfoNew::mProps offset must be 0x8C");
+  SCFA_LAYOUT_ASSERT(offsetof(LaunchInfoNew, mStrVec) == 0x90, "LaunchInfoNew::mStrVec offset must be 0x90");
+  SCFA_LAYOUT_ASSERT(offsetof(LaunchInfoNew, mInitSeed) == 0xA0, "LaunchInfoNew::mInitSeed offset must be 0xA0");
+  SCFA_LAYOUT_ASSERT(sizeof(LaunchInfoNew) == 0xA4, "LaunchInfoNew size must be 0xA4");
 
   class LaunchInfoLoad final : public LaunchInfoBase
   {
@@ -245,16 +253,19 @@ namespace moho
     std::shared_ptr<LaunchInfoBase> mSharedLaunchInfo;      // +0x98
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(LaunchInfoLoad, mReadArchive) == 0x8C, "LaunchInfoLoad::mReadArchive offset must be 0x8C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(LaunchInfoLoad, mReadArchive) == 0x8C,
+    "LaunchInfoLoad::mReadArchive offset must be 0x8C"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(LaunchInfoLoad, mLoadSessionData) == 0x90,
     "LaunchInfoLoad::mLoadSessionData offset must be 0x90"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LaunchInfoLoad, mSharedLaunchInfo) == 0x98,
     "LaunchInfoLoad::mSharedLaunchInfo offset must be 0x98"
   );
-  FAF_LAYOUT_ASSERT(sizeof(LaunchInfoLoad) == 0xA0, "LaunchInfoLoad size must be 0xA0");
+  SCFA_LAYOUT_ASSERT(sizeof(LaunchInfoLoad) == 0xA0, "LaunchInfoLoad size must be 0xA0");
 
   class ArmyLaunchInfoTypeInfo final : public gpg::RType
   {
@@ -281,7 +292,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ArmyLaunchInfoTypeInfo) == 0x64, "ArmyLaunchInfoTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(ArmyLaunchInfoTypeInfo) == 0x64, "ArmyLaunchInfoTypeInfo size must be 0x64");
 
   class LaunchInfoNewTypeInfo final : public gpg::RType
   {
@@ -341,7 +352,7 @@ namespace moho
     static void Destruct(void* objectStorage);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(LaunchInfoNewTypeInfo) == 0x64, "LaunchInfoNewTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(LaunchInfoNewTypeInfo) == 0x64, "LaunchInfoNewTypeInfo size must be 0x64");
 
   /**
    * Demangled: gpg::SerSaveLoadHelper<class Moho::LaunchInfoNew>
@@ -395,7 +406,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(LaunchInfoBaseTypeInfo) == 0x64, "LaunchInfoBaseTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(LaunchInfoBaseTypeInfo) == 0x64, "LaunchInfoBaseTypeInfo size must be 0x64");
 
   /**
    * Address: 0x005439E0 (FUN_005439E0)

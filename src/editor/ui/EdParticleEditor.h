@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/doc/EdEmitter.h"
@@ -15,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The particle editor (View > Particle Editor), a node graph as the material editor is (user ask 2026-11-11): an
@@ -278,4 +280,4 @@ namespace faf::editor
     std::string mGamePath;
     EdTextureLibrary mLibrary;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

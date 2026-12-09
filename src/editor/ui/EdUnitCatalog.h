@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -6,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The Units tool's browser groups (design §7 Units: like the build menu). */
   constexpr std::array<const char*, 5> kUnitFactions = {"UEF", "Aeon", "Cybran", "Seraphim", "Other"};
@@ -43,4 +45,4 @@ namespace faf::editor
    */
   [[nodiscard]] std::array<int, 5> FactionCounts(const std::vector<EdUnitInfo>& units, const EdUnitFilter& filter);
   [[nodiscard]] std::array<int, 5> KindCounts(const std::vector<EdUnitInfo>& units, const EdUnitFilter& filter);
-} // namespace faf::editor
+} // namespace scfa::editor

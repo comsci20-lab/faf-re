@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/projectile/ProjectileStartupRegistrations.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -348,7 +350,7 @@ namespace
      */
     void Init() override
     {
-      FAF_LAYOUT_ASSERT(
+      SCFA_LAYOUT_ASSERT(
         sizeof(moho::ManyToOneBroadcaster_EProjectileImpactEvent) == 0x08,
         "moho::ManyToOneBroadcaster_EProjectileImpactEvent is 0x08 bytes on x86"
       );
@@ -408,7 +410,7 @@ namespace
      */
     void Init() override
     {
-      FAF_LAYOUT_ASSERT(
+      SCFA_LAYOUT_ASSERT(
         sizeof(moho::ManyToOneListener_EProjectileImpactEvent) == 0x08,
         "moho::ManyToOneListener_EProjectileImpactEvent is 0x08 bytes on x86"
       );

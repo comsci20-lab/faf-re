@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The terrain tesselator's vertex cache and collision quads (moho/render/tess/CTesselator.h), without a camera or
 // a terrain resource: the parts that only read the heightfield.
 

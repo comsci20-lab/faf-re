@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -161,9 +163,9 @@ namespace moho
     std::uint32_t mUnknown74 = 0;                                // +0x74
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUIManager::mFrames) == 0x20, "moho::CUIManager::mFrames size must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(CUIManager::mInputWindows) == 0x18, "moho::CUIManager::mInputWindows size must be 0x18");
-  FAF_LAYOUT_ASSERT(sizeof(CUIManager::mHostWindows) == 0x18, "moho::CUIManager::mHostWindows size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CUIManager::mFrames) == 0x20, "moho::CUIManager::mFrames size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(CUIManager::mInputWindows) == 0x18, "moho::CUIManager::mInputWindows size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CUIManager::mHostWindows) == 0x18, "moho::CUIManager::mHostWindows size must be 0x18");
 
-  FAF_LAYOUT_ASSERT(sizeof(CUIManager) == 0x78, "moho::CUIManager size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(CUIManager) == 0x78, "moho::CUIManager size must be 0x78");
 } // namespace moho

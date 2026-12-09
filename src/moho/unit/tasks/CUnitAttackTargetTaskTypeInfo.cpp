@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitAttackTargetTaskTypeInfo.h"
 
 #include "moho/unit/tasks/CUnitAttackTargetTask.h"
@@ -62,7 +64,7 @@ namespace moho
    */
   void CUnitAttackTargetTaskTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(sizeof(moho::CUnitAttackTargetTask) == 0x90, "moho::CUnitAttackTargetTask is 0x90 bytes on x86");
+    SCFA_LAYOUT_ASSERT(sizeof(moho::CUnitAttackTargetTask) == 0x90, "moho::CUnitAttackTargetTask is 0x90 bytes on x86");
     size_ = sizeof(moho::CUnitAttackTargetTask);
     (void)gpg::BindRTypeLifecycleCallbacks(
       this,

@@ -1,4 +1,4 @@
-# faf_sim_math_tests known differences on android-arm64 from tests/sim_math/golden.txt (plan WPL.23).
+# scfa_sim_math_tests known differences on android-arm64 from tests/sim_math/golden.txt (plan WPL.23).
 # Reason: ARM64's default NaN is positive (0x7FC00000 / 0x7FF8000000000000) where x86's is negative (0xFFC00000 / 0xFFF8000000000000): a NaN an invalid operation makes (sqrt of a negative, 0 times infinity, pow of a negative base with a fractional exponent) has the other sign bit. Only NaNs differ: every finite result matches. The simulation runs with FPCR 0 (platform/FpControl.h), FPCR.AH off. These are the 564 cases of known_macos-arm64.txt; measured under qemu-aarch64.
 MulTwisterWord 80 7F800000 u00000000 -> 7FC00000
 MulTwisterWord 88 FF800000 u00000000 -> 7FC00000

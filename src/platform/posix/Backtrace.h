@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "../PlatformDefines.h"
@@ -8,15 +10,15 @@
 // (API level 33), so Android walks the stack with the unwinder's _Unwind_Backtrace
 // (platform/posix/Backtrace.cpp), which every C++ runtime with exceptions has.
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 
-#if !FAFRE_PLATFORM_ANDROID // bionic declares backtrace(3) from API level 33 only
+#if !SCFA_PLATFORM_ANDROID // bionic declares backtrace(3) from API level 33 only
 #include <execinfo.h>
 #endif
 
 namespace platform::posix
 {
-#if FAFRE_PLATFORM_ANDROID // the unwinder's walk, in Backtrace.cpp
+#if SCFA_PLATFORM_ANDROID // the unwinder's walk, in Backtrace.cpp
   /**
    * Up to `maxFrames` return addresses of the calling thread, the innermost first, as
    * backtrace(3): frame 0 is an address in the function that called Backtrace.
@@ -49,4 +51,4 @@ namespace platform::posix
 #endif
 } // namespace platform::posix
 
-#endif // FAFRE_PLATFORM_POSIX
+#endif // SCFA_PLATFORM_POSIX

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <stdexcept>
@@ -63,6 +65,9 @@ namespace gpg
      * Restores FileStream vftable, closes active lanes via Stream close wrapper, then tears down owned buffer state.
      */
     ~FileStream() override;
+
+    /** Engine addition: an `attributes` bit that adds FILE_SHARE_DELETE to the share mode (bits 3-4). */
+    static constexpr unsigned int kShareDeleteAttribute = 0x40U;
 
     /**
      * Address: 0x00955BD0 (FUN_00955BD0)
@@ -167,5 +172,5 @@ namespace gpg
     MemBuffer<char> mBuff{};
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(FileStream) == 0x34, "FileStream size must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(FileStream) == 0x34, "FileStream size must be 0x34");
 } // namespace gpg

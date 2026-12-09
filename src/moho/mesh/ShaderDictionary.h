@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -105,11 +107,11 @@ namespace moho
      */
     fa::map<fa::string, fa::string> mRemaps{}; // +0x10
 
-    FAF_LAYOUT_ASSERT(sizeof(fa::set<fa::string>) == 0x0C, "the legacy set head is 0x0C");
-    FAF_LAYOUT_ASSERT(sizeof(fa::map<fa::string, fa::string>) == 0x0C, "the legacy map head is 0x0C");
+    SCFA_LAYOUT_ASSERT(sizeof(fa::set<fa::string>) == 0x0C, "the legacy set head is 0x0C");
+    SCFA_LAYOUT_ASSERT(sizeof(fa::map<fa::string, fa::string>) == 0x0C, "the legacy map head is 0x0C");
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ShaderDictionary) == 0x1C, "ShaderDictionary size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(ShaderDictionary) == 0x1C, "ShaderDictionary size must be 0x1C");
 
   /**
    * Address: 0x007DBDB0 (FUN_007DBDB0, sub_7DBDB0)

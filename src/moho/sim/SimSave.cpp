@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SimPrivate.h"
 
 #include <string_view>
@@ -636,7 +638,7 @@ void Sim::Load(
   // a client loading a game fills them exactly as the others did at its start. Only a session with
   // them on, for a scenario that names them, parses it here.
   if (
-    FAF_IsSimFixActive(EFafSimFix::WaterBodies) &&
+    SCFA_IsSimFixActive(EScfaSimFix::WaterBodies) &&
     std::string_view(loadInfo->mScenarioInfo.c_str(), loadInfo->mScenarioInfo.size()).contains("WaterBodies")
   ) {
     LuaPlus::LuaObject scenarioInfo{};

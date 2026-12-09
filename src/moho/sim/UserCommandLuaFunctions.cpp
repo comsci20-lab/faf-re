@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the user Lua state's
 // command functions that lived in CCommandLuaFunctionRegistrations.cpp
 // (UserLuaInitSet: IssueCommand, IssueUnitCommand, IssueBlueprintCommand,
@@ -74,7 +76,7 @@
 #include "moho/ui/UiRuntimeTypes.h"
 #include "moho/mesh/Mesh.h"
 #include "moho/sim/COGrid.h"
-#include "moho/math/Wm3AxisAlignedBox3FafExtras.h"
+#include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "moho/collision/CColPrimitiveBox3f.h"
 #include "Wm3Box3.h"
 
@@ -944,7 +946,7 @@ namespace moho
    * `IssueBlueprintCommand(command, blueprintid, count, clear = false)`.
    */
   /**
-   * Address: None (faf-re addition)
+   * Address: None (scfa-re addition)
    *
    * What it does:
    * Publishes global Lua binder
@@ -1450,7 +1452,7 @@ namespace moho
    * `cfunc_DecreaseBuildCountInQueueL`.
    */
   /**
-   * Address: None (faf-re addition)
+   * Address: None (scfa-re addition)
    *
    * What it does:
    * Returns whether transport cargo pre-orders and drop ghosts are enabled.
@@ -1467,7 +1469,7 @@ namespace moho
   }
 
   /**
-   * Address: None (faf-re addition)
+   * Address: None (scfa-re addition)
    *
    * What it does:
    * Unwraps raw Lua callback context and forwards to

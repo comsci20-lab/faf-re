@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -9,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   struct EdUnitInfo;
   struct DecalTexture;
@@ -114,4 +116,4 @@ namespace faf::editor
   [[nodiscard]] std::filesystem::path ThumbCacheFile(const std::filesystem::path& folder, const std::string& key);
   bool WriteThumbFile(const std::filesystem::path& file, int width, int height, const std::uint32_t* pixels);
   bool ReadThumbFile(const std::filesystem::path& file, int& width, int& height, std::vector<std::uint32_t>& pixels);
-} // namespace faf::editor
+} // namespace scfa::editor

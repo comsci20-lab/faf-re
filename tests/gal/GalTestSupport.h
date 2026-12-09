@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-// Shared by the faf_gal_tests suites: reading the $Globals image, stand-in textures and render
+// Shared by the scfa_gal_tests suites: reading the $Globals image, stand-in textures and render
 // targets (the parameter store only keeps the pointers), and one small effect in the D3D10
 // dialect that several suites parse, rewrite and compile.
 
@@ -13,7 +15,7 @@
 #include "gpg/gal/RenderTarget.hpp"
 #include "gpg/gal/Texture.hpp"
 
-namespace faf_gal_tests
+namespace scfa_gal_tests
 {
   [[nodiscard]] float FloatAt(std::span<const std::uint8_t> image, std::size_t offset);
   [[nodiscard]] std::uint32_t WordAt(std::span<const std::uint8_t> image, std::size_t offset);
@@ -83,4 +85,4 @@ namespace faf_gal_tests
    * vertex shader only hands its position on, the domain function takes a compile-time argument.
    */
   extern const char* const kTessellatedEffect;
-} // namespace faf_gal_tests
+} // namespace scfa_gal_tests

@@ -1,7 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: fuzzes what a mod's font goes through (issue #305): the structure check, the cook, and the
-// atlas that comes back. Run it built with FAF_FONTFUZZ_SANITIZE, so AddressSanitizer turns a bad read into a stop.
+// atlas that comes back. Run it built with SCFA_FONTFUZZ_SANITIZE, so AddressSanitizer turns a bad read into a stop.
 //
-//   faf_fontfuzz <folder of fonts> [--seed N] [--seconds N] [--iterations N] [--save <folder>]
+//   scfa_fontfuzz <folder of fonts> [--seed N] [--seconds N] [--iterations N] [--save <folder>]
 //
 // Most inputs only change bytes inside tables, keeping the file's structure, because anything else stops at the
 // structure check and never reaches a parser. Each input is written to <folder>/last.ttf first, so one that
@@ -177,7 +179,7 @@ int main(
 )
 {
   if (argc < 2) {
-    std::println("usage: faf_fontfuzz <folder of fonts> [--seed N] [--seconds N] [--iterations N] [--save <folder>]");
+    std::println("usage: scfa_fontfuzz <folder of fonts> [--seed N] [--seconds N] [--iterations N] [--save <folder>]");
     return 2;
   }
   std::uint64_t seed = 1u;

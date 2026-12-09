@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -11,7 +13,7 @@
 
 #include "editor/doc/EdPackage.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** Where the FAF vault serves its map archives (public; the FAF client downloads from here too). */
   constexpr const char kVaultMapUrl[] = "https://content.faforever.com/maps/";
@@ -29,7 +31,7 @@ namespace faf::editor
    */
   [[nodiscard]] std::expected<VaultMapName, std::string> ParseVaultMapName(const std::string& text);
 
-  /** The zip reader, from faf_online since the in-game launcher's mods page (src/online/Zip.h). */
+  /** The zip reader, from scfa_online since the in-game launcher's mods page (src/online/Zip.h). */
   using online::ReadZip;
 
   /**
@@ -101,4 +103,4 @@ namespace faf::editor
     VaultMapName mMap;
     std::filesystem::path mMapsFolder;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

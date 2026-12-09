@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition: the derivation of a river's level field, flow and falls (docs/projects/RIVERS.md).
 //
 // Pure: the code under test is moho/sim/WaterRivers.cpp and WaterBodies.cpp with no engine around, so

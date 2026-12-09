@@ -7,7 +7,7 @@ import json
 import os
 import sys
 
-TABLES = os.environ.get("FAF_PERF_TABLES", os.path.join(os.environ.get("TEMP", "."), "faf_perf"))
+TABLES = os.environ.get("SCFA_PERF_TABLES", os.path.join(os.environ.get("TEMP", "."), "scfa_perf"))
 NAMES = json.load(open(os.path.join(TABLES, "symnames.json")))
 
 

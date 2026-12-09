@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Reconstructed from FA binary evidence (vtable + callsites + decomp).
 #pragma once
 
@@ -73,16 +75,16 @@ namespace moho
     /// element stride is provably 0x38 and the fields above end at 0x34.
     std::uint32_t mReserved34{0}; // +0x34
   };
-  FAF_LAYOUT_ASSERT(sizeof(SFormationScriptSlot) == 0x38, "SFormationScriptSlot size must be 0x38");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SFormationScriptSlot) == 0x38, "SFormationScriptSlot size must be 0x38");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SFormationScriptSlot, mOffset) == 0x00,
     "SFormationScriptSlot::mOffset offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SFormationScriptSlot, mCategory) == 0x08,
     "SFormationScriptSlot::mCategory offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SFormationScriptSlot, mWeight) == 0x30,
     "SFormationScriptSlot::mWeight offset must be 0x30"
   );
@@ -144,12 +146,12 @@ namespace moho
      */
     ~SFormationScriptResult();
   };
-  FAF_LAYOUT_ASSERT(sizeof(SFormationScriptResult) == 0x478, "SFormationScriptResult size must be 0x478");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(SFormationScriptResult) == 0x478, "SFormationScriptResult size must be 0x478");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SFormationScriptResult, mSuccess) == 0x00,
     "SFormationScriptResult::mSuccess offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SFormationScriptResult, mObjs) == 0x08,
     "SFormationScriptResult::mObjs offset must be 0x08"
   );
@@ -320,5 +322,5 @@ namespace moho
     ) = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(IAiFormationDB) == 0x04, "IAiFormationDB size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(IAiFormationDB) == 0x04, "IAiFormationDB size must be 0x04");
 } // namespace moho

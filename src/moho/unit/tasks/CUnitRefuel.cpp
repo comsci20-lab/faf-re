@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitRefuel.h"
 
 #include <cstddef>
@@ -56,7 +58,7 @@ namespace
     const moho::Unit& unit
   ) noexcept
   {
-    if (moho::FAF_IsSimFixActive(moho::EFafSimFix::RefuelUndockAboveMaxHealth)) {
+    if (moho::SCFA_IsSimFixActive(moho::EScfaSimFix::RefuelUndockAboveMaxHealth)) {
       return unit.mVarDat.mHealth >= unit.mVarDat.mMaxHealth;
     }
     return unit.mVarDat.mHealth == unit.mVarDat.mMaxHealth;

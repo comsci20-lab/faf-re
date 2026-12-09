@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "WinApp.h"
 #include "moho/misc/WideStringRange.h"
 #include "platform/X87Precision.h"
@@ -52,9 +54,6 @@
 #include "moho/console/CConCommand.h"
 #include "platform/Window.h"
 #include "platform/sdl/TestInput.h"
-#if FAFRE_PLATFORM_POSIX
-#include "platform/posix/Win32WindowPosix.h" // the window system's clipboard (issue #256)
-#endif
 
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -94,12 +93,12 @@ namespace
   constexpr float kInfiniteWakeupMs = std::numeric_limits<float>::infinity();
 
   moho::IWinApp* sSupComApp = nullptr;
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   HHOOK sWindowHook = nullptr;
 #endif
   gpg::time::Timer wakeupTimer;
   float wakeupTimerDur = kInfiniteWakeupMs;
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   [[maybe_unused]] constexpr DWORD kPlatformSymbolHandlerOptions =
     SYMOPT_FAIL_CRITICAL_ERRORS | // suppress critical-error UI while probing symbols.
     SYMOPT_LOAD_LINES |           // include source line records for resolved addresses.
@@ -120,10 +119,10 @@ namespace
     return true;
   }();
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   constexpr wchar_t kDxdiagOutputFileName[] = L"dxdiag.txt";
   constexpr wchar_t kDxdiagCommandPrefix[] = L"dxdiag.exe ";
-#endif // FAFRE_PLATFORM_WINDOWS: dxdiag
+#endif // SCFA_PLATFORM_WINDOWS: dxdiag
 
   /**
    * Address: 0x004A1BF0 (FUN_004A1BF0)
@@ -164,7 +163,7 @@ namespace
 
   // The registry, dxdiag, the Windows-key hook, the crash dialog and the structured-exception
   // filter are Windows' (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   /**
    * Address: 0x004A1E10 (FUN_004A1E10, j__strrchr)
    *
@@ -251,7 +250,7 @@ namespace
     parsed.valueName = valueName;
     return parsed;
   }
-#endif // FAFRE_PLATFORM_WINDOWS: the registry
+#endif // SCFA_PLATFORM_WINDOWS: the registry
 
   [[nodiscard]]
   std::wstring GetErrorReportOutputDirSnapshot()
@@ -261,7 +260,7 @@ namespace
     return moho::PLAT_GetErrorReportOutputDir();
   }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   /**
    * Address: 0x004A1CA0 (FUN_004A1CA0, sub_4A1CA0)
    *
@@ -320,7 +319,7 @@ namespace
       moho::PLAT_RegisterFileForErrorReport(outputPath.c_str());
     }
   }
-#endif // FAFRE_PLATFORM_WINDOWS: dxdiag
+#endif // SCFA_PLATFORM_WINDOWS: dxdiag
 
   /**
    * Address: 0x004F2000 (FUN_004F2000, func_HasCorrectPlatform)
@@ -400,7 +399,7 @@ namespace
    * Suppresses left/right Windows keys for low-level keyboard hook events when
    * app-level key suppression is enabled; otherwise forwards to next hook.
    */
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   LRESULT CALLBACK WindowHook(
     const int code,
     const WPARAM wParam,
@@ -757,7 +756,7 @@ namespace
     gpg::diag::ShowCrashReportDialog(gpg::diag::CrashLatestReportPath());
     return EXCEPTION_CONTINUE_SEARCH;
   }
-#endif // FAFRE_PLATFORM_WINDOWS: the Windows-key hook, the crash dialog and the exception filter
+#endif // SCFA_PLATFORM_WINDOWS: the Windows-key hook, the crash dialog and the exception filter
 
 } // namespace
 
@@ -765,9 +764,9 @@ namespace
  * Address: 0x004F2730 (FUN_004F2730, ?WIN_CopyToClipboard@Moho@@YA_NVStrArgW@gpg@@@Z)
  *
  * What it does:
- * Copies a wide-string payload to the Windows clipboard as `CF_UNICODETEXT`,
- * allocating a movable global block, locking it, copying the data, and
- * publishing it under an exclusive open/empty/set/close cycle.
+ * Puts the text on the clipboard. The binary wrote `CF_UNICODETEXT` into a
+ * movable global block under an open/empty/set/close cycle; the window system
+ * does that now, on every platform (issue #409).
  */
 bool moho::WIN_CopyToClipboard(
   const wchar_t* const text
@@ -776,46 +775,7 @@ bool moho::WIN_CopyToClipboard(
   if (text == nullptr) {
     return false;
   }
-
-#if !FAFRE_PLATFORM_WINDOWS
-  // The window system's clipboard, in UTF-8 (platform/posix/Win32WindowPosix.h, issue #256).
-  return platform::posix::gSetClipboardTextHook != nullptr &&
-    platform::posix::gSetClipboardTextHook(gpg::STR_WideToUtf8(text).c_str());
-#else
-  const std::size_t characterCount = std::wcslen(text) + 1;
-  const std::size_t payloadBytes = characterCount * sizeof(wchar_t);
-
-  if (::OpenClipboard(nullptr) == FALSE) {
-    return false;
-  }
-
-  (void)::EmptyClipboard();
-  HGLOBAL globalBlock = ::GlobalAlloc(GMEM_MOVEABLE, payloadBytes);
-  if (globalBlock == nullptr) {
-    ::CloseClipboard();
-    return false;
-  }
-
-  void* const targetBuffer = ::GlobalLock(globalBlock);
-  if (targetBuffer == nullptr) {
-    ::GlobalFree(globalBlock);
-    ::CloseClipboard();
-    return false;
-  }
-
-  // Raw clipboard blob copy (text payload incl. NUL) into the HGLOBAL.
-  std::copy_n(text, payloadBytes / sizeof(wchar_t), static_cast<wchar_t*>(targetBuffer));
-  ::GlobalUnlock(globalBlock);
-
-  if (::SetClipboardData(CF_UNICODETEXT, globalBlock) == nullptr) {
-    ::GlobalFree(globalBlock);
-    ::CloseClipboard();
-    return false;
-  }
-
-  ::CloseClipboard();
-  return true;
-#endif
+  return platform::window::SetClipboardText(gpg::STR_WideToUtf8(text).c_str());
 }
 
 /**
@@ -997,7 +957,7 @@ void moho::WIN_AppExecute(
     sSupComApp = nullptr;
     return;
   }
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   // No low-level keyboard hook: the window system keeps the desktop's keys (issue #256).
   HMODULE const selfModule = ::GetModuleHandleW(nullptr);
 #else
@@ -1060,7 +1020,7 @@ void moho::WIN_AppExecute(
       continue;
     }
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
     // Engine addition: a window size that has settled reaches the device between frames.
     WSupComFrame::ApplyPendingResize();
 #endif
@@ -1120,7 +1080,7 @@ void moho::WIN_AppExecute(
     ShellApp::CleanUp();
   }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   if (sWindowHook != nullptr) {
     ::UnhookWindowsHookEx(sWindowHook);
     sWindowHook = nullptr;
@@ -1140,7 +1100,7 @@ void moho::WIN_AppExecute(
  */
 void moho::PLAT_CatchStructuredExceptions()
 {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   (void)::SetUnhandledExceptionFilter(&TopLevelExceptionFilter);
 #endif
   // Elsewhere crashes are signals, which gpg/core/diagnostics/posix/DiagnosticsPosix.cpp reports.
@@ -1224,7 +1184,7 @@ std::uint32_t moho::PLAT_GetRegistryValue(
     return 0;
   }
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   // No registry: nothing to read, as for a key Windows doesn't have (the Linux client, issue #255).
   gpg::Logf("PLAT_GetRegistryValue: Unable to open registry key \"%s\"", keyPath);
   return 0;
@@ -1267,40 +1227,13 @@ std::uint32_t moho::PLAT_GetRegistryValue(
  * ?WIN_GetClipboardText@Moho@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ
  *
  * What it does:
- * Reads `CF_UNICODETEXT` from the Windows clipboard (owned by main window when
- * present), converts UTF-16 content to UTF-8, and returns empty text when
- * unavailable.
+ * Returns the clipboard's text in UTF-8, empty when it holds none. The binary
+ * read `CF_UNICODETEXT` itself and converted it from UTF-16.
  */
 fa::string moho::WIN_GetClipboardText()
 {
-#if !FAFRE_PLATFORM_WINDOWS
-  // The window system's clipboard, in UTF-8 (platform/posix/Win32WindowPosix.h, issue #256).
-  if (platform::posix::gGetClipboardTextHook == nullptr) {
-    return {};
-  }
-  const std::string text = platform::posix::gGetClipboardTextHook();
-  return fa::string(text.c_str());
-#else
-  const HWND ownerWindow =
-    sMainWindow != nullptr ? reinterpret_cast<HWND>(static_cast<std::uintptr_t>(sMainWindow->GetHandle())) : nullptr;
-
-  if (::IsClipboardFormatAvailable(CF_UNICODETEXT) == FALSE || ::OpenClipboard(ownerWindow) == FALSE) {
-    return {};
-  }
-
-  fa::string clipboardText{};
-  const HANDLE clipboardData = ::GetClipboardData(CF_UNICODETEXT);
-  if (clipboardData != nullptr) {
-    const wchar_t* const lockedText = static_cast<const wchar_t*>(::GlobalLock(clipboardData));
-    if (lockedText != nullptr) {
-      clipboardText = gpg::STR_WideToUtf8(lockedText);
-      (void)::GlobalUnlock(clipboardData);
-    }
-  }
-
-  (void)::CloseClipboard();
-  return clipboardText;
-#endif
+  // The window system reads the clipboard's text as UTF-8 on every platform (issue #409).
+  return fa::string(platform::window::GetClipboardText().c_str());
 }
 
 namespace
@@ -1313,12 +1246,10 @@ namespace
     const gpg::StrArg text
   )
   {
-    const HWND ownerWindow = moho::sMainWindow != nullptr
-      ? reinterpret_cast<HWND>(static_cast<std::uintptr_t>(moho::sMainWindow->GetHandle()))
-      : nullptr;
-    const std::wstring wideCaption = gpg::STR_Utf8ToWide(caption);
-    const std::wstring wideText = gpg::STR_Utf8ToWide(text);
-    (void)::MessageBoxW(ownerWindow, wideText.c_str(), wideCaption.c_str(), 0x40000u);
+    // The binary's MessageBoxW with MB_TOPMOST is the window system's box now (issue #411).
+    (void)platform::window::ShowMessageBox(
+      moho::sMainWindow != nullptr ? moho::sMainWindow->GetPlatformWindow() : nullptr, caption, text, false
+    );
   }
 
   [[maybe_unused]] const bool gOkBoxPresenterSet = (moho::sOkBoxPresenter = &ShowOkBox, true);

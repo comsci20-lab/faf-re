@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Symmetry detection with markers and Make symmetric with options (src/editor/tools/EdSymmetryCheck.cpp,
 // EdSymmetrize.cpp; FAF Studio's symmetry.lua and `symmetrize` op): images about any centre, start positions and
 // resource markers that prove or rule out a mode, an axis a little off the middle, and the heights, masks and
@@ -18,11 +20,11 @@
 
 namespace
 {
-  using faf::editor::DetectSymmetry;
-  using faf::editor::Symmetry;
-  using faf::editor::SymmetryCombine;
-  using faf::editor::SymmetryMarker;
-  using faf::editor::SymmetrizeOptions;
+  using scfa::editor::DetectSymmetry;
+  using scfa::editor::Symmetry;
+  using scfa::editor::SymmetryCombine;
+  using scfa::editor::SymmetryMarker;
+  using scfa::editor::SymmetrizeOptions;
 
   constexpr int kSize = 65;
   using Kind = SymmetryMarker::Kind;
@@ -66,12 +68,12 @@ namespace
   {
     for (const Symmetry symmetry : kExact) {
       for (const auto& [x, z] : std::vector<std::pair<float, float>>{{10.0f, 20.0f}, {3.0f, 50.0f}, {40.0f, 7.0f}}) {
-        float bx[faf::editor::kMaxSymmetryCopies];
-        float bz[faf::editor::kMaxSymmetryCopies];
-        const int brush = faf::editor::HeightBrushCentres(kSize, kSize, x, z, symmetry, 3, bx, bz);
-        float ix[faf::editor::kMaxSymmetryCopies];
-        float iz[faf::editor::kMaxSymmetryCopies];
-        const int images = faf::editor::SymmetryImages(symmetry, 3, 32.0f, 32.0f, x, z, ix, iz);
+        float bx[scfa::editor::kMaxSymmetryCopies];
+        float bz[scfa::editor::kMaxSymmetryCopies];
+        const int brush = scfa::editor::HeightBrushCentres(kSize, kSize, x, z, symmetry, 3, bx, bz);
+        float ix[scfa::editor::kMaxSymmetryCopies];
+        float iz[scfa::editor::kMaxSymmetryCopies];
+        const int images = scfa::editor::SymmetryImages(symmetry, 3, 32.0f, 32.0f, x, z, ix, iz);
         std::set<std::pair<float, float>> a;
         std::set<std::pair<float, float>> b;
         for (int i = 0; i < brush; ++i) {
@@ -100,7 +102,7 @@ namespace
       {12.0f, 25.0f, Kind::Mass},
       {52.0f, 25.0f, Kind::Mass},
     };
-    faf::editor::DetectedSymmetry found = DetectSymmetry(flat.data(), kSize, kSize, markers);
+    scfa::editor::DetectedSymmetry found = DetectSymmetry(flat.data(), kSize, kSize, markers);
     EXPECT_EQ(found.symmetry, Symmetry::LeftRight);
     EXPECT_EQ(found.startsMatched, 2);
     EXPECT_EQ(found.resourcesMatched, 4);
@@ -126,7 +128,7 @@ namespace
     std::vector<std::uint16_t> heights = Random(3);
     SymmetrizeOptions options;
     options.symmetry = Symmetry::LeftRight;
-    auto made = faf::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
+    auto made = scfa::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     EXPECT_EQ(DetectSymmetry(heights.data(), kSize, kSize).symmetry, Symmetry::LeftRight);
     const std::vector<SymmetryMarker> starts = {{10.0f, 12.0f, Kind::Start}, {10.0f, 52.0f, Kind::Start}};
@@ -142,7 +144,7 @@ namespace
     std::vector<std::uint16_t> heights = Random(5);
     SymmetrizeOptions options;
     options.symmetry = Symmetry::HalfTurn;
-    auto made = faf::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
+    auto made = scfa::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     std::vector<SymmetryMarker> markers = {{10.0f, 12.0f, Kind::Start}, {54.0f, 52.0f, Kind::Start}};
     for (int i = 0; i < 6; ++i) {
@@ -152,7 +154,7 @@ namespace
         markers.push_back({64.0f - x, 44.0f, Kind::Mass}); // the partner of the first three: 3 of 9 left alone
       }
     }
-    const faf::editor::DetectedSymmetry found = DetectSymmetry(heights.data(), kSize, kSize, markers);
+    const scfa::editor::DetectedSymmetry found = DetectSymmetry(heights.data(), kSize, kSize, markers);
     EXPECT_EQ(found.symmetry, Symmetry::HalfTurn);
     EXPECT_EQ(found.startsMatched, 2);
   }
@@ -171,7 +173,7 @@ namespace
       {20.0f, 40.0f, Kind::Mass},
       {47.0f, 40.0f, Kind::Mass},
     };
-    const faf::editor::DetectedSymmetry found = DetectSymmetry(flat.data(), kSize, kSize, markers);
+    const scfa::editor::DetectedSymmetry found = DetectSymmetry(flat.data(), kSize, kSize, markers);
     EXPECT_EQ(found.symmetry, Symmetry::LeftRight);
     EXPECT_NEAR(found.centreX, 33.5f, 0.01f);
     EXPECT_NEAR(found.centreZ, 32.0f, 0.01f);
@@ -183,16 +185,16 @@ namespace
   )
   {
     for (const Symmetry symmetry : kExact) {
-      const int parts = faf::editor::SymmetryParts(symmetry, 3);
+      const int parts = scfa::editor::SymmetryParts(symmetry, 3);
       for (int part = 0; part < parts; ++part) {
         std::vector<std::uint16_t> heights = Random(11);
         SymmetrizeOptions options;
         options.symmetry = symmetry;
         options.part = part;
-        auto made = faf::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
+        auto made = scfa::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
         ASSERT_TRUE(made) << made.error();
-        const faf::editor::SymmetryReport report =
-          faf::editor::CheckSymmetry(heights.data(), kSize, kSize, symmetry, 3);
+        const scfa::editor::SymmetryReport report =
+          scfa::editor::CheckSymmetry(heights.data(), kSize, kSize, symmetry, 3);
         EXPECT_EQ(report.differing, 0) << "mode " << std::to_underlying(symmetry) << " part " << part;
       }
     }
@@ -209,13 +211,13 @@ namespace
 
     // Part 0 keeps the left half, part 1 the right.
     std::vector<std::uint16_t> left = start;
-    auto made = faf::editor::SymmetrizeHeights(left.data(), kSize, kSize, options);
+    auto made = scfa::editor::SymmetrizeHeights(left.data(), kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     EXPECT_EQ(At(left, 5, 9), At(start, 5, 9));
     EXPECT_EQ(At(left, 59, 9), At(start, 5, 9));
     options.part = 1;
     std::vector<std::uint16_t> right = start;
-    made = faf::editor::SymmetrizeHeights(right.data(), kSize, kSize, options);
+    made = scfa::editor::SymmetrizeHeights(right.data(), kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     EXPECT_EQ(At(right, 59, 9), At(start, 59, 9));
     EXPECT_EQ(At(right, 5, 9), At(start, 59, 9));
@@ -224,7 +226,7 @@ namespace
     options.part = 0;
     options.combine = SymmetryCombine::Max;
     std::vector<std::uint16_t> highest = start;
-    made = faf::editor::SymmetrizeHeights(highest.data(), kSize, kSize, options);
+    made = scfa::editor::SymmetrizeHeights(highest.data(), kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     EXPECT_EQ(At(highest, 5, 9), std::max(At(start, 5, 9), At(start, 59, 9)));
     EXPECT_EQ(At(highest, 59, 9), At(highest, 5, 9));
@@ -240,10 +242,10 @@ namespace
     };
     std::vector<std::uint16_t> seamed = start;
     options.seam = 8.0f;
-    made = faf::editor::SymmetrizeHeights(seamed.data(), kSize, kSize, options);
+    made = scfa::editor::SymmetrizeHeights(seamed.data(), kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     EXPECT_LT(stepAtLine(seamed), stepAtLine(left));
-    EXPECT_EQ(faf::editor::CheckSymmetry(seamed.data(), kSize, kSize, Symmetry::LeftRight, 3).differing, 0);
+    EXPECT_EQ(scfa::editor::CheckSymmetry(seamed.data(), kSize, kSize, Symmetry::LeftRight, 3).differing, 0);
   }
 
   TEST(
@@ -259,7 +261,7 @@ namespace
     }
     SymmetrizeOptions options;
     options.symmetry = Symmetry::LeftRight;
-    auto made = faf::editor::SymmetrizeMasks(texels.data(), 32, 32, kSize, kSize, options);
+    auto made = scfa::editor::SymmetrizeMasks(texels.data(), 32, 32, kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     for (int z = 0; z < 32; ++z) {
       for (int x = 0; x < 32; ++x) {
@@ -276,7 +278,7 @@ namespace
     }
     options.symmetry = Symmetry::HalfTurn;
     options.combine = SymmetryCombine::Average; // an average of codes: it copies instead
-    made = faf::editor::SymmetrizeCells(cells.data(), 64, 64, kSize, kSize, options);
+    made = scfa::editor::SymmetrizeCells(cells.data(), 64, 64, kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     for (int z = 0; z < 64; ++z) {
       for (int x = 0; x < 64; ++x) {
@@ -296,7 +298,7 @@ namespace
     SymmetrizeOptions options;
     options.symmetry = Symmetry::LeftRight;
     options.centreX = 28.0f;
-    auto made = faf::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
+    auto made = scfa::editor::SymmetrizeHeights(heights.data(), kSize, kSize, options);
     ASSERT_TRUE(made) << made.error();
     for (int z = 0; z < kSize; ++z) {
       for (int x = 0; x <= 56; ++x) {

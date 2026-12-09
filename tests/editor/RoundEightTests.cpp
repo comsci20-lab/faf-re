@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The sixth comparison with FAF Studio (brush target): several masks imported by their names, the heightmap import's
 // options (a raw file's layout, invert, the sea level, the export's .json), the OBJ import's options.
 
@@ -18,13 +20,13 @@
 
 namespace
 {
-  using namespace faf::editor;
+  using namespace scfa::editor;
 
   std::filesystem::path TempFile(
     const char* name
   )
   {
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "faf_round8";
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa_round8";
     std::filesystem::create_directories(folder);
     return folder / name;
   }

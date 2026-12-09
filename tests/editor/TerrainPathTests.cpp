@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdHeightBrush.h"
 #include "editor/tools/EdTerrainPath.h"
 
@@ -5,7 +7,7 @@
 
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -136,4 +138,4 @@ namespace faf::editor
     EXPECT_EQ(InvertedHeightMode(HeightBrushMode::WaterErode), HeightBrushMode::Deposit);
     EXPECT_EQ(InvertedHeightMode(HeightBrushMode::Flatten), HeightBrushMode::Flatten);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -1,14 +1,16 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Engine addition (issue #258): <xact3.h> for the Linux client, from FAudio's FACT (FAudio 26.10,
-// cmake/FafDependencies.cmake), the XACT reimplementation Wine's XACT engines use. FACT keeps
+// cmake/ScfaDependencies.cmake), the XACT reimplementation Wine's XACT engines use. FACT keeps
 // XACT's structures field for field, so the XACT names are aliases of FACT's; the engine object
 // itself is platform/posix/XactOverFact.cpp, created where Windows calls CoCreateInstance.
 //
 // Only the Linux client puts FAudio's headers on its include path; the simulation never includes
 // this header.
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #error "platform/posix/win32/xact3.h is for builds without the Windows SDK"
 #endif
 

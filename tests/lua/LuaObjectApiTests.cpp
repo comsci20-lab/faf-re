@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The LuaPlus C++ API the engine drives Lua through (LuaObject.h, LuaObjectApi.inl,
 // LuaObjectPlusRefs.inl, LuaObjectClasses.inl): building tables, writing and reading by string,
 // number and object keys, dotted lookups, lengths, type queries and conversions, metatables,
@@ -16,11 +18,11 @@
 
 namespace
 {
-  using faf_lua_tests::Contains;
+  using scfa_lua_tests::Contains;
   using LuaPlus::LuaObject;
   using LuaPlus::LuaState;
 
-  class LuaObjectApi : public faf_lua_tests::LuaFixture
+  class LuaObjectApi : public scfa_lua_tests::LuaFixture
   {
   protected:
     LuaObject NewTable()

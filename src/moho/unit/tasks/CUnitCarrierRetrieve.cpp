@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CUnitCarrierRetrieve.h"
 
 #include <cstddef>
@@ -476,15 +478,15 @@ namespace
     gpg::RType::load_func_t mLoadCallback;
     gpg::RType::save_func_t mSaveCallback;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieveSerializerHelper, mLoadCallback) == 0x0C,
     "CUnitCarrierRetrieveSerializerHelper::mLoadCallback offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCarrierRetrieveSerializerHelper, mSaveCallback) == 0x10,
     "CUnitCarrierRetrieveSerializerHelper::mSaveCallback offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CUnitCarrierRetrieveSerializerHelper) == 0x14,
     "CUnitCarrierRetrieveSerializerHelper size must be 0x14"
   );

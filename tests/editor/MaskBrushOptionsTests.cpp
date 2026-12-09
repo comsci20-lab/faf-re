@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF Studio's mask brush options in the editor's mask brush (src/editor/tools/EdMaskBrush.cpp): a target weight, the
 // per-stroke coverage model (no pile-up) beside build-up, Erase by coverage, scatter that stays the same at every
 // copy, a minimum slope, and shaped masks read in the cursor's frame.
@@ -11,14 +13,14 @@
 
 namespace
 {
-  using faf::editor::ApplyMaskBrush;
-  using faf::editor::BrushShape;
-  using faf::editor::MaskBrush;
-  using faf::editor::MaskBrushMode;
-  using faf::editor::MaskByte;
-  using faf::editor::MaskStroke;
-  using faf::editor::MaskTerrain;
-  using faf::editor::Symmetry;
+  using scfa::editor::ApplyMaskBrush;
+  using scfa::editor::BrushShape;
+  using scfa::editor::MaskBrush;
+  using scfa::editor::MaskBrushMode;
+  using scfa::editor::MaskByte;
+  using scfa::editor::MaskStroke;
+  using scfa::editor::MaskTerrain;
+  using scfa::editor::Symmetry;
 
   constexpr int kMask = 32;  // texels
   constexpr int kField = 65; // height samples: two per texel

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Script Editor's knowledge of the game's Lua (src/editor/doc/EdLuaApi.cpp, the table generated from FAF's
 // annotated engine Lua): signatures, the word and the call at the caret, completions by context, and typos of known
 // functions with their fix.
@@ -8,16 +10,16 @@
 
 #include <algorithm>
 
-using faf::editor::EditDistance;
-using faf::editor::EdLuaCall;
-using faf::editor::LuaApi;
-using faf::editor::LuaApiFind;
-using faf::editor::LuaApiForCall;
-using faf::editor::LuaCallAt;
-using faf::editor::LuaCompletions;
-using faf::editor::LuaSignature;
-using faf::editor::LuaTypos;
-using faf::editor::LuaWordBefore;
+using scfa::editor::EditDistance;
+using scfa::editor::EdLuaCall;
+using scfa::editor::LuaApi;
+using scfa::editor::LuaApiFind;
+using scfa::editor::LuaApiForCall;
+using scfa::editor::LuaCallAt;
+using scfa::editor::LuaCompletions;
+using scfa::editor::LuaSignature;
+using scfa::editor::LuaTypos;
+using scfa::editor::LuaWordBefore;
 
 namespace
 {
@@ -135,8 +137,8 @@ namespace
   )
   {
     // A module function the table has, with a fixed number of parameters.
-    const faf::editor::EdLuaApiEntry* chosen = nullptr;
-    for (const faf::editor::EdLuaApiEntry& e : faf::editor::LuaApi()) {
+    const scfa::editor::EdLuaApiEntry* chosen = nullptr;
+    for (const scfa::editor::EdLuaApiEntry& e : scfa::editor::LuaApi()) {
       const std::string params = e.params;
       if (std::string(e.owner) == "ScenarioUtils" && !params.contains("...") && !params.empty()) {
         chosen = &e;
@@ -155,7 +157,7 @@ namespace
                                "local s = 'ScenarioUtils.Nope()'\n" +
       call + "(" + args + ")\n" + "ScenarioUtils.NoSuchFunction(1)\n" + call + "({1, 2, 3})\n" +
       "Unknown.Thing(1, 2, 3, 4, 5)\n";
-    const auto problems = faf::editor::CheckLuaApiCalls(script);
+    const auto problems = scfa::editor::CheckLuaApiCalls(script);
     ASSERT_EQ(problems.size(), 2U);
     EXPECT_EQ(problems[0].line, 3);
     EXPECT_EQ(problems[0].call, call) << "one argument too many";

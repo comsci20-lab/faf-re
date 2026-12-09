@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdModPanel.h"
 
 #include "editor/doc/EdDocument.h"
@@ -17,7 +19,7 @@
 #include <sstream>
 #include <system_error>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -227,7 +229,7 @@ namespace faf::editor
     std::filesystem::create_directories(out.parent_path(), ec);
     std::ofstream zip(out, std::ios::binary | std::ios::trunc);
     const std::string bytes =
-      faf::editor::WriteZip(entries); // not online::WriteZip, which ZipEntry's namespace brings in
+      scfa::editor::WriteZip(entries); // not online::WriteZip, which ZipEntry's namespace brings in
     zip.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!zip) {
       return std::unexpected("couldn't write " + out.string());
@@ -419,4 +421,4 @@ namespace faf::editor
     }
     ImGui::End();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

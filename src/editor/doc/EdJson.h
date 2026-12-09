@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   // The little JSON FAForeverMapEditor's preset files need (Unity's JsonUtility output): keys looked up by name,
   // vectors as {"x", "y", "z", "w"} objects.
@@ -33,4 +35,4 @@ namespace faf::editor
   /** Unity's Quaternion.Euler (degrees; z, then x, then y) and its eulerAngles back (degrees in [0, 360)). */
   void UnityEulerToQuaternion(const float (&degrees)[3], float (&quaternion)[4]);
   void UnityQuaternionToEuler(const float (&quaternion)[4], float (&degrees)[3]);
-} // namespace faf::editor
+} // namespace scfa::editor

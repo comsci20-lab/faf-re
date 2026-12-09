@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** One prop of the Props tool's paint list: what Scatter places, how often, turned and scaled how. */
   struct PropPaintEntry
@@ -40,4 +42,4 @@ namespace faf::editor
 
   /** FAFME's GetRandomProp: the entry `roll` (0 to 1) falls on, each as wide as its chance; -1 when none has one. */
   int PickPaintEntry(const std::vector<PropPaintEntry>& entries, float roll);
-} // namespace faf::editor
+} // namespace scfa::editor

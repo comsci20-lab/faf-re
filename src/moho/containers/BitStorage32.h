@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -66,16 +68,16 @@ namespace moho
     void SetBit(std::uint32_t bitIndex, bool enabled);
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SBitStorage32, mBitCount) == 0x00, "SBitStorage32::mBitCount offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SBitStorage32, mBitCount) == 0x00, "SBitStorage32::mBitCount offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SBitStorage32, mReservedWordBase) == 0x04,
     "SBitStorage32::mReservedWordBase offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SBitStorage32, mWords) == 0x08, "SBitStorage32::mWords offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SBitStorage32, mWordsEnd) == 0x0C, "SBitStorage32::mWordsEnd offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SBitStorage32, mWords) == 0x08, "SBitStorage32::mWords offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(SBitStorage32, mWordsEnd) == 0x0C, "SBitStorage32::mWordsEnd offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SBitStorage32, mWordsCapacityEnd) == 0x10,
     "SBitStorage32::mWordsCapacityEnd offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SBitStorage32) == 0x14, "SBitStorage32 size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(SBitStorage32) == 0x14, "SBitStorage32 size must be 0x14");
 } // namespace moho

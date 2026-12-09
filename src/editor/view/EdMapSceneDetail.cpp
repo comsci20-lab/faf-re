@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The detail pass in the view (FAF Studio's detail.lua): its classes scattered through the terrain graph's scatter
 // (Poisson points, slope window, density mask, symmetry), one undo step for the whole pass; its plan; and Measure,
 // which reads the classes off the open map.
@@ -15,7 +17,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -215,4 +217,4 @@ namespace faf::editor
     );
     return head + text;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

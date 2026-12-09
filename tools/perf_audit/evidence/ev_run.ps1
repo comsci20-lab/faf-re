@@ -3,19 +3,19 @@
 param([string]$Name, [string]$Api = 'd3d12', [string]$Replay = '', [string]$Map = '', [string]$Scenes, [string]$Out, [string]$Prefs = 'Game_ev.prefs', [string]$Env = '',
       [int]$Width = 1600, [int]$Height = 900, [int]$Timeout = 600, [int]$Profile = 0, [string[]]$ExtraArgs = @(), [string]$Con = '', [string]$Init = 'C:/ProgramData/FAForever/bin/init_faf.lua', [string]$Camera = 'ev_camera.lua', [switch]$NoDump)
 $here = $PSScriptRoot
-$replays = if ($env:FAF_REPLAYS) { $env:FAF_REPLAYS } else { "$env:USERPROFILE\Documents\GitHub\replays_pr" }
+$replays = if ($env:SCFA_REPLAYS) { $env:SCFA_REPLAYS } else { "$env:USERPROFILE\Documents\GitHub\replays_pr" }
 $bin = "C:\ProgramData\FAForever\bin_x64_ev\$Name"
 New-Item -ItemType Directory $Out -Force | Out-Null
-$test = "$bin\fafengine\lua\test"
+$test = "$bin\scfa\lua\test"
 Set-Content "$test\ev_camera.lua" ((Get-Content $Scenes -Raw) + "`n" + (Get-Content "$here\$Camera" -Raw)) -Encoding ascii
 $log = "$Out\game.log"
 Remove-Item $log -ErrorAction SilentlyContinue
 Get-ChildItem $Out -Filter '*.bmp' -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem $Out -Filter '*.png' -ErrorAction SilentlyContinue | Remove-Item -Force
-$env:FAF_CRASH_NO_DIALOG = '1'
-if ($NoDump) { $env:FAF_GAL_DUMP_DIR = $null; $env:FAF_GAL_DUMP_SECONDS = $null } else { $env:FAF_GAL_DUMP_DIR = $Out.Replace('\', '/'); $env:FAF_GAL_DUMP_SECONDS = '1' }
-$env:FAF_GPU_PROFILE = if ($Profile -gt 0) { "$Profile" } else { $null }
-$env:FAF_SHADER_CACHE_DIR = $null
+$env:SCFA_CRASH_NO_DIALOG = '1'
+if ($NoDump) { $env:SCFA_GAL_DUMP_DIR = $null; $env:SCFA_GAL_DUMP_SECONDS = $null } else { $env:SCFA_GAL_DUMP_DIR = $Out.Replace('\', '/'); $env:SCFA_GAL_DUMP_SECONDS = '1' }
+$env:SCFA_GPU_PROFILE = if ($Profile -gt 0) { "$Profile" } else { $null }
+$env:SCFA_SHADER_CACHE_DIR = $null
 foreach ($kv in ($Env -split ';')) { if ($kv -match '^(\w+)=(.*)$') { Set-Item "env:$($Matches[1])" $Matches[2] } }
 $args0 = @('/init', $Init, '/nobugreport', '/log', $log, "/$Api", '/windowed', "$Width", "$Height", '/nomovie', '/nosound')
 if ($Replay) { $args0 += @('/replay', "$replays\$Replay.scfareplay", '/replayid', $Replay) }

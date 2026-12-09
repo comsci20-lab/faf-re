@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "StatItem.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "platform/Interlocked.h"
@@ -16,7 +18,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
-#if !FAFRE_PLATFORM_ANDROID // bionic has no <sys/timeb.h>, and _ftime64 is the shim's on POSIX
+#if !SCFA_PLATFORM_ANDROID // bionic has no <sys/timeb.h>, and _ftime64 is the shim's on POSIX
 #include <sys/timeb.h>
 #endif
 #include <typeinfo>
@@ -2476,7 +2478,7 @@ namespace moho
     }
     return stats->GetStringItem(name);
   }
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   // Engine addition, server mode: see the declaration.
   void STAT_VisitItems(
     Stats<StatItem>& stats,

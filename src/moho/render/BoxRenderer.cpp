@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/BoxRenderer.h"
 #include <algorithm>
 #include <array>
@@ -21,7 +23,7 @@ namespace
     float z;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(BoxVertex) == 0x0C, "BoxVertex size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(BoxVertex) == 0x0C, "BoxVertex size must be 0x0C");
 
   // .rdata 0x00DFEA50, copied into the vertex buffer by 0x007D05D0
   // (`rep movsd`, 0x18 dwords, at 0x007D072B).

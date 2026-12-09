@@ -18,9 +18,16 @@ type system struct {
 	fafDataSet  bool   // given with --faf-data, so the Linux launcher is told it too
 	installDir  string
 	exeName     string // the engine's executable inside installDir
-	assetSuffix string // release asset name after "faf-engine-<tag>"
+	assetSuffix string // release asset name after "scfa-engine-<tag>"
 	// faInstall is the Forged Alliance folder found by the checks (empty until then).
 	faInstall string
+	faDir     string // --fa-dir: the Forged Alliance folder, ahead of every other place
+	// noGameFiles (--no-game-files): FAF's game files must already be there; setup doesn't download them.
+	noGameFiles bool
+	// needFiles says why setup downloads FAF's game files (they're missing), "" when they're there.
+	needFiles string
+	// needFaPath: fa_path.lua doesn't name the Forged Alliance folder the checks found, so setup writes it.
+	needFaPath bool
 }
 
 // minFreeBytes is the space an install needs: the package unpacked, plus the download.
@@ -38,26 +45,20 @@ func runChecks(s *system) []check {
 	var out []check
 	add := func(c check) { out = append(out, c) }
 
-	// FAF's data folder, which the FAF client fills when it first starts a game or replay.
-	clientHint := []string{
-		"Install FAF's client (https://faforever.com) and start one game or replay with it,",
-		"so it downloads the game data; or name the folder with --faf-data DIR.",
-	}
-	if st, err := os.Stat(s.fafData); err != nil || !st.IsDir() {
-		add(check{name: "FAF's data folder", detail: s.fafData + " not found", fix: clientHint})
-		return out
-	}
-	add(check{name: "FAF's data folder", ok: true, detail: s.fafData})
-	initFile := filepath.Join(s.fafData, "bin", "init_faf.lua")
-	if fileExists(initFile) {
-		add(check{name: "FAF's init file", ok: true, detail: initFile})
-	} else {
-		add(check{name: "FAF's init file", detail: initFile + " is missing", fix: clientHint})
-	}
-	if n := countGlob(filepath.Join(s.fafData, "gamedata", "*.nx2")); n > 0 {
-		add(check{name: "FAF's game data", ok: true, detail: fmt.Sprintf("%d .nx2 files in %s", n, filepath.Join(s.fafData, "gamedata"))})
-	} else {
-		add(check{name: "FAF's game data", detail: "no .nx2 files in " + filepath.Join(s.fafData, "gamedata"), fix: clientHint})
+	// FAF's game files: FAF's client downloads them when it first starts a game or replay; without it, setup
+	// downloads them after a FAF sign-in.
+	s.needFiles = needGameFiles(s.fafData)
+	switch {
+	case s.needFiles == "":
+		add(check{name: "FAF's game files", ok: true, detail: fmt.Sprintf("%d .nx2 files in %s",
+			countGlob(filepath.Join(s.fafData, "gamedata", "*.nx2")), filepath.Join(s.fafData, "gamedata"))})
+	case s.noGameFiles:
+		add(check{name: "FAF's game files", detail: s.needFiles, fix: []string{
+			"Run setup without --no-game-files to download them after a FAF sign-in, or start one game",
+			"or replay with FAF's client; or name the folder that has them with --faf-data DIR."}})
+	default:
+		add(check{name: "FAF's game files", warn: true, detail: s.needFiles,
+			fix: []string{"Setup downloads FAF's latest game files into " + s.fafData + " after you sign in to FAF."}})
 	}
 
 	// Forged Alliance itself, from the path FAF's client wrote into fa_path.lua.
@@ -117,6 +118,15 @@ func glibcAtLeast(v string, major, minor int) bool {
 
 func faInstallCheck(s *system) check {
 	const name = "Forged Alliance"
+	if s.faDir != "" {
+		if !isFAInstall(s.faDir) {
+			return check{name: name, detail: s.faDir + " (--fa-dir) has no gamedata folder",
+				fix: []string{"Name the folder Forged Alliance is installed in, the one with gamedata and bin."}}
+		}
+		s.faInstall = filepath.Clean(s.faDir)
+		s.needFaPath = true
+		return check{name: name, ok: true, detail: s.faInstall + " (--fa-dir)"}
+	}
 	faPathLua := filepath.Join(s.fafData, "fa_path.lua")
 	recorded := ""
 	if v, err := readLuaString(faPathLua, "fa_path"); err == nil {
@@ -126,26 +136,25 @@ func faInstallCheck(s *system) check {
 		s.faInstall = filepath.Clean(recorded)
 		return check{name: name, ok: true, detail: s.faInstall}
 	}
-	found := findFAInSteam()
-	if s.goos == "linux" && found != "" {
-		// faf-launch looks in Steam's libraries itself when fa_path.lua has nothing usable.
-		s.faInstall = found
-		return check{name: name, ok: true, detail: found + " (Steam)"}
+	where := ""
+	if found := findFAInSteam(); found != "" {
+		s.faInstall, where = found, "Steam"
+	} else if found := findFAInGOG(); found != "" {
+		s.faInstall, where = found, "GOG"
+	}
+	if s.faInstall != "" {
+		// On Linux scfa-launch also looks in Steam's libraries itself; setup writes fa_path.lua for every start.
+		s.needFaPath = true
+		return check{name: name, ok: true, detail: s.faInstall + " (" + where + ")"}
 	}
 	c := check{name: name}
 	switch {
 	case recorded != "":
-		c.detail = "fa_path.lua names " + recorded + ", which has no gamedata folder"
-	case fileExists(faPathLua):
-		c.detail = faPathLua + " names no game folder"
+		c.detail = "fa_path.lua names " + recorded + ", which has no gamedata folder; none found in Steam or GOG"
 	default:
-		c.detail = faPathLua + " is missing"
+		c.detail = "not found in Steam's or GOG's games"
 	}
-	c.fix = []string{"Set the Forged Alliance folder in FAF's client (Settings, Forged Alliance) and start"}
-	c.fix = append(c.fix, "one game or replay with it, so it writes fa_path.lua.")
-	if found != "" {
-		c.fix = append(c.fix, "Found a copy in Steam's library: "+found)
-	}
+	c.fix = []string{"Install Forged Alliance from Steam or GOG, or name its folder with --fa-dir DIR."}
 	return c
 }
 

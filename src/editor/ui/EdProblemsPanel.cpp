@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Problems panel (View > Problems, the status bar's count): EdShell's members.
 
 #include <utility>
@@ -17,7 +19,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdShell::GoToIssue(
     const CheckIssue& issue
@@ -152,4 +154,4 @@ namespace faf::editor
     ImGui::EndChild();
     ImGui::End();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

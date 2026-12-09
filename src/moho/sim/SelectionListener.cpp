@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/SelectionListener.h"
 
 #include <cstddef>
@@ -113,7 +115,7 @@ namespace moho
     if (luaState == nullptr) {
       return;
     }
-    // FAF instrumentation (FAF_GPU_PROFILE): a selection change's UI script, per call, with its allocations.
+    // FAF instrumentation (SCFA_GPU_PROFILE): a selection change's UI script, per call, with its allocations.
     const gpg::gal::CpuProfileScope profileSelection("UiSelection");
     const lua::ProfiledAllocationsSince selectionAllocations;
 
@@ -152,8 +154,8 @@ namespace moho
     } catch (...) {
       gpg::Warnf("Error running '/lua/ui/game/gamemain.lua:OnSelectionChanged': %s", "<unknown>");
     }
-    FAF_PROFILE_COUNT("ui.lua.allocs.selection", selectionAllocations.Blocks());
-    FAF_PROFILE_COUNT("ui.lua.allocbytes.selection", selectionAllocations.Bytes());
+    SCFA_PROFILE_COUNT("ui.lua.allocs.selection", selectionAllocations.Blocks());
+    SCFA_PROFILE_COUNT("ui.lua.allocbytes.selection", selectionAllocations.Bytes());
   }
 
   namespace

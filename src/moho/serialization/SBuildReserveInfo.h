@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -50,7 +52,7 @@ namespace moho
     WeakPtr<CUnitCommand> mCom; // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SBuildReserveInfo) == 0x10, "SBuildReserveInfo size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SBuildReserveInfo, mUnit) == 0x00, "SBuildReserveInfo::mUnit offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SBuildReserveInfo, mCom) == 0x08, "SBuildReserveInfo::mCom offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SBuildReserveInfo) == 0x10, "SBuildReserveInfo size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SBuildReserveInfo, mUnit) == 0x00, "SBuildReserveInfo::mUnit offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SBuildReserveInfo, mCom) == 0x08, "SBuildReserveInfo::mCom offset must be 0x08");
 } // namespace moho

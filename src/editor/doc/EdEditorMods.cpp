@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdEditorMods.h"
 
 #include <algorithm>
@@ -7,7 +9,7 @@
 #include <sstream>
 #include <system_error>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::map<std::string, std::string> ModInfoFields(
     const std::string& text
@@ -172,4 +174,4 @@ namespace faf::editor
     }
     return out;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

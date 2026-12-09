@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Plan WP17.2: the control API's channel (server/ControlChannel.h): handshake, frames, and a known-answer vector
 // computed with Go's golang.org/x/crypto v0.58.0 (blake2b.New(32, key), chacha20poly1305.NewX), as the control
 // service will compute it.
@@ -12,11 +14,11 @@
 
 namespace
 {
-  using faf::server::CControlChannel;
-  using faf::server::ControlKey;
-  using faf::server::ControlNonce;
-  using faf::server::ControlProof;
-  using faf::server::EControlRole;
+  using scfa::server::CControlChannel;
+  using scfa::server::ControlKey;
+  using scfa::server::ControlNonce;
+  using scfa::server::ControlProof;
+  using scfa::server::EControlRole;
 
   ControlKey VectorKey()
   {
@@ -174,7 +176,7 @@ TEST(
   }
   {
     SPair pair;
-    const std::vector<std::uint8_t> big(faf::server::kMaxControlMessageBytes + 1u, std::uint8_t{'x'});
+    const std::vector<std::uint8_t> big(scfa::server::kMaxControlMessageBytes + 1u, std::uint8_t{'x'});
     EXPECT_TRUE(pair.server.Seal(big).empty());
   }
 }
@@ -185,7 +187,7 @@ TEST(
   ParsesFlatRequests
 )
 {
-  const auto eject = faf::server::ParseControlRequest(
+  const auto eject = scfa::server::ParseControlRequest(
     R"( {"id": 7, "op": "eject", "uid": 1002, "reason": "no \"show\"\n", "extra": true, "n": null} )"
   );
   ASSERT_TRUE(eject.has_value());
@@ -193,10 +195,10 @@ TEST(
   EXPECT_EQ(eject->op, "eject");
   EXPECT_EQ(eject->uid, 1002);
   EXPECT_EQ(eject->reason, "no \"show\"\n");
-  const auto status = faf::server::ParseControlRequest(R"({"op":"status"})");
+  const auto status = scfa::server::ParseControlRequest(R"({"op":"status"})");
   ASSERT_TRUE(status.has_value());
   EXPECT_EQ(status->id, 0);
-  EXPECT_EQ(faf::server::ParseControlRequest(R"({"op":"café"})")->op, "caf\xC3\xA9");
+  EXPECT_EQ(scfa::server::ParseControlRequest(R"({"op":"café"})")->op, "caf\xC3\xA9");
   // Not a request: no op, nested values, fractions, trailing text, truncation, other JSON.
   for (const std::string_view bad :
        {std::string_view(R"({"id":1})"),
@@ -209,9 +211,9 @@ TEST(
         std::string_view(""),
         std::string_view(R"({"op":"x",})"),
         std::string_view(R"({"op":"\q"})")}) {
-    EXPECT_FALSE(faf::server::ParseControlRequest(bad).has_value()) << bad;
+    EXPECT_FALSE(scfa::server::ParseControlRequest(bad).has_value()) << bad;
   }
-  EXPECT_EQ(faf::server::JsonString("a\"b\\c\n\x01"), "\"a\\\"b\\\\c\\n\\u0001\"");
+  EXPECT_EQ(scfa::server::JsonString("a\"b\\c\n\x01"), "\"a\\\"b\\\\c\\n\\u0001\"");
 }
 
 TEST(
@@ -220,9 +222,9 @@ TEST(
 )
 {
   ControlKey key{};
-  EXPECT_TRUE(faf::server::ReadControlKey(" 000102030405060708090a0b0c0d0e0f101112131415161718191A1B1C1D1E1F\n", key));
+  EXPECT_TRUE(scfa::server::ReadControlKey(" 000102030405060708090a0b0c0d0e0f101112131415161718191A1B1C1D1E1F\n", key));
   EXPECT_EQ(key, VectorKey());
-  EXPECT_FALSE(faf::server::ReadControlKey("000102", key));
-  EXPECT_FALSE(faf::server::ReadControlKey("zz0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", key));
-  EXPECT_FALSE(faf::server::ReadControlKey("", key));
+  EXPECT_FALSE(scfa::server::ReadControlKey("000102", key));
+  EXPECT_FALSE(scfa::server::ReadControlKey("zz0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", key));
+  EXPECT_FALSE(scfa::server::ReadControlKey("", key));
 }

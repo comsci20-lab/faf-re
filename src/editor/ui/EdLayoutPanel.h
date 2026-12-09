@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/tools/EdLayoutMarkers.h"
@@ -10,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdDocument;
 
@@ -197,4 +199,4 @@ namespace faf::editor
     bool mPlanAsked = false;
     bool mPlaceAsked = false;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

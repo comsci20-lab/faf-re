@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -201,28 +203,28 @@ namespace moho
     SWldScenarioInfo* mActiveLoadScenario;              // 0x14
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CWldSessionLoaderImpl) == 0x18, "CWldSessionLoaderImpl size must be 0x18");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CWldSessionLoaderImpl) == 0x18, "CWldSessionLoaderImpl size must be 0x18");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mCreated) == 0x04,
     "CWldSessionLoaderImpl::mCreated offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mLoaded) == 0x05,
     "CWldSessionLoaderImpl::mLoaded offset must be 0x05"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mFinalized) == 0x06,
     "CWldSessionLoaderImpl::mFinalized offset must be 0x06"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mScenarioHead) == 0x08,
     "CWldSessionLoaderImpl::mScenarioHead offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mGameData) == 0x10,
     "CWldSessionLoaderImpl::mGameData offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CWldSessionLoaderImpl, mActiveLoadScenario) == 0x14,
     "CWldSessionLoaderImpl::mActiveLoadScenario offset must be 0x14"
   );

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -166,13 +168,13 @@ namespace moho
     }
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ManyToOneBroadcaster<int>) == 0x08, "ManyToOneBroadcaster<TEvent> size must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ManyToOneBroadcaster<int>) == 0x08, "ManyToOneBroadcaster<TEvent> size must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ManyToOneBroadcaster<int>, mListener) == 0x00,
     "ManyToOneBroadcaster<TEvent>::mListener offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(sizeof(ManyToOneListener<int>) == 0x08, "ManyToOneListener<TEvent> size must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(ManyToOneListener<int>) == 0x08, "ManyToOneListener<TEvent> size must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(ManyToOneListener<int>, weakLinkHead_) == 0x04,
     "ManyToOneListener<TEvent>::weakLinkHead_ offset must be 0x04"
   );

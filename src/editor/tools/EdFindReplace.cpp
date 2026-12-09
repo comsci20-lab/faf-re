@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdFindReplace.h"
 
 #include <utility>
@@ -5,7 +7,7 @@
 #include <cmath>
 #include <map>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<FindTypeCount> CountFindTypes(
     const std::vector<FindObject>& objects
@@ -109,4 +111,4 @@ namespace faf::editor
     }
     return name;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

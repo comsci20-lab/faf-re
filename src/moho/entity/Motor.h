@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 namespace gpg
@@ -76,7 +78,7 @@ namespace moho
     {}
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(Motor) == 0x04, "Motor size must be 0x04");
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(Motor) == 0x04, "Motor size must be 0x04");
 #endif
 } // namespace moho

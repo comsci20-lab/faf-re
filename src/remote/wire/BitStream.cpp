@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/BitStream.h"
 
 #include <bit>
 
 // Engine addition, server mode: see BitStream.h.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   void BitWriter::WriteBits(
     const std::uint32_t value,
@@ -131,4 +133,4 @@ namespace faf::remote::wire
   {
     return std::bit_cast<float>(ReadBits(32));
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

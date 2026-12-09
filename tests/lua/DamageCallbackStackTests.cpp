@@ -1,9 +1,14 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include <gtest/gtest.h>
 
 #include "lua/LuaError.h"
+#include "gpg/core/utils/Global.h"
+#include "gpg/core/utils/Logging.h"
 #include "lua/LuaMemAccounting.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaPrimitives.h"
@@ -289,5 +294,164 @@ namespace
     EXPECT_FLOAT_EQ(object.RunScriptOnGetDamageAbsorption(source, 7.0f, "Normal"), 0.0f);
     CheckSentinel();
     EXPECT_EQ(standardExceptionCalls, 2);
+  }
+
+  // gpg::Die ends the process; this handler turns it into an exception the test can catch.
+  struct DieCalled : std::runtime_error
+  {
+    using std::runtime_error::runtime_error;
+  };
+
+  void ThrowOnDie(
+    const char* message
+  )
+  {
+    throw DieCalled(message);
+  }
+
+  void* __cdecl FailAllocation(
+    void*,
+    int,
+    int,
+    void*,
+    const char*,
+    unsigned int
+  )
+  {
+    return nullptr;
+  }
+
+  // Keeps the warnings the first failed Lua allocation writes (#534); that report is made once per
+  // process, so the target lives as long as the process and every out-of-memory test checks it.
+  class AllocationReportTarget final : public gpg::LogTarget
+  {
+  public:
+    AllocationReportTarget()
+      : gpg::LogTarget(true)
+    {}
+
+    void OnMessage(
+      gpg::LogSeverity,
+      const fa::string& message,
+      const fa::vector<fa::string>&,
+      int
+    ) override
+    {
+      const std::string text = message.c_str();
+      if (text.starts_with("Lua allocation of ") || text.starts_with("Lua heap: ")) {
+        lines.push_back(text);
+      }
+    }
+
+    std::vector<std::string> lines;
+  };
+
+  AllocationReportTarget& AllocationReport()
+  {
+    static AllocationReportTarget* const target = new AllocationReportTarget();
+    return *target;
+  }
+
+  bool ReportHas(
+    const char* prefix
+  )
+  {
+    for (const std::string& line : AllocationReport().lines) {
+      if (line.starts_with(prefix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // #533: an out-of-memory error while creating a script object stops the game at once, instead of
+  // leaving the object without its script table for the next engine call to fault on.
+  class ScriptFactoryOutOfMemory : public DamageCallbackStack
+  {
+  protected:
+    gpg::die_handler_t savedDieHandler = nullptr;
+    decltype(global_State::reallocFunc) savedRealloc = nullptr;
+
+    void SetUp() override
+    {
+      DamageCallbackStack::SetUp();
+      (void)AllocationReport();
+      savedDieHandler = gpg::SetDieHandler(&ThrowOnDie);
+      savedRealloc = state.GetCState()->l_G->reallocFunc;
+    }
+
+    void TearDown() override
+    {
+      state.GetCState()->l_G->reallocFunc = savedRealloc;
+      (void)gpg::SetDieHandler(savedDieHandler);
+    }
+
+    void ExpectDieOnCreate(
+      const LuaPlus::LuaObject& factory
+    )
+    {
+      CallbackObject created;
+      const LuaPlus::LuaObject none;
+      try {
+        created.CreateLuaObject(factory, none, none, none);
+        state.GetCState()->l_G->reallocFunc = savedRealloc;
+        ADD_FAILURE() << "CreateLuaObject returned after running out of memory";
+      } catch (const DieCalled& died) {
+        state.GetCState()->l_G->reallocFunc = savedRealloc;
+        EXPECT_NE(std::string(died.what()).find("Out of Lua memory"), std::string::npos) << died.what();
+      }
+      EXPECT_EQ(created.mLuaObj.GetActiveState(), nullptr);
+      Run("assert(1 + 1 == 2)");
+      EXPECT_TRUE(ReportHas("Lua allocation of ")) << "the first failed allocation logs the failing VM's count";
+#if INTPTR_MAX != INT32_MAX
+      EXPECT_TRUE(ReportHas("Lua heap: reserved ")) << "on x64 it also logs the range's use";
+      EXPECT_TRUE(ReportHas("Lua heap: ") && AllocationReport().lines.size() >= 3u) << "and its largest classes";
+#endif
+    }
+  };
+
+  int FailInsideFactory(
+    lua_State* L
+  )
+  {
+    L->l_G->reallocFunc = &FailAllocation;
+    (void)luaM_realloc(L, nullptr, 0, 64, 0, 64);
+    return 0;
+  }
+
+  TEST_F(
+    ScriptFactoryOutOfMemory,
+    FactoryCallDies
+  )
+  {
+    lua_State* const L = state.GetCState();
+    lua_pushcclosure(L, FailInsideFactory, 0);
+    lua_setglobal(L, "failFactory");
+    Run("factory = setmetatable({}, { __call = failFactory })");
+    ExpectDieOnCreate(state.GetGlobal("factory"));
+  }
+
+  TEST_F(
+    ScriptFactoryOutOfMemory,
+    TableCreationDies
+  )
+  {
+    // No __call: CreateLuaObject builds the table itself, outside any protected call.
+    Run("plainMeta = {}");
+    const LuaPlus::LuaObject meta = state.GetGlobal("plainMeta");
+    state.GetCState()->l_G->reallocFunc = &FailAllocation;
+    ExpectDieOnCreate(meta);
+  }
+
+  TEST_F(
+    ScriptFactoryOutOfMemory,
+    ScriptErrorsStillOnlyWarn
+  )
+  {
+    Run("factory = setmetatable({}, { __call = function() error('factory failed') end })");
+    CallbackObject created;
+    const LuaPlus::LuaObject none;
+    created.CreateLuaObject(state.GetGlobal("factory"), none, none, none);
+    EXPECT_EQ(created.mLuaObj.GetActiveState(), nullptr);
   }
 } // namespace

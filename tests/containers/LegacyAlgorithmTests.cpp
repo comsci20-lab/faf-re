@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // fa::sort and its pieces (src/legacy/algorithms/Sort.h), fa::remove and fa::remove_if
 // (Remove.h), against the std:: algorithms.
 

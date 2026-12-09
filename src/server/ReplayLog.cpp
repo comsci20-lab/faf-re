@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/ReplayLog.h"
 
 #include <algorithm>
 
 // Engine addition, dedicated server: see ReplayLog.h.
 
-namespace faf::server
+namespace scfa::server
 {
   void CReplayLog::Append(
     const char* const data,
@@ -120,4 +122,4 @@ namespace faf::server
       mLog->Finish();
     }
   }
-} // namespace faf::server
+} // namespace scfa::server

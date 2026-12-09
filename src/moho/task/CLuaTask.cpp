@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CLuaTask.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -304,7 +306,7 @@ int CLuaTask::Execute()
     // Profile builds: the resume's zone is named after the thread's outermost Lua function.
     char threadZoneName[128];
     DescribeLuaThreadForProfile(state->m_state, mResumeArgCount, threadZoneName, sizeof(threadZoneName));
-    FAF_PROFILE_ZONE_TRANSIENT(threadZoneName);
+    SCFA_PROFILE_ZONE_TRANSIENT(threadZoneName);
 #endif
     const SThreadRoutingScope routingScope(state->m_state);
     resumeResult = lua_resume(state->m_state, mResumeArgCount);

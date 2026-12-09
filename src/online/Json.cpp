@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (in-game launcher plan, WP1): the reader, moved from src/editor/doc/EdFafApi.cpp unchanged but for
 // keeping a number's digits (WP2). The builders and the writer are WP2's.
 
@@ -11,7 +13,7 @@
 #include <locale>
 #include <sstream>
 
-namespace faf::online
+namespace scfa::online
 {
   namespace
   {
@@ -593,4 +595,4 @@ namespace faf::online
     Write(out, node);
     return out;
   }
-} // namespace faf::online
+} // namespace scfa::online

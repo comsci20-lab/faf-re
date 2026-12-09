@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/gal/PipelineDefer.h"
+#include "platform/EnvNames.h"
 #include "moho/app/NetworkPanel.h"
 #include "moho/app/AppPrivate.h"
 #include "moho/render/AmbientOcclusionRenderer.h"
@@ -963,10 +966,10 @@ namespace
   }
 
   /**
-   * Engine addition (issue #215): gpg::diag::BuildLabel ("FAF-RE, Draiget & contributors,
+   * Engine addition (issue #215): gpg::diag::BuildLabel ("scfa-re, Draiget & contributors,
    * build <version or commit> <arch>") in small light text with a dark outline (so it reads on the
    * lobby's striped bottom bar), centred at the bottom of the first head, while
-   * the lobby screen is up (a CLobby exists and no game session runs). In a game the
+   * the lobby screen is up (a CMatchLobby exists and no game session runs). In a game the
    * same line heads the network-stats panel (F11) instead. The engine draws it after the UI, from
    * the commit compiled into the exe, so no Lua code can change or hide it; there is
    * deliberately no console variable for it either, since Lua can set those.
@@ -1588,7 +1591,7 @@ void moho::WRenViewport::D3DWindowOnDeviceExit(
  */
 void moho::WRenViewport::D3DWindowOnDeviceRender()
 {
-  FAF_PROFILE_ZONE_NAMED("Render");
+  SCFA_PROFILE_ZONE_NAMED("Render");
   moho::CTimeBarSection renderSection("Render");
   if (gRenderLock) {
     return;
@@ -1832,25 +1835,25 @@ namespace
   // 2026-09-03 (range-category refresh, lazy terrain finalize, clutter
   // refresh). All three had never executed in any prior session, so all three
   // are newly-live recovered code running on the render thread during the
-  // loading screen. Setting FAF_NO_RENDER_ADDITIONS=1 skips exactly those
+  // loading screen. Setting SCFA_NO_RENDER_ADDITIONS=1 skips exactly those
   // three and nothing else, which separates "one of today's blocks corrupts
   // the heap" from "the corruption predates them" in a single run.
-  // TEMPORARY: FAF_NO_SHADOWS=1 drops the shadow context and the shadow pass
+  // TEMPORARY: SCFA_NO_SHADOWS=1 drops the shadow context and the shadow pass
   // (black-wedge triage).
   [[nodiscard]] bool ShadowsDisabledByEnv() noexcept
   {
     static const bool disabled = [] {
       std::size_t length = 0u;
       char value[8] = {};
-      return ::getenv_s(&length, value, sizeof(value), "FAF_NO_SHADOWS") == 0 && length != 0u && value[0] == '1';
+      return ::getenv_s(&length, value, sizeof(value), SCFA_ENV("NO_SHADOWS")) == 0 && length != 0u && value[0] == '1';
     }();
-    // Runtime toggle: "<FAF_TOGGLE_DIR>\noshadow.on" while it exists.
+    // Runtime toggle: "<SCFA_TOGGLE_DIR>\noshadow.on" while it exists.
     static char sToggleDir[512] = {};
     static bool sToggleDirResolved = false;
     if (!sToggleDirResolved) {
       sToggleDirResolved = true;
       std::size_t length = 0u;
-      if (::getenv_s(&length, sToggleDir, sizeof(sToggleDir), "FAF_TOGGLE_DIR") != 0 || length == 0u) {
+      if (::getenv_s(&length, sToggleDir, sizeof(sToggleDir), SCFA_ENV("TOGGLE_DIR")) != 0 || length == 0u) {
         sToggleDir[0] = 0;
       }
     }
@@ -1869,7 +1872,7 @@ namespace
     static const bool disabled = [] {
       std::size_t length = 0u;
       char value[8] = {};
-      return ::getenv_s(&length, value, sizeof(value), "FAF_NO_RENDER_ADDITIONS") == 0 && length != 0u &&
+      return ::getenv_s(&length, value, sizeof(value), SCFA_ENV("NO_RENDER_ADDITIONS")) == 0 && length != 0u &&
         value[0] == '1';
     }();
     return disabled;
@@ -2123,11 +2126,11 @@ void moho::WRenViewport::RenderWorldView(
   // read like a sheet comparison). `UpdateCurrent` retires regions the camera
   // has left, `GenerateNew` fills in the ones it has entered; both take the
   // view camera and both live at `viewport + 0x808`.
-  // TEMPORARY: FAF_NO_CLUTTER=1 skips only this block (black-sliver triage).
+  // TEMPORARY: SCFA_NO_CLUTTER=1 skips only this block (black-sliver triage).
   static const bool sClutterDisabled = [] {
     std::size_t length = 0u;
     char value[8] = {};
-    return ::getenv_s(&length, value, sizeof(value), "FAF_NO_CLUTTER") == 0 && length != 0u && value[0] == '1';
+    return ::getenv_s(&length, value, sizeof(value), SCFA_ENV("NO_CLUTTER")) == 0 && length != 0u && value[0] == '1';
   }();
   if (moho::ren_Clutter && worldView == begin && !RenderAdditionsDisabled() && !sClutterDisabled) {
     mClutter.UpdateCurrent(mCam);
@@ -2818,7 +2821,7 @@ void moho::WRenViewport::Render(
   // tree - the entire front end - was never drawn.
   if (moho::ren_Ui) {
     if (moho::IUIManager* const uiManager = moho::UI_GetManager(); uiManager != nullptr) {
-      FAF_PROFILE_ZONE_NAMED("UI");
+      SCFA_PROFILE_ZONE_NAMED("UI");
       const gpg::gal::RenderProfileScope profileDrawUi("DrawUi");
       uiManager->DrawUI(mHead, mPrimBatcher.get());
     }
@@ -3216,14 +3219,14 @@ void moho::WRenViewport::RenderReflections()
     0
   );
 
-  // TEMPORARY: FAF_NO_REFLECTION=1 skips the mirrored mesh pass (black-wedge
+  // TEMPORARY: SCFA_NO_REFLECTION=1 skips the mirrored mesh pass (black-wedge
   // triage). Also report, once, whether the reflection target actually exists:
   // a null target here would leave the back buffer bound and paint the
   // mirrored meshes straight onto the scene.
   static const bool sReflectionDisabled = [] {
     std::size_t length = 0u;
     char value[8] = {};
-    return ::getenv_s(&length, value, sizeof(value), "FAF_NO_REFLECTION") == 0 && length != 0u && value[0] == '1';
+    return ::getenv_s(&length, value, sizeof(value), SCFA_ENV("NO_REFLECTION")) == 0 && length != 0u && value[0] == '1';
   }();
   {
     static int sReflBudget = 0;

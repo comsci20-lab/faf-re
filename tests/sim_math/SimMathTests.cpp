@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.23): golden tests of the
 // simulation's parity-sensitive arithmetic.
 //
@@ -13,8 +15,8 @@
 // Windows x64 and Linux: a sim change that moves one result fails at once.
 //
 // Usage:
-//   faf_sim_math_tests <golden.txt>              check (exit 1 on any difference)
-//   faf_sim_math_tests --generate <golden.txt>   write the golden file
+//   scfa_sim_math_tests <golden.txt>              check (exit 1 on any difference)
+//   scfa_sim_math_tests --generate <golden.txt>   write the golden file
 //
 // The thread runs in the simulation's floating-point environment first: the
 // x87 precision field at 24 bits (x86; the x64 helpers set it themselves, as
@@ -35,7 +37,7 @@
 #include <string>
 #include <vector>
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -43,7 +45,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#elif FAFRE_PLATFORM_POSIX
+#elif SCFA_PLATFORM_POSIX
 #include <unistd.h>
 #endif
 
@@ -53,10 +55,10 @@
 #include "moho/ai/NavigatorCellMath.h"
 #include "platform/X87Precision.h"
 
-// FAF_SIM_MATH_SUBSET (the Linux build until every faf_sim object links): only
+// SCFA_SIM_MATH_SUBSET (the Linux build until every scfa_sim object links): only
 // the cases whose code builds there run, and the check reports the golden
 // cases it skipped instead of failing on them.
-#if !defined(FAF_SIM_MATH_SUBSET)
+#if !defined(SCFA_SIM_MATH_SUBSET)
 #include "gpg/core/algorithms/Cluster.h"
 #include "moho/sim/CRandomStream.h"
 #endif
@@ -524,7 +526,7 @@ namespace
       return Hex(std::sqrt(static_cast<double>(x)));
     });
 
-#if !defined(FAF_SIM_MATH_SUBSET)
+#if !defined(SCFA_SIM_MATH_SUBSET)
     // Pathfinder edge-cost bucket: ceil(ln(cost / distance) * 6), clamped.
     RunFloats(r, "QuantizeEdgeCost", 2, [](const float* a) {
       return Hex(gpg::HaStar::Cluster::QuantizeEdgeCost(a[0], a[1]));
@@ -578,7 +580,7 @@ namespace
       }
     }
 
-#if !defined(FAF_SIM_MATH_SUBSET)
+#if !defined(SCFA_SIM_MATH_SUBSET)
     // The random stream: twister words, uniform and Gaussian samples from fixed seeds.
     {
       const std::uint32_t seeds[] = {0u, 1u, moho::CRandomStream::kDefaultSeed, 0x12345678u, 123456789u, 0xFFFFFFFFu};
@@ -611,17 +613,17 @@ namespace
 
   const char* PlatformName()
   {
-#if FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_X64
+#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X64
     return "windows-x64";
-#elif FAFRE_PLATFORM_WINDOWS && FAFRE_ARCH_X86
+#elif SCFA_PLATFORM_WINDOWS && SCFA_ARCH_X86
     return "windows-x86";
-#elif FAFRE_PLATFORM_ANDROID && FAFRE_ARCH_ARM64 // Android, which is Linux to the other macros
+#elif SCFA_PLATFORM_ANDROID && SCFA_ARCH_ARM64 // Android, which is Linux to the other macros
     return "android-arm64";
-#elif FAFRE_PLATFORM_ANDROID && FAFRE_ARCH_X64   // Android's own name, as above
+#elif SCFA_PLATFORM_ANDROID && SCFA_ARCH_X64   // Android's own name, as above
     return "android-x64";
-#elif FAFRE_PLATFORM_LINUX && FAFRE_ARCH_X64 // the platform's own name, for its known_*.txt
+#elif SCFA_PLATFORM_LINUX && SCFA_ARCH_X64     // the platform's own name, for its known_*.txt
     return "linux-x64";
-#elif FAFRE_PLATFORM_MACOS_ARM64             // the platform's own name, for its known_*.txt
+#elif SCFA_PLATFORM_MACOS_ARM64                // the platform's own name, for its known_*.txt
     return "macos-arm64";
 #else
     return "unknown";
@@ -806,7 +808,7 @@ namespace
       total += count;
     }
     std::println(
-      "faf_sim_math_tests ({}): {} cases, {} differ, {} missing from {} ({} known platform difference(s) applied)",
+      "scfa_sim_math_tests ({}): {} cases, {} differ, {} missing from {} ({} known platform difference(s) applied)",
       PlatformName(),
       results.order.size(),
       total,
@@ -815,7 +817,7 @@ namespace
       known
     );
     const std::size_t skipped = golden.size() - (results.order.size() - static_cast<std::size_t>(missing));
-#if defined(FAF_SIM_MATH_SUBSET)
+#if defined(SCFA_SIM_MATH_SUBSET)
     std::printf("subset build: %zu golden case(s) not run here (pathfinder, random stream)\n", skipped);
     EXPECT_EQ(total, 0);
     EXPECT_EQ(missing, 0);
@@ -828,13 +830,13 @@ namespace
   std::filesystem::path GetExecutableDir()
   {
     std::error_code ec;
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     char buffer[MAX_PATH];
     const DWORD len = GetModuleFileNameA(nullptr, buffer, static_cast<DWORD>(sizeof(buffer)));
     if (len > 0 && len < sizeof(buffer)) {
       return std::filesystem::path(buffer).parent_path();
     }
-#elif FAFRE_PLATFORM_LINUX // /proc/self/exe
+#elif SCFA_PLATFORM_LINUX // /proc/self/exe
     char buffer[1024];
     const ssize_t len = readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
     if (len > 0) {
@@ -872,8 +874,8 @@ namespace
       return gGoldenPath;
     }
     std::error_code ec;
-#if defined(FAF_SIM_MATH_GOLDEN)
-    const std::filesystem::path compiledGolden(FAF_SIM_MATH_GOLDEN);
+#if defined(SCFA_SIM_MATH_GOLDEN)
+    const std::filesystem::path compiledGolden(SCFA_SIM_MATH_GOLDEN);
     if (std::filesystem::exists(compiledGolden, ec)) {
       return compiledGolden.string();
     }
@@ -903,8 +905,8 @@ namespace
       return gKnownPath;
     }
     std::error_code ec;
-#if defined(FAF_SIM_MATH_KNOWN)
-    const std::filesystem::path compiledKnown(FAF_SIM_MATH_KNOWN);
+#if defined(SCFA_SIM_MATH_KNOWN)
+    const std::filesystem::path compiledKnown(SCFA_SIM_MATH_KNOWN);
     if (std::filesystem::exists(compiledKnown, ec)) {
       return compiledKnown.string();
     }
@@ -960,7 +962,7 @@ int main(
       return 2;
     }
     std::println(
-      out, "# faf_sim_math_tests golden values (plan WPL.23), generated on {}. One line per case:", PlatformName()
+      out, "# scfa_sim_math_tests golden values (plan WPL.23), generated on {}. One line per case:", PlatformName()
     );
     std::println(out, "# name index inputs -> outputs (hex bit patterns; i/u prefixes for integers).");
     for (const std::string& key : results.order) {
@@ -989,7 +991,7 @@ int main(
       std::println(stderr, "cannot write {}", argv[3]);
       return 2;
     }
-    std::println(out, "# faf_sim_math_tests known differences on {} from {} (plan WPL.23).", PlatformName(), path);
+    std::println(out, "# scfa_sim_math_tests known differences on {} from {} (plan WPL.23).", PlatformName(), path);
     std::println(out, "# Reason: {}", argv[4]);
     int written = 0;
     for (const std::string& key : results.order) {

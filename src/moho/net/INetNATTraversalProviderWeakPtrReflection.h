@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <memory>
@@ -41,7 +43,7 @@ namespace gpg
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RWeakPointerType<moho::INetNATTraversalProvider>) == 0x64,
     "RWeakPointerType<INetNATTraversalProvider> size must be 0x64"
   );

@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * What a texture slot (0 lower, 1-8 strata, 9 upper) holds under a terrain shader, from FAF's effects/terrain.fx
@@ -27,4 +29,4 @@ namespace faf::editor
    * stratum.
    */
   bool MapWideOn(float slotSize, float mapSize);
-} // namespace faf::editor
+} // namespace scfa::editor

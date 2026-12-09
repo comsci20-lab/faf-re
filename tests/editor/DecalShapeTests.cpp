@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's decal footprints (src/editor/tools/EdDecalShape.cpp): a decal centred on a point has that point
 // as its middle, its corners follow CWldTerrainDecal::ComputeCorner, and the inside test is their exact inverse.
 
@@ -9,7 +11,7 @@
 
 namespace
 {
-  using faf::editor::DecalFootprint;
+  using scfa::editor::DecalFootprint;
 
   TEST(
     DecalShape,
@@ -17,12 +19,12 @@ namespace
   )
   {
     for (const float yaw : {0.0f, 0.7f, 1.5707963f, 3.0f, -2.2f}) {
-      const DecalFootprint decal = faf::editor::DecalAround(100.0f, 200.0f, 12.0f, 4.0f, yaw);
+      const DecalFootprint decal = scfa::editor::DecalAround(100.0f, 200.0f, 12.0f, 4.0f, yaw);
       float cx = 0.0f, cz = 0.0f;
-      faf::editor::DecalCentre(decal, cx, cz);
+      scfa::editor::DecalCentre(decal, cx, cz);
       EXPECT_NEAR(cx, 100.0f, 1e-3f);
       EXPECT_NEAR(cz, 200.0f, 1e-3f);
-      EXPECT_TRUE(faf::editor::DecalContains(decal, 100.0f, 200.0f));
+      EXPECT_TRUE(scfa::editor::DecalContains(decal, 100.0f, 200.0f));
     }
   }
 
@@ -34,7 +36,7 @@ namespace
     // Unturned: the corner, then along x by sizeX, then along z by sizeZ.
     const DecalFootprint flat{10.0f, 20.0f, 8.0f, 2.0f, 0.0f};
     float x[4], z[4];
-    faf::editor::DecalCorners(flat, x, z);
+    scfa::editor::DecalCorners(flat, x, z);
     EXPECT_FLOAT_EQ(x[0], 10.0f);
     EXPECT_FLOAT_EQ(z[0], 20.0f);
     EXPECT_FLOAT_EQ(x[1], 18.0f);
@@ -43,7 +45,7 @@ namespace
     EXPECT_FLOAT_EQ(z[2], 22.0f);
     // A quarter turn: sizeX runs along +z, sizeZ along -x.
     const DecalFootprint turned{10.0f, 20.0f, 8.0f, 2.0f, 1.5707963f};
-    faf::editor::DecalCorners(turned, x, z);
+    scfa::editor::DecalCorners(turned, x, z);
     EXPECT_NEAR(x[1], 10.0f, 1e-4f);
     EXPECT_NEAR(z[1], 28.0f, 1e-4f);
     EXPECT_NEAR(x[3], 8.0f, 1e-4f);
@@ -55,17 +57,17 @@ namespace
     InsideIsTheCornersInverse
   )
   {
-    const DecalFootprint decal = faf::editor::DecalAround(50.0f, 50.0f, 20.0f, 6.0f, 0.6f);
+    const DecalFootprint decal = scfa::editor::DecalAround(50.0f, 50.0f, 20.0f, 6.0f, 0.6f);
     float x[4], z[4];
-    faf::editor::DecalCorners(decal, x, z);
+    scfa::editor::DecalCorners(decal, x, z);
     // Just inside each corner, towards the middle, is on it; just outside is not.
     for (int i = 0; i < 4; ++i) {
       const float inX = x[i] + (50.0f - x[i]) * 0.02f;
       const float inZ = z[i] + (50.0f - z[i]) * 0.02f;
       const float outX = x[i] - (50.0f - x[i]) * 0.02f;
       const float outZ = z[i] - (50.0f - z[i]) * 0.02f;
-      EXPECT_TRUE(faf::editor::DecalContains(decal, inX, inZ)) << i;
-      EXPECT_FALSE(faf::editor::DecalContains(decal, outX, outZ)) << i;
+      EXPECT_TRUE(scfa::editor::DecalContains(decal, inX, inZ)) << i;
+      EXPECT_FALSE(scfa::editor::DecalContains(decal, outX, outZ)) << i;
     }
   }
 
@@ -76,7 +78,7 @@ namespace
   {
     const std::vector<std::pair<float, float>> points = {{0.0f, 0.0f}, {50.0f, 20.0f}, {100.0f, 0.0f}, {120.0f, 60.0f}};
     for (std::size_t i = 0; i < points.size(); ++i) {
-      const auto p = faf::editor::PathPoint(points, static_cast<float>(i));
+      const auto p = scfa::editor::PathPoint(points, static_cast<float>(i));
       EXPECT_NEAR(p.first, points[i].first, 1e-3f) << i;
       EXPECT_NEAR(p.second, points[i].second, 1e-3f) << i;
     }
@@ -89,11 +91,11 @@ namespace
   {
     // A 100-unit line along x, decals 20 long without overlap: five, centred at 10, 30, ..., 90, turned along x.
     const std::vector<std::pair<float, float>> line = {{0.0f, 5.0f}, {100.0f, 5.0f}};
-    const std::vector<DecalFootprint> decals = faf::editor::DecalsAlongPath(line, 20.0f, 6.0f, 0.0f);
+    const std::vector<DecalFootprint> decals = scfa::editor::DecalsAlongPath(line, 20.0f, 6.0f, 0.0f);
     ASSERT_EQ(decals.size(), 5u);
     for (std::size_t i = 0; i < decals.size(); ++i) {
       float cx = 0.0f, cz = 0.0f;
-      faf::editor::DecalCentre(decals[i], cx, cz);
+      scfa::editor::DecalCentre(decals[i], cx, cz);
       EXPECT_NEAR(cx, 10.0f + 20.0f * static_cast<float>(i), 1e-2f) << i;
       EXPECT_NEAR(cz, 5.0f, 1e-2f) << i;
       EXPECT_NEAR(decals[i].yaw, 0.0f, 1e-4f) << i;
@@ -101,9 +103,9 @@ namespace
       EXPECT_FLOAT_EQ(decals[i].sizeZ, 6.0f);
     }
     // Half overlap: one every 10 units, ten of them.
-    EXPECT_EQ(faf::editor::DecalsAlongPath(line, 20.0f, 6.0f, 0.5f).size(), 10u);
+    EXPECT_EQ(scfa::editor::DecalsAlongPath(line, 20.0f, 6.0f, 0.5f).size(), 10u);
     // Fewer than two points: none.
-    EXPECT_TRUE(faf::editor::DecalsAlongPath({{0.0f, 0.0f}}, 20.0f, 6.0f, 0.0f).empty());
+    EXPECT_TRUE(scfa::editor::DecalsAlongPath({{0.0f, 0.0f}}, 20.0f, 6.0f, 0.0f).empty());
   }
 
   TEST(
@@ -113,7 +115,7 @@ namespace
   {
     // Up along z, then right along x: the first decals point along +z, the last along +x.
     const std::vector<std::pair<float, float>> corner = {{0.0f, 0.0f}, {0.0f, 100.0f}, {100.0f, 100.0f}};
-    const std::vector<DecalFootprint> decals = faf::editor::DecalsAlongPath(corner, 10.0f, 4.0f, 0.0f);
+    const std::vector<DecalFootprint> decals = scfa::editor::DecalsAlongPath(corner, 10.0f, 4.0f, 0.0f);
     ASSERT_GE(decals.size(), 15u);
     EXPECT_NEAR(decals.front().yaw, 1.5707963f, 0.15f);
     EXPECT_NEAR(decals.back().yaw, 0.0f, 0.15f);
@@ -124,12 +126,12 @@ namespace
     TypeFromTheTexturesName
   )
   {
-    EXPECT_EQ(faf::editor::DecalTypeForTexture("/env/Evergreen/decals/eg_rock01_albedo.dds"), 1);
-    EXPECT_EQ(faf::editor::DecalTypeForTexture("/env/Evergreen/decals/eg_rock01_NORMALS.dds"), 2);
-    EXPECT_EQ(faf::editor::DecalTypeForTexture("/env/common/decals/lava_glow.dds"), 6);
+    EXPECT_EQ(scfa::editor::DecalTypeForTexture("/env/Evergreen/decals/eg_rock01_albedo.dds"), 1);
+    EXPECT_EQ(scfa::editor::DecalTypeForTexture("/env/Evergreen/decals/eg_rock01_NORMALS.dds"), 2);
+    EXPECT_EQ(scfa::editor::DecalTypeForTexture("/env/common/decals/lava_glow.dds"), 6);
     // A folder name doesn't count, only the file's.
-    EXPECT_EQ(faf::editor::DecalTypeForTexture("/env/normalworld/decals/crater.dds"), 1);
-    EXPECT_STREQ(faf::editor::DecalTypeName(2), "normals");
+    EXPECT_EQ(scfa::editor::DecalTypeForTexture("/env/normalworld/decals/crater.dds"), 1);
+    EXPECT_STREQ(scfa::editor::DecalTypeName(2), "normals");
   }
 
   TEST(
@@ -139,7 +141,7 @@ namespace
   {
     std::uint32_t seed = 7;
     const std::vector<std::pair<float, float>> taken{{100.0f, 100.0f}};
-    const auto points = faf::editor::ScatterInCircle(100.0f, 100.0f, 30.0f, 8, 6.0f, taken, seed);
+    const auto points = scfa::editor::ScatterInCircle(100.0f, 100.0f, 30.0f, 8, 6.0f, taken, seed);
     ASSERT_GE(points.size(), 4U);
     for (std::size_t i = 0; i < points.size(); ++i) {
       EXPECT_LE(std::hypot(points[i].first - 100.0f, points[i].second - 100.0f), 30.0f + 1e-3f);
@@ -149,6 +151,6 @@ namespace
       }
     }
     std::uint32_t full = 1;
-    EXPECT_LE(faf::editor::ScatterInCircle(0.0f, 0.0f, 2.0f, 50, 5.0f, {}, full).size(), 1U) << "no room for more";
+    EXPECT_LE(scfa::editor::ScatterInCircle(0.0f, 0.0f, 2.0f, 50, 5.0f, {}, full).size(), 1U) << "no room for more";
   }
 } // namespace

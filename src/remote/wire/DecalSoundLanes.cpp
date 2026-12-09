@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/DecalSoundLanes.h"
 
 #include <cstring>
 
 // Engine addition, server mode: see DecalSoundLanes.h.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   namespace
   {
@@ -360,4 +362,4 @@ namespace faf::remote::wire
       }
     }
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

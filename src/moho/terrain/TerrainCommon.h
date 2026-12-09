@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -39,7 +41,7 @@ namespace moho
     float alpha;              // +0x10 -> DecalAlpha shader-var value
     CWldTerrainDecal* decal;  // +0x14 -> owning decal (textures + matrices)
   };
-  FAF_LAYOUT_ASSERT(sizeof(TerrainDecalDrawCommand) == 0x18, "TerrainDecalDrawCommand size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(TerrainDecalDrawCommand) == 0x18, "TerrainDecalDrawCommand size must be 0x18");
 
   /**
    * VFTABLE: 0x00E419D4
@@ -341,8 +343,8 @@ namespace moho
     std::shared_ptr<RD3DTextureResource> mDecalMask{}; // +0x04
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(TerrainCommon, mDecalMask) == 0x04, "TerrainCommon::mDecalMask offset must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(TerrainCommon) == 0x0C, "TerrainCommon size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(TerrainCommon, mDecalMask) == 0x04, "TerrainCommon::mDecalMask offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(TerrainCommon) == 0x0C, "TerrainCommon size must be 0x0C");
   /**
    * Engine addition, not in the shipped binary: whether the heights moved since `terrain` last asked
    * (HeightFieldRevision), the first ask answering yes. The binary's UpdateRenderContext takes edit mode

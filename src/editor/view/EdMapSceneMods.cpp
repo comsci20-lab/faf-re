@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // What editor mods read and change of the map's props, decals and units (ui/EdModHost.cpp's Editor table), each change
 // one undo step through the same edits the view's own tools make.
 
@@ -21,7 +23,7 @@
 #include <map>
 #include <ranges>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<EdMapScene::ModObject> EdMapScene::ModProps() const
   {
@@ -629,4 +631,4 @@ namespace faf::editor
     }
     return out;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

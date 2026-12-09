@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cmath>
@@ -61,7 +63,7 @@ namespace fa
    * 0x0091A0F5): the integer indefinite 0x8000000000000000 for NaN or a value
    * outside the int64 range. A plain cast is undefined there, and clang's x64
    * lowering saturates +inf and values from 2^63 up to 0x7FFFFFFFFFFFFFFF
-   * (faf_math_dump against retail, plan WPR.21).
+   * (scfa_math_dump against retail, plan WPR.21).
    */
   [[nodiscard]] inline std::int64_t TruncateToInt64(
     const float value

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "Entity.h"
@@ -179,6 +181,6 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(Shield) == 0x270, "Shield size must be 0x270");
-  FAF_LAYOUT_ASSERT(sizeof(ShieldTypeInfo) == 0x64, "ShieldTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(Shield) == 0x270, "Shield size must be 0x270");
+  SCFA_LAYOUT_ASSERT(sizeof(ShieldTypeInfo) == 0x64, "ShieldTypeInfo size must be 0x64");
 } // namespace moho

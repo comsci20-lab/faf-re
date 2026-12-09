@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <expected>
@@ -6,7 +8,7 @@
 
 #include "editor/doc/EdSaveFile.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** What an import of a `.fafmapmarkers` file did. */
   struct MarkerImport
@@ -43,4 +45,4 @@ namespace faf::editor
     const std::vector<std::string>& reserved = {}
   );
 
-} // namespace faf::editor
+} // namespace scfa::editor

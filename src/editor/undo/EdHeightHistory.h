@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -7,7 +9,7 @@
 
 #include "editor/tools/EdHeightBrush.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Undo and redo for a grid of `T` (the height field's words, WPE.6; the stratum masks' texels, WPE.7), by
@@ -125,4 +127,4 @@ namespace faf::editor
   using HeightHistory = TileHistory<std::uint16_t>;
   /** The stratum masks' history: one texel's eight layer weights as one 64-bit word (byte k is stratum k). */
   using MaskHistory = TileHistory<std::uint64_t>;
-} // namespace faf::editor
+} // namespace scfa::editor

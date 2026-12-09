@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -8,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   // A node graph's model, apart from its drawing (EdNodeCanvas) and from what its nodes compute (EdTextureGraph):
   // node types with typed pins and parameters, nodes, links, the order to evaluate them in, and the graph file.
@@ -228,4 +230,4 @@ namespace faf::editor
     /** Never reset (not by Clear or Load either), so a cache can't mistake a reloaded node for the one it held. */
     std::uint64_t mRevisionSeed = 0;
   };
-} // namespace faf::editor
+} // namespace scfa::editor

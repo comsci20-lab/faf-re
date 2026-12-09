@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/core/UserUnitPrivate.h"
 
 namespace
@@ -28,10 +30,66 @@ namespace
 
     session->mCommandManager->mCommands.erase(static_cast<CmdId>(helper.mConstantData.cmd));
   }
+
+  /**
+   * Engine change (server mode): lockstep never frees a helper before its issue
+   * beat, so a pending queue edit may hold its raw helper. The server can
+   * release a command early, so no pending edit may outlive the helper it
+   * names. Every queue that holds an edit of `helper` is owned by a unit that
+   * one of its select/deselect events names, so those units are the ones to walk.
+   */
+  void ForgetPendingQueueEditsOfHelper(
+    UserCommandIssueHelper& helper
+  ) noexcept
+  {
+    fa::deque<UserCommandIssueLocalEvent>& events = helper.mLocalQueue;
+    for (std::size_t index = 0; index != events.size(); ++index) {
+      const UserCommandIssueLocalEvent& event = events[index];
+      if (event.mType != ECommandIssueEvent::SelectUnit && event.mType != ECommandIssueEvent::DeselectUnit) {
+        continue;
+      }
+
+      // `WeakSet` iteration skips units that are already dead.
+      for (UserUnit* const unit : event.mUnits) {
+        moho::ForgetHelperInQueueEdits(unit->GetCommandQueue(), helper);
+        moho::ForgetHelperInQueueEdits(unit->GetFactoryCommandQueue(), helper);
+      }
+    }
+  }
 } // namespace
 
 namespace moho
 {
+  /**
+   * Engine change (server mode): clears `mHelper` on every pending edit of
+   * `queue` that names `helper`, then marks the resolved links dirty. The
+   * rebuild skips those edits (a null Add breaks out, a null Remove matches
+   * nothing because a rebuild only holds live links), and they keep draining
+   * by beat. Called from `ForgetPendingQueueEditsOfHelper` on helper deletion.
+   */
+  void ForgetHelperInQueueEdits(
+    UserCommandQueue* const queue,
+    const UserCommandIssueHelper& helper
+  ) noexcept
+  {
+    if (queue == nullptr) {
+      return;
+    }
+
+    bool changed = false;
+    for (UserManagerHelperEntry& pending : queue->issueQueue) {
+      if (pending.mHelper == &helper) {
+        pending.mHelper = nullptr;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      queue->resolvedLinksDirty = 1u;
+      queue->resolvedLinks.ResetStorageToInline();
+    }
+  }
+
   /**
    * Address: 0x0081D030 (FUN_0081D030)
    *
@@ -261,10 +319,13 @@ namespace moho
    * Removes this helper's command-id entry from the active session command
    * map, releases cursor/entity weak-set storage and local queued issue
    * events, and then relies on typed command payload members for teardown.
+   * Engine change (server mode): also forgets this helper in the pending
+   * queue edits that name it (`ForgetPendingQueueEditsOfHelper`).
    */
   UserCommandIssueHelper::~UserCommandIssueHelper() noexcept
   {
     DiscardActiveSessionCommandIssueHelper(*this);
+    ForgetPendingQueueEditsOfHelper(*this);
     // `mCursorEntitySet`, then `mLocalQueue` (0x008B5210), are destroyed as
     // members, and the `WeakObject` base drops the weak references last
     // (0x008B4049).
@@ -414,10 +475,15 @@ namespace moho
     }
 
     for (const WeakPtr<UserCommandIssueHelper>& link : *queueVector) {
-      // No null-skip: the binary dereferences each resolved entry's helper
-      // pointer unconditionally here (unlike the front/tail/contains
-      // accessors above), so this matches that exactly.
-      if (ResolveHelperCommandType(*link.GetObjectPtr()) != commandType) {
+      // Skips a link whose command was released (server mode can drop one a
+      // queue still names), as AddCommandQueueToCommandGraph does. The binary
+      // dereferences it unconditionally; with no null link the result is the same.
+      UserCommandIssueHelper* const helper = link.GetObjectPtr();
+      if (helper == nullptr) {
+        continue;
+      }
+
+      if (ResolveHelperCommandType(*helper) != commandType) {
         return false;
       }
     }

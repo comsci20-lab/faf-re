@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -174,12 +176,12 @@ namespace moho
     void RemoveCmd(CmdId cmdId);
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CCommandDB, sim) == 0x0000, "CCommandDB::sim offset must be 0x0000");
-  FAF_LAYOUT_ASSERT(offsetof(CCommandDB, commands) == 0x0004, "CCommandDB::commands offset must be 0x0004");
-  FAF_LAYOUT_ASSERT(offsetof(CCommandDB, pool) == 0x0010, "CCommandDB::pool offset must be 0x0010");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CCommandDB, sim) == 0x0000, "CCommandDB::sim offset must be 0x0000");
+  SCFA_LAYOUT_ASSERT(offsetof(CCommandDB, commands) == 0x0004, "CCommandDB::commands offset must be 0x0004");
+  SCFA_LAYOUT_ASSERT(offsetof(CCommandDB, pool) == 0x0010, "CCommandDB::pool offset must be 0x0010");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CCommandDB, pendingReleasedCmdIds) == 0x0CC0,
     "CCommandDB::pendingReleasedCmdIds offset must be 0x0CC0"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CCommandDB) == 0xCD0, "CCommandDB size must be 0xCD0");
+  SCFA_LAYOUT_ASSERT(sizeof(CCommandDB) == 0xCD0, "CCommandDB size must be 0xCD0");
 } // namespace moho

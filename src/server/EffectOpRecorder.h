@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <vector>
@@ -5,7 +7,7 @@
 #include "moho/effects/rendering/EffectOps.h"
 #include "server/EffectOpEncoder.h"
 
-namespace faf::server
+namespace scfa::server
 {
   /**
    * The encoder takes floats (EffectOpEncoder.h): a curve becomes its bounds (min x, min y, max x, max y) and its keys
@@ -50,4 +52,4 @@ namespace faf::server
   private:
     CEffectOpEncoder mEncoder;
   };
-} // namespace faf::server
+} // namespace scfa::server

@@ -1,7 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's adaptive map tables (src/editor/doc/EdAdaptiveTables.cpp): `_tables.lua` read, edited in place,
 // written.
 
 #include "editor/doc/EdAdaptiveTables.h"
+#include "platform/EnvNames.h"
 #include "TestEnv.h"
 
 #include <gtest/gtest.h>
@@ -13,7 +16,7 @@
 
 namespace
 {
-  using faf::editor::AdaptiveTables;
+  using scfa::editor::AdaptiveTables;
 
   // A tables file in the template's shape: comments, per-army lines, option groups, a string entry, a table of the
   // mapper's.
@@ -44,17 +47,17 @@ crazyrushOneMexes = {}
     EntriesAsTheScriptReadsThem
   )
   {
-    EXPECT_EQ(faf::editor::AdaptiveEntry("Mass 07", false), "7");
-    EXPECT_EQ(faf::editor::AdaptiveEntry("Mass 12", false), "12");
-    EXPECT_EQ(faf::editor::AdaptiveEntry("Mass 7", false), "'7'");
-    EXPECT_EQ(faf::editor::AdaptiveEntry("Mass 007", false), "'007'");
-    EXPECT_EQ(faf::editor::AdaptiveEntry("Mass 9b", false), "'9b'");
-    EXPECT_EQ(faf::editor::AdaptiveEntry("Hydrocarbon 03", true), "3");
-    EXPECT_EQ(faf::editor::AdaptiveEntry("Hydrocarbon 03", false), "");
-    EXPECT_EQ(faf::editor::AdaptiveMarkerName("7", false), "Mass 07");
-    EXPECT_EQ(faf::editor::AdaptiveMarkerName("12", false), "Mass 12");
-    EXPECT_EQ(faf::editor::AdaptiveMarkerName("'7'", false), "Mass 7");
-    EXPECT_EQ(faf::editor::AdaptiveMarkerName("2", true), "Hydrocarbon 02");
+    EXPECT_EQ(scfa::editor::AdaptiveEntry("Mass 07", false), "7");
+    EXPECT_EQ(scfa::editor::AdaptiveEntry("Mass 12", false), "12");
+    EXPECT_EQ(scfa::editor::AdaptiveEntry("Mass 7", false), "'7'");
+    EXPECT_EQ(scfa::editor::AdaptiveEntry("Mass 007", false), "'007'");
+    EXPECT_EQ(scfa::editor::AdaptiveEntry("Mass 9b", false), "'9b'");
+    EXPECT_EQ(scfa::editor::AdaptiveEntry("Hydrocarbon 03", true), "3");
+    EXPECT_EQ(scfa::editor::AdaptiveEntry("Hydrocarbon 03", false), "");
+    EXPECT_EQ(scfa::editor::AdaptiveMarkerName("7", false), "Mass 07");
+    EXPECT_EQ(scfa::editor::AdaptiveMarkerName("12", false), "Mass 12");
+    EXPECT_EQ(scfa::editor::AdaptiveMarkerName("'7'", false), "Mass 7");
+    EXPECT_EQ(scfa::editor::AdaptiveMarkerName("2", true), "Hydrocarbon 02");
   }
 
   TEST(
@@ -63,7 +66,7 @@ crazyrushOneMexes = {}
   )
   {
     AdaptiveTables tables;
-    auto read = faf::editor::ParseAdaptiveTables(kSample, tables);
+    auto read = scfa::editor::ParseAdaptiveTables(kSample, tables);
     ASSERT_TRUE(read) << read.error();
     EXPECT_EQ(tables.maxPlayers, 4);
     ASSERT_EQ(tables.mexArmy.size(), 4U);
@@ -85,12 +88,12 @@ crazyrushOneMexes = {}
   )
   {
     AdaptiveTables tables;
-    ASSERT_TRUE(faf::editor::ParseAdaptiveTables(kSample, tables));
+    ASSERT_TRUE(scfa::editor::ParseAdaptiveTables(kSample, tables));
     // Every table the script reads is there or appended; those already there stay as written.
-    const std::string out = faf::editor::WithAdaptiveTables(kSample, tables);
+    const std::string out = scfa::editor::WithAdaptiveTables(kSample, tables);
     EXPECT_EQ(out.substr(0, std::string(kSample).size()), kSample);
     AdaptiveTables back;
-    auto read = faf::editor::ParseAdaptiveTables(out, back);
+    auto read = scfa::editor::ParseAdaptiveTables(out, back);
     ASSERT_TRUE(read) << read.error();
     EXPECT_EQ(back.mexArmy, tables.mexArmy);
     EXPECT_EQ(back.forwardCrazyrush, tables.forwardCrazyrush);
@@ -102,15 +105,15 @@ crazyrushOneMexes = {}
   )
   {
     AdaptiveTables tables;
-    ASSERT_TRUE(faf::editor::ParseAdaptiveTables(kSample, tables));
+    ASSERT_TRUE(scfa::editor::ParseAdaptiveTables(kSample, tables));
     tables.mexArmy[2] = {"Mass 11", "Mass 5"};
-    const std::string out = faf::editor::WithAdaptiveTables(kSample, tables);
+    const std::string out = scfa::editor::WithAdaptiveTables(kSample, tables);
     EXPECT_NE(out.find("{11,'5'}"), std::string::npos);
     EXPECT_NE(out.find("-- enter maximum possible player count"), std::string::npos);
     EXPECT_NE(out.find("myOwnTable = { 'keep', 'me' } -- the mapper's own"), std::string::npos);
     EXPECT_NE(out.find("middleMexes = {{7,8},{9},{'9b'}}"), std::string::npos);
     AdaptiveTables back;
-    auto read = faf::editor::ParseAdaptiveTables(out, back);
+    auto read = scfa::editor::ParseAdaptiveTables(out, back);
     ASSERT_TRUE(read) << read.error();
     EXPECT_EQ(back.mexArmy, tables.mexArmy);
     EXPECT_EQ(back.hydroArmy, tables.hydroArmy);
@@ -135,11 +138,11 @@ crazyrushOneMexes = {}
   )
   {
     AdaptiveTables tables;
-    auto read = faf::editor::ParseAdaptiveTables(kGenerated, tables);
+    auto read = scfa::editor::ParseAdaptiveTables(kGenerated, tables);
     ASSERT_TRUE(read) << read.error();
     // One army changed: only its row is written; the header, the alignment, the comment and `00` stay as they are.
     tables.mexArmy[0] = {"Mass 16", "Mass 18"};
-    const std::string out = faf::editor::WithAdaptiveTables(kGenerated, tables);
+    const std::string out = scfa::editor::WithAdaptiveTables(kGenerated, tables);
     EXPECT_NE(
       out.find(
         "spwnMexArmy = {\t\t{16,18},\n                    {89,90}, -- the second\n                    {00,01}}\n"
@@ -149,7 +152,7 @@ crazyrushOneMexes = {}
     EXPECT_EQ(out.rfind("--[[  Generated by FAF Map Editor", 0), 0u);
     // One option group changed: the other keeps its text.
     tables.options[0].second[1] = {"Mass 09", "Mass 10"};
-    const std::string groups = faf::editor::WithAdaptiveTables(kGenerated, tables);
+    const std::string groups = scfa::editor::WithAdaptiveTables(kGenerated, tables);
     EXPECT_NE(groups.find("middleMexes = {{7,8},{9,10}}"), std::string::npos) << groups;
   }
 
@@ -159,46 +162,46 @@ crazyrushOneMexes = {}
   )
   {
     AdaptiveTables tables;
-    auto read = faf::editor::ParseAdaptiveTables(kGenerated, tables);
+    auto read = scfa::editor::ParseAdaptiveTables(kGenerated, tables);
     ASSERT_TRUE(read) << read.error();
     // A fourth army: its row aligned as the last one is.
     tables.maxPlayers = 4;
     tables.mexArmy.push_back({"Mass 30"});
-    const std::string added = faf::editor::WithAdaptiveTables(kGenerated, tables);
+    const std::string added = scfa::editor::WithAdaptiveTables(kGenerated, tables);
     EXPECT_NE(added.find("                    {00,01},\n                    {30}}\n"), std::string::npos) << added;
     AdaptiveTables back;
-    read = faf::editor::ParseAdaptiveTables(added, back);
+    read = scfa::editor::ParseAdaptiveTables(added, back);
     ASSERT_TRUE(read) << read.error();
     EXPECT_EQ(back.mexArmy, tables.mexArmy);
     // Down to two armies: the third row and its separator go.
-    ASSERT_TRUE(faf::editor::ParseAdaptiveTables(kGenerated, tables));
+    ASSERT_TRUE(scfa::editor::ParseAdaptiveTables(kGenerated, tables));
     tables.maxPlayers = 2;
     tables.mexArmy.resize(2);
-    const std::string dropped = faf::editor::WithAdaptiveTables(kGenerated, tables);
+    const std::string dropped = scfa::editor::WithAdaptiveTables(kGenerated, tables);
     EXPECT_NE(dropped.find("spwnMexArmy = {\t\t{16,17},\n                    {89,90}}\n"), std::string::npos)
       << dropped;
   }
 
-  // The real FAF Map Editor file, when its folder is given (FAF_DUALGAP_DIR: dualgap_adaptive.v0014).
+  // The real FAF Map Editor file, when its folder is given (SCFA_DUALGAP_DIR: dualgap_adaptive.v0014).
   TEST(
     AdaptiveTables,
     DualGapsGeneratedFileChangesOneLine
   )
   {
-    const std::string dir = faf::editor::test::EnvText("FAF_DUALGAP_DIR");
+    const std::string dir = scfa::editor::test::EnvText(SCFA_ENV("DUALGAP_DIR"));
     if (dir.empty()) {
-      GTEST_SKIP() << "FAF_DUALGAP_DIR is not set";
+      GTEST_SKIP() << "SCFA_DUALGAP_DIR is not set";
     }
     std::ifstream in(dir + "/DualGap_Adaptive_tables.lua", std::ios::binary);
     std::stringstream read;
     read << in.rdbuf();
     const std::string text = read.str();
     AdaptiveTables tables;
-    auto parsed = faf::editor::ParseAdaptiveTables(text, tables);
+    auto parsed = scfa::editor::ParseAdaptiveTables(text, tables);
     ASSERT_TRUE(parsed) << parsed.error();
-    EXPECT_EQ(faf::editor::WithAdaptiveTables(text, tables), text); // nothing changed: the same bytes
+    EXPECT_EQ(scfa::editor::WithAdaptiveTables(text, tables), text); // nothing changed: the same bytes
     tables.mexArmy[2].pop_back();
-    const std::string out = faf::editor::WithAdaptiveTables(text, tables);
+    const std::string out = scfa::editor::WithAdaptiveTables(text, tables);
     // Line by line: one differs.
     std::stringstream a(text);
     std::stringstream b(out);
@@ -225,14 +228,14 @@ crazyrushOneMexes = {}
     tables.mexArmy = {{"Mass 01"}, {"Mass 02"}};
     tables.hydroArmy = {{}, {}};
     tables.options = {{"coreMexes", {{"Mass 03"}, {"Mass 04"}}}};
-    const std::string out = faf::editor::WithAdaptiveTables("", tables);
+    const std::string out = scfa::editor::WithAdaptiveTables("", tables);
     AdaptiveTables back;
-    auto read = faf::editor::ParseAdaptiveTables(out, back);
+    auto read = scfa::editor::ParseAdaptiveTables(out, back);
     ASSERT_TRUE(read) << read.error();
     EXPECT_EQ(back.maxPlayers, 2);
     EXPECT_EQ(back.mexArmy, tables.mexArmy);
     // Every option table the script reads is written; the untouched ones as one empty group.
-    EXPECT_EQ(back.options.size(), faf::editor::KnownOptionTables().size());
+    EXPECT_EQ(back.options.size(), scfa::editor::KnownOptionTables().size());
     for (const auto& [name, groups] : back.options) {
       if (name == "coreMexes") {
         EXPECT_EQ(groups, (std::vector<std::vector<std::string>>{{"Mass 03"}, {"Mass 04"}}));
@@ -248,18 +251,18 @@ crazyrushOneMexes = {}
   )
   {
     EXPECT_EQ(
-      faf::editor::AdaptiveTablesPath("local Tables = import('/maps/my_map.v0003/my_map_tables.lua')\n"),
+      scfa::editor::AdaptiveTablesPath("local Tables = import('/maps/my_map.v0003/my_map_tables.lua')\n"),
       "/maps/my_map.v0003/my_map_tables.lua"
     );
-    EXPECT_EQ(faf::editor::AdaptiveTablesPath("local ScenarioUtils = import('/lua/sim/ScenarioUtilities.lua')\n"), "");
+    EXPECT_EQ(scfa::editor::AdaptiveTablesPath("local ScenarioUtils = import('/lua/sim/ScenarioUtilities.lua')\n"), "");
     const std::string scenario = "version = 3\nScenarioInfo = {\n    name = 'X',\n    map_version = 3,\n}\n";
-    const std::string flagged = faf::editor::WithScenarioAdaptive(scenario);
+    const std::string flagged = scfa::editor::WithScenarioAdaptive(scenario);
     EXPECT_EQ(
       flagged, "version = 3\nScenarioInfo = {\n    AdaptiveMap = true,\n    name = 'X',\n    map_version = 3,\n}\n"
     );
     // Set where it is.
     EXPECT_EQ(
-      faf::editor::WithScenarioAdaptive("ScenarioInfo = {\n    AdaptiveMap = false,\n}\n"),
+      scfa::editor::WithScenarioAdaptive("ScenarioInfo = {\n    AdaptiveMap = false,\n}\n"),
       "ScenarioInfo = {\n    AdaptiveMap = true,\n}\n"
     );
   }
@@ -273,9 +276,9 @@ crazyrushOneMexes = {}
     AdaptiveTables tables;
     tables.maxPlayers = 4;
     tables.mexArmy = {{"Mass 08"}};
-    const std::string out = faf::editor::WithAdaptiveTables("", tables);
+    const std::string out = scfa::editor::WithAdaptiveTables("", tables);
     AdaptiveTables back;
-    auto read = faf::editor::ParseAdaptiveTables(out, back);
+    auto read = scfa::editor::ParseAdaptiveTables(out, back);
     ASSERT_TRUE(read) << read.error();
     ASSERT_EQ(back.mexArmy.size(), 4U);
     EXPECT_EQ(back.mexArmy[0], (std::vector<std::string>{"Mass 08"}));
@@ -288,7 +291,7 @@ crazyrushOneMexes = {}
   )
   {
     AdaptiveTables tables;
-    auto read = faf::editor::ParseAdaptiveTables("spwnMexArmy = {{1,2}", tables);
+    auto read = scfa::editor::ParseAdaptiveTables("spwnMexArmy = {{1,2}", tables);
     ASSERT_FALSE(read);
     EXPECT_FALSE(read.error().empty());
   }
@@ -329,9 +332,9 @@ crazyrushOneMexes = {}
     OptionKeyIsTheTablesNameInSnakeCase
   )
   {
-    EXPECT_EQ(faf::editor::AdaptiveOptionKey("middleMexes"), "middle_mexes");
-    EXPECT_EQ(faf::editor::AdaptiveOptionKey("extraBaseMexes"), "extra_base_mexes");
-    EXPECT_EQ(faf::editor::AdaptiveOptionKey("extraHydros"), "extra_hydros");
+    EXPECT_EQ(scfa::editor::AdaptiveOptionKey("middleMexes"), "middle_mexes");
+    EXPECT_EQ(scfa::editor::AdaptiveOptionKey("extraBaseMexes"), "extra_base_mexes");
+    EXPECT_EQ(scfa::editor::AdaptiveOptionKey("extraHydros"), "extra_hydros");
   }
 
   TEST(
@@ -339,13 +342,13 @@ crazyrushOneMexes = {}
     FindsALobbyOptionAndItsValues
   )
   {
-    const faf::editor::LobbyOption middle = faf::editor::FindLobbyOption(kOptions, "middle_mexes");
+    const scfa::editor::LobbyOption middle = scfa::editor::FindLobbyOption(kOptions, "middle_mexes");
     EXPECT_TRUE(middle.found);
     EXPECT_EQ(middle.values, 2);
     EXPECT_EQ(middle.defaultKey, 2);
-    EXPECT_FALSE(faf::editor::FindLobbyOption(kOptions, "side_mexes").found);
+    EXPECT_FALSE(scfa::editor::FindLobbyOption(kOptions, "side_mexes").found);
     // A value's own `key = 1` is not an option.
-    EXPECT_FALSE(faf::editor::FindLobbyOption(kOptions, "1").found);
+    EXPECT_FALSE(scfa::editor::FindLobbyOption(kOptions, "1").found);
   }
 
   TEST(
@@ -353,8 +356,8 @@ crazyrushOneMexes = {}
     RewritesALobbyOptionWhereItIs
   )
   {
-    const std::string out = faf::editor::WithLobbyOption(kOptions, "middle_mexes", "Middle mexes", false, {2, 3});
-    const faf::editor::LobbyOption middle = faf::editor::FindLobbyOption(out, "middle_mexes");
+    const std::string out = scfa::editor::WithLobbyOption(kOptions, "middle_mexes", "Middle mexes", false, {2, 3});
+    const scfa::editor::LobbyOption middle = scfa::editor::FindLobbyOption(out, "middle_mexes");
     EXPECT_TRUE(middle.found);
     EXPECT_EQ(middle.values, 3);     // none, group 1, groups 1-2
     EXPECT_EQ(middle.defaultKey, 2); // kept: still one of the values
@@ -370,14 +373,14 @@ crazyrushOneMexes = {}
     AddsALobbyOptionAtTheEnd
   )
   {
-    const std::string out = faf::editor::WithLobbyOption(kOptions, "side_mexes", "Side mexes", false, {4});
-    const faf::editor::LobbyOption side = faf::editor::FindLobbyOption(out, "side_mexes");
+    const std::string out = scfa::editor::WithLobbyOption(kOptions, "side_mexes", "Side mexes", false, {4});
+    const scfa::editor::LobbyOption side = scfa::editor::FindLobbyOption(out, "side_mexes");
     EXPECT_TRUE(side.found);
     EXPECT_EQ(side.values, 2);
     EXPECT_EQ(side.defaultKey, 1);
     EXPECT_GT(out.find("key = 'side_mexes'"), out.find("key = 'middle_mexes'"));
-    EXPECT_TRUE(faf::editor::FindLobbyOption(out, "middle_mexes").found);
-    EXPECT_TRUE(faf::editor::FindLobbyOption(out, "optional_replicas").found);
+    EXPECT_TRUE(scfa::editor::FindLobbyOption(out, "middle_mexes").found);
+    EXPECT_TRUE(scfa::editor::FindLobbyOption(out, "optional_replicas").found);
   }
 
   TEST(
@@ -385,13 +388,13 @@ crazyrushOneMexes = {}
     RemovesALobbyOption
   )
   {
-    const std::string out = faf::editor::WithoutLobbyOption(kOptions, "middle_mexes");
-    EXPECT_FALSE(faf::editor::FindLobbyOption(out, "middle_mexes").found);
-    EXPECT_TRUE(faf::editor::FindLobbyOption(out, "optional_replicas").found);
-    EXPECT_EQ(faf::editor::WithoutLobbyOption(kOptions, "side_mexes"), kOptions);
+    const std::string out = scfa::editor::WithoutLobbyOption(kOptions, "middle_mexes");
+    EXPECT_FALSE(scfa::editor::FindLobbyOption(out, "middle_mexes").found);
+    EXPECT_TRUE(scfa::editor::FindLobbyOption(out, "optional_replicas").found);
+    EXPECT_EQ(scfa::editor::WithoutLobbyOption(kOptions, "side_mexes"), kOptions);
     // Taken out and written again, it reads as before.
-    const std::string again = faf::editor::WithLobbyOption(out, "middle_mexes", "Middle mexes", false, {4});
-    EXPECT_EQ(faf::editor::FindLobbyOption(again, "middle_mexes").values, 2);
+    const std::string again = scfa::editor::WithLobbyOption(out, "middle_mexes", "Middle mexes", false, {4});
+    EXPECT_EQ(scfa::editor::FindLobbyOption(again, "middle_mexes").values, 2);
   }
 
   TEST(
@@ -399,9 +402,9 @@ crazyrushOneMexes = {}
     MakesAnOptionsFileWhenThereIsNone
   )
   {
-    const std::string out = faf::editor::WithLobbyOption("", "extra_hydros", "Extra hydrocarbons", true, {1, 1});
+    const std::string out = scfa::editor::WithLobbyOption("", "extra_hydros", "Extra hydrocarbons", true, {1, 1});
     EXPECT_EQ(out.rfind("options = {", 0), 0U);
-    const faf::editor::LobbyOption hydros = faf::editor::FindLobbyOption(out, "extra_hydros");
+    const scfa::editor::LobbyOption hydros = scfa::editor::FindLobbyOption(out, "extra_hydros");
     EXPECT_TRUE(hydros.found);
     EXPECT_EQ(hydros.values, 3);
     EXPECT_NE(out.find("(2 hydrocarbons)"), std::string::npos);

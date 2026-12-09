@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/tools/EdHeightFile.h"
@@ -6,7 +8,7 @@
 #include <functional>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** The lobby preview's side in pixels (the game's and the retail editor's). */
   constexpr int kPreviewSide = 256;
@@ -68,4 +70,4 @@ namespace faf::editor
    */
   [[nodiscard]] std::vector<char>
   PreviewRecord(float mapWidth, float mapDepth, const std::vector<std::uint32_t>& pixels);
-} // namespace faf::editor
+} // namespace scfa::editor

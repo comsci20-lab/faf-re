@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include "moho/core/PartSlab.h"
 #include <cstddef>
@@ -28,7 +30,7 @@ namespace moho
   class CUnitCommandQueue : public Broadcaster<EUnitCommandQueueStatus>
   {
   public:
-    FAF_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
+    SCFA_PART_SLAB_ALLOCATED // engine addition, sim_UnitParts
       /**
        * Address: 0x006A4CD0 (FUN_006A4CD0, ??0CUnitCommandQueue@Moho@@QAE@PAVUnit@1@@Z)
        *
@@ -236,6 +238,10 @@ namespace moho
      */
     void SetCommandTarget(unsigned int index, Entity* targetEntity);
 
+    /// `mNeedsRefresh = true`, and (engine addition, sim_QueueHint) the owner unit's queue hint: called after every
+    /// change of `mCommandVec`, so the hint knows whether the queue holds commands.
+    void MarkNeedsRefresh() noexcept;
+
   private:
     /**
      * Address: 0x006EE260 (FUN_006EE260, ?NeedsUIRefresh@CUnitCommandQueue@Moho@@AAE_NXZ)
@@ -257,19 +263,19 @@ namespace moho
     std::uint8_t pad_25[3];
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CUnitCommandQueue, mUnit) == 0x08, "CUnitCommandQueue::mUnit offset must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitCommandQueue, mUnit) == 0x08, "CUnitCommandQueue::mUnit offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCommandQueue, mCommandVec) == 0x0C,
     "CUnitCommandQueue::mCommandVec offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCommandQueue, mCommandType) == 0x1C,
     "CUnitCommandQueue::mCommandType offset must be 0x1C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CUnitCommandQueue, unk0) == 0x20, "CUnitCommandQueue::unk0 offset must be 0x20");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitCommandQueue, unk0) == 0x20, "CUnitCommandQueue::unk0 offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCommandQueue, mNeedsRefresh) == 0x24,
     "CUnitCommandQueue::mNeedsRefresh offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CUnitCommandQueue) == 0x28, "CUnitCommandQueue size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitCommandQueue) == 0x28, "CUnitCommandQueue size must be 0x28");
 } // namespace moho

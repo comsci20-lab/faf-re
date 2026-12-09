@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CNetTCPConnector.h"
 #include <algorithm>
 #include <cstddef>
@@ -7,7 +9,7 @@
 #include "CMessageStream.h"
 #include "CNetTCPConnection.h"
 #include "Common.h"
-#include "ELobbyMsg.h"
+#include "MatchLobbyMsg.h"
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/Logging.h"
 #include "moho/misc/WeakPtr.h"
@@ -130,13 +132,13 @@ namespace moho
       delete this;
     }
   };
-  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mConnector) == 0x08, "SPartialConnection::mConnector must be +0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mSocket) == 0x0C, "SPartialConnection::mSocket must be +0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mAddr) == 0x10, "SPartialConnection::mAddr must be +0x10");
-  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mPort) == 0x14, "SPartialConnection::mPort must be +0x14");
-  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mStream) == 0x18, "SPartialConnection::mStream must be +0x18");
-  FAF_LAYOUT_ASSERT(offsetof(SPartialConnection, mMessage) == 0x60, "SPartialConnection::mMessage must be +0x60");
-  FAF_LAYOUT_ASSERT(sizeof(SPartialConnection) == 0xB8, "SPartialConnection size must be 0xB8");
+  SCFA_LAYOUT_ASSERT(offsetof(SPartialConnection, mConnector) == 0x08, "SPartialConnection::mConnector must be +0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(SPartialConnection, mSocket) == 0x0C, "SPartialConnection::mSocket must be +0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SPartialConnection, mAddr) == 0x10, "SPartialConnection::mAddr must be +0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(SPartialConnection, mPort) == 0x14, "SPartialConnection::mPort must be +0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SPartialConnection, mStream) == 0x18, "SPartialConnection::mStream must be +0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(SPartialConnection, mMessage) == 0x60, "SPartialConnection::mMessage must be +0x60");
+  SCFA_LAYOUT_ASSERT(sizeof(SPartialConnection) == 0xB8, "SPartialConnection size must be 0xB8");
 } // namespace moho
 
 /**
@@ -485,7 +487,7 @@ void CNetTCPConnector::ReadFromStream(
     connection = new CNetTCPConnection(this, socket, address, port, kNetStatePending);
   }
 
-  CMessage connMade{ELobbyMsg::LOBMSG_ConnMade};
+  CMessage connMade{EMatchLobbyMsg::LOBMSG_ConnMade};
   connection->mInputStream.Write(connMade.mBuff);
 
   stream.Close(gpg::Stream::ModeSend);

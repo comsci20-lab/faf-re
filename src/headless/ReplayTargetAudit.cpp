@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayTargetAudit.h"
 
 #include <cstdio>
@@ -12,7 +14,7 @@
 
 // Engine addition, dedicated server: see ReplayTargetAudit.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -132,4 +134,4 @@ namespace faf::headless
     }
     return line + mExamples;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

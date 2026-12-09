@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -116,25 +118,34 @@ namespace moho
     [[nodiscard]] RTrailBlueprint* IsTrail() override;
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, Lifetime) == 0x28, "RTrailBlueprint::Lifetime offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, TrailLength) == 0x2C, "RTrailBlueprint::TrailLength offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, StartSize) == 0x30, "RTrailBlueprint::StartSize offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, SortOrder) == 0x34, "RTrailBlueprint::SortOrder offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, BlendMode) == 0x38, "RTrailBlueprint::BlendMode offset must be 0x38");
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, LODCutoff) == 0x3C, "RTrailBlueprint::LODCutoff offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(RTrailBlueprint, Lifetime) == 0x28, "RTrailBlueprint::Lifetime offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(RTrailBlueprint, TrailLength) == 0x2C,
+    "RTrailBlueprint::TrailLength offset must be 0x2C"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(RTrailBlueprint, StartSize) == 0x30, "RTrailBlueprint::StartSize offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(RTrailBlueprint, SortOrder) == 0x34, "RTrailBlueprint::SortOrder offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(RTrailBlueprint, BlendMode) == 0x38, "RTrailBlueprint::BlendMode offset must be 0x38");
+  SCFA_LAYOUT_ASSERT(offsetof(RTrailBlueprint, LODCutoff) == 0x3C, "RTrailBlueprint::LODCutoff offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RTrailBlueprint, EmitIfVisible) == 0x40,
     "RTrailBlueprint::EmitIfVisible offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, CatchupEmit) == 0x41, "RTrailBlueprint::CatchupEmit offset must be 0x41");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(RTrailBlueprint, CatchupEmit) == 0x41,
+    "RTrailBlueprint::CatchupEmit offset must be 0x41"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(RTrailBlueprint, TextureRepeatRate) == 0x44,
     "RTrailBlueprint::TextureRepeatRate offset must be 0x44"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RTrailBlueprint, RepeatTexture) == 0x48,
     "RTrailBlueprint::RepeatTexture offset must be 0x48"
   );
-  FAF_LAYOUT_ASSERT(offsetof(RTrailBlueprint, RampTexture) == 0x64, "RTrailBlueprint::RampTexture offset must be 0x64");
-  FAF_LAYOUT_ASSERT(sizeof(RTrailBlueprint) == 0x80, "RTrailBlueprint size must be 0x80");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(RTrailBlueprint, RampTexture) == 0x64,
+    "RTrailBlueprint::RampTexture offset must be 0x64"
+  );
+  SCFA_LAYOUT_ASSERT(sizeof(RTrailBlueprint) == 0x80, "RTrailBlueprint size must be 0x80");
 } // namespace moho

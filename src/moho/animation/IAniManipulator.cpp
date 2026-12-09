@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "IAniManipulator.h"
 
 #include <algorithm>
@@ -933,6 +935,28 @@ namespace moho
     {
       return ((forwardAxis.z * delta.z) + (forwardAxis.x * delta.x)) + (delta.y * 0.0f);
     }
+
+    /**
+     * The ground height the foot-plant solve aims for under `footPos`, before its two clamps
+     * (0x00639786..0x00639847): the height field's elevation at the foot's x/z (0x00639823), plus the raised
+     * platform's occupied-rect distance when the goal unit stands on one (0x00639837, added onto the elevation at
+     * 0x0063983C). Its own function (engine refactor) so that `CFootPlantManipulator::EvaluatePoseStep` samples the
+     * ground with the same instructions.
+     */
+    [[nodiscard]] float SampleFootPlantGround(
+      Unit& goalUnit,
+      const Wm3::Vector3f& footPos
+    )
+    {
+      Unit* const raisedPlatform =
+        goalUnit.UnitMotion != nullptr ? goalUnit.UnitMotion->mRaisedPlatformUnit.GetObjectPtr() : nullptr;
+
+      float targetGroundY = goalUnit.SimulationRef->mMapData->mHeightField->GetElevation(footPos.x, footPos.z);
+      if (raisedPlatform != nullptr) {
+        targetGroundY = raisedPlatform->DistanceToOccupiedRect(&footPos) + targetGroundY;
+      }
+      return targetGroundY;
+    }
   } // namespace
 
   /**
@@ -1048,6 +1072,9 @@ namespace moho
     // 0x006395FF-0x0063961E: the goal weak link is decoded and dispatched
     // unconditionally, so an emptied lane faults exactly as the binary does.
     Unit* const goalUnit = mGoalUnit.GetObjectPtr();
+#if SCFA_ARCH_64BIT
+    mSteadyValid = false; // engine addition (sim_PoseSteadySkip)
+#endif
     if (goalUnit->IsDead()) {
       return false;
     }
@@ -1069,13 +1096,13 @@ namespace moho
 
     // 0x00639786-0x006397EA: when the goal unit rides a raised platform, that
     // platform unit's occupied-rect distance is added to the sampled terrain.
-    Unit* const raisedPlatform =
-      goalUnit->UnitMotion != nullptr ? goalUnit->UnitMotion->mRaisedPlatformUnit.GetObjectPtr() : nullptr;
-
-    float targetGroundY = goalUnit->SimulationRef->mMapData->mHeightField->GetElevation(footPos.x, footPos.z);
-    if (raisedPlatform != nullptr) {
-      targetGroundY = raisedPlatform->DistanceToOccupiedRect(&footPos) + targetGroundY;
-    }
+    float targetGroundY = SampleFootPlantGround(*goalUnit, footPos);
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSteadySkip): what the rest of the solve reads from outside the pose.
+    mSteadyFootPos = footPos;
+    mSteadyGround = targetGroundY;
+    mSteadyValid = true;
+#endif
 
     // 0x0063984D-0x0063987E. Both clamps keep the binary's exact comparison
     // polarity so unordered (NaN) operands land on the same branch.
@@ -1145,6 +1172,43 @@ namespace moho
     kneeBone->Rotate(shinRotation);
 
     return true;
+  }
+
+  /**
+   * Engine addition (sim_PoseSteadySkip), not in the binary. The update keeps no state of its own. With the goal
+   * unit dead it returns before any write (0x0063961E). Otherwise it turns the hip and the knee
+   * (0x00639A0F..0x00639C3C) from the composites of the foot, knee and hip bones, the fixed tuning (half-leg span,
+   * maximum foot fall, straight legs) and one input from outside the pose: the ground under the foot
+   * (`SampleFootPlantGround`). When the actor's step is otherwise steady, the bones reach this manipulator as they
+   * did in its last update, so the foot is where that update saw it (`mSteadyFootPos`), and its writes are the same
+   * when the ground sampled there again is the same, bit for bit. A missing goal unit (the update would fault) is
+   * `kPoseWriteUnknown`.
+   */
+  std::uint8_t CFootPlantManipulator::EvaluatePoseStep(
+    bool& outSteady
+  ) const
+  {
+    outSteady = false;
+    const std::uint8_t kind = PoseWriteKind();
+    if (kind == kPoseWriteNone) {
+      outSteady = true;
+    }
+#if SCFA_ARCH_64BIT
+    if (kind == kPoseWriteLegs && mSteadyValid) {
+      const float ground = SampleFootPlantGround(*mGoalUnit.GetObjectPtr(), mSteadyFootPos);
+      outSteady = std::memcmp(&ground, &mSteadyGround, sizeof(float)) == 0;
+    }
+#endif
+    return kind;
+  }
+
+  std::uint8_t CFootPlantManipulator::PoseWriteKind() const
+  {
+    const Unit* const goalUnit = mGoalUnit.GetObjectPtr();
+    if (goalUnit == nullptr) {
+      return kPoseWriteUnknown;
+    }
+    return goalUnit->IsDead() ? kPoseWriteNone : kPoseWriteLegs;
   }
 
   /**

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The decals and sounds lanes (src/remote/wire/DecalSoundLanes.h): their framing, the server's per-army decal routes
 // (a decal goes to an army once it may see it and leaves when it may not or is gone, an object id used again is removed
 // one beat and added the next, a whole lane after a reconnect) and the client's receiver.
@@ -12,16 +14,16 @@
 
 namespace
 {
-  using faf::remote::wire::CDecalLaneReceiver;
-  using faf::remote::wire::CDecalRoutes;
-  using faf::remote::wire::DecodeDecalLane;
-  using faf::remote::wire::DecodeSoundLane;
-  using faf::remote::wire::EncodeDecalLane;
-  using faf::remote::wire::EncodeSoundLane;
-  using faf::remote::wire::SDecalLane;
-  using faf::remote::wire::SDecalRecord;
-  using faf::remote::wire::SLiveDecal;
-  using faf::remote::wire::SSoundLane;
+  using scfa::remote::wire::CDecalLaneReceiver;
+  using scfa::remote::wire::CDecalRoutes;
+  using scfa::remote::wire::DecodeDecalLane;
+  using scfa::remote::wire::DecodeSoundLane;
+  using scfa::remote::wire::EncodeDecalLane;
+  using scfa::remote::wire::EncodeSoundLane;
+  using scfa::remote::wire::SDecalLane;
+  using scfa::remote::wire::SDecalRecord;
+  using scfa::remote::wire::SLiveDecal;
+  using scfa::remote::wire::SSoundLane;
 
   SDecalRecord Decal(
     const std::uint32_t object

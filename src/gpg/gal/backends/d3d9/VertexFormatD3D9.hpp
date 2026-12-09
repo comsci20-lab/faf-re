@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -75,9 +77,9 @@ namespace gpg::gal
     IDirect3DVertexDeclaration9* vertexDeclaration_; // +0x18
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(VertexFormatD3D9, vertexDeclaration_) == 0x18,
     "VertexFormatD3D9::vertexDeclaration_ offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(sizeof(VertexFormatD3D9) == 0x1C, "VertexFormatD3D9 size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(VertexFormatD3D9) == 0x1C, "VertexFormatD3D9 size must be 0x1C");
 } // namespace gpg::gal

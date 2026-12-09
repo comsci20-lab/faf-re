@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -56,7 +58,7 @@ namespace moho
   /*
    * Game Types:
    *
-   * Multiplayer - CLobby::LaunchGame
+   * Multiplayer - CMatchLobby::LaunchGame
    * Replay - VCR_SetupReplaySession
    * SinglePlayer - WLD_SetupSessionInfo
    * Saved Game - CSavedGame::CreateSinglePlayerSession
@@ -372,5 +374,5 @@ namespace moho
     uint32_t mTailPadding{0};
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CNetUDPConnector) == 0x18090, "CNetUDPConnector size must be 0x18090");
+  SCFA_LAYOUT_ASSERT(sizeof(CNetUDPConnector) == 0x18090, "CNetUDPConnector size must be 0x18090");
 } // namespace moho

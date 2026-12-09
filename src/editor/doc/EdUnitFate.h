@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -5,7 +7,7 @@
 
 #include "editor/doc/EdUnits.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * What becomes of a unit a map's `_save.lua` holds, read from FAF's Lua (lua/sim/ScenarioUtilities.lua): units are
@@ -70,4 +72,4 @@ namespace faf::editor
   };
   WreckValue
   WreckOfUnit(const std::string& blueprintText, double buildCostMass, double buildCostEnergy, bool underwater);
-} // namespace faf::editor
+} // namespace scfa::editor

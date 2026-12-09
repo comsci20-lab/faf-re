@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (#262): the software x87 (legacy/math/X87Soft.cpp) on any target. The x87 unit
 // itself is the reference in tools/x87-oracle/X87Oracle.cpp (x86-64); these check what needs none:
 // the double fast path equals the exact model wherever it is taken, the x87's special values,

@@ -1,4 +1,7 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/Shadow.h"
+#include "platform/EnvNames.h"
 
 #include <Windows.h>
 
@@ -35,7 +38,7 @@ namespace gpg::gal
   long DebugSaveSurfaceToFileA(const char* filePath, unsigned int fileFormat, void* sourceSurface);
 }
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/RenderTargetD3D9.hpp"
 #endif
 
@@ -961,11 +964,11 @@ namespace moho
         }
       }
 
-      // Diagnostics: FAF_SHADOW_CASCADE_LOG=1 logs the finer tiles drawn whenever their number changes.
+      // Diagnostics: SCFA_SHADOW_CASCADE_LOG=1 logs the finer tiles drawn whenever their number changes.
       static const bool sLogTiles = [] {
         char value[8] = {};
         std::size_t length = 0;
-        return ::getenv_s(&length, value, sizeof(value), "FAF_SHADOW_CASCADE_LOG") == 0 && value[0] == '1';
+        return ::getenv_s(&length, value, sizeof(value), SCFA_ENV("SHADOW_CASCADE_LOG")) == 0 && value[0] == '1';
       }();
       static int sLoggedTiles = -1;
       if (sLogTiles && sCascadeFrame.finer != sLoggedTiles) {
@@ -1160,7 +1163,7 @@ namespace moho
     gMeshDepthSkipsAlpha = false;
 
     const auto dumpShadowTargets = [&](const bool includeBlur) {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       static bool sDumped = false;
       static unsigned sDumpCalls = 0;
       if (sDumped || (sDumpCalls++ % 120u) != 60u) {
@@ -1168,7 +1171,7 @@ namespace moho
       }
       char dir[512] = {};
       std::size_t length = 0;
-      if (::getenv_s(&length, dir, sizeof(dir), "FAF_TOGGLE_DIR") != 0 || length == 0u) {
+      if (::getenv_s(&length, dir, sizeof(dir), SCFA_ENV("TOGGLE_DIR")) != 0 || length == 0u) {
         return;
       }
       char path[600];

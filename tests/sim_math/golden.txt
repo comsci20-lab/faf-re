@@ -1,4 +1,4 @@
-# faf_sim_math_tests golden values (plan WPL.23), generated on windows-x64. One line per case:
+# scfa_sim_math_tests golden values (plan WPL.23), generated on windows-x64. One line per case:
 # name index inputs -> outputs (hex bit patterns; i/u prefixes for integers).
 RoundToInt 0 00000000 -> i00000000
 RoundToInt 1 80000000 -> i00000000

@@ -60,8 +60,8 @@ func TestSteamLibraries(t *testing.T) {
 
 func TestParseSums(t *testing.T) {
 	a, b := strings.Repeat("ab", 32), strings.Repeat("CD", 32)
-	got := parseSums(a + "  faf-engine-1-x64.zip\n" + b + " *main.exe\r\nnot a line\n" + "zz  short\n")
-	want := map[string]string{"faf-engine-1-x64.zip": a, "main.exe": strings.ToLower(b)}
+	got := parseSums(a + "  scfa-engine-1-x64.zip\n" + b + " *main.exe\r\nnot a line\n" + "zz  short\n")
+	want := map[string]string{"scfa-engine-1-x64.zip": a, "main.exe": strings.ToLower(b)}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
@@ -72,9 +72,11 @@ func TestTagFromName(t *testing.T) {
 		name, suffix, tag string
 		ok                bool
 	}{
+		{"scfa-engine-2026.11.015-x64.zip", "-x64.zip", "2026.11.015", true},
+		{"scfa-engine-2026.11.013-nightly-linux-x64.tar.gz", "-linux-x64.tar.gz", "2026.11.013-nightly", true},
+		{"scfa-engine-2026.11.015-x86.zip", "-x64.zip", "", false},
 		{"faf-engine-2026.11.015-x64.zip", "-x64.zip", "2026.11.015", true},
-		{"faf-engine-2026.11.013-nightly-linux-x64.tar.gz", "-linux-x64.tar.gz", "2026.11.013-nightly", true},
-		{"faf-engine-2026.11.015-x86.zip", "-x64.zip", "", false},
+		{"scfa-engine--x64.zip", "-x64.zip", "", false},
 		{"other.zip", "-x64.zip", "", false},
 	} {
 		tag, ok := tagFromName(c.name, c.suffix)
@@ -107,7 +109,7 @@ func TestGlibcCheck(t *testing.T) {
 }
 
 func TestCleanEntry(t *testing.T) {
-	good := map[string]string{"./": "", "./a/b.lua": "a/b.lua", `fafengine\lua\x.lua`: "fafengine/lua/x.lua", "dir/": "dir"}
+	good := map[string]string{"./": "", "./a/b.lua": "a/b.lua", `scfa\lua\x.lua`: "scfa/lua/x.lua", "dir/": "dir"}
 	for in, want := range good {
 		if got, err := cleanEntry(in); err != nil || got != want {
 			t.Errorf("%q: got %q, %v; want %q", in, got, err, want)
@@ -199,16 +201,16 @@ func readAll(t *testing.T, root string) map[string]string {
 func TestExtractZip(t *testing.T) {
 	dir := t.TempDir()
 	z := filepath.Join(dir, "p.zip")
-	makeZip(t, z, []entry{{name: "fafengine/lua/", dir: true}, {name: "fafengine/lua/a.lua", body: "A"}, {name: `fafengine\b.fx`, body: "B"}, {name: "main_x64.exe", body: "EXE"}})
+	makeZip(t, z, []entry{{name: "scfa/lua/", dir: true}, {name: "scfa/lua/a.lua", body: "A"}, {name: `scfa\b.fx`, body: "B"}, {name: "main_x64.exe", body: "EXE"}})
 	dest := filepath.Join(dir, "out")
 	files, err := extractZip(z, dest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"fafengine/b.fx", "fafengine/lua/a.lua", "main_x64.exe"}; !reflect.DeepEqual(files, want) {
+	if want := []string{"main_x64.exe", "scfa/b.fx", "scfa/lua/a.lua"}; !reflect.DeepEqual(files, want) {
 		t.Errorf("files %q, want %q", files, want)
 	}
-	if got := readAll(t, dest); got["fafengine/b.fx"] != "B" || got["main_x64.exe"] != "EXE" {
+	if got := readAll(t, dest); got["scfa/b.fx"] != "B" || got["main_x64.exe"] != "EXE" {
 		t.Errorf("contents %v", got)
 	}
 
@@ -225,13 +227,13 @@ func TestExtractZip(t *testing.T) {
 func TestExtractTarGz(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "p.tar.gz")
-	makeTarGz(t, p, []entry{{name: "./", dir: true}, {name: "./ForgedAlliance", body: "ELF", exec: true}, {name: "./fafengine/", dir: true}, {name: "./fafengine/x.lua", body: "X"}})
+	makeTarGz(t, p, []entry{{name: "./", dir: true}, {name: "./ForgedAlliance", body: "ELF", exec: true}, {name: "./scfa/", dir: true}, {name: "./scfa/x.lua", body: "X"}})
 	dest := filepath.Join(dir, "out")
 	files, err := extractTarGz(p, dest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"ForgedAlliance", "fafengine/x.lua"}; !reflect.DeepEqual(files, want) {
+	if want := []string{"ForgedAlliance", "scfa/x.lua"}; !reflect.DeepEqual(files, want) {
 		t.Errorf("files %q, want %q", files, want)
 	}
 	if runtime.GOOS != "windows" {
@@ -281,13 +283,54 @@ func writeSums(t *testing.T, dir string, files ...string) {
 	os.WriteFile(filepath.Join(dir, sumsName), []byte(b.String()), 0o644)
 }
 
+// A release before 2026-12-08 put the engine's hook folder at fafengine/; later ones at scfa/. Updating from one to
+// the other leaves scfa/ and no trace of fafengine/, and the player's own files alone.
+func TestUpdateMovesHookFolderToScfa(t *testing.T) {
+	s := fakeSystem(t, "-x64.zip", "main_x64.exe")
+	o := options{noShortcut: true, yes: true}
+	src := t.TempDir()
+
+	v1 := filepath.Join(src, "scfa-engine-1.0-x64.zip")
+	makeZip(t, v1, []entry{{name: "main_x64.exe", body: "v1"}, {name: "fafengine/lua/a.lua", body: "a1"},
+		{name: "fafengine/effects/b.fx", body: "b1"}})
+	writeSums(t, src, filepath.Base(v1))
+	p, err := localPackage(s, v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := install(s, o, p); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(s.installDir, "mine.txt"), []byte("mine"), 0o644)
+
+	v2 := filepath.Join(src, "scfa-engine-2.0-x64.zip")
+	makeZip(t, v2, []entry{{name: "main_x64.exe", body: "v2"}, {name: "scfa/lua/a.lua", body: "a2"},
+		{name: "scfa/effects/b.fx", body: "b2"}})
+	writeSums(t, src, filepath.Base(v1), filepath.Base(v2))
+	if p, err = localPackage(s, v2); err != nil {
+		t.Fatal(err)
+	}
+	if err := install(s, o, p); err != nil {
+		t.Fatal(err)
+	}
+	got := readAll(t, s.installDir)
+	delete(got, manifestName)
+	want := map[string]string{"main_x64.exe": "v2", "scfa/lua/a.lua": "a2", "scfa/effects/b.fx": "b2", "mine.txt": "mine"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("after the update: %v, want %v", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(s.installDir, "fafengine")); !os.IsNotExist(err) {
+		t.Errorf("fafengine/ is still there after the update (%v)", err)
+	}
+}
+
 func TestInstallUpdateUninstall(t *testing.T) {
 	s := fakeSystem(t, "-x64.zip", "main_x64.exe")
 	o := options{noShortcut: true, yes: true}
 	src := t.TempDir()
 
-	v1 := filepath.Join(src, "faf-engine-1.0-x64.zip")
-	makeZip(t, v1, []entry{{name: "main_x64.exe", body: "v1"}, {name: "fafengine/old.lua", body: "old"}, {name: "fafengine/keep.lua", body: "k1"}})
+	v1 := filepath.Join(src, "scfa-engine-1.0-x64.zip")
+	makeZip(t, v1, []entry{{name: "main_x64.exe", body: "v1"}, {name: "scfa/old.lua", body: "old"}, {name: "scfa/keep.lua", body: "k1"}})
 	writeSums(t, src, filepath.Base(v1))
 	p, err := localPackage(s, v1)
 	if err != nil {
@@ -299,8 +342,8 @@ func TestInstallUpdateUninstall(t *testing.T) {
 	// A file of the player's own in the folder is never touched.
 	os.WriteFile(filepath.Join(s.installDir, "mine.txt"), []byte("mine"), 0o644)
 
-	v2 := filepath.Join(src, "faf-engine-2.0-x64.zip")
-	makeZip(t, v2, []entry{{name: "main_x64.exe", body: "v2"}, {name: "fafengine/keep.lua", body: "k2"}})
+	v2 := filepath.Join(src, "scfa-engine-2.0-x64.zip")
+	makeZip(t, v2, []entry{{name: "main_x64.exe", body: "v2"}, {name: "scfa/keep.lua", body: "k2"}})
 	writeSums(t, src, filepath.Base(v1), filepath.Base(v2))
 	if p, err = localPackage(s, v2); err != nil {
 		t.Fatal(err)
@@ -314,7 +357,7 @@ func TestInstallUpdateUninstall(t *testing.T) {
 		t.Fatalf("manifest %+v", m)
 	}
 	delete(got, manifestName)
-	want := map[string]string{"main_x64.exe": "v2", "fafengine/keep.lua": "k2", "mine.txt": "mine"}
+	want := map[string]string{"main_x64.exe": "v2", "scfa/keep.lua": "k2", "mine.txt": "mine"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("after the update: %v, want %v", got, want)
 	}
@@ -332,16 +375,16 @@ func TestInstallUpdateUninstall(t *testing.T) {
 func TestOriginalsKeptAndRestored(t *testing.T) {
 	s := fakeSystem(t, "-x86.zip", "main.exe")
 	o := options{noShortcut: true, yes: true}
-	os.MkdirAll(filepath.Join(s.installDir, "fafengine"), 0o755)
+	os.MkdirAll(filepath.Join(s.installDir, "scfa"), 0o755)
 	os.WriteFile(filepath.Join(s.installDir, "main.exe"), []byte("original main"), 0o644)
-	os.WriteFile(filepath.Join(s.installDir, "fafengine", "x.lua"), []byte("original x"), 0o644)
+	os.WriteFile(filepath.Join(s.installDir, "scfa", "x.lua"), []byte("original x"), 0o644)
 	os.WriteFile(filepath.Join(s.installDir, "ForgedAlliance.exe"), []byte("FAF"), 0o644)
 	before := readAll(t, s.installDir)
 
 	src := t.TempDir()
 	for i, body := range []string{"v1", "v2"} {
 		pkg := filepath.Join(src, "faf-engine-"+body+"-x86.zip")
-		makeZip(t, pkg, []entry{{name: "main.exe", body: body}, {name: "fafengine/x.lua", body: body}, {name: "dxil.dll", body: body}})
+		makeZip(t, pkg, []entry{{name: "main.exe", body: body}, {name: "scfa/x.lua", body: body}, {name: "dxil.dll", body: body}})
 		os.Remove(filepath.Join(src, sumsName))
 		p, err := localPackage(s, pkg)
 		if err != nil {
@@ -352,7 +395,7 @@ func TestOriginalsKeptAndRestored(t *testing.T) {
 		}
 	}
 	m, _ := readManifest(s.installDir)
-	if want := []string{"fafengine/x.lua", "main.exe"}; m == nil || !reflect.DeepEqual(m.Originals, want) {
+	if want := []string{"main.exe", "scfa/x.lua"}; m == nil || !reflect.DeepEqual(m.Originals, want) {
 		t.Fatalf("originals %+v, want %q", m, want)
 	}
 	if data, _ := os.ReadFile(filepath.Join(s.installDir, "main.exe")); string(data) != "v2" {
@@ -422,9 +465,9 @@ func TestLegacyStateAdopted(t *testing.T) {
 func TestInstallRefusesBadChecksum(t *testing.T) {
 	s := fakeSystem(t, "-x64.zip", "main_x64.exe")
 	src := t.TempDir()
-	pkg := filepath.Join(src, "faf-engine-1.0-x64.zip")
+	pkg := filepath.Join(src, "scfa-engine-1.0-x64.zip")
 	makeZip(t, pkg, []entry{{name: "main_x64.exe", body: "v1"}})
-	os.WriteFile(filepath.Join(src, sumsName), []byte(strings.Repeat("0", 64)+"  faf-engine-1.0-x64.zip\n"), 0o644)
+	os.WriteFile(filepath.Join(src, sumsName), []byte(strings.Repeat("0", 64)+"  scfa-engine-1.0-x64.zip\n"), 0o644)
 	p, err := localPackage(s, pkg)
 	if err != nil {
 		t.Fatal(err)
@@ -446,13 +489,13 @@ func TestResolveAndDownload(t *testing.T) {
 	body := zipBuf.Bytes()
 	sum := sha256.Sum256(body)
 	good := hex.EncodeToString(sum[:])
-	sums := good + "  faf-engine-9.9-x64.zip\n"
+	sums := good + "  scfa-engine-9.9-x64.zip\n"
 
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	rel := release{Tag: "9.9", Assets: []asset{
-		{Name: "faf-engine-9.9-x64.zip", URL: srv.URL + "/dl/pkg", Size: int64(len(body))},
+		{Name: "scfa-engine-9.9-x64.zip", URL: srv.URL + "/dl/pkg", Size: int64(len(body))},
 		{Name: sumsName, URL: srv.URL + "/dl/sums"},
 	}}
 	mux.HandleFunc("/repo/releases/latest", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(rel) })
@@ -488,11 +531,55 @@ func TestResolveAndDownload(t *testing.T) {
 	if _, err := resolvePackage(fakeSystem(t, "-x86.zip", "main.exe"), options{}); err == nil {
 		t.Error("x86: want an error, the release has no x86 package")
 	}
-	sums = strings.Repeat("1", 64) + "  faf-engine-9.9-x64.zip\n"
+	sums = strings.Repeat("1", 64) + "  scfa-engine-9.9-x64.zip\n"
 	if p, err = resolvePackage(s, options{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := install(fakeSystem(t, "-x64.zip", "main_x64.exe"), options{noShortcut: true, yes: true}, p); err == nil {
 		t.Error("a download that doesn't match the checksum was installed")
+	}
+}
+
+// An update (--no-shortcut, as the game's updater runs it) remakes the shortcuts an earlier install made while the
+// player still has one, and removes the old ones the new set doesn't hold; a player who deleted them gets none back.
+func TestUpdateRefreshesShortcuts(t *testing.T) {
+	links := t.TempDir()
+	var made []string
+	defer func(f func(*system) ([]string, error)) { makeShortcuts = f }(makeShortcuts)
+	makeShortcuts = func(*system) ([]string, error) {
+		l := filepath.Join(links, made[len(made)-1])
+		return []string{l}, os.WriteFile(l, []byte("link"), 0o644)
+	}
+	src := t.TempDir()
+	run := func(s *system, o options, body, link string) {
+		made = append(made, link)
+		pkg := filepath.Join(src, "scfa-engine-"+body+"-x64.zip")
+		makeZip(t, pkg, []entry{{name: "main_x64.exe", body: body}})
+		os.Remove(filepath.Join(src, sumsName))
+		p, err := localPackage(s, pkg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := install(s, o, p); err != nil {
+			t.Fatalf("install %s: %v", body, err)
+		}
+	}
+	exists := func(name string) bool { _, err := os.Stat(filepath.Join(links, name)); return err == nil }
+
+	s := fakeSystem(t, "-x64.zip", "main_x64.exe")
+	run(s, options{yes: true}, "v1", "old.lnk")
+	run(s, options{noShortcut: true, yes: true}, "v2", "new.lnk")
+	if exists("old.lnk") || !exists("new.lnk") {
+		t.Errorf("after the update: old.lnk %v, new.lnk %v; want only new.lnk", exists("old.lnk"), exists("new.lnk"))
+	}
+	if m, _ := readManifest(s.installDir); m == nil || !reflect.DeepEqual(m.Shortcuts, []string{filepath.Join(links, "new.lnk")}) {
+		t.Errorf("manifest shortcuts %+v, want new.lnk", m)
+	}
+
+	// The player deleted the shortcut: the next update leaves it deleted.
+	os.Remove(filepath.Join(links, "new.lnk"))
+	run(s, options{noShortcut: true, yes: true}, "v3", "newer.lnk")
+	if exists("newer.lnk") {
+		t.Error("an update made a shortcut the player had deleted")
 	}
 }

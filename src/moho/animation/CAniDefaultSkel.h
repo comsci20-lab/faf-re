@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "moho/animation/CAniSkel.h"
@@ -60,5 +62,5 @@ namespace moho
     ~CAniDefaultSkel() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CAniDefaultSkel) == 0x2C, "CAniDefaultSkel size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(CAniDefaultSkel) == 0x2C, "CAniDefaultSkel size must be 0x2C");
 } // namespace moho

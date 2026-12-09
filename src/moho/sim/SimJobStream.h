@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -55,7 +57,11 @@ namespace moho
      */
     void Finish(std::int32_t ticket);
 
-    /// Finishes every queued job, in queue order; the stream stays open.
+    /**
+     * Finishes every queued job; the stream stays open. The jobs no worker has taken yet run here,
+     * the newest first, and then this thread waits for the jobs the workers run
+     * (sim_JobStreamFinishAllSteal; 0 finishes them in queue order).
+     */
     void FinishAll();
 
     /// Finishes every queued job and releases the workers and the pool's async dispatch.

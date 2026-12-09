@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/WireVersion.h"
 
 #include <cstdio>
 
 // Engine addition, server mode: see WireVersion.h.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   namespace
   {
@@ -114,4 +116,4 @@ namespace faf::remote::wire
     }
     return std::nullopt;
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 namespace gpg::diag
 {
   /**
    * Engine addition (issue #215): the git commit this executable was built from, read
-   * by the faf_build_info build step (cmake/FafBuildInfo.cmake). Each value is
+   * by the scfa_build_info build step (cmake/ScfaBuildInfo.cmake). Each value is
    * "unknown" when the build had no git checkout.
    */
 
@@ -24,7 +26,7 @@ namespace gpg::diag
   /// Whether tracked files had local edits.
   [[nodiscard]] bool BuildDirty() noexcept;
 
-  /// The line shown to players: "FAF-RE, Draiget & contributors, build 2026.11.001 x64" on a
+  /// The line shown to players: "scfa-re, Draiget & contributors, build 2026.11.001 x64" on a
   /// release or nightly, "... build 2026.11.001-a48d131-dirty x64" on anything else (the lobby
   /// label and the first line of the network-stats panel).
   [[nodiscard]] const char* BuildLabel() noexcept;
@@ -39,7 +41,7 @@ namespace gpg::diag
   [[nodiscard]] const char* BuildDate() noexcept;
 
   /// The FAF game versions this build's replay parity checks play, comma-separated and ascending
-  /// ("3835,3840"): one per corpus in tools/parity-data/corpus (cmake/FafBuildInfo.cmake). Empty
+  /// ("3835,3840"): one per corpus in tools/parity-data/corpus (cmake/ScfaBuildInfo.cmake). Empty
   /// for a build from a checkout without tools/.
   [[nodiscard]] const char* BuildTestedGameVersions() noexcept;
 

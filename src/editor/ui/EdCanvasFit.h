@@ -1,6 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** Where a node canvas looks: its zoom (1: the graph at the panels' size) and the graph's offset (graph units). */
   struct EdCanvasPlace
@@ -31,4 +33,4 @@ namespace faf::editor
     float focusX,
     float focusY
   );
-} // namespace faf::editor
+} // namespace scfa::editor

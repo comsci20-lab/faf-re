@@ -6,7 +6,7 @@ from pathlib import Path
 from lupa.lua51 import LuaRuntime
 
 
-HOOK = Path(__file__).resolve().parents[2] / "data/fafengine/lua/ui/lobby/lobby.lua"
+HOOK = Path(__file__).resolve().parents[2] / "data/scfa/lua/ui/lobby/lobby.lua"
 LOBBY = """
 local commands = {}
 local function roster()
@@ -75,7 +75,7 @@ end
 -- The rest of the append-only overlay installs its unrelated hooks when loaded.
 local function TryLaunch() end
 function import(path)
-    if path == '/fafengine/modules/lua/ui/lobby/lobbyview.lua' then
+    if path == '/scfa/modules/lua/ui/lobby/lobbyview.lua' then
         return {Current = function() return view end}
     end
     return {}

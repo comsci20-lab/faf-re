@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstdint>
 
@@ -9,4 +11,4 @@ namespace moho
     AITARGET_Entity = 0x1,
     AITARGET_Ground = 0x2,
   };
-}
+} // namespace moho

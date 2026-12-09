@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary: the Direct3D 11 counterparts of
@@ -99,7 +101,7 @@ namespace gpg::gal
     fa::string mName;
     Microsoft::WRL::ComPtr<ID3DX11Effect> mEffect;        // keeps the technique alive
     ID3DX11EffectTechnique* mTechnique = nullptr;         // owned by the effect
-    ID3DX11EffectVectorVariable* mViewportSize = nullptr; // faf_ViewportSize, when the effect has it
+    ID3DX11EffectVectorVariable* mViewportSize = nullptr; // scfa_ViewportSize, when the effect has it
     std::shared_ptr<EffectSamplersD3D11> mSamplers;
     bool mBegun = false;
   };

@@ -1,8 +1,10 @@
-// Included at the END of Global.cpp in every Windows x86 build. Only faf_allocator_bounds_tests calls it.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Included at the END of Global.cpp in every Windows x86 build. Only scfa_allocator_bounds_tests calls it.
 // No copied allocator bodies, OS stubs, live-state reset, or fake addresses.
 #include "platform/PlatformDefines.h"
 
-#if !FAFRE_PLATFORM_WINDOWS || FAFRE_ARCH_64BIT
+#if !SCFA_PLATFORM_WINDOWS || SCFA_ARCH_64BIT
 #error Allocator boundary acceptance requires native Windows x86
 #endif
 #include <cstdio>
@@ -211,7 +213,7 @@ namespace
     BoundsCheck(::VirtualFree(p, 0, MEM_RELEASE) != 0 && ::VirtualFree(q, 0, MEM_RELEASE) != 0, "separate cleanup");
   }
 } // namespace
-extern "C" int FafRunAllocatorBoundsCase(
+extern "C" int ScfaRunAllocatorBoundsCase(
   const char* mode
 )
 {

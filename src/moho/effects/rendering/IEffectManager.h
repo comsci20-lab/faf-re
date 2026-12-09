@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -33,15 +35,15 @@ namespace moho
     Wm3::Vector3<float> mPosition;     // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamTransform, mOrientation) == 0x00,
     "SCreateBeamTransform::mOrientation offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamTransform, mPosition) == 0x10,
     "SCreateBeamTransform::mPosition offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SCreateBeamTransform) == 0x1C, "SCreateBeamTransform size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(SCreateBeamTransform) == 0x1C, "SCreateBeamTransform size must be 0x1C");
 
   /**
    * What it does:
@@ -76,32 +78,35 @@ namespace moho
     std::int32_t mBlendMode;              // +0x68
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mAttachEntity) == 0x00,
     "SCreateBeamParams::mAttachEntity offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mAttachBoneIndex) == 0x04,
     "SCreateBeamParams::mAttachBoneIndex offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mAttachArmyIndex) == 0x08,
     "SCreateBeamParams::mAttachArmyIndex offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mStart) == 0x0C, "SCreateBeamParams::mStart offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mEnd) == 0x18, "SCreateBeamParams::mEnd offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mLifetime) == 0x24, "SCreateBeamParams::mLifetime offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mWidth) == 0x28, "SCreateBeamParams::mWidth offset must be 0x28");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mStart) == 0x0C, "SCreateBeamParams::mStart offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mEnd) == 0x18, "SCreateBeamParams::mEnd offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SCreateBeamParams, mLifetime) == 0x24,
+    "SCreateBeamParams::mLifetime offset must be 0x24"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mWidth) == 0x28, "SCreateBeamParams::mWidth offset must be 0x28");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mTextureScale) == 0x2C,
     "SCreateBeamParams::mTextureScale offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mTexture) == 0x30, "SCreateBeamParams::mTexture offset must be 0x30");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SCreateBeamParams, mTexture) == 0x30, "SCreateBeamParams::mTexture offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mSpawnTransform) == 0x4C,
     "SCreateBeamParams::mSpawnTransform offset must be 0x4C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCreateBeamParams, mBlendMode) == 0x68,
     "SCreateBeamParams::mBlendMode offset must be 0x68"
   );
@@ -241,6 +246,6 @@ namespace moho
     [[nodiscard]] virtual const CHostedEffectManager* AsHosted() const noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(IEffectManager) == 0x4, "IEffectManager size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(IEffectManager) == 0x4, "IEffectManager size must be 0x4");
   static_assert(std::is_polymorphic<IEffectManager>::value, "IEffectManager must remain polymorphic");
 } // namespace moho

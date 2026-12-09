@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's status bar (src/editor/ui/EdStatus.cpp): which items stay when the window is narrow, the selection
 // said as a count, how long ago the last message was, and the message itself.
 
@@ -5,12 +7,12 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::AgoText;
-using faf::editor::FitStatusItems;
-using faf::editor::PostStatusMessageAt;
-using faf::editor::SelectionCountText;
-using faf::editor::StatusMessage;
-using faf::editor::StatusMessageTime;
+using scfa::editor::AgoText;
+using scfa::editor::FitStatusItems;
+using scfa::editor::PostStatusMessageAt;
+using scfa::editor::SelectionCountText;
+using scfa::editor::StatusMessage;
+using scfa::editor::StatusMessageTime;
 
 namespace
 {

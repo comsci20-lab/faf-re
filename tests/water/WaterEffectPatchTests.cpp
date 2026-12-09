@@ -1,10 +1,13 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the water2.fx source patch (src/moho/terrain/water/WaterEffectPatch): it must refuse text it does not
-// recognise and leave it untouched, and, when FAF_STOCK_FX_DIR names a folder with FAF's stock water2.fx (extract it
+// recognise and leave it untouched, and, when SCFA_STOCK_FX_DIR names a folder with FAF's stock water2.fx (extract it
 // from effects.nx2; the file is not part of this repository), patch it completely and consistently: both lookups
 // replaced, the helpers declared before the pixel shader, the braces balanced, and a second patch of the patched text
 // refused (it must not stack).
 
 #include <cstdlib>
+#include "platform/EnvNames.h"
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -99,13 +102,13 @@ namespace
     }
     CHECK(text.size() > base.size());
     CHECK(Braces(text) == Braces(base));
-    CHECK(Count(text, "FafWaterReflection(ViewPosition - inV.mViewVec, viewVector, N, screenPos)") == 1);
+    CHECK(Count(text, "ScfaWaterReflection(ViewPosition - inV.mViewVec, viewVector, N, screenPos)") == 1);
     // the march is behind a branch (it is skipped where a steep view shows nothing of it), and so is the caustic web
     CHECK(Count(text, "[branch] if (waterSsrParams.x > 0.5 && dir.y > 0.02 && grazing > 0.0)") == 1);
-    CHECK(Count(text, "[branch] if (fafCausticAmount > 0.0 && fafFoot < 1.0)") == 1);
-    CHECK(Count(text, "FafWaterPath(refractionPos, fafSurfaceZ, fafEye)") == 1);
-    CHECK(Count(text, "FafCaustic(fafBed.xz, fafVerticalDepth, fafFoot)") == 1);
-    CHECK(Count(text, "sunReflection *= (1.0 - ssrHit.a) * fafShadow;") == 1);
+    CHECK(Count(text, "[branch] if (scfaCausticAmount > 0.0 && scfaFoot < 1.0)") == 1);
+    CHECK(Count(text, "ScfaWaterPath(refractionPos, scfaSurfaceZ, scfaEye)") == 1);
+    CHECK(Count(text, "ScfaCaustic(scfaBed.xz, scfaVerticalDepth, scfaFoot)") == 1);
+    CHECK(Count(text, "sunReflection *= (1.0 - ssrHit.a) * scfaShadow;") == 1);
     // the shadow map is read under the name the effect layer knows as a lighting shadow lookup, so the cascade atlas
     // applies to the water
     CHECK(Count(text, "texture ShadowTexture;") == 1);
@@ -114,9 +117,9 @@ namespace
     // the caustic web stays one block the lab compiles on its own
     CHECK(Count(text, "// ---- CAUSTIC WEB BEGIN") == 1 && Count(text, "// ---- CAUSTIC WEB END") == 1);
     // without the simulation patch in the text the caustics see a flat surface
-    CHECK(Count(text, "#define FAF_WATER_SIM 1") == 0);
+    CHECK(Count(text, "#define SCFA_WATER_SIM 1") == 0);
     // the declarations come before the pixel shader that calls them
-    const std::size_t helper = text.find("float4 FafWaterReflection(");
+    const std::size_t helper = text.find("float4 ScfaWaterReflection(");
     const std::size_t shader = text.find("float4 HighFidelityPS(");
     CHECK(helper != std::string::npos && shader != std::string::npos && helper < shader);
     // everything after the pixel shader is untouched
@@ -129,10 +132,11 @@ namespace
     // with the simulation's ripple function declared before the pixel shader the caustics follow the simulation
     std::string withSim = base;
     withSim.insert(
-      withSim.find("float4 HighFidelityPS("), "float4 FafWaterRipple(float2 xz)\n{\n    return float4(0, 0, 0, 0);\n}\n"
+      withSim.find("float4 HighFidelityPS("),
+      "float4 ScfaWaterRipple(float2 xz)\n{\n    return float4(0, 0, 0, 0);\n}\n"
     );
     CHECK(moho::water::PatchWaterReflections(withSim).patched);
-    CHECK(Count(withSim, "#define FAF_WATER_SIM 1") == 1);
+    CHECK(Count(withSim, "#define SCFA_WATER_SIM 1") == 1);
   }
 
   void TestStockEffect(
@@ -155,13 +159,13 @@ namespace
     CHECK(Braces(text) == Braces(stock));
     CHECK(Count(text, "tex2D(ReflectionSampler, refractionPos)") == 0);
     CHECK(Count(text, "tex2D(RefractionSampler, refractionPos)") == 0);
-    CHECK(Count(text, "FafSampleReflection(refractionPos)") == 1);
-    CHECK(Count(text, "FafSampleRefraction(refractionPos, backGroundPixels)") == 1);
-    CHECK(Count(text, "float3 faf_WaterFilter") == 1);
+    CHECK(Count(text, "ScfaSampleReflection(refractionPos)") == 1);
+    CHECK(Count(text, "ScfaSampleRefraction(refractionPos, backGroundPixels)") == 1);
+    CHECK(Count(text, "float3 scfa_WaterFilter") == 1);
     CHECK(Count(text, "returnPixels.rgb = water;") == 0);
-    CHECK(Count(text, "returnPixels.rgb = FafShoreline(water, screenPos);") == 1);
+    CHECK(Count(text, "returnPixels.rgb = ScfaShoreline(water, screenPos);") == 1);
     // the helpers come before the pixel shader that calls them, and after the samplers they read
-    const std::size_t helper = text.find("float4 FafSampleReflection(");
+    const std::size_t helper = text.find("float4 ScfaSampleReflection(");
     const std::size_t shader = text.find("float4 HighFidelityPS(");
     CHECK(helper != std::string::npos && shader != std::string::npos && helper < shader);
     CHECK(text.find("sampler ReflectionSampler") < helper);
@@ -210,11 +214,11 @@ namespace
     CHECK(Braces(text) == Braces(base));
     CHECK(Count(text, "tex2D(ReflectionSampler, refractionPos)") == 0);
     CHECK(Count(text, "tex2Dlod(RefractionSampler, float4(refractionPos, 0.0, 0.0))") == 0);
-    CHECK(Count(text, "FafSampleReflection(refractionPos)") == 1);
-    CHECK(Count(text, "FafSampleRefractionLod(refractionPos, backGroundPixels, fafFootprint)") == 1);
-    CHECK(Count(text, "returnPixels.rgb = FafShoreline(water, screenPos);") == 1);
+    CHECK(Count(text, "ScfaSampleReflection(refractionPos)") == 1);
+    CHECK(Count(text, "ScfaSampleRefractionLod(refractionPos, backGroundPixels, scfaFootprint)") == 1);
+    CHECK(Count(text, "returnPixels.rgb = ScfaShoreline(water, screenPos);") == 1);
     // the footprint is taken outside the branch of the bent read, before it
-    const std::size_t footprint = text.find("const float2 fafFootprint = FafFootprint(refractionPos);");
+    const std::size_t footprint = text.find("const float2 scfaFootprint = ScfaFootprint(refractionPos);");
     const std::size_t branch = text.find("[branch] if (dot(bend, bend)");
     CHECK(footprint != std::string::npos && branch != std::string::npos && footprint < branch);
     std::string again = text;
@@ -250,10 +254,10 @@ namespace
     const moho::water::ReflectionPatchResult result = moho::water::PatchWaterDetailReflections(text);
     ASSERT_TRUE(result.patched) << result.error;
     CHECK(Braces(text) == Braces(base));
-    CHECK(Count(text, "FafWaterReflection(worldPos, viewVector, N, screenPos)") == 1);
+    CHECK(Count(text, "ScfaWaterReflection(worldPos, viewVector, N, screenPos)") == 1);
     CHECK(Count(text, "reflections = lerp(reflections, ssrHit.rgb, ssrHit.a);") == 1);
     CHECK(Count(text, "WaterHdCausticGain * 4.0 * waterAbsorbParams.z * shallow") == 1);
-    CHECK(Count(text, "step(0.0, L.y) * (1.0 - ssrHit.a) * fafShadow;") == 1);
+    CHECK(Count(text, "step(0.0, L.y) * (1.0 - ssrHit.a) * scfaShadow;") == 1);
     CHECK(Count(text, "if (WaterHdEnabled > 0.5 && waterSsrParams2.y < 0.5) {") == 1);
     std::string again = text;
     CHECK(!moho::water::PatchWaterDetailReflections(again).patched);
@@ -274,7 +278,7 @@ namespace
     }
     // the file the game ships, also after the other patch of it that is pure text
     std::string detail;
-    ASSERT_TRUE(ReadFile(FAF_WATER_HD_FX, detail));
+    ASSERT_TRUE(ReadFile(SCFA_WATER_HD_FX, detail));
     CheckDetailReflections(detail, "water_hd.fx");
     CHECK(moho::water::PatchWaterDetailQuality(detail).patched);
     CheckDetailReflections(detail, "water_hd.fx with Water Quality");
@@ -296,7 +300,7 @@ namespace
     }
     // the file the game ships
     std::string detail;
-    ASSERT_TRUE(ReadFile(FAF_WATER_HD_FX, detail));
+    ASSERT_TRUE(ReadFile(SCFA_WATER_HD_FX, detail));
     CheckDetailQuality(detail, "water_hd.fx");
   }
 } // namespace
@@ -330,9 +334,9 @@ TEST(
   PatchesStockEffect
 )
 {
-  const char* const directory = std::getenv("FAF_STOCK_FX_DIR");
+  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
   if (directory == nullptr || *directory == '\0') {
-    GTEST_SKIP() << "FAF_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
+    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
   }
   TestStockEffect(directory);
 }

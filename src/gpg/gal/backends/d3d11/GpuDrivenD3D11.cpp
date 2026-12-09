@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary (see GpuDrivenD3D11.h).
 
 #include "GpuDrivenD3D11.h"
@@ -94,7 +96,7 @@ namespace gpg::gal
       case GpuStencilOp::Keep:
         return D3D11_STENCIL_OP_KEEP;
       }
-      FAF_UNREACHABLE();
+      SCFA_UNREACHABLE();
     }
 
     [[nodiscard]] D3D11_DEPTH_STENCILOP_DESC ToD3D11(

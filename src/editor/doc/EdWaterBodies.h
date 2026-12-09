@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -6,7 +8,7 @@
 
 #include "moho/sim/WaterBodies.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * One water body of a map as its scenario writes it (`ScenarioInfo.WaterBodies`, docs/WATER_BODIES.md). A field the
@@ -81,4 +83,4 @@ namespace faf::editor
     std::vector<std::string>& log,
     std::vector<std::size_t>* bodyOf = nullptr
   );
-} // namespace faf::editor
+} // namespace scfa::editor

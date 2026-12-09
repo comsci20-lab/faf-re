@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's texture-layer brush (src/editor/tools/EdMaskBrush.cpp): mirrored masks stay identical
 // after random strokes, Paint and Erase reach their ends even when weak, Paint lowers the layers above,
 // limits and rules follow the ground, and the mask history undoes byte for byte.
@@ -14,13 +16,13 @@
 
 namespace
 {
-  using faf::editor::ApplyMaskBrush;
-  using faf::editor::MaskBrush;
-  using faf::editor::MaskBrushMode;
-  using faf::editor::MaskByte;
-  using faf::editor::MaskTerrain;
-  using faf::editor::SampleRect;
-  using faf::editor::Symmetry;
+  using scfa::editor::ApplyMaskBrush;
+  using scfa::editor::MaskBrush;
+  using scfa::editor::MaskBrushMode;
+  using scfa::editor::MaskByte;
+  using scfa::editor::MaskTerrain;
+  using scfa::editor::SampleRect;
+  using scfa::editor::Symmetry;
 
   constexpr int kMask = 32;  // mask texels
   constexpr int kField = 65; // height samples: two per texel
@@ -82,9 +84,9 @@ namespace
     }
     for (int z = 0; z < kMask; ++z) {
       for (int x = 0; x < kMask; ++x) {
-        int cx[faf::editor::kMaxSymmetryCopies];
-        int cz[faf::editor::kMaxSymmetryCopies];
-        const int n = faf::editor::SymmetricSamples(GetParam(), 3, kMask, kMask, x, z, cx, cz);
+        int cx[scfa::editor::kMaxSymmetryCopies];
+        int cz[scfa::editor::kMaxSymmetryCopies];
+        const int n = scfa::editor::SymmetricSamples(GetParam(), 3, kMask, kMask, x, z, cx, cz);
         for (int i = 1; i < n; ++i) {
           ASSERT_EQ(world.At(cx[i], cz[i]), world.At(x, z)) << x << "," << z;
         }
@@ -136,7 +138,7 @@ namespace
   {
     World world;
     for (std::uint64_t& texel : world.texels) {
-      texel = faf::editor::WithMaskByte(texel, 5, 255);
+      texel = scfa::editor::WithMaskByte(texel, 5, 255);
     }
     MaskBrush brush;
     brush.layer = 2;
@@ -149,7 +151,7 @@ namespace
     brush.layer = 1;
     World kept;
     for (std::uint64_t& texel : kept.texels) {
-      texel = faf::editor::WithMaskByte(texel, 5, 255);
+      texel = scfa::editor::WithMaskByte(texel, 5, 255);
     }
     Step(kept, brush, 32.0f, 32.0f, 1.0f);
     EXPECT_EQ(MaskByte(kept.At(15, 15), 5), 255);
@@ -177,12 +179,12 @@ namespace
     EXPECT_EQ(MaskByte(world.At(4, 16), 0), 255);
     EXPECT_EQ(MaskByte(world.At(28, 16), 0), 0);
 
-    faf::editor::MaskRule rule;
+    scfa::editor::MaskRule rule;
     rule.layer = 6;
     rule.useHeight = true;
     rule.low = 0.0f;
     rule.high = 30.0f;
-    (void)faf::editor::ApplyMaskRules(world.texels.data(), kMask, kMask, world.Terrain(), {rule});
+    (void)scfa::editor::ApplyMaskRules(world.texels.data(), kMask, kMask, world.Terrain(), {rule});
     EXPECT_EQ(MaskByte(world.At(28, 16), 6), 255);
     EXPECT_EQ(MaskByte(world.At(4, 16), 6), 0);
   }
@@ -200,16 +202,16 @@ namespace
       brush.shape.radius = 12.0f;
       brush.layer = 2;
       Step(world, brush, 20.0f, 14.0f, 0.3f);
-      EXPECT_EQ(faf::editor::CheckMaskSymmetry(world.texels.data(), kMask, kMask, symmetry, 3).differing, 0)
+      EXPECT_EQ(scfa::editor::CheckMaskSymmetry(world.texels.data(), kMask, kMask, symmetry, 3).differing, 0)
         << std::to_underlying(symmetry);
       std::uint64_t& planted = world.texels[static_cast<std::size_t>(3 * kMask + 25)];
-      planted = faf::editor::WithMaskByte(planted, 6, 90);
-      const faf::editor::MaskSymmetryReport report =
-        faf::editor::CheckMaskSymmetry(world.texels.data(), kMask, kMask, symmetry, 3);
+      planted = scfa::editor::WithMaskByte(planted, 6, 90);
+      const scfa::editor::MaskSymmetryReport report =
+        scfa::editor::CheckMaskSymmetry(world.texels.data(), kMask, kMask, symmetry, 3);
       EXPECT_GE(report.differing, 1) << std::to_underlying(symmetry);
       EXPECT_EQ(report.largest, 90) << std::to_underlying(symmetry);
-      (void)faf::editor::MakeMasksSymmetric(world.texels.data(), kMask, kMask, symmetry, 3);
-      EXPECT_EQ(faf::editor::CheckMaskSymmetry(world.texels.data(), kMask, kMask, symmetry, 3).differing, 0)
+      (void)scfa::editor::MakeMasksSymmetric(world.texels.data(), kMask, kMask, symmetry, 3);
+      EXPECT_EQ(scfa::editor::CheckMaskSymmetry(world.texels.data(), kMask, kMask, symmetry, 3).differing, 0)
         << std::to_underlying(symmetry);
     }
   }
@@ -220,7 +222,7 @@ namespace
   )
   {
     World world;
-    faf::editor::MaskHistory history;
+    scfa::editor::MaskHistory history;
     history.Reset(kMask, kMask);
     const std::vector<std::uint64_t> before = world.texels;
     MaskBrush brush;
@@ -229,7 +231,7 @@ namespace
     brush.shape.symmetry = Symmetry::BothAxes;
     history.BeginStroke();
     for (int frame = 0; frame < 30; ++frame) {
-      for (const SampleRect& rect : faf::editor::MaskBrushRects(kMask, kMask, world.Terrain(), 20.0f, 24.0f, brush)) {
+      for (const SampleRect& rect : scfa::editor::MaskBrushRects(kMask, kMask, world.Terrain(), 20.0f, 24.0f, brush)) {
         history.BeforeWrite(world.texels.data(), rect);
       }
       Step(world, brush, 20.0f, 24.0f, 1.0f / 60.0f);

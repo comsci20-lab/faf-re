@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/OracleGolden.h"
 
 #include <atomic>
@@ -24,7 +26,7 @@
 
 // Engine addition, server mode: see OracleGolden.h.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   namespace
   {
@@ -386,4 +388,4 @@ namespace faf::remote::client
     gpg::Logf("ORACLEGOLDEN installed, writing %s", args[0].c_str());
     return true;
   }
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

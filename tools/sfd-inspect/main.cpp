@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/audio/SofdecRuntime.h"
 #include "moho/movie/sfd/DirectSoundMovieSink.h"
 #include "moho/movie/sfd/FfmpegSfdDecoder.h"
@@ -166,7 +168,7 @@ namespace
       const auto peakAboveOpen = highest - opened;
       // Not under ASan: it keeps freed memory committed for a while (its quarantine), so that the process grows
       // with every picture decoded, not with the queue.
-#if !defined(FAF_SFD_ASAN)
+#if !defined(SCFA_SFD_ASAN)
       Require(
         peakAboveOpen < 96 * 1024 * 1024,
         ("Queued pictures near the player's limit: " + std::to_string(peakAboveOpen >> 20) + " MiB above the open")

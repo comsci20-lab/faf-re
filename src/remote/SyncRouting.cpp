@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/SyncRouting.h"
 
 #include <algorithm>
@@ -25,7 +27,7 @@
 
 // Engine addition, server mode: see SyncRouting.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -62,7 +64,7 @@ namespace faf::remote
       {"EndDemo", ESyncRoute::Everyone},
       {"EndGameMovie", ESyncRoute::Everyone},
       {"EnforceRating", ESyncRoute::Everyone},
-      {"EnhanceMessage", ESyncRoute::Observers},
+      {"EnhanceMessage", ESyncRoute::ArmyEntries},
       {"EnhanceRestrict", ESyncRoute::Everyone},
       {"Events", ESyncRoute::Everyone},
       {"FloatingEntityText", ESyncRoute::Everyone},
@@ -307,10 +309,12 @@ namespace faf::remote
     int RecallResyncThunk(lua_State* state);
 
     /**
-     * What has no name to go by, as a call from C or a metamethod: a category set's `+`, `-` and `*`,
-     * which make a new set, and `ResyncRecallVoting`'s wrapper, a call of this file's own.
+     * Known by what it is, not by a name: a category set's `+`, `-` and `*`, which make a new set, and
+     * `ResyncRecallVoting`'s wrapper, a call of this file's own. A metamethod or a call from C has no name, and game
+     * version 3841's `lua/system/categories.lua` caches the set operators and calls the C ones through locals named
+     * `add`, `sub` and `mul`, so the name says nothing about them either way.
      */
-    [[nodiscard]] bool IsKnownNameless(
+    [[nodiscard]] bool IsKnownFunction(
       lua_State* const state,
       lua_Debug* const debug
     )
@@ -329,8 +333,7 @@ namespace faf::remote
     {
       if (
         lua_getinfo(state, "Sn", debug) != 0 && debug->what != nullptr && std::strcmp(debug->what, "C") == 0 &&
-        !ReadsOnly(debug->name) && !(debug->name == nullptr && IsKnownNameless(state, debug)) &&
-        sActiveRouter != nullptr
+        !ReadsOnly(debug->name) && !IsKnownFunction(state, debug) && sActiveRouter != nullptr
       ) {
         sActiveRouter->NoteFanOutViolation(debug->name != nullptr ? debug->name : "?");
       }
@@ -805,6 +808,7 @@ namespace faf::remote
       {"ScoreAccum", ESyncRoute::ScoreAccum},
       {"NukeLaunch", ESyncRoute::NukeLaunch},
       {"Chat", ESyncRoute::Chat},
+      {"ArmyEntries", ESyncRoute::ArmyEntries},
       {"Observers", ESyncRoute::Observers},
     };
 
@@ -1111,6 +1115,21 @@ namespace faf::remote
     mResyncs.push_back(view);
   }
 
+  void CSyncRouter::SendScoreHistory(
+    const std::size_t view
+  )
+  {
+    mScoreHistories.push_back(view);
+  }
+
+  void CSyncRouter::RequestGameEnd(
+    std::vector<std::pair<std::int32_t, std::string>> results
+  )
+  {
+    mGameEndResults = std::move(results);
+    mGameEndAsked = true;
+  }
+
   void CSyncRouter::SetFocusFromLua(
     const std::int32_t army
   )
@@ -1160,13 +1179,46 @@ namespace faf::remote
           const LuaPlus::LuaFunction<> onPostLoad(moho::SCR_Import(sim.mLuaState, module)["OnPostLoad"]);
           onPostLoad();
         }
+        // Issue #537: what `BeginSession` (`lua/simInit.lua:339-348`, `BeginSessionAI` `:379`) sends once, with
+        // the game's first beat, and the UI keeps: a returning player's new process never had that beat. Without
+        // the playable area, FAF's score panel (`score.lua:531`, `MapSizeText`) stops half built, and with it
+        // `OnFirstUpdate` before the faction skin. The area is the current one (`SetPlayableArea` keeps it in
+        // `ScenarioInfo.MapData.PlayableRect`), else the whole map, as `BeginSession` sends it.
+        if (!moho::SCR_LuaDoString(
+              "local info = ScenarioInfo\n"
+              "if not Sync.NewPlayableArea then\n"
+              "  local rect = info.MapData and info.MapData.PlayableRect\n"
+              "  if rect then Sync.NewPlayableArea = {rect[1], rect[2], rect[3], rect[4]}\n"
+              "  else Sync.NewPlayableArea = {0, 0, info.size[1], info.size[2]} end\n"
+              "end\n"
+              "if not Sync.Restrictions then Sync.Restrictions = import('/lua/game.lua').GetRestrictions() end\n"
+              "if Sync.GameHasAIs == nil then Sync.GameHasAIs = info.GameHasAIs end\n",
+              sim.mLuaState
+            )) {
+          gpg::Warnf("sync routing: a view's resync could not send the game's start keys");
+        }
         // `simInit` also imports `/lua/simsync.lua`, a second copy of what `doscript` already ran
         // (`:5`), whose `UnitData` and `Sync` are empty and its own. The live ones are the globals, and
         // the global `NoteFocusArmyChanged` sends the view's unit data and allies' enhancements, the
         // latter replacing `simuistate`'s every unit's, and its pings and recall votes.
+        // Issue #537: it also writes `Sync.FocusArmyChanged`, here for a focus that didn't change. A
+        // returning player's new process applies this beat before its game interface exists, and FAF's
+        // UI handlers of that key (`UserSync.lua`: avatars, tabs, ...) then build half an interface, so
+        // its score panel and faction skin never came. The key stays as it was before the call: a real
+        // move earlier this beat (above) keeps its own.
         const std::int32_t army = toLuaArmy(mPlayers[view].army);
+        LuaPlus::LuaObject sync = sim.mLuaState->GetGlobal("Sync");
+        const LuaPlus::LuaObject focusChangeBefore = sync.IsTable() ? sync["FocusArmyChanged"] : LuaPlus::LuaObject{};
         const LuaPlus::LuaFunction<> note(sim.mLuaState->GetGlobal("NoteFocusArmyChanged"));
         note.Call_Int2(army, army);
+        sync = sim.mLuaState->GetGlobal("Sync");
+        if (sync.IsTable()) {
+          if (focusChangeBefore.IsNil()) {
+            sync.SetNil("FocusArmyChanged");
+          } else {
+            sync.SetObject("FocusArmyChanged", focusChangeBefore);
+          }
+        }
       } catch (const std::exception& error) {
         gpg::Warnf("sync routing: a view's resync failed: %s", error.what());
       }
@@ -1513,7 +1565,11 @@ namespace faf::remote
       if (player.army < 0) {
         continue;
       }
-      // `SyncRecallStatusThread` (`lua/sim/Recall.lua:471`): the status, and when to look again.
+      // `SyncRecallStatusThread` (`lua/sim/Recall.lua:471`): the status, and when to look again. Its
+      // `WaitTicks(math.max(1, cooldown))` yields the count, which the thread step keeps as the count less one
+      // (`RunThreadUserFrameStep`, 0x004091F0: `mPendingFrames = result - 1`, then one less each tick before it runs),
+      // so the thread looks again max(1, cooldown - 1) ticks later: a beat before the cooldown ends, and once more
+      // when it has.
       SViewScope scope(*this, sim, static_cast<std::int32_t>(view));
       const int top = lua_gettop(state);
       try {
@@ -1522,7 +1578,7 @@ namespace faf::remote
         lua_call(state, 1, 2);
         if (lua_isnumber(state, -1)) {
           player.recallStatusTick =
-            tick + std::max<std::int64_t>(1, static_cast<std::int64_t>(lua_tonumber(state, -1)));
+            tick + std::max<std::int64_t>(1, static_cast<std::int64_t>(lua_tonumber(state, -1)) - 1);
         }
         mRecallCannot.PushStack(state);
         lua_pushvalue(state, top + 1);
@@ -1720,8 +1776,11 @@ namespace faf::remote
       mScratch.clear();
       Encode(entryValue, mScratch);
       for (std::size_t index = 0; index < mPlayers.size(); ++index) {
-        const bool wanted =
-          route == ESyncRoute::EntityAllies ? Allied(sim, index, owner) : (owner < 0 || mPlayers[index].army == owner);
+        // Focus -1 (a player view after it left every army, plan WP13.6) gets every entity's, as the sim writes them
+        // for an observer (`Unit.lua:101` "Let observers get unit data", `SimSync.lua:107` `me == -1`).
+        const bool wanted = mPlayers[index].army < 0 ||
+          (route == ESyncRoute::EntityAllies ? Allied(sim, index, owner)
+                                             : (owner < 0 || mPlayers[index].army == owner));
         if (!wanted) {
           continue;
         }
@@ -1826,10 +1885,22 @@ namespace faf::remote
         }
         mScratch.push_back(kTagTableEnd);
       }
+      std::vector<std::uint8_t> whole; // with score hidden: the entry as the sim has it (else `mScratch` is that)
       for (std::size_t index = 0; index < mPlayers.size(); ++index) {
         std::vector<std::uint8_t>& out = mPlayers[index].keyBody;
         Encode(entryKey, out);
-        if (!isDefeated && Allied(sim, index, army)) {
+        if (mPlayers[index].army < 0) {
+          // `score.lua:290-291`: focus -1 gets `ArmyScore` whole, defeated armies and a hidden score too. A player view
+          // is there after it left every army (plan WP13.6, `MoveView(view, -1)`), when its `Sync` is focus -1's.
+          if (!hidden) {
+            out.insert(out.end(), mScratch.begin(), mScratch.end());
+          } else {
+            if (whole.empty()) {
+              Encode(entryValue, whole);
+            }
+            out.insert(out.end(), whole.begin(), whole.end());
+          }
+        } else if (!isDefeated && Allied(sim, index, army)) {
           out.insert(out.end(), mScratch.begin(), mScratch.end());
         } else {
           out.push_back(kTagTableBegin);
@@ -1862,7 +1933,8 @@ namespace faf::remote
       for (std::size_t index = 0; index < mPlayers.size(); ++index) {
         std::vector<std::uint8_t>& out = mPlayers[index].keyBody;
         Encode(entryKey, out);
-        if (Allied(sim, index, launcher)) {
+        // `DefaultProjectileWeapon.lua:1107` `isObsOrAlly`: focus -1 gets the launch with its target, as an ally does.
+        if (mPlayers[index].army < 0 || Allied(sim, index, launcher)) {
           out.insert(out.end(), mScratch.begin(), mScratch.end());
         } else {
           out.push_back(kTagTableBegin);
@@ -1917,8 +1989,7 @@ namespace faf::remote
           EChatTo to = EChatTo::Other;
           std::int32_t toArmy = -1;
           if (toField.IsString()) {
-            const std::string_view text = toField.GetString();
-            to = text == "all" ? EChatTo::All : text == "allies" ? EChatTo::Allies : EChatTo::Other;
+            to = ChatToOfText(toField.GetString());
           } else if (toField.IsNumber()) {
             to = EChatTo::Army;
             toArmy = static_cast<std::int32_t>(toField.GetNumber()) - 1;
@@ -1969,6 +2040,51 @@ namespace faf::remote
     CloseKey(key, "ScoreAccum");
   }
 
+  void CSyncRouter::RouteArmyEntries(
+    LuaPlus::LuaObject& key,
+    const std::string_view name,
+    LuaPlus::LuaObject& value
+  )
+  {
+    // `Unit:SendNotifyMessage` (`lua/sim/Unit.lua:4976`) writes its message only where the focus is -1 or the unit's
+    // own army, with `army = self.Army`. During play it runs under each view of that army (`OwnerThunk`); a unit made
+    // before the first beat's sync wrote it here at focus -1, before the wrappers were on. Each entry goes to the
+    // views of the army it names and to observers, after the view's own entries' table, numbered on as one list; a
+    // view with no entry gets no key, as a lockstep client of another army writes none.
+    const std::string nameText(name);
+    mScratch.clear();
+    Encode(key, mScratch);
+    for (SPlayerSync& view : mPlayers) {
+      LuaPlus::LuaObject own = view.contextUsed ? view.context[nameText.c_str()] : LuaPlus::LuaObject{};
+      const std::size_t start = view.body.size();
+      view.body.insert(view.body.end(), mScratch.begin(), mScratch.end());
+      view.body.push_back(kTagTableBegin);
+      int next = 1;
+      for (LuaPlus::LuaObject* const part : {&value, &own}) {
+        if (!part->IsTable()) {
+          continue;
+        }
+        const bool shared = part == &value;
+        for (LuaPlus::LuaTableIterator entry(*part, 1); !entry.m_isDone; entry.Next()) {
+          LuaPlus::LuaObject entryValue = entry.GetValue();
+          if (shared && view.army >= 0) {
+            LuaPlus::LuaObject army = entryValue.IsTable() ? entryValue["army"] : LuaPlus::LuaObject{};
+            if (!army.IsNumber() || static_cast<std::int32_t>(army.GetNumber()) != view.army + 1) {
+              continue;
+            }
+          }
+          AppendNumber(view.body, static_cast<float>(next++));
+          Encode(entryValue, view.body);
+        }
+      }
+      if (next == 1) {
+        view.body.resize(start);
+        continue;
+      }
+      view.body.push_back(kTagTableEnd);
+    }
+  }
+
   void CSyncRouter::RouteKey(
     moho::Sim& sim,
     LuaPlus::LuaObject& key,
@@ -2003,6 +2119,9 @@ namespace faf::remote
         return;
       case ESyncRoute::Chat:
         RouteChat(sim, key, value);
+        return;
+      case ESyncRoute::ArmyEntries:
+        RouteArmyEntries(key, name, value);
         return;
       case ESyncRoute::ScoreAccum:
         RouteScoreAccum(key, value);
@@ -2060,6 +2179,34 @@ namespace faf::remote
       ApplyMovesAndResyncs(sim);
     }
     RunRecallStatus(sim);
+    // Issue #538: the game ends in this beat's `Sync`, written as the sim's own end writes it (`ArmyBrain`'s
+    // `table.insert(Sync.GameResult, {index, result})`, then `Sync.GameEnded`), before the table is routed and
+    // serialised, so the players and the server's own reading of the beat both see it.
+    if (mGameEndAsked && syncTable.IsTable()) {
+      mGameEndAsked = false;
+      LuaPlus::LuaObject results = syncTable["GameResult"];
+      if (!results.IsTable()) {
+        results.AssignNewTable(sim.mLuaState, static_cast<std::int32_t>(mGameEndResults.size()), 0u);
+        syncTable.SetObject("GameResult", results);
+      }
+      std::int32_t next = results.GetCount() + 1;
+      for (const auto& [army, result] : mGameEndResults) {
+        LuaPlus::LuaObject entry(sim.mLuaState);
+        entry.AssignNewTable(sim.mLuaState, 2, 0u);
+        entry.SetInteger(1, army);
+        entry.SetString(2, result.c_str());
+        results.SetObject(next++, entry);
+      }
+      syncTable.SetBoolean("GameEnded", true);
+      // The score screen's history, as the sim's end sends it to everyone.
+      for (std::size_t view = 0; view < mPlayers.size(); ++view) {
+        if (std::find(mScoreHistories.begin(), mScoreHistories.end(), view) == mScoreHistories.end()) {
+          mScoreHistories.push_back(view);
+        }
+      }
+      gpg::Logf("sync routing: the server ends the game in this beat's Sync (%zu results)", mGameEndResults.size());
+      mGameEndResults.clear();
+    }
     for (SPlayerSync& view : mPlayers) {
       view.body.clear();
       view.keyBody.clear();
@@ -2073,6 +2220,40 @@ namespace faf::remote
         }
       }
     }
+
+    // Issue #190: the score history for the views owed it (`SendScoreHistory`), unless the beat's table sends it to
+    // everyone. `import` keeps the module under its lower-case path (`lua/system/import.lua`).
+    LuaPlus::LuaObject scoreData;
+    if (!mScoreHistories.empty() && !(syncTable.IsTable() && !syncTable["ScoreAccum"].IsNil())) {
+      LuaPlus::LuaObject modules = sim.mLuaState->GetGlobals()["__modules"];
+      if (modules.IsTable() && modules["/lua/sim/score.lua"].IsTable()) {
+        scoreData = modules["/lua/sim/score.lua"]["scoreData"];
+      }
+      if (!scoreData.IsTable()) {
+        gpg::Warnf("sync routing: the game has no score history (/lua/sim/score.lua scoreData) to send");
+      }
+    }
+    for (const std::size_t index : mScoreHistories) {
+      if (index >= mPlayers.size() || !scoreData.IsTable()) {
+        continue;
+      }
+      std::vector<std::uint8_t>& out = mPlayers[index].body;
+      AppendString(out, "ScoreAccum");
+      out.push_back(kTagTableBegin);
+      for (LuaPlus::LuaTableIterator entry(scoreData, 1); !entry.m_isDone; entry.Next()) {
+        LuaPlus::LuaObject entryKey = entry.GetKey();
+        if (entryKey.IsString() && std::strcmp(entryKey.GetString(), "focusArmyIndex") == 0) {
+          continue;
+        }
+        LuaPlus::LuaObject entryValue = entry.GetValue();
+        Encode(entryKey, out);
+        Encode(entryValue, out);
+      }
+      AppendString(out, "focusArmyIndex");
+      AppendNumber(out, static_cast<float>(mPlayers[index].army < 0 ? -1 : mPlayers[index].army + 1));
+      out.push_back(kTagTableEnd);
+    }
+    mScoreHistories.clear();
 
     // What only a view's own table holds, and the beat's table of each view.
     for (SPlayerSync& view : mPlayers) {
@@ -2165,4 +2346,4 @@ namespace faf::remote
       globals.SetObject("Sync", canonical);
     }
   }
-} // namespace faf::remote
+} // namespace scfa::remote

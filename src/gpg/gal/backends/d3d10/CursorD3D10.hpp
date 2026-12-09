@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -76,7 +78,10 @@ namespace gpg::gal
     HICON cursorIcon_ = nullptr;       // +0x08 built from the cursor texture
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CursorD3D10, previousCursor_) == 0x04, "CursorD3D10::previousCursor_ offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CursorD3D10, cursorIcon_) == 0x08, "CursorD3D10::cursorIcon_ offset must be 0x08");
-  FAF_LAYOUT_ASSERT(sizeof(CursorD3D10) == 0x0C, "CursorD3D10 size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CursorD3D10, previousCursor_) == 0x04,
+    "CursorD3D10::previousCursor_ offset must be 0x04"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(CursorD3D10, cursorIcon_) == 0x08, "CursorD3D10::cursorIcon_ offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CursorD3D10) == 0x0C, "CursorD3D10 size must be 0x0C");
 } // namespace gpg::gal

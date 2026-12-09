@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: what DeviceVulkan::CreateSwapChain makes a window's swap chain with, from what its surface
 // supports, and when a suboptimal one is made again. A desktop surface has all the engine asks for; Android's
 // window surfaces have no B8G8R8A8 format, only INHERIT for composite alpha, and a current transform that turns
@@ -15,7 +17,7 @@ namespace gpg::gal::vulkan
   /**
    * B8G8R8A8_UNORM, the engine's back buffer format, else R8G8B8A8_UNORM, in sRGB's nonlinear colour space:
    * the back buffer target stays B8G8R8A8 to the engine, and copies and readbacks put the channels in order
-   * (OtherChannelOrder). Without `bgra` (FAF_GAL_NO_BGRA) B8G8R8A8 is left out, and only R8G8B8A8 will do.
+   * (OtherChannelOrder). Without `bgra` (SCFA_GAL_NO_BGRA) B8G8R8A8 is left out, and only R8G8B8A8 will do.
    * VK_FORMAT_UNDEFINED when the surface has neither that will do. A surface that lists no format, which
    * Vulkan does not allow, is taken to have B8G8R8A8_UNORM.
    */

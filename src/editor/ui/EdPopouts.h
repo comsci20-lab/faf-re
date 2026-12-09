@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +13,7 @@ namespace gpg::gal
   class DeviceContext;
 }
 
-namespace faf::editor
+namespace scfa::editor
 {
   class EdImGuiRenderer;
 
@@ -62,4 +64,4 @@ namespace faf::editor
     /** Pure: the size a head takes for a window `width` x `height` (at least 8 x 8). */
     [[nodiscard]] std::uint32_t HeadExtent(int size) noexcept;
   } // namespace popouts
-} // namespace faf::editor
+} // namespace scfa::editor

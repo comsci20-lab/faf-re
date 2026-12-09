@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CIntelPosHandle.h"
 #include "moho/console/CConCommand.h"
 
+#include <cstring>
 #include <new>
 #include <typeinfo>
 
@@ -213,7 +216,14 @@ namespace moho
       return curTick;
     }
 
+    // Engine change (64-bit): a disabled handle of an entity that did not move keeps its line clean (bit-equal value).
+#if SCFA_ARCH_64BIT
+    if (std::memcmp(&mLastPos, &newPos, sizeof(newPos)) != 0) {
+      mLastPos = newPos;
+    }
+#else
     mLastPos = newPos;
+#endif
     return curTick;
   }
 
@@ -343,7 +353,7 @@ namespace moho
   {
     this->CIntelPosHandle::~CIntelPosHandle();
     if ((shouldDelete & 1) != 0) {
-      FAF_PART_SLAB_FREE(this); // engine addition, sim_UnitParts: the class's own allocation
+      SCFA_PART_SLAB_FREE(this); // engine addition, sim_UnitParts: the class's own allocation
     }
   }
 } // namespace moho

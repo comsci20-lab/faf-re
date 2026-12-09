@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
 #include <cstddef>
 
 #include "gpg/core/containers/FastVector.h"
@@ -34,7 +37,7 @@ namespace moho
     float z;                // +0x08
     float terrainElevation; // +0x0C
   };
-  FAF_LAYOUT_ASSERT(sizeof(GroundPenetrationSample) == 0x10, "GroundPenetrationSample size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(GroundPenetrationSample) == 0x10, "GroundPenetrationSample size must be 0x10");
 
   /**
    * Address owner:
@@ -51,16 +54,16 @@ namespace moho
     Wm3::Vec3f collisionOffset; // +0x10
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBodyParams, mass) == 0x00, "SPhysBodyParams::mass offset must be 0x00");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBodyParams, mass) == 0x00, "SPhysBodyParams::mass offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(
     offsetof(SPhysBodyParams, inertiaTensor) == 0x04,
     "SPhysBodyParams::inertiaTensor offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SPhysBodyParams, collisionOffset) == 0x10,
     "SPhysBodyParams::collisionOffset offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SPhysBodyParams) == 0x1C, "SPhysBodyParams size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(SPhysBodyParams) == 0x1C, "SPhysBodyParams size must be 0x1C");
 
   /**
    * Address evidence:
@@ -71,6 +74,10 @@ namespace moho
    */
   struct SPhysBody
   {
+    SCFA_TYPE_POOLED(
+      SPhysBody
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Address: 0x00698BC0 (FUN_00698BC0)
      *
@@ -200,15 +207,18 @@ namespace moho
    */
   VTransform* BuildTransformFromSPhysBody(VTransform* outTransform, const SPhysBody* body);
 
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mConstants) == 0x00, "SPhysBody::mConstants offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mMass) == 0x04, "SPhysBody::mMass offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mInvInertiaTensor) == 0x08, "SPhysBody::mInvInertiaTensor offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mCollisionOffset) == 0x14, "SPhysBody::mCollisionOffset offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mPos) == 0x20, "SPhysBody::mPos offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mOrientation) == 0x2C, "SPhysBody::mOrientation offset must be 0x2C");
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mVelocity) == 0x3C, "SPhysBody::mVelocity offset must be 0x3C");
-  FAF_LAYOUT_ASSERT(offsetof(SPhysBody, mWorldImpulse) == 0x48, "SPhysBody::mWorldImpulse offset must be 0x48");
-  FAF_LAYOUT_ASSERT(sizeof(SPhysBody) == 0x54, "SPhysBody size must be 0x54");
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mConstants) == 0x00, "SPhysBody::mConstants offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mMass) == 0x04, "SPhysBody::mMass offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(SPhysBody, mInvInertiaTensor) == 0x08,
+    "SPhysBody::mInvInertiaTensor offset must be 0x08"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mCollisionOffset) == 0x14, "SPhysBody::mCollisionOffset offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mPos) == 0x20, "SPhysBody::mPos offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mOrientation) == 0x2C, "SPhysBody::mOrientation offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mVelocity) == 0x3C, "SPhysBody::mVelocity offset must be 0x3C");
+  SCFA_LAYOUT_ASSERT(offsetof(SPhysBody, mWorldImpulse) == 0x48, "SPhysBody::mWorldImpulse offset must be 0x48");
+  SCFA_LAYOUT_ASSERT(sizeof(SPhysBody) == 0x54, "SPhysBody size must be 0x54");
 
   class SPhysBodyTypeInfo final : public gpg::RType
   {
@@ -234,7 +244,7 @@ namespace moho
     void Init() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SPhysBodyTypeInfo) == 0x64, "SPhysBodyTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SPhysBodyTypeInfo) == 0x64, "SPhysBodyTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00BD5E80 (FUN_00BD5E80, register_SPhysBodyTypeInfo)

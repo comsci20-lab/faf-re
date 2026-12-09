@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, not in the shipped binary (see RenderInfo.h).
 
 #include "moho/render/RenderInfo.h"
@@ -6,7 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 #include <filesystem>
 #include <system_error>
 #endif
@@ -24,7 +26,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/GpuPathSettings.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #pragma comment(lib, "psapi.lib")
 #endif
 
@@ -82,7 +84,7 @@ namespace moho
     {
       files = 0U;
       bytes = 0U;
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
       // The Linux client (issue #255).
       std::error_code error;
       for (const auto& entry : std::filesystem::directory_iterator(directory, error)) {
@@ -224,7 +226,7 @@ namespace moho
         summary.intervalGpuMilliseconds
       );
     } else {
-      AppendLine(text, "  render profile: off (set FAF_GPU_PROFILE=<frames> for render CPU and GPU times)");
+      AppendLine(text, "  render profile: off (set SCFA_GPU_PROFILE=<frames> for render CPU and GPU times)");
     }
 
     PROCESS_MEMORY_COUNTERS_EX process{};

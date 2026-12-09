@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/SpatialOracle.h"
 
 #include <algorithm>
@@ -19,7 +21,7 @@
 // the branches of `ResolveViewVisibility` and `CanViewSee` (VisibilityOracle.cpp) for a view
 // with its own army and vision grid; every candidate is then admitted by `CanViewSee` itself.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -317,4 +319,4 @@ namespace faf::remote
     // Each entity sits in exactly one of the lists this view reads, so no duplicates.
     std::sort(outIds.begin(), outIds.end());
   }
-} // namespace faf::remote
+} // namespace scfa::remote

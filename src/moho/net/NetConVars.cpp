@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/net/NetConVars.h"
 
 #include <algorithm>
@@ -56,10 +58,6 @@ namespace moho
   // system's buffer size, as the binary does (issue #236).
   int32_t net_SocketRecvBuffer = 0;
   int32_t net_SocketSendBuffer = 0;
-  // Issue #233: 1 runs the peer links in the game when the adapter is
-  // faf-netbridge (NetlinkPeers.cpp); 0 leaves them to the adapter, as the
-  // binary does. Read when the game reports Idle.
-  int32_t net_InEngineLinks = 0;
   // Issue #237: 1 resends a packet early once the peer has 3 later ones
   // (CNetUDPConnection::FastRetransmitFromMask); 0 waits for the resend
   // timer, as the binary does. Live. On by default: a lost packet comes back about a third sooner
@@ -90,6 +88,57 @@ namespace moho
   // too, with keys agreed per connection; 0 leaves it plain. Read when a link
   // starts.
   int32_t net_NativeNetEncrypt = 1;
+  // In native mode, 1 lets the peer's own authenticated ICE consent checks keep a link alive as answers to ours do
+  // (Link.h consentFromRequests); 0 counts only answers, as libjuice is released. Read when a link starts.
+  int32_t net_NativeNetConsent = 1;
+  // Issue #529: in native mode, 1 lets any datagram from the peer keep a link alive for the echo watchdog as an echo
+  // answer does (Link.h aliveFromData); 0 counts only echo answers, as FAF's Java ICE adapter does. Read when a link
+  // starts.
+  int32_t net_NativeNetAlive = 1;
+  // Issue #529 (B2): on a connection that carries DATA packets itself (through FAF's ICE adapter, or plain UDP), each
+  // new DATA packet goes once more this many ms after its first send while the connection has had to resend
+  // something in the last net_DuplicateLossySeconds (0: always). The copy has the first send's sequence and serial and
+  // answers nothing, so a peer on any build drops it as a repeat and takes no ping sample from it. 0: no copies.
+  // Default 20: in lab games through FAF's ICE adapter at 5 % loss on every home connection the time frozen a minute
+  // fell from 1.8 s to 0.06 s, for 76 % more bytes sent; a link that resends nothing sends no copies.
+  int32_t net_DuplicateGapMs = 20;
+  int32_t net_DuplicateLossySeconds = 10;
+  // Issue #529: 1 gives each connection a random handshake nonce (the shipped game leaves it zero) and lets an
+  // established connection ignore a newer CONNECT that carries the nonce it already shook hands with: a late copy of
+  // one the peer sent before its ANSWER arrived, not a peer that started over. The shipped game ends the connection
+  // on it, and while the map loads nothing accepts the new one, so the game never starts. 0: as shipped. Read when a
+  // connection is made (the nonce) and per CONNECT (the check).
+  int32_t net_LateConnectGuard = 1;
+  // Issue #529: in a server game, a lost link to the server connects again on its own for up to this many seconds
+  // (the server keeps the seat 60 s), and a changed address is noticed after 2 s of silence instead of the link's
+  // 10 s timeout; 0 leaves a lost link lost. Read when the session connects.
+  int32_t net_ServerReconnect = 60;
+  // Issue #529: in a server game, 1 reads the link to the server and acknowledges on a thread of its own, so
+  // acknowledgements don't wait for the game's frame or a view's decoding (they made the server's resends slower as
+  // the game grew); 0 moves the link from the game's thread only. Read when the session connects.
+  int32_t net_ServerLinkThread = 1;
+  // Issue #529: in a server game, 1 puts a congestion window on the player's own channel to the server, as the server
+  // has on its side (`--congestion-control`). Without it, a large order on a slow uplink waits in the uplink's queue
+  // past the resend timeout, the channel sends it again behind itself, and the acknowledgements of the server's views
+  // wait behind all of it (bench, 256 kbit/s uplink, a 44,891-byte order late in a game: views up to 3.3-13.8 s late in
+  // 7 of 8 runs without, at most 1.4 s with). 0: no window, as before. Read when the session connects.
+  int32_t net_ServerLinkCongestion = 1;
+  // Issue #529: in a server game, 1 runs each resend timeout on the player's channel to the server from the last
+  // acknowledgement that brought progress, as TCP does, not from the datagram's own send; on a slow uplink the
+  // datagrams still queued behind an order are then not counted lost and sent again while acknowledgements keep coming
+  // (bench, 256 kbit/s uplink, a 44,891-byte order, 29 runs: slowest orders 4.1-6.2 s -> 1.2-1.3 s early in a game).
+  // 0: from each datagram's send, as before. Read when the session connects.
+  int32_t net_ServerLinkTimeoutFromAck = 1;
+  // Issue #529, tests only: in a server game, drop this percentage of the server's datagrams as they arrive, in runs of
+  // net_DebugServerLinkLossRun on average, as a lossy downlink would (to watch what the display does with late views
+  // on one machine). 0: none. Read when the session connects.
+  float net_DebugServerLinkLoss = 0.0f;
+  float net_DebugServerLinkLossRun = 1.0f;
+  // Issue #529, tests only: in a server game, hold each of the server's datagrams this many ms after it arrives, plus
+  // up to net_DebugServerLinkJitterMs more (uniform, so they reorder), as a slow, jittery downlink would. 0: none. Read
+  // when the session connects.
+  int32_t net_DebugServerLinkDelayMs = 0;
+  int32_t net_DebugServerLinkJitterMs = 0;
   // Issue #236, diagnostics: log every beat that became available this many ms
   // or more after the one before it (waiting on a peer's data); 0 logs nothing.
   // Live.
@@ -114,6 +163,7 @@ namespace moho
   int32_t net_GameChannelRepeats = 5;
   int32_t net_GameChannelRepeatMs = 30;
   int32_t net_GameChannelRepeatHoldMs = 0;
+  int32_t net_GameChannelStatsSec = 0;
   int32_t net_LagMin = 100;
   int32_t net_LagMax = 500;
   NetTrafficTotals gNetTraffic;
@@ -209,6 +259,13 @@ namespace moho
       &net_GameChannelRepeatHoldMs
     );
 
+    TConVar<int32_t> gTConVar_net_GameChannelStatsSec(
+      "net_GameChannelStatsSec",
+      "Game channel: above 0, each connection logs its loss counters (CHANSTATS) this often in seconds; 0 (default): "
+      "never.",
+      &net_GameChannelStatsSec
+    );
+
     TConVar<int32_t> gTConVar_net_LagAuto(
       "net_LagAuto",
       "1: the order delay follows the round trip to the slowest peer, between net_LagMin and net_LagMax; 0 (default): "
@@ -257,18 +314,104 @@ namespace moho
       &net_NativeNetRedundancy
     );
 
+    TConVar<int32_t> gTConVar_net_NativeNetConsent(
+      "net_NativeNetConsent",
+      "In native mode, 1 (default): the peer's own ICE consent checks keep a link alive as answers to ours do, so a "
+      "lossy but working link is not dropped; 0: only answers count (libjuice as released).",
+      &net_NativeNetConsent
+    );
+
+    TConVar<int32_t> gTConVar_net_NativeNetAlive(
+      "net_NativeNetAlive",
+      "In native mode, 1 (default): any datagram from the peer keeps a link alive as an answer to our echo does, so a "
+      "lossy but working link is not dropped after ten echoes in a row are lost; 0: only echo answers count.",
+      &net_NativeNetAlive
+    );
+
+    TConVar<int32_t> gTConVar_net_DuplicateGapMs(
+      "net_DuplicateGapMs",
+      "On a connection that sends DATA packets itself (through an ICE adapter or plain UDP): each new DATA packet goes "
+      "once more this many ms after its first send, while the connection has resent something lately "
+      "(net_DuplicateLossySeconds). The copy keeps its sequence, so any peer drops it as a repeat. Default 20; 0: no "
+      "copies.",
+      &net_DuplicateGapMs
+    );
+
+    TConVar<int32_t> gTConVar_net_DuplicateLossySeconds(
+      "net_DuplicateLossySeconds",
+      "With net_DuplicateGapMs: copies only while the connection resent a DATA packet in the last this many seconds "
+      "(default 10); 0: always.",
+      &net_DuplicateLossySeconds
+    );
+
+    TConVar<int32_t> gTConVar_net_LateConnectGuard(
+      "net_LateConnectGuard",
+      "1 (default): each connection has a random handshake nonce, and a connection that is up ignores a late CONNECT "
+      "with the nonce it already shook hands with, instead of ending; 0: zero nonce, any newer CONNECT ends it.",
+      &net_LateConnectGuard
+    );
+
+    TConVar<int32_t> gTConVar_net_ServerReconnect(
+      "net_ServerReconnect",
+      "In a server game, connect to the server again on its own for up to this many seconds after the link is lost or "
+      "the address changes (default 60, the time the server keeps a seat); 0: a lost link ends the game.",
+      &net_ServerReconnect
+    );
+
+    TConVar<int32_t> gTConVar_net_ServerLinkThread(
+      "net_ServerLinkThread",
+      "In a server game, 1 (default): read the link to the server and acknowledge on a thread of its own, so the "
+      "game's frames don't delay it; 0: only from the game's thread.",
+      &net_ServerLinkThread
+    );
+
+    TConVar<int32_t> gTConVar_net_ServerLinkCongestion(
+      "net_ServerLinkCongestion",
+      "In a server game, 1 (default): a congestion window on this player's channel to the server, so a large order on "
+      "a slow uplink is not sent again while it still waits to leave; 0: none.",
+      &net_ServerLinkCongestion
+    );
+
+    TConVar<int32_t> gTConVar_net_ServerLinkTimeoutFromAck(
+      "net_ServerLinkTimeoutFromAck",
+      "In a server game, 1 (default): the resend timeout on this player's channel to the server runs from the last "
+      "acknowledgement that brought progress, so datagrams waiting in a slow uplink are not sent again; 0: from each "
+      "datagram's send.",
+      &net_ServerLinkTimeoutFromAck
+    );
+
+    TConVar<float> gTConVar_net_DebugServerLinkLoss(
+      "net_DebugServerLinkLoss",
+      "Tests only: in a server game, the percentage of the server's datagrams this client drops as they arrive (0, "
+      "the default: none). Read when the session connects.",
+      &net_DebugServerLinkLoss
+    );
+
+    TConVar<float> gTConVar_net_DebugServerLinkLossRun(
+      "net_DebugServerLinkLossRun",
+      "Tests only: the mean run of datagrams net_DebugServerLinkLoss drops together (default 1: one at a time).",
+      &net_DebugServerLinkLossRun
+    );
+
+    TConVar<int32_t> gTConVar_net_DebugServerLinkDelayMs(
+      "net_DebugServerLinkDelayMs",
+      "Tests only: in a server game, hold each of the server's datagrams this many ms after it arrives (0, the "
+      "default: "
+      "none). Read when the session connects.",
+      &net_DebugServerLinkDelayMs
+    );
+
+    TConVar<int32_t> gTConVar_net_DebugServerLinkJitterMs(
+      "net_DebugServerLinkJitterMs",
+      "Tests only: up to this many ms more, uniform, on top of net_DebugServerLinkDelayMs (0, the default: none).",
+      &net_DebugServerLinkJitterMs
+    );
+
     TConVar<int32_t> gTConVar_net_NativeNetEncrypt(
       "net_NativeNetEncrypt",
       "In native mode, 1 (default): encrypt the redundant lane with peers running our build that offer it too; 0 "
       "leaves it plain.",
       &net_NativeNetEncrypt
-    );
-
-    TConVar<int32_t> gTConVar_net_InEngineLinks(
-      "net_InEngineLinks",
-      "1: run the peer links in the game when the ICE adapter is faf-netbridge; 0 (default) leaves them to the "
-      "adapter.",
-      &net_InEngineLinks
     );
 
     TConVar<int32_t> gTConVar_net_PeerFeatures(

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -90,9 +92,12 @@ public:
     /// Engine addition (`wld_FrameClock`): the mean of the samples `Median` looks at.
     [[nodiscard]] float Mean() const;
   };
-  FAF_LAYOUT_ASSERT(sizeof(RollingFrameRates) == 0x30, "CScApp::RollingFrameRates size must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(RollingFrameRates, start) == 0x28, "CScApp::RollingFrameRates::start offset must be 0x28");
-  FAF_LAYOUT_ASSERT(offsetof(RollingFrameRates, end) == 0x2C, "CScApp::RollingFrameRates::end offset must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(RollingFrameRates) == 0x30, "CScApp::RollingFrameRates size must be 0x30");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(RollingFrameRates, start) == 0x28,
+    "CScApp::RollingFrameRates::start offset must be 0x28"
+  );
+  SCFA_LAYOUT_ASSERT(offsetof(RollingFrameRates, end) == 0x2C, "CScApp::RollingFrameRates::end offset must be 0x2C");
 
   /**
    * Address: 0x008CE0A0 (FUN_008CE0A0)
@@ -196,13 +201,13 @@ public:
   RollingFrameRates framerates;
 };
 
-FAF_LAYOUT_ASSERT(offsetof(CScApp, unknown40) == 0x40, "CScApp::unknown40 offset must be 0x40");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, usingScreensaver) == 0x44, "CScApp::usingScreensaver offset must be 0x44");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, initialized) == 0x48, "CScApp::initialized offset must be 0x48");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, isMinimized) == 0x49, "CScApp::isMinimized offset must be 0x49");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, supcomFrame) == 0x4C, "CScApp::supcomFrame offset must be 0x4C");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, frame) == 0x50, "CScApp::frame offset must be 0x50");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, firstFramePending) == 0x54, "CScApp::firstFramePending offset must be 0x54");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, curTime) == 0x58, "CScApp::curTime offset must be 0x58");
-FAF_LAYOUT_ASSERT(offsetof(CScApp, framerates) == 0x60, "CScApp::framerates offset must be 0x60");
-FAF_LAYOUT_ASSERT(sizeof(CScApp) == 0x90, "CScApp size must be 0x90");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, unknown40) == 0x40, "CScApp::unknown40 offset must be 0x40");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, usingScreensaver) == 0x44, "CScApp::usingScreensaver offset must be 0x44");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, initialized) == 0x48, "CScApp::initialized offset must be 0x48");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, isMinimized) == 0x49, "CScApp::isMinimized offset must be 0x49");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, supcomFrame) == 0x4C, "CScApp::supcomFrame offset must be 0x4C");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, frame) == 0x50, "CScApp::frame offset must be 0x50");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, firstFramePending) == 0x54, "CScApp::firstFramePending offset must be 0x54");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, curTime) == 0x58, "CScApp::curTime offset must be 0x58");
+SCFA_LAYOUT_ASSERT(offsetof(CScApp, framerates) == 0x60, "CScApp::framerates offset must be 0x60");
+SCFA_LAYOUT_ASSERT(sizeof(CScApp) == 0x90, "CScApp size must be 0x90");

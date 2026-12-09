@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/entity/SSTIEntityConstantData.h"
 
 #include <cstdint>
@@ -84,15 +86,15 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc = nullptr;
     gpg::RType::save_func_t mSerSaveFunc = nullptr;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantDataSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "SSTIEntityConstantDataSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantDataSerializerHelperNode, mSerSaveFunc) == 0x10,
     "SSTIEntityConstantDataSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(SSTIEntityConstantDataSerializerHelperNode) == 0x14,
     "SSTIEntityConstantDataSerializerHelperNode size must be 0x14"
   );

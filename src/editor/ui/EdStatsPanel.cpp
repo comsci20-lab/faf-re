@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Statistics panel (FAF Studio's panels_stats.lua): what the map holds, and per start what is nearest to it, so
 // an unfair start shows.
 
@@ -18,7 +20,7 @@
 #include <chrono>
 #include <map>
 
-namespace faf::editor
+namespace scfa::editor
 {
   void EdShell::DrawStatisticsPanel()
   {
@@ -154,4 +156,4 @@ namespace faf::editor
     }
     ImGui::End();
   }
-} // namespace faf::editor
+} // namespace scfa::editor

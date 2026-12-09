@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -104,7 +107,7 @@ namespace moho
    * is a plain alias now; `Sim.cpp` still spells it.
    */
   using CategoryLookupValue = EntityCategorySet;
-  FAF_LAYOUT_ASSERT(sizeof(CategoryLookupValue) == 0x28, "CategoryLookupValue size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(CategoryLookupValue) == 0x28, "CategoryLookupValue size must be 0x28");
   static_assert(alignof(CategoryLookupValue) == 8, "CategoryLookupValue alignment must be 8");
 
   /**
@@ -127,7 +130,7 @@ namespace moho
    * independently recovered call sites for the same binary object.
    */
   using CategoryLookupMap = fa::map<fa::string, CategoryLookupValue>;
-  FAF_LAYOUT_ASSERT(sizeof(CategoryLookupMap) == 0x0C, "CategoryLookupMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(CategoryLookupMap) == 0x0C, "CategoryLookupMap size must be 0x0C");
 
   /**
    * Real binary object constructed at `RRuleGameRulesImpl::mEntityCategoryLookup`
@@ -223,16 +226,16 @@ namespace moho
     EntityCategoryLookupTable(const EntityCategoryLookupTable&) = delete;
     EntityCategoryLookupTable& operator=(const EntityCategoryLookupTable&) = delete;
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityCategoryLookupTable, mCategoryMap) == 0x00,
     "EntityCategoryLookupTable::mCategoryMap offset"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(EntityCategoryLookupTable, mCategoryFallback) == 0x10,
     "EntityCategoryLookupTable::mCategoryFallback offset"
   );
-  FAF_LAYOUT_ASSERT(offsetof(EntityCategoryLookupTable, mRules) == 0x38, "EntityCategoryLookupTable::mRules offset");
-  FAF_LAYOUT_ASSERT(sizeof(EntityCategoryLookupTable) == 0x40, "EntityCategoryLookupTable size must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(EntityCategoryLookupTable, mRules) == 0x38, "EntityCategoryLookupTable::mRules offset");
+  SCFA_LAYOUT_ASSERT(sizeof(EntityCategoryLookupTable) == 0x40, "EntityCategoryLookupTable size must be 0x40");
 
   struct RRuleGameRulesBlueprintNode : fa::Tree<RRuleGameRulesBlueprintNode>
   {
@@ -243,16 +246,16 @@ namespace moho
     std::uint8_t pad_2E[2];
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RRuleGameRulesBlueprintNode) == 0x30, "RRuleGameRulesBlueprintNode size must be 0x30");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(RRuleGameRulesBlueprintNode) == 0x30, "RRuleGameRulesBlueprintNode size must be 0x30");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesBlueprintNode, mBlueprintId) == 0x0C,
     "RRuleGameRulesBlueprintNode::mBlueprintId offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesBlueprintNode, mBlueprint) == 0x28,
     "RRuleGameRulesBlueprintNode::mBlueprint offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesBlueprintNode, mIsSentinel) == 0x2D,
     "RRuleGameRulesBlueprintNode::mIsSentinel offset must be 0x2D"
   );
@@ -271,7 +274,7 @@ namespace moho
    */
   using RRuleGameRulesBlueprintMap = fa::map<fa::string, void*>;
 
-  FAF_LAYOUT_ASSERT(sizeof(RRuleGameRulesBlueprintMap) == 0x0C, "RRuleGameRulesBlueprintMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(RRuleGameRulesBlueprintMap) == 0x0C, "RRuleGameRulesBlueprintMap size must be 0x0C");
 
   /**
    * One per-target-LuaState export binding tracked by `RRuleGameRulesImpl::
@@ -352,8 +355,11 @@ namespace moho
     fa::set<std::uint32_t> mPendingBlueprintOrdinals; // +0x04 (proxy_@+04, head_@+08, size_@+0C)
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(RRuleGameRulesLuaExportBinding) == 0x10, "RRuleGameRulesLuaExportBinding size must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    sizeof(RRuleGameRulesLuaExportBinding) == 0x10,
+    "RRuleGameRulesLuaExportBinding size must be 0x10"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesLuaExportBinding, mPendingBlueprintOrdinals) == 0x04,
     "RRuleGameRulesLuaExportBinding::mPendingBlueprintOrdinals offset must be 0x04"
   );
@@ -735,10 +741,19 @@ namespace moho
     void SetupCategories();
 
   public:
+    SCFA_PACKED_PLACE(LuaPlus::LuaState* mLuaState);                     // +0x40
+    SCFA_PACKED_PLACE(fa::vector<RRuleGameRulesLuaExportBinding> mMaps); // +0x44
+    SCFA_PACKED_PLACE(RRuleGameRulesBlueprintMap mUnitBlueprints);       // +0x60
+    SCFA_PACKED_PLACE(RRuleGameRulesBlueprintMap mProjectileBlueprints); // +0x6C
+    SCFA_PACKED_PLACE(RRuleGameRulesBlueprintMap mPropBlueprints);       // +0x78
+    SCFA_PACKED_PLACE(RRuleGameRulesBlueprintMap mMeshBlueprints);       // +0x84
+    SCFA_PACKED_PLACE(RRuleGameRulesBlueprintMap mBeamBlueprints);       // +0x9C
+    SCFA_PACKED_PLACE(fa::vector<RBlueprint*> mBlueprintsByOrdinal);     // +0xB4
+    SCFA_PACKED_PLACE(EntityCategoryLookupTable* mEntityCategoryLookup); // +0xC4
     std::uint32_t mUnknown04; // +0x04
     CDiskWatchListener mDiskWatchListener;                                 // +0x08, watches "*.bp"
     fa::mutex mLock;                                                       // +0x38 (8 bytes on x86, larger on x64)
-    LuaPlus::LuaState* mLuaState;                                          // +0x40
+    SCFA_RETAIL_PLACE(LuaPlus::LuaState* mLuaState);                       // +0x40
     /**
      * Vector of per-target-LuaState export bindings. Real field name per
      * IDA's own decompilation of `ExportToLuaState` (`this->mMaps`,
@@ -779,14 +794,14 @@ namespace moho
      *     growth through the real `reserve()`/`insert()` API instead of
      *     hand-rolling it.
      */
-    fa::vector<RRuleGameRulesLuaExportBinding> mMaps; // +0x44
+    SCFA_RETAIL_PLACE(fa::vector<RRuleGameRulesLuaExportBinding> mMaps); // +0x44
     SRuleFootprintsBlueprint mFootprints;             // +0x54
-    RRuleGameRulesBlueprintMap mUnitBlueprints;       // +0x60
-    RRuleGameRulesBlueprintMap mProjectileBlueprints; // +0x6C
-    RRuleGameRulesBlueprintMap mPropBlueprints;       // +0x78
-    RRuleGameRulesBlueprintMap mMeshBlueprints;       // +0x84
+    SCFA_RETAIL_PLACE(RRuleGameRulesBlueprintMap mUnitBlueprints);       // +0x60
+    SCFA_RETAIL_PLACE(RRuleGameRulesBlueprintMap mProjectileBlueprints); // +0x6C
+    SCFA_RETAIL_PLACE(RRuleGameRulesBlueprintMap mPropBlueprints);       // +0x78
+    SCFA_RETAIL_PLACE(RRuleGameRulesBlueprintMap mMeshBlueprints);       // +0x84
     RRuleGameRulesBlueprintMap mEmitterBlueprints;    // +0x90
-    RRuleGameRulesBlueprintMap mBeamBlueprints;       // +0x9C
+    SCFA_RETAIL_PLACE(RRuleGameRulesBlueprintMap mBeamBlueprints); // +0x9C
     RRuleGameRulesBlueprintMap mTrailBlueprints;      // +0xA8
     /**
      * Blueprint registry indexed by ordinal (the order `RegisterUnitBlueprint`
@@ -796,7 +811,7 @@ namespace moho
      * `{proxy, first, last, end}` quad at +0xB4..+0xC0 is one whole legacy
      * vector object, not four independent lanes.
      */
-    fa::vector<RBlueprint*> mBlueprintsByOrdinal; // +0xB4
+    SCFA_RETAIL_PLACE(fa::vector<RBlueprint*> mBlueprintsByOrdinal); // +0xB4
     /**
      * Real ground-truth object is `Moho::EntityCategorySet`/`EntityCategory`
      * (the mangled ctor/dtor names differ - see the address block on
@@ -808,67 +823,67 @@ namespace moho
      * passes), so only the type changes here - `void*` to the real pointee -
      * not the identifier.
      */
-    EntityCategoryLookupTable* mEntityCategoryLookup; // +0xC4
+    SCFA_RETAIL_PLACE(EntityCategoryLookupTable* mEntityCategoryLookup); // +0xC4
     /// Blueprint files that changed on disk, each reloaded once its deadline
     /// passes (`UpdateLuaState`, 0x0052A520 enqueue / 0x0052A64B drain).
     TDatList<LuaReloadRequestNode, void> mPendingBlueprintReloads; // +0xC8
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mLuaState) == 0x40,
     "RRuleGameRulesImpl::mLuaState offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(offsetof(RRuleGameRulesImpl, mMaps) == 0x44, "RRuleGameRulesImpl::mMaps offset must be 0x44");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(RRuleGameRulesImpl, mMaps) == 0x44, "RRuleGameRulesImpl::mMaps offset must be 0x44");
+  SCFA_LAYOUT_ASSERT(
     sizeof(fa::vector<RRuleGameRulesLuaExportBinding>) == 0x10,
     "fa::vector<RRuleGameRulesLuaExportBinding> size must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mFootprints) == 0x54,
     "RRuleGameRulesImpl::mFootprints offset must be 0x54"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mUnitBlueprints) == 0x60,
     "RRuleGameRulesImpl::mUnitBlueprints offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mProjectileBlueprints) == 0x6C,
     "RRuleGameRulesImpl::mProjectileBlueprints offset must be 0x6C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mPropBlueprints) == 0x78,
     "RRuleGameRulesImpl::mPropBlueprints offset must be 0x78"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mMeshBlueprints) == 0x84,
     "RRuleGameRulesImpl::mMeshBlueprints offset must be 0x84"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mEmitterBlueprints) == 0x90,
     "RRuleGameRulesImpl::mEmitterBlueprints offset must be 0x90"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mBeamBlueprints) == 0x9C,
     "RRuleGameRulesImpl::mBeamBlueprints offset must be 0x9C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mTrailBlueprints) == 0xA8,
     "RRuleGameRulesImpl::mTrailBlueprints offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mBlueprintsByOrdinal) == 0xB4,
     "RRuleGameRulesImpl::mBlueprintsByOrdinal offset must be 0xB4"
   );
-  FAF_LAYOUT_ASSERT(sizeof(fa::vector<RBlueprint*>) == 0x10, "fa::vector<RBlueprint*> size must be 0x10");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(fa::vector<RBlueprint*>) == 0x10, "fa::vector<RBlueprint*> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mEntityCategoryLookup) == 0xC4,
     "RRuleGameRulesImpl::mEntityCategoryLookup offset must be 0xC4"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(RRuleGameRulesImpl, mPendingBlueprintReloads) == 0xC8,
     "RRuleGameRulesImpl::mPendingBlueprintReloads offset must be 0xC8"
   );
-  FAF_LAYOUT_ASSERT(sizeof(RRuleGameRulesImpl) == 0xD0, "RRuleGameRulesImpl size must be 0xD0");
+  SCFA_LAYOUT_ASSERT(sizeof(RRuleGameRulesImpl) == 0xD0, "RRuleGameRulesImpl size must be 0xD0");
 
   /**
    * Address: 0x0052B960 (FUN_0052B960, ?RULE_GetDefaultPlayerOptions@Moho@@YA?AVLuaObject@LuaPlus@@PAVLuaState@3@@Z)

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/CAimManipulatorTypeInfo.h"
 
 #include <cstdint>
@@ -56,7 +58,7 @@ namespace moho
    */
   void CAimManipulatorTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(sizeof(moho::CAimManipulator) == 0x110, "moho::CAimManipulator is 0x110 bytes on x86");
+    SCFA_LAYOUT_ASSERT(sizeof(moho::CAimManipulator) == 0x110, "moho::CAimManipulator is 0x110 bytes on x86");
     size_ = sizeof(moho::CAimManipulator);
     (void)gpg::BindRTypeLifecycleCallbacks(
       this,

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -24,7 +26,7 @@
 // Pure logic with no engine types, so the unit tests and the probe's display model (DisplayModel.h) run the same code
 // the game client does.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   struct SInterpConfig
   {
@@ -169,4 +171,4 @@ namespace faf::remote::client
     bool mInOutageBurst = false;  // the views coming now are an outage's burst
     std::deque<double> mTransits; // the window's views: arrival minus the server's stamp, seconds
   };
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

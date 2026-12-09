@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -6,7 +8,7 @@
 
 #include "editor/doc/EdFafApi.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   /** Same-size cards across a width: how many a row and how wide each (the row filled, none under `minWidth`). */
   struct EdCardGrid
@@ -45,4 +47,4 @@ namespace faf::editor
     unsigned int rgb; // its colour, 0xRRGGBB
   };
   [[nodiscard]] const std::vector<EdNewKind>& NewKinds();
-} // namespace faf::editor
+} // namespace scfa::editor

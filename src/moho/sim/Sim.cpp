@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/sim/SimPrivate2.h"
 #include "moho/sim/SimConVarAccess.h"
@@ -100,8 +102,8 @@ namespace moho
     ~CPrfTimeLogItem();
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(CPrfTimeLogItem) == 0x18, "CPrfTimeLogItem size must be 0x18");
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(CPrfTimeLogItem) == 0x18, "CPrfTimeLogItem size must be 0x18");
 #endif
 } // namespace moho
 
@@ -759,18 +761,18 @@ namespace moho
     bool mStartCellIsTraversable; // +0x28 (asm: OCCUPY_FootprintFits tested against mStartCell, not mGoalCell)
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mOwnerContext) == 0x0C, "PathPreviewFinder::mOwnerContext offset");
-  FAF_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mSim) == 0x10, "PathPreviewFinder::mSim offset");
-  FAF_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mOGrid) == 0x14, "PathPreviewFinder::mOGrid offset");
-  FAF_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mPathQueue) == 0x18, "PathPreviewFinder::mPathQueue offset");
-  FAF_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mStartCell) == 0x1C, "PathPreviewFinder::mStartCell offset");
-  FAF_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mGoalCell) == 0x20, "PathPreviewFinder::mGoalCell offset");
-  FAF_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mFootprint) == 0x24, "PathPreviewFinder::mFootprint offset");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mOwnerContext) == 0x0C, "PathPreviewFinder::mOwnerContext offset");
+  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mSim) == 0x10, "PathPreviewFinder::mSim offset");
+  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mOGrid) == 0x14, "PathPreviewFinder::mOGrid offset");
+  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mPathQueue) == 0x18, "PathPreviewFinder::mPathQueue offset");
+  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mStartCell) == 0x1C, "PathPreviewFinder::mStartCell offset");
+  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mGoalCell) == 0x20, "PathPreviewFinder::mGoalCell offset");
+  SCFA_LAYOUT_ASSERT(offsetof(PathPreviewFinder, mFootprint) == 0x24, "PathPreviewFinder::mFootprint offset");
+  SCFA_LAYOUT_ASSERT(
     offsetof(PathPreviewFinder, mStartCellIsTraversable) == 0x28,
     "PathPreviewFinder::mStartCellIsTraversable offset"
   );
-  FAF_LAYOUT_ASSERT(sizeof(PathPreviewFinder) == 0x2C, "PathPreviewFinder size must be 0x2C");
+  SCFA_LAYOUT_ASSERT(sizeof(PathPreviewFinder) == 0x2C, "PathPreviewFinder size must be 0x2C");
 
   PathPreviewFinder::PathPreviewFinder(
     CArmyImpl* const owningArmy

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/sim/ManipulatorLuaFunctionThunks.h"
 
@@ -588,6 +590,7 @@ namespace moho
     const float heading = ReadRequiredLuaNumber(state, 2);
     manipulator->mHeading = heading;
     manipulator->mPitch = pitch;
+    manipulator->ForgetPoseWrites(); // engine addition (sim_PoseSteadySkip)
     return 0;
   }
 
@@ -942,8 +945,10 @@ namespace moho
     // allocates here (`operator new(110h)`), so this is the plain `new` the
     // 2007 source wrote rather than an explicit-size allocation with a
     // placement-construct on top.
-    CAimManipulator* const manipulator =
-      new CAimManipulator(weapon, weapon->mSim, label, turretBone, barrelBone, muzzleBoneArg);
+    CAimManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+      const SUnitPartScope partScope(weapon->mUnit);
+      return new CAimManipulator(weapon, weapon->mSim, label, turretBone, barrelBone, muzzleBoneArg);
+    }();
 
     manipulator->mLuaObj.PushStack(state);
     return 1;
@@ -1025,9 +1030,12 @@ namespace moho
       boneIndices[i] = actor->ResolveBoneIndex(boneArg);
     }
 
-    CBuilderArmManipulator* const manipulator = new CBuilderArmManipulator(
-      unit, unit->SimulationRef, static_cast<std::uint32_t>(boneIndices[0]), boneIndices[1], boneIndices[2]
-    );
+    CBuilderArmManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+      const SUnitPartScope partScope(unit);
+      return new CBuilderArmManipulator(
+        unit, unit->SimulationRef, static_cast<std::uint32_t>(boneIndices[0]), boneIndices[1], boneIndices[2]
+      );
+    }();
 
     manipulator->mLuaObj.PushStack(state);
     return 1;
@@ -1173,8 +1181,10 @@ namespace moho
       maxFootFall = static_cast<float>(lua_tonumber(rawState, 6));
     }
 
-    CFootPlantManipulator* const manipulator =
-      new CFootPlantManipulator(unit, footBoneIndex, kneeBoneIndex, hipBoneIndex, straightLegs, maxFootFall);
+    CFootPlantManipulator* const manipulator = [&] { // engine addition: made in the unit's part block (sim_UnitParts)
+      const SUnitPartScope partScope(unit);
+      return new CFootPlantManipulator(unit, footBoneIndex, kneeBoneIndex, hipBoneIndex, straightLegs, maxFootFall);
+    }();
     manipulator->mLuaObj.PushStack(state);
     return 1;
   }

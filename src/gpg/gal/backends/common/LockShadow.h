@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // FAF addition, not in the shipped binary: the CPU copy that the Direct3D 11,
@@ -23,7 +25,7 @@ namespace gpg::gal::backend
    *  - the guard band after the locked bytes is checked on unlock, and a write
    *    into it is logged and the band re-armed.
    *
-   * With FAF_GAL_LOCK_BREAK=1 either event also breaks into the debugger, which
+   * With SCFA_GAL_LOCK_BREAK=1 either event also breaks into the debugger, which
    * then shows the engine code that did it.
    */
   class LockShadow

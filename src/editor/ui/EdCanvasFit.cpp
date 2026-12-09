@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdCanvasFit.h"
 
 #include <algorithm>
 
-namespace faf::editor
+namespace scfa::editor
 {
   EdCanvasPlace FitCanvas(
     const float minX,
@@ -41,4 +43,4 @@ namespace faf::editor
     view.panY = height * 0.5f / scale - centreY;
     return view;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

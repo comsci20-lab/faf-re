@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition: what DeviceVulkan::CreateSwapChain makes a swap chain with (VulkanSwapChain.h), on a desktop
 // surface and on surfaces as Android's are.
 #include "gpg/gal/backends/vulkan/VulkanSwapChain.h"
@@ -81,7 +83,7 @@ TEST(
   SurfaceFormatWithoutBgraIsRgbaOrNone
 )
 {
-  // FAF_GAL_NO_BGRA on a desktop surface that has both takes Android's route.
+  // SCFA_GAL_NO_BGRA on a desktop surface that has both takes Android's route.
   const std::vector<VkSurfaceFormatKHR> desktop = {
     {VK_FORMAT_B8G8R8A8_UNORM, kSrgb}, {VK_FORMAT_R8G8B8A8_UNORM, kSrgb}
   };

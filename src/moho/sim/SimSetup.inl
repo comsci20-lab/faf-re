@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Sim.cpp, included there: Sim setup, creation and post-initialization.
 
 /**
@@ -80,7 +82,7 @@ void Sim::Setup(
   mLuaState->GetGlobals().SetObject("ScenarioInfo", scenarioInfo);
 
   // Engine addition (.plans/water-levels/PLAN.md): the map's water bodies, before any script asks
-  // for a water level. Sea only unless the session has EFafSimFix::WaterBodies on.
+  // for a water level. Sea only unless the session has EScfaSimFix::WaterBodies on.
   mMapData->InstallWaterBodies(scenarioInfo);
 
   // SetupSession() Lua callback. Only the call is guarded (runtime_error,

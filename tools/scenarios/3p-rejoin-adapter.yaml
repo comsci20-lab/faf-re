@@ -2,19 +2,19 @@ name: 3p-rejoin-adapter
 description: >
   A crash with FAF's own adapter underneath. mpemu plays the FAF client: it asks the adapter to
   keep its peer links when the game exits (setKeepSessionOnGameExit), does not stop the adapter,
-  reads the ports from status, and starts the game again with /rejoin and /gpgnet. FAF_ADAPTER_DIR
-  holds an adapter built with that call. FAF_TEST_BIND: see 2p-contract-bridge.yaml. Run with
+  reads the ports from status, and starts the game again with /rejoin and /gpgnet. SCFA_ADAPTER_DIR
+  holds an adapter built with that call. SCFA_TEST_BIND: see 2p-contract-bridge.yaml. Run with
   -advertise and -turn-ip set to that address. Uses mpemu-rejoin-orders. Do not click into the
   game windows.
 timeout: 20m
 
 mode: contract
 contract:
-  nativeDir: '%FAF_ADAPTER_DIR%'
+  nativeDir: '%SCFA_ADAPTER_DIR%'
   adapter: jar
   keepSession: 180
-  jarBind: '%FAF_TEST_BIND%'
-  exeArgs: [--bind-address, '%FAF_TEST_BIND%', --game-address, '%FAF_TEST_BIND%']
+  jarBind: '%SCFA_TEST_BIND%'
+  exeArgs: [--bind-address, '%SCFA_TEST_BIND%', --game-address, '%SCFA_TEST_BIND%']
 lobby: auto
 map: faf_re_lockstep
 gameOptions:

@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <set>
 #include <string>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The editor's view switches and tool, kept per map across restarts (user ask 2026-11-11: "all toggles for visibility
@@ -53,4 +55,4 @@ namespace faf::editor
 
   /** The file's name for a map (its folder's name and a hash of its scenario's path, so two copies don't share one). */
   std::string ViewStateFileName(const std::string& scenarioPath);
-} // namespace faf::editor
+} // namespace scfa::editor

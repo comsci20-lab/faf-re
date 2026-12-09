@@ -1,9 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (#262): one hash per software x87 routine over a fixed set of inputs - every
 // float for the one-argument routines, a seeded random corpus for the rest. The same digests on
 // x86-64 and ARM64 show the software gives the same bits on both, so tools/x87-oracle/X87Oracle.cpp's
 // comparison with the x87 unit (x86-64 only) holds for the ARM64 build too.
 //
-//   faf_x87_soft_digest [random cases per routine] [threads]
+//   scfa_x87_soft_digest [random cases per routine] [threads]
 
 #include "legacy/math/X87Soft.h"
 

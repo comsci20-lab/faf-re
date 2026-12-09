@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -70,37 +72,37 @@ namespace moho
     std::uint8_t pad_31[3];           // +0x31
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mArmy) == 0x00,
     "SUnitConstructionParams::mArmy offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mBlueprint) == 0x04,
     "SUnitConstructionParams::mBlueprint offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mTransform) == 0x08,
     "SUnitConstructionParams::mTransform offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mUseLayerOverride) == 0x24,
     "SUnitConstructionParams::mUseLayerOverride offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mFixElevation) == 0x25,
     "SUnitConstructionParams::mFixElevation offset must be 0x25"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mLayer) == 0x28,
     "SUnitConstructionParams::mLayer offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mLinkSourceUnit) == 0x2C,
     "SUnitConstructionParams::mLinkSourceUnit offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SUnitConstructionParams, mComplete) == 0x30,
     "SUnitConstructionParams::mComplete offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SUnitConstructionParams) == 0x34, "SUnitConstructionParams size must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(SUnitConstructionParams) == 0x34, "SUnitConstructionParams size must be 0x34");
 } // namespace moho

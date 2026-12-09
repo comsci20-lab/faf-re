@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/RemoteSimDriver.h"
 
 #include <algorithm>
@@ -15,7 +17,7 @@
 
 // Engine addition, server mode: see RemoteSimDriver.h.
 
-namespace faf::remote::client
+namespace scfa::remote::client
 {
   namespace
   {
@@ -531,4 +533,4 @@ namespace faf::remote::client
     auto* const remote = dynamic_cast<CRemoteSimDriver*>(driver);
     return remote != nullptr ? remote->Server() : driver;
   }
-} // namespace faf::remote::client
+} // namespace scfa::remote::client

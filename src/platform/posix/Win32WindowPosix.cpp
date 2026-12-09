@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (issue #255): the Win32 window, cursor and keyboard-state calls the Linux
 // client's UI code makes (declared in platform/posix/win32/Windows.h), answered from state the
 // window system keeps here. The window system itself (SDL3) is issue #256: it will report window
@@ -157,8 +159,6 @@ namespace platform::posix
   }
 
   bool (*gMessageBoxHook)(void* window, const char* utf8Text, const char* utf8Caption, bool yesNo) = nullptr;
-  bool (*gSetClipboardTextHook)(const char* utf8Text) = nullptr;
-  std::string (*gGetClipboardTextHook)() = nullptr;
   void (*gSetWindowTitleHook)(void* window, const char* utf8Title) = nullptr;
   void (*gScreenSaverHook)(bool allowed) = nullptr;
   void (*gWarpCursorHook)(int x, int y) = nullptr;

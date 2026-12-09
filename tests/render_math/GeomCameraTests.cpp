@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // moho::GeomCamera3: the projection, view and frustum maths every picking ray and every culling test of the
 // client uses. Expected values come from the geometry: a projected point unprojects to a ray through it,
 // the centre ray is the view direction, the frustum planes keep what the projection keeps.

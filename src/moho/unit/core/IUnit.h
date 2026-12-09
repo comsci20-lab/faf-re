@@ -1,5 +1,5 @@
-// Auto-generated from IDA VFTABLE/RTTI scan.
-// This header is a skeleton for reverse-engineering; adjust as needed.
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -267,5 +267,5 @@ namespace moho
     CalcSpawnElevation(const STIMap* map, ELayer layer, VTransform transform, const UnitAttributes& attributes);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(IUnit) == 0x08, "IUnit head must be 8 bytes");
+  SCFA_LAYOUT_ASSERT(sizeof(IUnit) == 0x08, "IUnit head must be 8 bytes");
 } // namespace moho

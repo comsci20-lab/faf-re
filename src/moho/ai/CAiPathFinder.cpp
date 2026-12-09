@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/CAiPathFinder.h"
 #include "moho/ai/CAiPathFinderSearch.h"
 
@@ -399,7 +401,7 @@ const char* moho::RBroadcasterRType_NavPath::GetName() const
  */
 void moho::RBroadcasterRType_NavPath::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(moho::Broadcaster<const moho::SNavPath&>) == 8, "moho::Broadcaster<const moho::SNavPath&> is 8 bytes on x86"
   );
   size_ = sizeof(moho::Broadcaster<const moho::SNavPath&>);
@@ -454,7 +456,7 @@ const char* moho::RListenerRType_NavPath::GetName() const
  */
 void moho::RListenerRType_NavPath::Init()
 {
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(moho::Listener<const moho::SNavPath&>) == 12, "moho::Listener<const moho::SNavPath&> is 12 bytes on x86"
   );
   size_ = sizeof(moho::Listener<const moho::SNavPath&>);

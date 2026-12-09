@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "lua/LuaUndump.h"
 
 #include <cstddef>
@@ -52,10 +54,10 @@ namespace LuaPlus
       void* writerData;      // +0x08  DumpState::data
     };
 
-    FAF_LAYOUT_ASSERT(offsetof(DumpState, state) == 0x00, "DumpState::state must be at +0x00");
-    FAF_LAYOUT_ASSERT(offsetof(DumpState, write) == 0x04, "DumpState::write must be at +0x04");
-    FAF_LAYOUT_ASSERT(offsetof(DumpState, writerData) == 0x08, "DumpState::writerData must be at +0x08");
-    FAF_LAYOUT_ASSERT(sizeof(DumpState) == 0x0C, "DumpState size must be 0x0C");
+    SCFA_LAYOUT_ASSERT(offsetof(DumpState, state) == 0x00, "DumpState::state must be at +0x00");
+    SCFA_LAYOUT_ASSERT(offsetof(DumpState, write) == 0x04, "DumpState::write must be at +0x04");
+    SCFA_LAYOUT_ASSERT(offsetof(DumpState, writerData) == 0x08, "DumpState::writerData must be at +0x08");
+    SCFA_LAYOUT_ASSERT(sizeof(DumpState) == 0x0C, "DumpState size must be 0x0C");
 
     /// The four bytes every binary chunk opens with, and the same literal
     /// `LuaLoadSignature` (0x00928DE0) matches on the way back in. Lives at

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "gpg/core/utils/SharedPtrUtils.h"
@@ -151,7 +153,7 @@ namespace moho
     std::int32_t framesPerSecond = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ResolutionTriple) == 0xC, "ResolutionTriple size must be 0xC");
+  SCFA_LAYOUT_ASSERT(sizeof(ResolutionTriple) == 0xC, "ResolutionTriple size must be 0xC");
 
   /**
    * Legacy startup adapter-mode entry with virtual ownership lane.
@@ -202,10 +204,10 @@ namespace moho
     std::int32_t height;
     std::int32_t framesPerSecond;
   };
-  FAF_LAYOUT_ASSERT(sizeof(Resolution) == 0x10, "Resolution size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(Resolution, width) == 0x04, "Resolution::width offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(Resolution, height) == 0x08, "Resolution::height offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(Resolution, framesPerSecond) == 0x0C, "Resolution::framesPerSecond offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(Resolution) == 0x10, "Resolution size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(Resolution, width) == 0x04, "Resolution::width offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(Resolution, height) == 0x08, "Resolution::height offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(Resolution, framesPerSecond) == 0x0C, "Resolution::framesPerSecond offset must be 0x0C");
 
   /**
    * Address: 0x008CD6C0 (Resolution::Resolution parser body)
@@ -297,7 +299,7 @@ namespace moho
 
   inline IUserPrefs::~IUserPrefs() = default;
 
-  FAF_LAYOUT_ASSERT(sizeof(IUserPrefs) == 0x4, "IUserPrefs size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(IUserPrefs) == 0x4, "IUserPrefs size must be 0x4");
 
   /**
    * Address: 0x008C9110
@@ -495,7 +497,7 @@ namespace moho
     float mVolume;                      // +0x08 hundredths of a dB, DSBVOLUME_MIN..0
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMovieManager) == 0xC, "CMovieManager size must be 0xC");
+  SCFA_LAYOUT_ASSERT(sizeof(CMovieManager) == 0xC, "CMovieManager size must be 0xC");
 
   /**
    * Address: 0x00874C20 (FUN_00874C20, func_SetupBasicMovieManager)
@@ -566,7 +568,7 @@ namespace moho
     fa::string mPreferencePrefix;
     std::uint32_t mGameIdParts[4]{};
   };
-  FAF_LAYOUT_ASSERT(sizeof(SAppIdentity) == 0x64, "SAppIdentity size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(SAppIdentity) == 0x64, "SAppIdentity size must be 0x64");
 
   /**
    * Address context:
@@ -667,12 +669,18 @@ namespace moho
   /**
    * Engine addition (in-game launcher plan, WP4): the switches of one match the in-game launcher starts, read as if
    * they were on the command line. CFG_GetArgOption looks in them first, then in the real command line, and so do
-   * the Lua functions GetCommandLineArg and HasCommandLineArg, which call it. Empty unless such a match runs, so a
-   * game another launcher started reads its command line as it always did.
+   * the Lua functions GetCommandLineArg and HasCommandLineArg, which call it. Empty unless such a match runs. The
+   * launcher link switch (`/gpgnet`) is answered only from here: the real command line can't start a linked game.
    */
   void CFG_SetLaunchArgs(std::vector<std::string> args);
   void CFG_ClearLaunchArgs();
   [[nodiscard]] bool CFG_HasLaunchArgs();
+
+  /**
+   * Engine addition: whether this build takes the launcher link from the real command line. False in every build
+   * players get; true only in test builds made for the multiplayer test rigs (CMake SCFA_EXTERNAL_LAUNCH_LINK).
+   */
+  [[nodiscard]] bool CFG_AcceptsExternalLaunchLink();
 
   /**
    * Address: 0x0041B790 (FUN_0041B790, cfunc_GetCommandLineArg)
@@ -1374,6 +1382,17 @@ namespace moho
 
   /** DISK_MountDirectoryNow for several folders (folder, mount point) with one rebuild of the file system. */
   bool DISK_MountDirectoriesNow(const std::vector<std::pair<std::filesystem::path, std::string>>& folders);
+
+  /**
+   * Engine addition (the launcher's game-file update without a restart): moves the FAF game files the launcher
+   * staged into place while the game runs (GAMEFILES_ApplyStaged, one try), runs the data-path script again and
+   * mounts a new file system over the same table, keeping folders mounted since start-up. Archives whose files
+   * changed are opened anew; the old file system is kept, as loader threads may still read through it. The entries
+   * that changed are announced to the disk-watch listeners, so resources, effects and textures read from them load
+   * again; the user interface's Lua is the caller's (EngineStartFrontEndUI). Main thread, and only with no game
+   * session running or loading. Empty when done, else why not (nothing staged, a file in use: then nothing changed).
+   */
+  [[nodiscard]] std::string DISK_RemountGameData();
 
   /**
    * Engine addition (in-game launcher plan, WP6, removing a mod): takes every folder mounted at `mountpoint` (as

@@ -1,8 +1,8 @@
 #!/bin/bash
-# Line coverage of src/ by the GoogleTest suites, from a FAF_COVERAGE build (cmake/FafCoverage.cmake).
+# Line coverage of src/ by the GoogleTest suites, from a SCFA_COVERAGE build (cmake/ScfaCoverage.cmake).
 #
 #   cmake --preset clang-x64-release-coverage            (Linux: linux-clang-x64-release-coverage)
-#   cmake --build --preset clang-x64-release-coverage --target faf_tests
+#   cmake --build --preset clang-x64-release-coverage --target scfa_tests
 #   tools/coverage/report.sh build/clang-x64-release-coverage [out folder] [ctest arguments...]
 #
 # Runs ctest with the counters on, merges them, and writes to the out folder (default
@@ -11,8 +11,8 @@
 # LLVM_ROOT names the LLVM folder when llvm-profdata and llvm-cov aren't on PATH.
 #
 # Counters from runs ctest doesn't make (the game client watching a replay, say: tests/README.md) come in
-# through FAF_COVERAGE_EXTRA_RAW, a folder of .profraw files merged with ctest's; the game client (main*.exe) then
-# counts as an object too. FAF_COVERAGE_SKIP_CTEST=1 keeps the counters of the out folder's last run instead of
+# through SCFA_COVERAGE_EXTRA_RAW, a folder of .profraw files merged with ctest's; the game client (main*.exe) then
+# counts as an object too. SCFA_COVERAGE_SKIP_CTEST=1 keeps the counters of the out folder's last run instead of
 # running ctest again.
 set -u
 BUILD=${1:?usage: report.sh <build folder> [out folder] [ctest arguments...]}
@@ -35,7 +35,7 @@ PYTHON=$(command -v python3 || command -v python)
 mkdir -p "$OUT/raw"
 OUT=$(cd "$OUT" && pwd)
 CTEST_RC=0
-if [ "${FAF_COVERAGE_SKIP_CTEST:-0}" = 1 ]; then
+if [ "${SCFA_COVERAGE_SKIP_CTEST:-0}" = 1 ]; then
   echo "report.sh: ctest not run; the counters of the last run in $OUT/raw"
 else
   # A fresh run: the counters of an earlier one would add up with these.
@@ -48,14 +48,14 @@ else
 fi
 
 RAW=$(find "$OUT/raw" -name '*.profraw' | wc -l)
-[ "$RAW" -gt 0 ] || { echo "report.sh: no counters written; is $BUILD a FAF_COVERAGE build?"; exit 3; }
+[ "$RAW" -gt 0 ] || { echo "report.sh: no counters written; is $BUILD a SCFA_COVERAGE build?"; exit 3; }
 PROFILES=("$OUT"/raw/*.profraw)
 EXTRA=0
-if [ -n "${FAF_COVERAGE_EXTRA_RAW:-}" ]; then
-  for file in "$FAF_COVERAGE_EXTRA_RAW"/*.profraw; do
+if [ -n "${SCFA_COVERAGE_EXTRA_RAW:-}" ]; then
+  for file in "$SCFA_COVERAGE_EXTRA_RAW"/*.profraw; do
     [ -f "$file" ] && PROFILES+=("$file") && EXTRA=$((EXTRA + 1))
   done
-  echo "report.sh: $EXTRA counter files from $FAF_COVERAGE_EXTRA_RAW"
+  echo "report.sh: $EXTRA counter files from $SCFA_COVERAGE_EXTRA_RAW"
 fi
 "$PROFDATA" merge -sparse "${PROFILES[@]}" -o "$OUT/merged.profdata" || exit 3
 

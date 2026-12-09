@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -62,7 +64,9 @@ namespace moho
 
   /**
    * Engine addition: the worker count without `/simworkers`. 0 unless the exe sets it before the first sim:
-   * the game runs with workers, while headless and the server stay serial, as a full machine runs slower with them.
+   * the game runs with workers (4) and the server with 2 (issue #529: they shorten the 70-tick Lua collection that
+   * holds a beat's views), while headless stays serial, as a full machine runs slower with them. Either way at most
+   * the process's CPUs less two.
    */
   extern int gSimDefaultWorkers;
 

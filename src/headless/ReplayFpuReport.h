@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <string>
@@ -9,8 +11,8 @@
 // stretches; the report lists every value seen per thread with how often, busiest thread first
 // (the sim thread and its workers do the most work in a replay run).
 
-namespace faf::headless
+namespace scfa::headless
 {
   /** Samples every thread but the caller's `samples` times, `intervalMs` apart; one text block. */
   [[nodiscard]] std::string ReportThreadFloatingPointState(int samples, int intervalMs);
-} // namespace faf::headless
+} // namespace scfa::headless

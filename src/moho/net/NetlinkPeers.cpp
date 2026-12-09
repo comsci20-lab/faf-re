@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/net/NetlinkPeers.h"
 
 #include <atomic>
@@ -18,7 +20,7 @@
 #include "gpg/core/utils/Logging.h"
 #include "moho/app/NetworkTray.h"
 #include "moho/misc/StartupHelpers.h"
-#include "moho/net/CGpgNetInterface.h"
+#include "moho/net/LauncherLink.h"
 #include "moho/net/NetConVars.h"
 #include "moho/net/NetPeerTransport.h"
 #include "netlink/EngineLinks.h"
@@ -31,7 +33,7 @@ namespace moho
 {
   namespace
   {
-    namespace nl = faf::netlink;
+    namespace nl = scfa::netlink;
 
     // Issue #322: the game protocol's counts on one link, for the network panel.
     // Sends count on the game's thread, arrivals on libjuice's.
@@ -61,7 +63,7 @@ namespace moho
 
       // Game channel (net_GameChannel): the link says whether both ends offered it.
       [[nodiscard]] bool OffersGameChannel(
-        faf::remote::net::ChannelKeys& keys,
+        scfa::remote::net::ChannelKeys& keys,
         bool& keyed
       ) const override
       {
@@ -128,50 +130,18 @@ namespace moho
         Shutdown();
       }
 
-      void SetGpgNet(
-        const std::weak_ptr<CGpgNetInterface>& gpgnet
+      void SetLauncherLink(
+        const std::weak_ptr<CLauncherLink>& gpgnet
       )
       {
         std::lock_guard lock(mMutex);
-        mGpgNet = gpgnet;
-      }
-
-      void Configure(
-        const std::string& json
-      )
-      {
-        const std::expected<nl::JsonValue, std::string> config = nl::ParseJson(json);
-        if (!config || !config->IsObject()) {
-          gpg::Logf("NETLINK: bad NetlinkConfig (%s)", config ? "" : config.error().c_str());
-          return;
-        }
-        std::lock_guard lock(mMutex);
-        mLocalId = config->Get("localId").AsInt();
-        mIceServers = nl::ParseIceServers(config->Get("iceServers"));
-        mForceRelay = config->Get("forceRelay").AsBool();
-        mBindAddress = config->Get("bindAddress").AsString();
-        mDuplicateGapMs = static_cast<int>(config->Get("duplicateMs").AsInt(-1));
-        mWebRtc = config->Get("webrtc").AsBool();
-        mRedundancy = static_cast<int>(config->Get("redundancy").AsInt(0));
-        // Issue #289: an older bridge sends no "encrypt"; its links offered none.
-        const nl::JsonValue* encrypt = config->Find("encrypt");
-        mEncrypt = encrypt != nullptr && encrypt->AsBool();
-        mTestDropPercent = static_cast<int>(config->Get("testDropPercent").AsInt(0));
-        mConfigured = true;
-        gpg::Logf(
-          "NETLINK: configured, local id %lld, %d ICE server addresses%s",
-          static_cast<long long>(mLocalId),
-          static_cast<int>(mIceServers.size()),
-          mForceRelay ? ", relay only" : ""
-        );
-        StartTickerLocked();
-        NETTRAY_Start(); // issue #321
+        mLauncherLink = gpgnet;
       }
 
       // Issue #274: native mode, the launcher talks to the game directly. Link
       // options come from the command line and the launcher's messages.
       void StartNative(
-        const std::weak_ptr<CGpgNetInterface>& gpgnet,
+        const std::weak_ptr<CLauncherLink>& gpgnet,
         const std::string& bindAddress,
         const bool forceRelay,
         const bool webrtc,
@@ -181,7 +151,7 @@ namespace moho
       {
         std::lock_guard lock(mMutex);
         mNative = true;
-        mGpgNet = gpgnet;
+        mLauncherLink = gpgnet;
         mBindAddress = bindAddress;
         mForceRelay = forceRelay;
         mWebRtc = webrtc;
@@ -212,7 +182,7 @@ namespace moho
         std::vector<Entry> entries;
         {
           std::lock_guard lock(mMutex);
-          out.mode = mNative ? "native" : mConfigured ? "in-engine" : "";
+          out.mode = mNative ? "native" : "";
           out.forceRelay = mForceRelay;
           for (const nl::IceServer& s : mIceServers) {
             (s.kind == nl::IceServer::Kind::Turn ? out.turnServers : out.stunServers).push_back(nl::IceServerName(s));
@@ -342,6 +312,8 @@ namespace moho
           options.testDropPercent = mTestDropPercent;
           // Game channel: only where this game ends the link itself (native mode), read per link.
           options.gameChannel = mNative && net_GameChannel != 0;
+          options.consentFromRequests = mNative && net_NativeNetConsent != 0;
+          options.aliveFromData = mNative && net_NativeNetAlive != 0;
         }
         options.remoteId = id;
         options.offerer = offerer;
@@ -352,12 +324,12 @@ namespace moho
         cb.onSignal = [this, id](const nl::CandidatesMessage& m) {
           SNetCommandArg remote(static_cast<std::int32_t>(id));
           SNetCommandArg text(fa::string(nl::ToJson(m).c_str()));
-          Write(nl::kCmdIceMsg, &remote, &text);
+          Write(nl::kCmdNativeIceMsg, &remote, &text);
         };
         cb.onSignalText = [this, id](const std::string& text) {
           SNetCommandArg remote(static_cast<std::int32_t>(id));
           SNetCommandArg body(fa::string(text.c_str()));
-          Write(nl::kCmdIceMsg, &remote, &body);
+          Write(nl::kCmdNativeIceMsg, &remote, &body);
         };
         cb.onState = [this, id](const nl::LinkState) {
           ReportState(id);
@@ -480,7 +452,6 @@ namespace moho
         mStop = false;
         mGameEnded = false;
         mNative = false;
-        mConfigured = false;
       }
 
     private:
@@ -501,27 +472,13 @@ namespace moho
         if (!link) {
           return;
         }
-        if (IsNative()) {
-          // The lobby server has no message for it; the log keeps it.
-          gpg::Logf(
-            "NETLINK: peer %lld %s%s",
-            static_cast<long long>(id),
-            nl::LinkStateName(link->GetState()),
-            link->IsConnected() ? ", connected" : ""
-          );
-          return;
-        }
-        SNetCommandArg remote(static_cast<std::int32_t>(id));
-        SNetCommandArg state(fa::string(nl::LinkStateName(link->GetState())));
-        SNetCommandArg connected(link->IsConnected() ? 1 : 0);
-        std::shared_ptr<CGpgNetInterface> gpgnet = GpgNet();
-        if (gpgnet) {
-          try {
-            gpgnet->WriteCommandWith3Args(nl::kCmdState, &remote, &state, &connected);
-          } catch (const std::exception& ex) {
-            gpg::Logf("NETLINK: %s not sent: %s", nl::kCmdState, ex.what());
-          }
-        }
+        // The lobby server has no message for it; the log keeps it.
+        gpg::Logf(
+          "NETLINK: peer %lld %s%s",
+          static_cast<long long>(id),
+          nl::LinkStateName(link->GetState()),
+          link->IsConnected() ? ", connected" : ""
+        );
       }
 
       void Write(
@@ -530,12 +487,9 @@ namespace moho
         const SNetCommandArg* b
       )
       {
-        std::shared_ptr<CGpgNetInterface> gpgnet = GpgNet();
+        std::shared_ptr<CLauncherLink> gpgnet = GpgNet();
         if (!gpgnet) {
           return;
-        }
-        if (IsNative() && std::string_view(name) == nl::kCmdIceMsg) {
-          name = nl::kCmdNativeIceMsg; // the lobby server routes IceMsg to the peer
         }
         try {
           gpgnet->WriteCommandWith2Args(name, a, b);
@@ -544,10 +498,10 @@ namespace moho
         }
       }
 
-      std::shared_ptr<CGpgNetInterface> GpgNet()
+      std::shared_ptr<CLauncherLink> GpgNet()
       {
         std::lock_guard lock(mMutex);
-        return mGpgNet.lock();
+        return mLauncherLink.lock();
       }
 
       // mMutex held.
@@ -585,7 +539,7 @@ namespace moho
       std::condition_variable mWake;
       std::thread mTicker;
       bool mStop = false;
-      std::weak_ptr<CGpgNetInterface> mGpgNet;
+      std::weak_ptr<CLauncherLink> mLauncherLink;
       std::int64_t mLocalId = 0;
       std::vector<nl::IceServer> mIceServers;
       bool mForceRelay = false;
@@ -597,7 +551,6 @@ namespace moho
       int mTestDropPercent = 0;
       bool mGameEnded = false;
       bool mNative = false;
-      bool mConfigured = false; // the bridge sent NetlinkConfig (in-engine links)
       std::map<std::int64_t, std::unique_ptr<EnginePeer>> mPeers;
     };
 
@@ -606,7 +559,7 @@ namespace moho
       const int beat
     )
     {
-      const faf::netlink::WireTotals wire = faf::netlink::GetWireTotals();
+      const scfa::netlink::WireTotals wire = scfa::netlink::GetWireTotals();
       gpg::Logf(
         "NET: links at beat %d: %llu packets, %llu bytes",
         beat,
@@ -643,57 +596,6 @@ namespace moho
     }
   } // namespace
 
-  void NETLINK_SayHello(
-    CGpgNetInterface& gpgnet
-  )
-  {
-    // `/inenginelinks` on the command line: /con runs on the first frame,
-    // which may come after the adapter's Connected.
-    if (net_InEngineLinks == 0 && CFG_GetArgOption("/inenginelinks", 0u, nullptr)) {
-      net_InEngineLinks = 1;
-    }
-    if (net_InEngineLinks == 0) {
-      return;
-    }
-    std::weak_ptr<CGpgNetInterface> weak;
-    weak = GPGNET_GetPtr();
-    Links().SetGpgNet(weak);
-    gpg::Logf("NETLINK: asking the adapter for in-engine links");
-    SNetCommandArg version(faf::netlink::kEngineLinksVersion);
-    gpgnet.WriteCommandWith1Arg(faf::netlink::kCmdHello, &version);
-  }
-
-  bool NETLINK_HandleCommand(
-    const fa::string& name,
-    const fa::vector<SNetCommandArg>& args
-  )
-  {
-    namespace nl = faf::netlink;
-    const auto command = name.view();
-    if (!command.starts_with("Netlink")) {
-      return false;
-    }
-    if (net_InEngineLinks == 0) {
-      gpg::Logf("NETLINK: %s ignored, net_InEngineLinks is 0", name.c_str());
-      return true;
-    }
-    if (command == nl::kCmdConfig && args.size() == 1) {
-      NETLINK_KeepLogLines(); // issue #322
-      Links().Configure(StrArg(args[0]));
-    } else if (command == nl::kCmdPeer && args.size() == 3) {
-      Links().AddPeer(IntArg(args[0]), StrArg(args[1]), IntArg(args[2]) != 0);
-    } else if (command == nl::kCmdIceMsg && args.size() == 2) {
-      Links().OnIceMsg(IntArg(args[0]), StrArg(args[1]));
-    } else if (command == nl::kCmdClose && args.size() == 1) {
-      Links().RemovePeer(IntArg(args[0]));
-    } else if (command == nl::kCmdGameEnded) {
-      Links().SetGameEnded();
-    } else {
-      gpg::Logf("NETLINK: unexpected %s with %d arguments", name.c_str(), static_cast<int>(args.size()));
-    }
-    return true;
-  }
-
   void NETLINK_Shutdown()
   {
     NETTRAY_Stop(); // issue #321: the icon goes with the game's links
@@ -702,7 +604,7 @@ namespace moho
 
   bool NETLINK_ReconnectPeer(
     const std::int64_t id,
-    const faf::netlink::PathChoice* const choice
+    const scfa::netlink::PathChoice* const choice
   )
   {
     return Links().Reconnect(id, choice);
@@ -748,8 +650,8 @@ namespace moho
     }
     // The client's "force relay" setting: only TURN-relayed candidates.
     const bool forceRelay = CFG_GetArgOption("/nativenetrelay", 0u, nullptr);
-    std::weak_ptr<CGpgNetInterface> weak;
-    weak = GPGNET_GetPtr();
+    std::weak_ptr<CLauncherLink> weak;
+    weak = LAUNCHLINK_GetPtr();
     NETLINK_KeepLogLines(); // issue #322: the panel's log lines
     const bool encrypt = net_NativeNetEncrypt != 0;
     Links().StartNative(weak, bindAddress, forceRelay, net_NativeNetWebRtc != 0, net_NativeNetRedundancy, encrypt);
@@ -768,7 +670,7 @@ namespace moho
     fa::vector<SNetCommandArg>& args
   )
   {
-    namespace nl = faf::netlink;
+    namespace nl = scfa::netlink;
     if (!Links().IsNative()) {
       return false;
     }

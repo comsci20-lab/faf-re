@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdPerf.h"
 
 #include <algorithm>
@@ -5,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   EdPerf& EdPerf::Get()
   {
@@ -100,4 +102,4 @@ namespace faf::editor
       );
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

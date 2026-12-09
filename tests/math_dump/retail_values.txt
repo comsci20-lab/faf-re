@@ -1,4 +1,4 @@
-# faf_math_dump values file (dedicated-server plan WPL.26): retail ForgedAlliance.exe 2025.7.1 run through tools/difffuzz
+# scfa_math_dump values file (dedicated-server plan WPL.26): retail ForgedAlliance.exe 2025.7.1 run through tools/difffuzz
 # (difffuzz --values), seed 0x5EED2007, NaN outputs canonicalised. Per target the first 16 inputs of its stream, then up to
 # 24 whose inputs and 24 whose outputs hold a NaN, infinity, denormal, -0, 0x80000000 or 0x7FFFFFFF. One line per case:
 # target iteration input-words -> retail-output-words (hex). Regenerate only from retail, and keep this header:

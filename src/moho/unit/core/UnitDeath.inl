@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Unit.cpp, included there: death and cleanup.
 
 /**
@@ -52,6 +54,7 @@ void Unit::Kill(
   (void)RunScript("SetDead");
   Entity::Kill(nullptr, "", 0.0f);
   mNeedsKillCleanup = true;
+  NoteKillCleanup(); // engine addition, sim_UnitFlagLists
 
   if (!IsMobile() && !IsBeingBuilt()) {
     for (Entity* const entry : overlappingStructures.mVec) {
@@ -323,7 +326,7 @@ void Unit::SetPaused(
   const bool paused
 )
 {
-  const UnitAttributes& attributes = GetAttributes();
+  const UnitAttributes& attributes = std::as_const(*this).GetAttributes();
   const bool canToggle =
     (attributes.commandCapsMask & kCommandCapPause) != 0u || (attributes.toggleCapsMask & kToggleCapGeneric) != 0u;
   if (!canToggle) {

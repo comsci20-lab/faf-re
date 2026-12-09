@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Part of Unit.cpp, included there: lifetime stats and guard formations.
 
 void DecrementUnitArmyLifetimeStats(
@@ -139,6 +141,7 @@ void Unit::HandleResourceManagement()
 
     mUnitVarDat.mResourcesSpent.ENERGY += withdrawn.energy;
     mUnitVarDat.mResourcesSpent.MASS += withdrawn.mass;
+    NoteBeatAccumulated(); // engine addition, sim_UnitFlagLists
   }
 
   if (mVarDat.mIsBeingBuilt || IsDead() || !ProductionActive) {
@@ -174,6 +177,7 @@ void Unit::HandleResourceManagement()
   economyInfo->mPendingResources.mass += producedThisTick.mass;
   mUnitVarDat.mProduced.ENERGY += producedThisTick.energy;
   mUnitVarDat.mProduced.MASS += producedThisTick.mass;
+  NoteBeatAccumulated(); // engine addition, sim_UnitFlagLists
 }
 
 /**
@@ -188,9 +192,20 @@ void Unit::HandleResourceManagement()
  */
 void Unit::UpdateGuardFormation()
 {
+#if SCFA_ARCH_64BIT
+  // sim_HotHints: nothing was added to the guarded-by set since it was last seen empty.
+  if (GuardFormation != nullptr || (sim_HotHints && mGuardedByHint == 0u)) {
+    return;
+  }
+  if (GuardedByList.Empty()) {
+    mGuardedByHint = 0u;
+    return;
+  }
+#else
   if (GuardFormation != nullptr || GuardedByList.Empty()) {
     return;
   }
+#endif
 
   CAiFormationDBImpl* const formationDB = SimulationRef->mFormationDB;
   const char* const guardFormationScript = GetBlueprint()->AI.GuardFormationName.c_str();
@@ -381,16 +396,16 @@ Unit::Unit(
 {
   // Engine addition (sim_UnitParts): the intel manager, motion and command queue go to the block behind this unit.
   // Only those three allocations open it: the scripts this constructor runs make objects other entities own.
-#if FAFRE_ARCH_64BIT
-  char* partNext = sim_UnitParts ? reinterpret_cast<char*>(this) + PartOffset() : nullptr;
-  char* const partEnd = reinterpret_cast<char*>(this) + sizeof(Unit) + kPartBytes;
-#define FAF_UNIT_PART(statement)                                                                                       \
+#if SCFA_ARCH_64BIT
+  mPartNext = sim_UnitParts ? reinterpret_cast<char*>(this) + PartOffset() : nullptr;
+  char* const partEnd = PartEnd();
+#define SCFA_UNIT_PART(statement)                                                                                      \
   {                                                                                                                    \
-    const CPartSlab::CScope partScope(partNext, partEnd);                                                              \
+    const CPartSlab::CScope partScope(mPartNext, partEnd);                                                             \
     statement;                                                                                                         \
   }
 #else
-#define FAF_UNIT_PART(statement) statement;
+#define SCFA_UNIT_PART(statement) statement;
 #endif
   Sim* const sim = SimulationRef;
   const RUnitBlueprint& blueprint = *params.mBlueprint;
@@ -486,6 +501,9 @@ Unit::Unit(
   mVarDat.mHealth = params.mComplete != 0 ? blueprint.Defense.Health : 1.0f;
   mVarDat.mFractionComplete = static_cast<float>(params.mComplete);
   mVarDat.mIsBeingBuilt = 0;
+#if SCFA_ARCH_64BIT
+  NoteEntityColdChanged(); // sim_SyncEntityDelta
+#endif
   mVarDat.mIntelAttributes.Initialize(&blueprint);
 
   VarDat().mCreator = params.mLinkSourceUnit != nullptr ? params.mLinkSourceUnit->id_ : kNoCreatorEntityId;
@@ -499,7 +517,7 @@ Unit::Unit(
   // --- intel manager -----------------------------------------------------
   // The slot was nulled by the Entity base a moment ago, so the binary's
   // release-the-previous-manager branch cannot be taken here.
-  FAF_UNIT_PART(mIntelManager = new CIntel(&blueprint.Intel, sim, ArmyRef->GetReconDB()))
+  SCFA_UNIT_PART(mIntelManager = new CIntel(&blueprint.Intel, sim, ArmyRef->GetReconDB()))
 
   // --- spawn transform ---------------------------------------------------
   VTransform spawnTransform = params.mTransform;
@@ -536,7 +554,9 @@ Unit::Unit(
 
   // A null pointee means nothing has claimed the mesh lane yet.
   if (mVarDat.mScmResource.get() == nullptr) {
-    FAF_UNIT_PART(SetMesh(blueprint.Display.MeshBlueprint, placeholderMesh, true)) // the actor goes into the part block
+    SCFA_UNIT_PART(
+      SetMesh(blueprint.Display.MeshBlueprint, placeholderMesh, true)
+    ) // the actor goes into the part block
   }
 
   // --- layer, terrain type and spawn elevation ---------------------------
@@ -569,9 +589,11 @@ Unit::Unit(
   // between them gets a navigator, and only RULEUMT_Air gets the air one.
   const ERuleBPUnitMovementType motionType = blueprint.Physics.MotionType;
   if (motionType >= RULEUMT_Land && motionType <= RULEUMT_AmphibiousFloating) {
-    FAF_UNIT_PART(UnitMotion = new CUnitMotion(this))
-    AiNavigator = motionType == RULEUMT_Air ? AI_CreateAirNavigator(this) : AI_CreatePathingNavigator(this);
-    AiSteering = AI_CreateSteering(this, UnitMotion, mVarDat.mLayerMask);
+    SCFA_UNIT_PART(UnitMotion = new CUnitMotion(this))
+    SCFA_UNIT_PART(
+      AiNavigator = motionType == RULEUMT_Air ? AI_CreateAirNavigator(this) : AI_CreatePathingNavigator(this)
+    )
+    SCFA_UNIT_PART(AiSteering = AI_CreateSteering(this, UnitMotion, mVarDat.mLayerMask))
   } else {
     // Immobile units claim their footprint at spawn. Ferry beacons and in-place
     // upgrades are the exceptions: both sit on ground another unit already owns.
@@ -588,15 +610,15 @@ Unit::Unit(
     }
 
     if (AiAttacker == nullptr) {
-      AiAttacker = AI_CreateAttacker(this);
+      SCFA_UNIT_PART(AiAttacker = AI_CreateAttacker(this))
       mConstDat.mBuildStateTag = 1;
     }
-    AiAttacker->CreateWeapon(const_cast<RUnitBlueprintWeapon*>(&weaponBlueprint));
+    SCFA_UNIT_PART((void)AiAttacker->CreateWeapon(const_cast<RUnitBlueprintWeapon*>(&weaponBlueprint)))
   }
 
   // --- builder -----------------------------------------------------------
   if (!blueprint.Economy.BuildableCategories.empty() || IsInCategory("REBUILDER")) {
-    AiBuilder = AI_CreateBuilder(this);
+    SCFA_UNIT_PART(AiBuilder = AI_CreateBuilder(this))
 
     if (IsInCategory("FACTORY")) {
       AiBuilder->BuilderSetIsFactory(true);
@@ -610,17 +632,17 @@ Unit::Unit(
 
   // --- silo builder and transport ----------------------------------------
   if (IsInCategory("SILO")) {
-    AiSiloBuild = static_cast<CAiSiloBuildImpl*>(AI_CreateSiloBuilder(this));
+    SCFA_UNIT_PART(AiSiloBuild = static_cast<CAiSiloBuildImpl*>(AI_CreateSiloBuilder(this)))
   }
 
   if ((VarDat().mAttributes.commandCapsMask & RULEUCC_Transport) != 0 || IsInCategory("PODSTAGINGPLATFORM")) {
-    AiTransport = AI_CreateTransport(this);
+    SCFA_UNIT_PART(AiTransport = AI_CreateTransport(this))
   }
 
   // --- command plumbing --------------------------------------------------
-  FAF_UNIT_PART(CommandQueue = new CUnitCommandQueue(this))
-#undef FAF_UNIT_PART
-  AiCommandDispatch = static_cast<IAiCommandDispatchImpl*>(AI_CreateCommandDispatch(this));
+  SCFA_UNIT_PART(CommandQueue = new CUnitCommandQueue(this))
+  SCFA_UNIT_PART(AiCommandDispatch = static_cast<IAiCommandDispatchImpl*>(AI_CreateCommandDispatch(this)))
+#undef SCFA_UNIT_PART
 
   // --- publish into the army pool ----------------------------------------
   {
@@ -736,6 +758,14 @@ void Unit::MemberConstruct(
  */
 Unit::~Unit()
 {
+#if SCFA_ARCH_64BIT
+  CPartSlab::ForgetCursor(&mPartNext); // engine addition: a scope left open on this unit's block ends with it
+  // sim_UnitFlagLists: the accumulator list keeps no pointer to a deleted unit (ids in the kill list are looked up).
+  if (mInBeatAccumulated && SimulationRef != nullptr) {
+    std::vector<Unit*>& listed = SimulationRef->mBeatAccumulated;
+    listed.erase(std::remove(listed.begin(), listed.end(), this), listed.end());
+  }
+#endif
   if (ArmyRef != nullptr) {
     (void)ArmyRef->ConsumeUnitFromCategorySet(this);
   }

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/wire/PoseLane.h"
 
 #include <cmath>
@@ -5,7 +7,7 @@
 
 // Engine addition, server mode: see PoseLane.h.
 
-namespace faf::remote::wire
+namespace scfa::remote::wire
 {
   namespace
   {
@@ -67,7 +69,107 @@ namespace faf::remote::wire
       bone.skipInterp = in.ReadBool();
       return in.Ok();
     }
+    /** Plan WP8.5: a unit's playback after its bones (PoseLane.h); false on a malformed one. */
+    [[nodiscard]] bool WritePlayback(
+      const SUnitPose& unit,
+      BitWriter& out
+    )
+    {
+      if (unit.tracks.size() > SUnitPose::kMaxTracks || (!unit.hasTracks && !unit.tracks.empty())) {
+        return false;
+      }
+      const bool any = unit.hasTracks || !unit.covered.empty();
+      out.WriteBool(any);
+      if (!any) {
+        return true;
+      }
+      out.WriteBool(unit.hasTracks);
+      if (unit.hasTracks) {
+        if (unit.whole && unit.timingOnly) {
+          return false;
+        }
+        out.WriteBool(unit.timingOnly);
+        out.WriteVarUint(static_cast<std::uint32_t>(unit.tracks.size()));
+        for (const SPoseTrack& track : unit.tracks) {
+          if (!unit.timingOnly) {
+            out.WriteVarUint(track.name);
+            out.WriteBool(track.looping);
+            out.WriteBool(track.overwrite);
+          }
+          out.WriteVarUint(ZigZag(Quantize(track.time, kTrackTimeSteps)));
+          out.WriteVarUint(ZigZag(Quantize(track.step, kTrackStepSteps)));
+          out.WriteVarUint(ZigZag(Quantize(track.ramp, kTrackStepSteps)));
+          out.WriteVarUint(track.beatsAgo);
+        }
+      }
+      if (unit.covered.size() > SUnitPose::kMaxBones) {
+        return false;
+      }
+      out.WriteVarUint(static_cast<std::uint32_t>(unit.covered.size()));
+      std::uint32_t next = 0;
+      for (const std::uint16_t index : unit.covered) {
+        if (index < next) {
+          return false;
+        }
+        out.WriteVarUint(index - next);
+        next = static_cast<std::uint32_t>(index) + 1u;
+      }
+      return true;
+    }
+
+    [[nodiscard]] bool ReadPlayback(
+      BitReader& in,
+      SUnitPose& unit
+    )
+    {
+      if (!in.ReadBool()) {
+        return in.Ok();
+      }
+      unit.hasTracks = in.ReadBool();
+      if (unit.hasTracks) {
+        unit.timingOnly = in.ReadBool();
+        const std::uint32_t count = in.ReadVarUint();
+        if (!in.Ok() || count > SUnitPose::kMaxTracks || (unit.whole && unit.timingOnly)) {
+          return false;
+        }
+        unit.tracks.resize(count);
+        for (SPoseTrack& track : unit.tracks) {
+          if (!unit.timingOnly) {
+            track.name = in.ReadVarUint();
+            track.looping = in.ReadBool();
+            track.overwrite = in.ReadBool();
+          }
+          track.time = static_cast<float>(UnZigZag(in.ReadVarUint())) / kTrackTimeSteps;
+          track.step = static_cast<float>(UnZigZag(in.ReadVarUint())) / kTrackStepSteps;
+          track.ramp = static_cast<float>(UnZigZag(in.ReadVarUint())) / kTrackStepSteps;
+          track.beatsAgo = in.ReadVarUint();
+        }
+      }
+      const std::uint32_t covered = in.ReadVarUint();
+      if (!in.Ok() || covered > SUnitPose::kMaxBones) {
+        return false;
+      }
+      std::uint32_t next = 0;
+      for (std::uint32_t i = 0; i < covered; ++i) {
+        const std::uint32_t index = next + in.ReadVarUint();
+        if (!in.Ok() || index >= SUnitPose::kMaxBones) {
+          return false;
+        }
+        unit.covered.push_back(static_cast<std::uint16_t>(index));
+        next = index + 1u;
+      }
+      return in.Ok();
+    }
   } // namespace
+
+  void QuantizeTrackTiming(
+    SPoseTrack& track
+  ) noexcept
+  {
+    track.time = static_cast<float>(Quantize(track.time, kTrackTimeSteps)) / kTrackTimeSteps;
+    track.step = static_cast<float>(Quantize(track.step, kTrackStepSteps)) / kTrackStepSteps;
+    track.ramp = static_cast<float>(Quantize(track.ramp, kTrackStepSteps)) / kTrackStepSteps;
+  }
 
   SPoseBone QuantizeBone(
     const float position[3],
@@ -135,8 +237,12 @@ namespace faf::remote::wire
       lastId = unit.id;
       first = false;
       out.WriteBool(unit.whole);
+      if (!WritePlayback(unit, out)) {
+        return false;
+      }
       out.WriteVarUint(static_cast<std::uint32_t>(unit.bones.size()));
       std::uint32_t next = 0; // the index a step of 0 names
+      std::size_t coveredAt = 0;
       for (std::size_t i = 0; i < unit.bones.size(); ++i) {
         if (!unit.whole) {
           if (unit.indices[i] < next) {
@@ -144,6 +250,14 @@ namespace faf::remote::wire
           }
           out.WriteVarUint(unit.indices[i] - next);
           next = static_cast<std::uint32_t>(unit.indices[i]) + 1u;
+        } else {
+          // Plan WP8.5: a whole unit's covered bone has no value (the client plays it).
+          while (coveredAt < unit.covered.size() && unit.covered[coveredAt] < i) {
+            ++coveredAt;
+          }
+          if (coveredAt < unit.covered.size() && unit.covered[coveredAt] == i) {
+            continue;
+          }
         }
         WriteBone(unit.bones[i], out);
       }
@@ -175,12 +289,16 @@ namespace faf::remote::wire
       }
       lastId = unit.id;
       unit.whole = in.ReadBool();
+      if (!ReadPlayback(in, unit)) {
+        return false;
+      }
       const std::uint32_t bones = in.ReadVarUint();
       if (!in.Ok() || bones > SUnitPose::kMaxBones) {
         return false;
       }
       unit.bones.resize(bones);
       std::uint32_t next = 0;
+      std::size_t coveredAt = 0;
       for (std::uint32_t b = 0; b < bones; ++b) {
         if (!unit.whole) {
           const std::uint32_t index = next + in.ReadVarUint();
@@ -189,6 +307,14 @@ namespace faf::remote::wire
           }
           unit.indices.push_back(static_cast<std::uint16_t>(index));
           next = index + 1u;
+        } else {
+          while (coveredAt < unit.covered.size() && unit.covered[coveredAt] < b) {
+            ++coveredAt;
+          }
+          if (coveredAt < unit.covered.size() && unit.covered[coveredAt] == b) {
+            unit.bones[b] = SPoseBone{}; // covered: no value on the wire
+            continue;
+          }
         }
         if (!ReadBone(in, unit.bones[b])) {
           return false;
@@ -197,4 +323,4 @@ namespace faf::remote::wire
     }
     return in.Ok();
   }
-} // namespace faf::remote::wire
+} // namespace scfa::remote::wire

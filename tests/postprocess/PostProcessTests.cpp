@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host tests of the post-process shaders (src/moho/render/SmaaShader.h, PostShader.h, FxaaShader.h): the real shaders
 // run on a software Direct3D 11 device (WARP) over synthetic images whose answer is known. SMAA leaves flat areas and
 // straight edges exactly as they are and moves the staircase of a slanted edge much closer to the exact pixel coverage

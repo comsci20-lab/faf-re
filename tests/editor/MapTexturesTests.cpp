@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Map-wide textures (src/editor/tools/EdMapTextures.cpp, FAF Studio's maptextures.lua): where each kind goes for a
 // shader, the water depth, and the packed channels made from heights through the field library's ops.
 
@@ -10,17 +12,17 @@
 
 namespace
 {
-  using faf::editor::GroundKind;
-  using faf::editor::MakeMapTexture;
-  using faf::editor::MakePaintTexture;
-  using faf::editor::MapPaint;
-  using faf::editor::MapPaintOptions;
-  using faf::editor::MapTextureKind;
-  using faf::editor::MapTextureOptions;
-  using faf::editor::VisibleWeights;
-  using faf::editor::MapTexturePack;
-  using faf::editor::MapTextureTargetOf;
-  using faf::editor::WaterDepthAt;
+  using scfa::editor::GroundKind;
+  using scfa::editor::MakeMapTexture;
+  using scfa::editor::MakePaintTexture;
+  using scfa::editor::MapPaint;
+  using scfa::editor::MapPaintOptions;
+  using scfa::editor::MapTextureKind;
+  using scfa::editor::MapTextureOptions;
+  using scfa::editor::VisibleWeights;
+  using scfa::editor::MapTexturePack;
+  using scfa::editor::MapTextureTargetOf;
+  using scfa::editor::WaterDepthAt;
 
   float Channel(
     const std::vector<float>& rgba,

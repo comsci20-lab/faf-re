@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Texture masks are stored for the map's terrain shader (src/editor/tools/EdMaskBrush.h): most of FAF's terrain
 // shaders read a mask byte m as saturate(2m - 1), TerrainPBR reads it as it is, and the Terrain1xx/2xx shaders read
 // stratum 8 (the second mask's alpha) as it is. The brush works in the weight that shows and stores the byte for it.
@@ -12,14 +14,14 @@
 
 namespace
 {
-  using faf::editor::ApplyMaskBrush;
-  using faf::editor::CheckMaskRange;
-  using faf::editor::MaskByte;
-  using faf::editor::MaskCoverage;
-  using faf::editor::MaskStoredFor;
-  using faf::editor::MaskWeight;
-  using faf::editor::RemappedStrata;
-  using faf::editor::WithMaskByte;
+  using scfa::editor::ApplyMaskBrush;
+  using scfa::editor::CheckMaskRange;
+  using scfa::editor::MaskByte;
+  using scfa::editor::MaskCoverage;
+  using scfa::editor::MaskStoredFor;
+  using scfa::editor::MaskWeight;
+  using scfa::editor::RemappedStrata;
+  using scfa::editor::WithMaskByte;
 
   TEST(
     MaskEncoding,
@@ -113,9 +115,9 @@ namespace
     // One remapped texel at 0: a full-strength paint stroke must reach a byte above 127, or nothing would show.
     std::vector<std::uint16_t> heights(9 * 9, 2560);
     std::vector<std::uint64_t> texels(4 * 4, 0);
-    faf::editor::MaskBrush brush;
+    scfa::editor::MaskBrush brush;
     brush.layer = 2;
-    brush.mode = faf::editor::MaskBrushMode::Paint;
+    brush.mode = scfa::editor::MaskBrushMode::Paint;
     brush.shape.radius = 8.0f;
     brush.shape.strength = 1.0f;
     brush.remapped = 0xFF;

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -37,19 +39,19 @@ namespace moho
     std::uint32_t mTickCreated;   // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantData, mEntityId) == 0x00,
     "SSTIEntityConstantData::mEntityId offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantData, mBlueprint) == 0x04,
     "SSTIEntityConstantData::mBlueprint offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SSTIEntityConstantData, mTickCreated) == 0x08,
     "SSTIEntityConstantData::mTickCreated offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SSTIEntityConstantData) == 0x0C, "SSTIEntityConstantData size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SSTIEntityConstantData) == 0x0C, "SSTIEntityConstantData size must be 0x0C");
 
   /**
    * Address: 0x00557FC0 (FUN_00557FC0, preregister_SSTIEntityConstantDataTypeInfo)

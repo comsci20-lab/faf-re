@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The smaller gpg containers (src/gpg/core/containers): DList, IntrusiveLink,
 // Array2D, BitArray2D, Rect2, ChunkedVector, FlatGenerationMap, TrackedPointerIndex, ByteSpan.
 

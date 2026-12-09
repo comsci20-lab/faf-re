@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <atomic>
@@ -17,7 +19,7 @@
 // The sim thread never takes a job itself, even while it waits: what it allocates and frees decides
 // the addresses later sim objects get, and this work must not touch that.
 
-namespace faf::remote
+namespace scfa::remote
 {
   class CViewJobs
   {
@@ -47,4 +49,4 @@ namespace faf::remote
     bool mStopping = false;
     std::vector<std::thread> mThreads;
   };
-} // namespace faf::remote
+} // namespace scfa::remote

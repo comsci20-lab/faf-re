@@ -1,10 +1,13 @@
-// gpg/core/diagnostics/FrameSampler (Windows only): with FAF_FRAME_SAMPLER=<ms> the first FrameSamplerMark starts a
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// gpg/core/diagnostics/FrameSampler (Windows only): with SCFA_FRAME_SAMPLER=<ms> the first FrameSamplerMark starts a
 // thread that samples the marking thread's stack once a millisecond, and every frame of at least <ms> is reported as
-// [FRAMESAMPLE] log lines; with FAF_FRAME_SAMPLER_DUMP=<path> each non-zero dbg_FrameSamplerPhase's whole stacks are
+// [FRAMESAMPLE] log lines; with SCFA_FRAME_SAMPLER_DUMP=<path> each non-zero dbg_FrameSamplerPhase's whole stacks are
 // appended to <path>.<phase>.folded when the phase changes. ctest sets both variables for this program
 // (tests/diagnostics/CMakeLists.txt), since the threshold is read once per process.
 
 #include "gpg/core/diagnostics/FrameSampler.h"
+#include "platform/EnvNames.h"
 #include "gpg/core/utils/Logging.h"
 
 #include <gtest/gtest.h>
@@ -85,8 +88,8 @@ TEST(
   ReportsSlowFramesAndDumpsEachPhase
 )
 {
-  const char* const dump = std::getenv("FAF_FRAME_SAMPLER_DUMP");
-  ASSERT_NE(std::getenv("FAF_FRAME_SAMPLER"), nullptr) << "run through ctest, which sets FAF_FRAME_SAMPLER";
+  const char* const dump = std::getenv(SCFA_ENV("FRAME_SAMPLER_DUMP"));
+  ASSERT_NE(std::getenv(SCFA_ENV("FRAME_SAMPLER")), nullptr) << "run through ctest, which sets SCFA_FRAME_SAMPLER";
   ASSERT_NE(dump, nullptr);
   const std::filesystem::path folded = std::string(dump) + ".1.folded";
   std::filesystem::remove(folded);

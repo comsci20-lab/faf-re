@@ -1,15 +1,41 @@
 # Performance
 
-The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, and simulates a 12-player game **1.8 times as fast** with 4 sim worker threads (1.3 times on one thread).
+The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, and simulates a 12-player game **1.96 times as fast** with 4 sim worker threads (1.46 times on one thread), measured 09/12/2026.
 
-*Snapshots: 05/12/2026, master 7dd1131fc (chart and first table); 10/11/2026, master f0e20932b (the rest).*
+*Snapshots: 09/12/2026, master 4de373f22 (chart and first table); 07/12/2026, master b054765fa (memory traffic section); 06/12/2026, master d3df22526 (second table); 05/12/2026, master 7dd1131fc (second table); 10/11/2026, master f0e20932b (the rest).*
 
-## Against retail, 05/12/2026
+## Against retail, 09/12/2026
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/speed-vs-retail-dark.svg">
   <img alt="Game seconds simulated per real second over the game, retail against our x64 on one sim thread and with 4 sim worker threads." src="images/speed-vs-retail-light.svg">
 </picture>
+
+Master 4de373f22, x64, every switch at its default. The same method, replays and machine as the 06/12 run below. Every run matched every recorded checksum.
+
+| Replay | Retail | x64, one sim thread | x64, `/simworkers 4` |
+|---|---|---|---|
+| 26885749, 12 players, 54 min | 1768 s | 1210 s (1.46×) | 904 s (1.96×) |
+| 26943656, 6 players with M28AI, 15 min | 294 s | 236 s (1.25×) | 208 s (1.41×) |
+
+Other work kept the PC busy through this run (13 to 28 of the 36 logical processors busy before each game, against a quieter PC on 06/12), so every game took longer than on 06/12: in the 12-player game retail 22 % longer, x64 7 % and 13 %; in the AI game retail 19 %, x64 20 % and 29 %. The load also differed between runs of one version: retail's first 12-player run started with 28 busy and took 2005 s, its second with 14 busy and 1593 s. The 12-player averages above lean in our favour for that reason; the second pass alone, where all three 12-player runs started with 13 to 18 busy, gives 1.34× and 1.88×. Single runs (first pass, second pass): 12 players retail 2005 s and 1593 s, one sim thread 1261 s and 1189 s, 4 worker threads 984 s and 849 s; AI game retail 341 s and 315 s, 260 s and 255 s, 224 s and 228 s.
+
+## Against retail, 06/12/2026
+
+Master d3df22526, x64, every switch at its default. The same method, replays and machine as the 05/12 run below. Every run matched every recorded checksum.
+
+| Replay | Retail | x64, one sim thread | x64, `/simworkers 4` |
+|---|---|---|---|
+| 26885749, 12 players, 54 min | 1454 s | 1126 s (1.29×) | 802 s (1.81×) |
+| 26943656, 6 players with M28AI, 15 min | 247 s | 196 s (1.26×) | 161 s (1.53×) |
+
+With 4 worker threads the 12-player game runs at 1.77× to 2.00× retail's speed from minute 15 to minute 45. The two runs of one version differed by up to 14 % (retail 1579 s and 1382 s in total, load included).
+
+The result is the same as on 05/12 within that noise. The cache-miss work of early December shows on Linux headless (4 runs each): d3df22526 plays the 12-player game 16 % faster than master of 02/12 without worker threads and 33 % faster with 4. Most of that gain was already in 7dd1131fc. The commits since then mostly skip effect updates when no camera is drawing, which never happens in the game client.
+
+The interface's Lua heap (`gcinfo()`, logged every second in these runs) stays flat through every game: 28 MB on average and at most 38.5 MB for x64, against 45 MB and 53 MB for retail.
+
+## Against retail, 05/12/2026
 
 Master 7dd1131fc, x64, every switch at its default. Two vault replays, both recorded on game version 3835, played in the game client with that version's files (FAF's packages and `ForgedAlliance.exe` for 3835), flat out (`wld_RunWithTheWind 1`, `WLD_GameSpeed 50`) in a minimized 1920x1080 window, one game at a time on the same Windows PC. Each version played each replay twice, the second pass in reverse order. Every run matched every recorded checksum. Time is wall-clock seconds from game 0:00 to the end, averaged over both runs; the curves are game seconds per real second over a two-minute window of game time.
 
@@ -52,6 +78,52 @@ A few more details:
 - **Memory**: we use 0.8–1.2 GB more than retail at peak (1.3–2.3 GB against 0.6–1.1 GB private), because of 64-bit pointers and the D3D12 backend.
 - **Scale**: x86 runs out of address space at about 60,000 units. x64 was still running at 90,000.
 - **Multiplayer**: retail and our x64 played 30 minutes in one lobby without a desync, with and without sim workers.
+
+## Less memory traffic, second round, 07/12/2026
+
+Master a3d525f54 against the same engine on 2 December and master on 4 December (897d32eb0) in one race (Linux headless, each version on both processor sockets, 4 runs each, every run matching every recorded checksum):
+
+| Replay | 2 December | 4 December | Master a3d525f54 | Faster than 2 December |
+|---|---|---|---|---|
+| 26885749, 12 players, one sim thread | 39.6 steps/s | 43.8 steps/s | 54.4 steps/s | +37.2 % |
+| 26885749, 12 players, `/simworkers 4` | 48.5 steps/s | 60.9 steps/s | 66.6 steps/s | +37.4 % |
+| 26943656, 6 players with M28AI, one sim thread | 57.7 steps/s | 60.2 steps/s | 61.5 steps/s | +6.7 % |
+| 26943656, 6 players with M28AI, `/simworkers 4` | 65.7 steps/s | 67.8 steps/s | 70.4 steps/s | +7.1 % |
+
+Other jobs shared the machine during this race, so the steps per second are lower than in the race below; each row's versions ran at the same times. On the 12-player game with one sim thread the processor's counters show 27 % fewer cycles and 46 % fewer loads that had to wait for main memory than 2 December. Recorded access by access late in that game, 128 thousand accesses per step miss a simulated 32 MB cache, against 170 thousand before this round and 587 thousand on 2 December.
+
+This round makes the data each step writes smaller and keeps what the busy code reads in fewer cache lines:
+
+- An entity whose mesh, underlay, sounds and intel ranges did not change, and that has no attachments, sends a 124-byte record to the screen's data instead of the 272-byte whole one (`sim_SyncEntityDelta`).
+- Intel grids keep a bit per cell next to the cell counts, and the point tests read the bit, an eighth of the memory (`sim_IntelGridBits`).
+- Threat maps find a blip through a flat table and skip clearing rows that are already zero (`sim_ThreatBlipIndex`, `sim_ThreatZeroCells`); decals that every army already sees leave the per-step walk (`sim_DecalSettledSkip`).
+- On 64-bit, a bone's visible and interpolation flags share its first cache line, and a pose's busy fields move ahead of its bone array.
+
+Against the master before them (b054765fa's sim code), two paired tests of the 12-player game on one sim thread gave +5.6 % and +4.7 % more steps per second, with 5 % fewer cycles and 7-8 % fewer cycles waiting for memory. Every switch is in [Switches](SWITCHES.md).
+
+Then f869ec6bb: in the 12-player game 44 % of unit pose updates gave the pose of the step before. Aim, animation, storage and rotate controllers now test whether their update would change anything, and when all of a unit's controllers would not and the unit did not move, its pose update is skipped (`sim_PoseSteadySkip`; a pose written between steps, for example by a script hiding a bone, is always updated in full). Every pose came out identical with the switch on and off over the whole 12-player replay. Two paired tests against a3d525f54 gave +4.8 % and +1.9 % more steps per second with 1.7 % fewer instructions, and the accesses missing a simulated 32 MB cache late in that game went from 128 thousand to 110 thousand per step.
+
+## Less memory traffic, 07/12/2026
+
+Master b054765fa against the same engine on 2 December (Linux headless, each version on both processor sockets, 4 runs each, every run matching every recorded checksum):
+
+| Replay | 2 December | Master b054765fa | Faster |
+|---|---|---|---|
+| 26885749, 12 players, one sim thread | 46.7 steps/s | 65.2 steps/s | +39.8 % |
+| 26885749, 12 players, `/simworkers 4` | 54.0 steps/s | 73.6 steps/s | +36.3 % |
+| 26943656, 6 players with M28AI, one sim thread | 66.1 steps/s | 73.2 steps/s | +10.8 % |
+| 26943656, 6 players with M28AI, `/simworkers 4` | 73.6 steps/s | 77.6 steps/s | +5.4 % |
+
+On the 12-player game with one sim thread the processor's own counters show 28 % fewer cycles and 55 % fewer loads that had to wait for main memory. Recorded access by access late in that game, a step now reads or writes 30.2 MB instead of 46.5 MB, and 170 thousand of its accesses miss a simulated 32 MB cache, against 587 thousand on 2 December.
+
+The last changes of this work, on 07/12/2026, skip work whose result does not change:
+
+- A unit or radar contact whose name, orders, weapons and attributes did not change sends a short record to the screen's data each step instead of a whole copy (`sim_SyncUnitDelta`).
+- A new pose puts back to rest only the bones written since its last rest (`sim_PoseDeltaRest`).
+- Units that did not move skip their intel handles until one is due (`sim_IntelSettledSkip`); radar contacts rewrite their copied flags only when they change (`sim_BlipRefreshShadow`); three hint bytes let per-step unit checks skip a cache line (`sim_HotHints`).
+- Beams step on their effect records in headless and on the server too (`sim_EffectStepsBeamsLifetimeOnly`).
+
+Against the master before them (d3df22526), two paired tests of the 12-player game on one sim thread gave +11.4 % and +12.4 % for the first four, and +6.7 % and +5.7 % for the last two on top. Every switch is in [Switches](SWITCHES.md).
 
 ## Where the speed comes from
 

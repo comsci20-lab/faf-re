@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -39,9 +41,9 @@ namespace moho
     Wm3::Vec3f direction;     // +0x08
     float penetrationDepth;   // +0x14
   };
-  FAF_LAYOUT_ASSERT(sizeof(CollisionResult) == 0x18, "CollisionResult size must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(CollisionResult, direction) == 0x08, "CollisionResult::direction offset must be 0x08");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CollisionResult) == 0x18, "CollisionResult size must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(CollisionResult, direction) == 0x08, "CollisionResult::direction offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CollisionResult, penetrationDepth) == 0x14,
     "CollisionResult::penetrationDepth offset must be 0x14"
   );
@@ -61,16 +63,16 @@ namespace moho
     Wm3::Vec3f position;         // +0x10
     float distanceFromLineStart; // +0x1C
   };
-  FAF_LAYOUT_ASSERT(sizeof(CollisionSegmentResult) == 0x20, "CollisionSegmentResult size must be 0x20");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CollisionSegmentResult) == 0x20, "CollisionSegmentResult size must be 0x20");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CollisionSegmentResult, direction) == 0x04,
     "CollisionSegmentResult::direction offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CollisionSegmentResult, position) == 0x10,
     "CollisionSegmentResult::position offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CollisionSegmentResult, distanceFromLineStart) == 0x1C,
     "CollisionSegmentResult::distanceFromLineStart offset must be 0x1C"
   );
@@ -453,27 +455,27 @@ namespace moho
     Wm3::Vec3f mLocalCenter; // +0x14
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(CColPrimitiveBase) == 0x04, "CColPrimitiveBase size must be 0x04");
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(CColPrimitiveBase) == 0x04, "CColPrimitiveBase size must be 0x04");
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CColPrimitive<Wm3::Box3f>, mShape) == 0x04,
     "CColPrimitive<Wm3::Box3f>::mShape offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CColPrimitive<Wm3::Box3f>, mLocalCenter) == 0x40,
     "CColPrimitive<Wm3::Box3f>::mLocalCenter offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CColPrimitive<Wm3::Box3f>) == 0x4C, "CColPrimitive<Wm3::Box3f> size must be 0x4C");
+  SCFA_LAYOUT_ASSERT(sizeof(CColPrimitive<Wm3::Box3f>) == 0x4C, "CColPrimitive<Wm3::Box3f> size must be 0x4C");
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CColPrimitive<Wm3::Sphere3f>, mShape) == 0x04,
     "CColPrimitive<Wm3::Sphere3f>::mShape offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CColPrimitive<Wm3::Sphere3f>, mLocalCenter) == 0x14,
     "CColPrimitive<Wm3::Sphere3f>::mLocalCenter offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CColPrimitive<Wm3::Sphere3f>) == 0x20, "CColPrimitive<Wm3::Sphere3f> size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(CColPrimitive<Wm3::Sphere3f>) == 0x20, "CColPrimitive<Wm3::Sphere3f> size must be 0x20");
 #endif
 } // namespace moho

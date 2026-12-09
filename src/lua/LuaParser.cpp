@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "LuaRuntimeTypes.h"
 
 #include "gpg/core/utils/Logging.h"
@@ -51,20 +53,20 @@ namespace
     std::int32_t na = 0;      // +0x1C
     std::int32_t tostore = 0; // +0x20
   };
-  FAF_LAYOUT_ASSERT(offsetof(ConsControl, v) == 0x00, "ConsControl::v offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(ConsControl, t) == 0x14, "ConsControl::t offset must be 0x14");
-  FAF_LAYOUT_ASSERT(offsetof(ConsControl, nh) == 0x18, "ConsControl::nh offset must be 0x18");
-  FAF_LAYOUT_ASSERT(offsetof(ConsControl, na) == 0x1C, "ConsControl::na offset must be 0x1C");
-  FAF_LAYOUT_ASSERT(offsetof(ConsControl, tostore) == 0x20, "ConsControl::tostore offset must be 0x20");
-  FAF_LAYOUT_ASSERT(sizeof(ConsControl) == 0x24, "ConsControl size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, v) == 0x00, "ConsControl::v offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, t) == 0x14, "ConsControl::t offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, nh) == 0x18, "ConsControl::nh offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, na) == 0x1C, "ConsControl::na offset must be 0x1C");
+  SCFA_LAYOUT_ASSERT(offsetof(ConsControl, tostore) == 0x20, "ConsControl::tostore offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(ConsControl) == 0x24, "ConsControl size must be 0x24");
 
-  FAF_LAYOUT_ASSERT(offsetof(SParser, z) == 0x00, "SParser::z offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(SParser, buff) == 0x04, "SParser::buff offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(SParser, bin) == 0x0C, "SParser::bin offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(SParser) == 0x10, "SParser size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(LHS_assign, prev) == 0x00, "LHS_assign::prev offset must be 0x00");
-  FAF_LAYOUT_ASSERT(offsetof(LHS_assign, v) == 0x04, "LHS_assign::v offset must be 0x04");
-  FAF_LAYOUT_ASSERT(sizeof(LHS_assign) == 0x18, "LHS_assign size must be 0x18");
+  SCFA_LAYOUT_ASSERT(offsetof(SParser, z) == 0x00, "SParser::z offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(SParser, buff) == 0x04, "SParser::buff offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(SParser, bin) == 0x0C, "SParser::bin offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SParser) == 0x10, "SParser size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(LHS_assign, prev) == 0x00, "LHS_assign::prev offset must be 0x00");
+  SCFA_LAYOUT_ASSERT(offsetof(LHS_assign, v) == 0x04, "LHS_assign::v offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(LHS_assign) == 0x18, "LHS_assign size must be 0x18");
 
   constexpr std::int32_t NO_REG = 0xFF;
 

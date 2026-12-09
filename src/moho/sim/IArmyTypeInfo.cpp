@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/IArmyTypeInfo.h"
 
 #include <cstdlib>
@@ -41,7 +43,7 @@ namespace moho
    */
   void IArmyTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(sizeof(moho::IArmy) == 0x1E0, "moho::IArmy is 0x1E0 bytes on x86");
+    SCFA_LAYOUT_ASSERT(sizeof(moho::IArmy) == 0x1E0, "moho::IArmy is 0x1E0 bytes on x86");
     size_ = sizeof(moho::IArmy);
     gpg::RType::Init();
     Finish();

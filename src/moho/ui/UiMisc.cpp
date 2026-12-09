@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/UiPrivate.h"
 #include "platform/sdl/TestInput.h"
 
@@ -1200,7 +1202,7 @@ LuaPlus::LuaObject* moho::CreateLuaEventObject(
   LuaPlus::LuaState* const state
 )
 {
-  FAF_PROFILE_COUNT("ui.event.tables", 1); // FAF instrumentation
+  SCFA_PROFILE_COUNT("ui.event.tables", 1); // FAF instrumentation
   LuaPlus::LuaObject modifiers;
   modifiers.AssignNewTable(state, 6, 0);
 

@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -100,22 +103,29 @@ namespace moho
      * neither is read anywhere in this binary. All four sources therefore
      * agree on one layout; none actually conflicts.
      */
+    SCFA_PACKED_PLACE(ECollisionShape mCollisionShape); // +0xA8
+    SCFA_PACKED_PLACE(float mSizeX);                    // +0xAC
+    SCFA_PACKED_PLACE(float mSizeY);                    // +0xB0
+    SCFA_PACKED_PLACE(float mSizeZ);                    // +0xB4
+    SCFA_PACKED_PLACE(float mAverageDensity);           // +0xB8
+    SCFA_PACKED_PLACE(float mInertiaTensorX);           // +0xBC
+    SCFA_PACKED_PLACE(SFootprint mFootprint);           // +0xD8
     fa::vector<fa::string> mCategories;       // +0x60
     fa::string mScriptModule;                 // +0x70
     fa::string mScriptClass;                  // +0x8C
-    ECollisionShape mCollisionShape;          // +0xA8
-    float mSizeX;                             // +0xAC
-    float mSizeY;                             // +0xB0
-    float mSizeZ;                             // +0xB4
-    float mAverageDensity;                    // +0xB8
-    float mInertiaTensorX;                    // +0xBC
+    SCFA_RETAIL_PLACE(ECollisionShape mCollisionShape); // +0xA8
+    SCFA_RETAIL_PLACE(float mSizeX);                    // +0xAC
+    SCFA_RETAIL_PLACE(float mSizeY);                    // +0xB0
+    SCFA_RETAIL_PLACE(float mSizeZ);                    // +0xB4
+    SCFA_RETAIL_PLACE(float mAverageDensity);           // +0xB8
+    SCFA_RETAIL_PLACE(float mInertiaTensorX);           // +0xBC
     float mInertiaTensorY;                    // +0xC0
     float mInertiaTensorZ;                    // +0xC4
     float mCollisionOffsetX;                  // +0xC8
     float mCollisionOffsetY;                  // +0xCC
     float mCollisionOffsetZ;                  // +0xD0
     std::int32_t mDesiredShooterCap;          // +0xD4
-    SFootprint mFootprint;                    // +0xD8
+    SCFA_RETAIL_PLACE(SFootprint mFootprint); // +0xD8
     SFootprint mAltFootprint;                 // +0xE8
     std::uint8_t mLifeBarRender;              // +0xF8
     std::uint8_t mLifeBarPadding00F9_00FB[3]; // +0xF9
@@ -226,101 +236,104 @@ namespace moho
     [[nodiscard]] virtual const RUnitBlueprint* IsUnitBlueprint() const;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mCategories) == 0x60,
     "REntityBlueprint::mCategories offset must be 0x60"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mScriptModule) == 0x70,
     "REntityBlueprint::mScriptModule offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mScriptClass) == 0x8C,
     "REntityBlueprint::mScriptClass offset must be 0x8C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mCollisionShape) == 0xA8,
     "REntityBlueprint::mCollisionShape offset must be 0xA8"
   );
-  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeX) == 0xAC, "REntityBlueprint::mSizeX offset must be 0xAC");
-  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeY) == 0xB0, "REntityBlueprint::mSizeY offset must be 0xB0");
-  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeZ) == 0xB4, "REntityBlueprint::mSizeZ offset must be 0xB4");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeX) == 0xAC, "REntityBlueprint::mSizeX offset must be 0xAC");
+  SCFA_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeY) == 0xB0, "REntityBlueprint::mSizeY offset must be 0xB0");
+  SCFA_LAYOUT_ASSERT(offsetof(REntityBlueprint, mSizeZ) == 0xB4, "REntityBlueprint::mSizeZ offset must be 0xB4");
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mCollisionOffsetX) == 0xC8,
     "REntityBlueprint::mCollisionOffsetX offset must be 0xC8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mDesiredShooterCap) == 0xD4,
     "REntityBlueprint::mDesiredShooterCap offset must be 0xD4"
   );
-  FAF_LAYOUT_ASSERT(offsetof(REntityBlueprint, mFootprint) == 0xD8, "REntityBlueprint::mFootprint offset must be 0xD8");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(REntityBlueprint, mFootprint) == 0xD8,
+    "REntityBlueprint::mFootprint offset must be 0xD8"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mAltFootprint) == 0xE8,
     "REntityBlueprint::mAltFootprint offset must be 0xE8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarRender) == 0xF8,
     "REntityBlueprint::mLifeBarRender offset must be 0xF8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarOffset) == 0xFC,
     "REntityBlueprint::mLifeBarOffset offset must be 0xFC"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarSize) == 0x100,
     "REntityBlueprint::mLifeBarSize offset must be 0x100"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mLifeBarHeight) == 0x104,
     "REntityBlueprint::mLifeBarHeight offset must be 0x104"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionSizeX) == 0x108,
     "REntityBlueprint::mSelectionSizeX offset must be 0x108"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionCenterOffsetX) == 0x114,
     "REntityBlueprint::mSelectionCenterOffsetX offset must be 0x114"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionYOffset) == 0x120,
     "REntityBlueprint::mSelectionYOffset offset must be 0x120"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionMeshScaleX) == 0x124,
     "REntityBlueprint::mSelectionMeshScaleX offset must be 0x124"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mSelectionMeshUseTopAmount) == 0x130,
     "REntityBlueprint::mSelectionMeshUseTopAmount offset must be 0x130"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mUseOOBTestZoom) == 0x138,
     "REntityBlueprint::mUseOOBTestZoom offset must be 0x138"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconName) == 0x13C,
     "REntityBlueprint::mStrategicIconName offset must be 0x13C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconSortPriority) == 0x158,
     "REntityBlueprint::mStrategicIconSortPriority offset must be 0x158"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconRest) == 0x15C,
     "REntityBlueprint::mStrategicIconRest offset must be 0x15C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconSelected) == 0x164,
     "REntityBlueprint::mStrategicIconSelected offset must be 0x164"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconOver) == 0x16C,
     "REntityBlueprint::mStrategicIconOver offset must be 0x16C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REntityBlueprint, mStrategicIconSelectedOver) == 0x174,
     "REntityBlueprint::mStrategicIconSelectedOver offset must be 0x174"
   );
-  FAF_LAYOUT_ASSERT(sizeof(REntityBlueprint) == 0x17C, "REntityBlueprint size must be 0x17C");
+  SCFA_LAYOUT_ASSERT(sizeof(REntityBlueprint) == 0x17C, "REntityBlueprint size must be 0x17C");
 } // namespace moho

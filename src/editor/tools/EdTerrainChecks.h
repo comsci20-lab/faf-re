@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/terrain/EdFieldCore.h"
@@ -6,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * The terrain checks (FAF Studio's terrainchecks.lua) the map check runs besides its marker and pathing checks: the
@@ -50,4 +52,4 @@ namespace faf::editor
     const std::vector<TerrainCheckPoint>& starts,
     const TerrainCheckSettings& settings
   );
-} // namespace faf::editor
+} // namespace scfa::editor

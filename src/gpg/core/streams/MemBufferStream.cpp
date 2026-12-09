@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "MemBufferStream.h"
 
 #include <algorithm>
@@ -115,7 +117,7 @@ const char* MemBufferCharTypeInfo::GetName() const
  */
 void MemBufferCharTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(gpg::MemBuffer<char>) == 0x10, "gpg::MemBuffer<char> is 0x10 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(gpg::MemBuffer<char>) == 0x10, "gpg::MemBuffer<char> is 0x10 bytes on x86");
   size_ = sizeof(gpg::MemBuffer<char>);
   gpg::RType::Init();
   Finish();
@@ -153,7 +155,7 @@ const char* MemBufferCharConstTypeInfo::GetName() const
  */
 void MemBufferCharConstTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(gpg::MemBuffer<const char>) == 0x10, "gpg::MemBuffer<const char> is 0x10 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(gpg::MemBuffer<const char>) == 0x10, "gpg::MemBuffer<const char> is 0x10 bytes on x86");
   size_ = sizeof(gpg::MemBuffer<const char>);
   gpg::RType::Init();
   Finish();

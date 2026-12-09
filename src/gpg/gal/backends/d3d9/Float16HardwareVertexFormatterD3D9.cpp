@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/gal/backends/d3d9/D3D9Private.h"
 #include "gpg/gal/HalfFloat.h"
 

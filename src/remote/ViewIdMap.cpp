@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/ViewIdMap.h"
 
 #include <algorithm>
 
 // Engine addition, server mode: see ViewIdMap.h.
 
-namespace faf::remote
+namespace scfa::remote
 {
   namespace
   {
@@ -307,4 +309,4 @@ namespace faf::remote
     simId = viewId; // the client's own command
     return true;
   }
-} // namespace faf::remote
+} // namespace scfa::remote

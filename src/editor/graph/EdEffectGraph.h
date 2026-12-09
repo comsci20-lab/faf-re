@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/doc/EdEmitter.h"
@@ -8,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace faf::editor
+namespace scfa::editor
 {
   // The particle editor's node graph. A game effect is a set of emitter files played together (FAF's
   // lua/EffectTemplates.lua lists 700 such sets, played by CreateEffects: one CreateEmitterAtEntity each). As nodes:
@@ -63,4 +65,4 @@ namespace faf::editor
    * file's path variables resolved); one holding anything else (tables, calls) is left out.
    */
   std::vector<EffectTemplate> ParseEffectTemplates(const std::string& luaText);
-} // namespace faf::editor
+} // namespace scfa::editor

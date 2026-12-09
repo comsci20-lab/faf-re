@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -83,17 +85,17 @@ namespace gpg::gal
     std::int32_t baseVertexIndex_;   // +0x18
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DrawIndexedContext, topology_) == 0x04,
     "DrawIndexedContext::topology_ offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DrawIndexedContext, indexCount_) == 0x10,
     "DrawIndexedContext::indexCount_ offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(DrawIndexedContext, baseVertexIndex_) == 0x18,
     "DrawIndexedContext::baseVertexIndex_ offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(sizeof(DrawIndexedContext) == 0x1C, "DrawIndexedContext size must be 0x1C");
+  SCFA_LAYOUT_ASSERT(sizeof(DrawIndexedContext) == 0x1C, "DrawIndexedContext size must be 0x1C");
 } // namespace gpg::gal

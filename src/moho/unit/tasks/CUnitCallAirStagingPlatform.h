@@ -1,5 +1,8 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -14,6 +17,10 @@ namespace moho
   class CUnitCallAirStagingPlatform : public CCommandTask
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitCallAirStagingPlatform
+    ) // engine addition (sim_TypePools): its own dense pool
+
     static gpg::RType* sType;
 
     CUnitCallAirStagingPlatform() = default;
@@ -82,12 +89,12 @@ namespace moho
     std::uint8_t mPadding39[3]; // 0x39
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CUnitCallAirStagingPlatform) == 0x3C, "CUnitCallAirStagingPlatform size must be 0x3C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitCallAirStagingPlatform) == 0x3C, "CUnitCallAirStagingPlatform size must be 0x3C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallAirStagingPlatform, mPlatform) == 0x30,
     "CUnitCallAirStagingPlatform::mPlatform offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CUnitCallAirStagingPlatform, mDone) == 0x38,
     "CUnitCallAirStagingPlatform::mDone offset must be 0x38"
   );

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ui/CMauiItemListTypeInfo.h"
 
 #include <cstdlib>
@@ -83,7 +85,7 @@ const char* CMauiItemListTypeInfo::GetName() const
  */
 void CMauiItemListTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CMauiItemList) == 0x158, "moho::CMauiItemList is 0x158 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CMauiItemList) == 0x158, "moho::CMauiItemList is 0x158 bytes on x86");
   size_ = sizeof(moho::CMauiItemList);
   AddCMauiControlBase(*this);
   gpg::RType::Init();

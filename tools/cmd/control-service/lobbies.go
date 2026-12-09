@@ -106,6 +106,10 @@ type createBody struct {
 	CPUs           json.RawMessage `json:"cpus"`
 	Cores          int             `json:"cores"`
 	Force          bool            `json:"force"`
+	// The content policy, passed to the host (plan WP17.8): content_check "off", "warn" or "refuse" (empty: the
+	// server's default), ui_mods the UI mods allowed (absent: not judged; empty: none).
+	ContentCheck string    `json:"content_check"`
+	UIMods       *[]string `json:"ui_mods"`
 }
 
 // checkAllowlist applies the tournament's lists: every human seat is a listed player with a FAF id, every observer a
@@ -346,6 +350,12 @@ func (s *server) createLobby(w http.ResponseWriter, r *http.Request, cfg *Config
 	forward := map[string]any{"name": b.Name, "map": b.Map, "seats": b.Seats, "observers": observers, "options": b.Options,
 		"observer_delay_seconds": b.ObserverDelay, "start_when_ready": b.StartWhenReady, "lobby_minutes": b.LobbyMinutes,
 		"cores": b.Cores, "force": b.Force, "control": "organiser", "kind": "tournament"}
+	if b.ContentCheck != "" {
+		forward["content_check"] = b.ContentCheck
+	}
+	if b.UIMods != nil {
+		forward["ui_mods"] = *b.UIMods
+	}
 	if len(b.CPUs) > 0 {
 		if b.Host == "" && strings.TrimSpace(string(b.CPUs)) != `"auto"` {
 			fail(w, http.StatusBadRequest, errors.New("CPUs picked by id need a host"))

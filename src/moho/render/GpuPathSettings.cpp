@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition, not in the shipped binary (see GpuPathSettings.h).
 
 #include "moho/render/GpuPathSettings.h"
@@ -38,7 +40,7 @@ namespace moho
     );
 
     // The Direct3D 12 backend's switches; it is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 
     /** Engine addition: `d3d_PlacedResources` (see gpg/gal/PlacedResources.h). */
     TConVar<bool> gTConVar_d3d_PlacedResources(

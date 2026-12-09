@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's workspaces (src/editor/ui/EdWorkspaces.cpp): ten of them on Alt+1 to Alt+0, each panel a window of
 // its own per workspace (the first keeping the names layouts were saved with), each workspace's own dock space, and
 // the panels a workspace starts with.
@@ -10,16 +12,16 @@
 
 #include <gtest/gtest.h>
 
-using faf::editor::CanonicalChord;
-using faf::editor::DefaultPanels;
-using faf::editor::DockSpaceName;
-using faf::editor::JoinPanelList;
-using faf::editor::PanelId;
-using faf::editor::PanelWindowName;
-using faf::editor::PanelWindowNameBeforeIcons;
-using faf::editor::SplitPanelList;
-using faf::editor::WorkspaceByKey;
-using faf::editor::Workspaces;
+using scfa::editor::CanonicalChord;
+using scfa::editor::DefaultPanels;
+using scfa::editor::DockSpaceName;
+using scfa::editor::JoinPanelList;
+using scfa::editor::PanelId;
+using scfa::editor::PanelWindowName;
+using scfa::editor::PanelWindowNameBeforeIcons;
+using scfa::editor::SplitPanelList;
+using scfa::editor::WorkspaceByKey;
+using scfa::editor::Workspaces;
 
 namespace
 {
@@ -86,9 +88,9 @@ namespace
       })
     ) << "Terrain: the tool at the left, Layers and Info at the right with Properties under them, the rest below";
     // A layout saved before Terrain's changed is laid out again once; the others keep theirs.
-    EXPECT_EQ(faf::editor::LayoutVersionOf("terrain"), 2);
-    EXPECT_EQ(faf::editor::LayoutVersionOf("environment"), 1);
-    EXPECT_EQ(faf::editor::LayoutVersionOf("objects"), 2) << "Objects: Assets beside Properties";
+    EXPECT_EQ(scfa::editor::LayoutVersionOf("terrain"), 2);
+    EXPECT_EQ(scfa::editor::LayoutVersionOf("environment"), 1);
+    EXPECT_EQ(scfa::editor::LayoutVersionOf("objects"), 2) << "Objects: Assets beside Properties";
     const std::vector<std::string> mission = DefaultPanels(5);
     EXPECT_NE(std::find(mission.begin(), mission.end(), "ScriptEditor"), mission.end()) << "ids, not window names";
     EXPECT_TRUE(DefaultPanels(42).empty());

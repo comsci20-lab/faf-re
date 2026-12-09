@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see EffectSourceD3D11.h.
 
 #include "EffectSourceD3D11.h"
+#include "platform/EnvNames.h"
 
 #include <algorithm>
 #include <cctype>
@@ -523,11 +526,11 @@ namespace gpg::gal::d3d11
           }
         }
         for (const std::string& name : clashes) {
-          ReplaceIdentifier(mText, name, "faf_" + name);
+          ReplaceIdentifier(mText, name, "scfa_" + name);
           if (gEffectFastScan) {
             mText = scan::RestoreRenamedTechnique(mText, name);
           } else {
-            const std::regex renamedTechnique("(\\btechnique1[01]\\s+)faf_" + name + "\\b");
+            const std::regex renamedTechnique("(\\btechnique1[01]\\s+)scfa_" + name + "\\b");
             mText = std::regex_replace(mText, renamedTechnique, "$1" + name);
           }
           mNotes.push_back("struct " + name + " renamed: a technique has the same name");
@@ -683,7 +686,7 @@ namespace gpg::gal::d3d11
           if (!shadow) {
             return;
           }
-          const std::string renamed = "faf_local_" + shadow->name;
+          const std::string renamed = "scfa_local_" + shadow->name;
           std::string rest = mText.substr(shadow->declarationEnd, shadow->blockEnd - shadow->declarationEnd);
           // Whole identifiers only, and not a member of the same name (`v.waterLerp`).
           std::string replaced;
@@ -869,17 +872,17 @@ namespace gpg::gal::d3d11
         const std::string key = pixelName + "|" + vertex->second.returnType;
         auto wrapper = mWrapperNames.find(key);
         if (wrapper == mWrapperNames.end()) {
-          const std::string name = "faf_ps_" + std::to_string(mWrapperNames.size());
+          const std::string name = "scfa_ps_" + std::to_string(mWrapperNames.size());
           const auto memberFor = [&](const std::string& semantic, const std::string& type) {
             for (const Variable& member : outputs->second) {
               if (member.semantic == semantic) {
-                return "faf_in." + member.name;
+                return "scfa_in." + member.name;
               }
             }
             return "(" + type + ")0";
           };
 
-          std::string signature = pixel->second.returnType + " " + name + "( " + vertex->second.returnType + " faf_in";
+          std::string signature = pixel->second.returnType + " " + name + "( " + vertex->second.returnType + " scfa_in";
           std::string body;
           std::string call = pixelName + "(";
           bool first = true;
@@ -889,7 +892,7 @@ namespace gpg::gal::d3d11
               signature += ", uniform " + parameter.type + " " + parameter.name;
               argument = parameter.name;
             } else if (parameter.semantic.empty()) {
-              const std::string local = "faf_" + parameter.name;
+              const std::string local = "scfa_" + parameter.name;
               body += "    " + parameter.type + " " + local + ";\n";
               for (const Variable& member : mStructs[parameter.type]) {
                 body += "    " + local + "." + member.name + " = " + memberFor(member.semantic, member.type) + ";\n";
@@ -920,9 +923,9 @@ namespace gpg::gal::d3d11
       void RewriteOneDimensionalSamplers()
       {
         const std::size_t samplers = ReplaceIdentifier(mText, "sampler1D", "sampler2D");
-        const std::size_t reads = ReplaceIdentifier(mText, "tex1D", "faf_tex1D");
+        const std::size_t reads = ReplaceIdentifier(mText, "tex1D", "scfa_tex1D");
         if (reads != 0U) {
-          mText.insert(0U, "float4 faf_tex1D(sampler2D s, float u) { return tex2D(s, float2(u, 0.5)); }\n");
+          mText.insert(0U, "float4 scfa_tex1D(sampler2D s, float u) { return tex2D(s, float2(u, 0.5)); }\n");
         }
         if (samplers != 0U || reads != 0U) {
           mNotes.push_back(
@@ -1180,7 +1183,7 @@ namespace gpg::gal::d3d11
        *
        * The effect's function is renamed and called through a wrapper of the
        * old name that moves the position back by the viewport's shift, read
-       * from faf_ViewportSize (the origin is a whole pixel plus the shift).
+       * from scfa_ViewportSize (the origin is a whole pixel plus the shift).
        */
       void CancelViewportShiftInEffectFixedFunction()
       {
@@ -1213,13 +1216,13 @@ namespace gpg::gal::d3d11
             if (members != mStructs.end()) {
               for (const Variable& member : members->second) {
                 if (member.semantic == "POSITION") {
-                  position = "faf_out." + member.name;
+                  position = "scfa_out." + member.name;
                   break;
                 }
               }
             }
           } else if (NormaliseSemantic(definition.returnSemantic) == "POSITION") {
-            position = "faf_out";
+            position = "scfa_out";
           }
           if (position.empty()) {
             mNotes.push_back(std::string(function) + " left as is: no POSITION output found");
@@ -1230,19 +1233,19 @@ namespace gpg::gal::d3d11
           for (const Variable& parameter : definition.parameters) {
             arguments += (arguments.empty() ? "" : ", ") + parameter.name;
           }
-          const std::string renamed = std::string("faf_D3D10Centred") + function;
+          const std::string renamed = std::string("scfa_D3D10Centred") + function;
           const std::string semantic =
             definition.returnSemantic.empty() ? std::string() : " : " + definition.returnSemantic;
           const std::string wrapper = "\n" + definition.returnType + " " + function + "(" +
             mText.substr(paren + 1U, parenClose - paren - 1U) + ")" + semantic + "\n{\n    " + definition.returnType +
-            " faf_out = " + renamed + "(" + arguments + ");\n    " + position +
-            ".xy += float2(-2.0, 2.0) * frac(faf_ViewportSize.xy) * faf_ViewportSize.zw * " + position + ".w;\n" +
-            "    return faf_out;\n}\n";
+            " scfa_out = " + renamed + "(" + arguments + ");\n    " + position +
+            ".xy += float2(-2.0, 2.0) * frac(scfa_ViewportSize.xy) * scfa_ViewportSize.zw * " + position + ".w;\n" +
+            "    return scfa_out;\n}\n";
 
           mText.insert(close + 1U, wrapper);
           mText.replace(namePosition, std::string_view(function).size(), renamed);
-          if (mText.find("faf_ViewportSize;") == std::string::npos) {
-            mText.insert(0U, "float4 faf_ViewportSize; // (left, top, 1/width, 1/height), set by the backend\n");
+          if (mText.find("scfa_ViewportSize;") == std::string::npos) {
+            mText.insert(0U, "float4 scfa_ViewportSize; // (left, top, 1/width, 1/height), set by the backend\n");
           }
           mNotes.push_back(std::string(function) + " moved back by the viewport's D3D9 pixel-centre shift");
         }
@@ -1264,22 +1267,23 @@ namespace gpg::gal::d3d11
         std::string text;
         for (const char* const type : {"float", "float2", "float3", "float4"}) {
           const std::string t = type;
-          text += t + " faf_sqrt(" + t + " x) { return sqrt(abs(x)); }\n";
-          text += t + " faf_rsqrt(" + t + " x) { return rsqrt(abs(x)); }\n";
+          text += t + " scfa_sqrt(" + t + " x) { return sqrt(abs(x)); }\n";
+          text += t + " scfa_rsqrt(" + t + " x) { return rsqrt(abs(x)); }\n";
         }
-        text += "float faf_pow(float x, float y) { float r = pow(abs(x), y); return (x < 0 && frac(y * 0.5) == 0.5) ? "
-                "-r : r; }\n"
-                "float2 faf_pow(float2 x, float2 y) { return float2(faf_pow(x.x, y.x), faf_pow(x.y, y.y)); }\n"
-                "float3 faf_pow(float3 x, float3 y) { return float3(faf_pow(x.x, y.x), faf_pow(x.y, y.y), faf_pow(x.z, "
-                "y.z)); }\n"
-                "float4 faf_pow(float4 x, float4 y) { return float4(faf_pow(x.x, y.x), faf_pow(x.y, y.y), faf_pow(x.z, "
-                "y.z), faf_pow(x.w, y.w)); }\n"
-                "float2 faf_pow(float2 x, float y) { return faf_pow(x, float2(y, y)); }\n"
-                "float3 faf_pow(float3 x, float y) { return faf_pow(x, float3(y, y, y)); }\n"
-                "float4 faf_pow(float4 x, float y) { return faf_pow(x, float4(y, y, y, y)); }\n"
-                "#define sqrt(x) faf_sqrt(x)\n"
-                "#define rsqrt(x) faf_rsqrt(x)\n"
-                "#define pow(x, y) faf_pow(x, y)\n";
+        text +=
+          "float scfa_pow(float x, float y) { float r = pow(abs(x), y); return (x < 0 && frac(y * 0.5) == 0.5) ? "
+          "-r : r; }\n"
+          "float2 scfa_pow(float2 x, float2 y) { return float2(scfa_pow(x.x, y.x), scfa_pow(x.y, y.y)); }\n"
+          "float3 scfa_pow(float3 x, float3 y) { return float3(scfa_pow(x.x, y.x), scfa_pow(x.y, y.y), scfa_pow(x.z, "
+          "y.z)); }\n"
+          "float4 scfa_pow(float4 x, float4 y) { return float4(scfa_pow(x.x, y.x), scfa_pow(x.y, y.y), scfa_pow(x.z, "
+          "y.z), scfa_pow(x.w, y.w)); }\n"
+          "float2 scfa_pow(float2 x, float y) { return scfa_pow(x, float2(y, y)); }\n"
+          "float3 scfa_pow(float3 x, float y) { return scfa_pow(x, float3(y, y, y)); }\n"
+          "float4 scfa_pow(float4 x, float y) { return scfa_pow(x, float4(y, y, y, y)); }\n"
+          "#define sqrt(x) scfa_sqrt(x)\n"
+          "#define rsqrt(x) scfa_rsqrt(x)\n"
+          "#define pow(x, y) scfa_pow(x, y)\n";
         mText.insert(0U, text);
       }
 
@@ -1305,20 +1309,20 @@ namespace gpg::gal::d3d11
             // viewport only clipped them. The emulation maps the pixels into
             // the bound viewport's clip space so the viewport transform puts
             // them back where they were; the backend writes the viewport into
-            // faf_ViewportSize before each pass. D3D9 put pixel centres on
+            // scfa_ViewportSize before each pass. D3D9 put pixel centres on
             // integers, D3D10 on halves, hence the + 0.5. The D3D11 backend's
             // viewport origin already carries that half pixel (DeviceD3D11::
-            // SetViewport) and faf_ViewportSize reports it, so the two cancel
+            // SetViewport) and scfa_ViewportSize reports it, so the two cancel
             // here and the vertex lands at pixel + 0.5 either way.
             mText.insert(
               0U,
-              "float4 faf_ViewportSize; // (left, top, 1/width, 1/height), set by the D3D11 backend\n"
-              "struct faf_FixedFuncVertex { float4 position : POSITION0; float2 texcoord : TEXCOORD0; };\n"
-              "faf_FixedFuncVertex FixedFuncVS(float4 position : POSITION0, float2 texcoord : TEXCOORD0)\n"
+              "float4 scfa_ViewportSize; // (left, top, 1/width, 1/height), set by the D3D11 backend\n"
+              "struct scfa_FixedFuncVertex { float4 position : POSITION0; float2 texcoord : TEXCOORD0; };\n"
+              "scfa_FixedFuncVertex FixedFuncVS(float4 position : POSITION0, float2 texcoord : TEXCOORD0)\n"
               "{\n"
-              "    faf_FixedFuncVertex o;\n"
-              "    o.position = float4((position.x + 0.5 - faf_ViewportSize.x) * faf_ViewportSize.z * 2.0 - 1.0,\n"
-              "                        1.0 - (position.y + 0.5 - faf_ViewportSize.y) * faf_ViewportSize.w * 2.0,\n"
+              "    scfa_FixedFuncVertex o;\n"
+              "    o.position = float4((position.x + 0.5 - scfa_ViewportSize.x) * scfa_ViewportSize.z * 2.0 - 1.0,\n"
+              "                        1.0 - (position.y + 0.5 - scfa_ViewportSize.y) * scfa_ViewportSize.w * 2.0,\n"
               "                        saturate(position.z), 1.0);\n"
               "    o.texcoord = texcoord;\n"
               "    return o;\n"
@@ -1662,11 +1666,11 @@ namespace gpg::gal::d3d11
         const Function original = pixel->second;
         std::string alphaSource;
         if (original.returnType == "float4") {
-          alphaSource = "faf_result";
+          alphaSource = "scfa_result";
         } else if (const auto members = mStructs.find(original.returnType); members != mStructs.end()) {
           for (const Variable& member : members->second) {
             if (member.type == "float4") {
-              alphaSource = "faf_result." + member.name;
+              alphaSource = "scfa_result." + member.name;
               break;
             }
           }
@@ -1678,7 +1682,7 @@ namespace gpg::gal::d3d11
         const std::string key = pixelName + "|" + std::to_string(test.function) + "|" + std::to_string(test.reference);
         auto wrapper = mAlphaTestWrappers.find(key);
         if (wrapper == mAlphaTestWrappers.end()) {
-          const std::string name = "faf_alphatest_" + std::to_string(mAlphaTestWrappers.size());
+          const std::string name = "scfa_alphatest_" + std::to_string(mAlphaTestWrappers.size());
           std::string signature = original.returnType + " " + name + "(";
           std::string call = pixelName + "(";
           for (std::size_t index = 0U; index < original.parameters.size(); ++index) {
@@ -1699,11 +1703,11 @@ namespace gpg::gal::d3d11
             condition = kComparisons[test.function];
           } else {
             condition =
-              "faf_alpha " + std::string(kComparisons[test.function]) + " " + std::to_string(test.reference) + "u";
+              "scfa_alpha " + std::string(kComparisons[test.function]) + " " + std::to_string(test.reference) + "u";
           }
-          declarations += signature + "\n{\n    " + original.returnType + " faf_result = " + call + ";\n" +
-            "    uint faf_alpha = (uint)round(saturate(" + alphaSource + ".a) * 255.0);\n" + "    if (!(" + condition +
-            "))\n        discard;\n    return faf_result;\n}\n";
+          declarations += signature + "\n{\n    " + original.returnType + " scfa_result = " + call + ";\n" +
+            "    uint scfa_alpha = (uint)round(saturate(" + alphaSource + ".a) * 255.0);\n" + "    if (!(" + condition +
+            "))\n        discard;\n    return scfa_result;\n}\n";
           mFunctions[name] = original;
           wrapper = mAlphaTestWrappers.emplace(key, name).first;
         }
@@ -2115,7 +2119,7 @@ namespace gpg::gal::d3d11
         const char* const kind
       )
       {
-        return "faf_d3d11_" + std::string(kind) + "_" + std::to_string(mGenerated++);
+        return "scfa_d3d11_" + std::string(kind) + "_" + std::to_string(mGenerated++);
       }
 
       static std::string Declare(
@@ -2173,7 +2177,7 @@ namespace gpg::gal::d3d11
       Translator(StripDirectives(preprocessed), shaderModel41, original, functionMath).Run();
 
     static const bool sVerify = [] {
-      const char* const value = std::getenv("FAF_FX_SCAN_VERIFY");
+      const char* const value = std::getenv(SCFA_ENV("FX_SCAN_VERIFY"));
       return value != nullptr && value[0] == '1';
     }();
     if (sVerify) {

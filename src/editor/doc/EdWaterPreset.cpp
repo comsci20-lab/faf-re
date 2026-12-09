@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/doc/EdWaterPreset.h"
 
 #include "editor/doc/EdJson.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::string WaterToScmwtr(
     const WaterState& water
@@ -149,4 +151,4 @@ namespace faf::editor
       movements[i][1] = kMovement[i][1] * moveScale;
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

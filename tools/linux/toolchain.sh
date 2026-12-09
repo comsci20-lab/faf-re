@@ -6,7 +6,7 @@
 #
 #   tools/linux/toolchain.sh            the toolchain
 #   tools/linux/toolchain.sh --client   plus the headers SDL3 builds its X11, Wayland and audio
-#                                       backends against (FAF_LINUX_CLIENT) and the packaging tools
+#                                       backends against (SCFA_LINUX_CLIENT) and the packaging tools
 #
 # Why 22.04: a program asks the C library (glibc) for the versions of its functions that the build
 # machine's headers name, and runs only where glibc is at least that new. Built here the engine needs

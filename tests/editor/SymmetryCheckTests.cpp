@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The map editor's symmetry check (src/editor/tools/EdSymmetryCheck.cpp), as the plan's stage 3 asks: it
 // finds a planted one-vertex difference, and copying the source part to the copies clears it.
 
@@ -13,13 +15,13 @@
 
 namespace
 {
-  using faf::editor::ApplyHeightBrush;
-  using faf::editor::CheckSymmetry;
-  using faf::editor::HeightBrush;
-  using faf::editor::HeightBrushMode;
-  using faf::editor::MakeSymmetric;
-  using faf::editor::Symmetry;
-  using faf::editor::SymmetryReport;
+  using scfa::editor::ApplyHeightBrush;
+  using scfa::editor::CheckSymmetry;
+  using scfa::editor::HeightBrush;
+  using scfa::editor::HeightBrushMode;
+  using scfa::editor::MakeSymmetric;
+  using scfa::editor::Symmetry;
+  using scfa::editor::SymmetryReport;
 
   constexpr int kSize = 65;
 
@@ -65,7 +67,7 @@ namespace
     EXPECT_GE(planted.differing, 2); // the vertex and its copies all see the difference
     EXPECT_EQ(planted.largest, 3);
     bool marked = false;
-    for (const faf::editor::SampleRect& block : planted.blocks) {
+    for (const scfa::editor::SampleRect& block : planted.blocks) {
       marked = marked || (block.x0 <= 5 && block.x1 >= 5 && block.z0 <= 9 && block.z1 >= 9);
     }
     EXPECT_TRUE(marked);
@@ -146,14 +148,14 @@ namespace
       const int mx = std::min(x, last - x);
       return 4000 + 20 * mx + (z < 100 ? 30 * z : 3000);
     });
-    faf::editor::DetectedSymmetry found = faf::editor::DetectSymmetry(leftRight.data(), kSize, kSize);
+    scfa::editor::DetectedSymmetry found = scfa::editor::DetectSymmetry(leftRight.data(), kSize, kSize);
     EXPECT_EQ(found.symmetry, Symmetry::LeftRight);
     EXPECT_GE(found.matched, 0.97f);
     // Mirrored on both axes (also left-right, top-bottom and a half turn): both axes, the most copies.
     const auto both = FieldOf(kSize, [&](int x, int z) {
       return 4000 + 20 * std::min(x, last - x) + 35 * std::min(z, last - z);
     });
-    EXPECT_EQ(faf::editor::DetectSymmetry(both.data(), kSize, kSize).symmetry, Symmetry::BothAxes);
+    EXPECT_EQ(scfa::editor::DetectSymmetry(both.data(), kSize, kSize).symmetry, Symmetry::BothAxes);
     // A half turn only.
     const auto half = FieldOf(kSize, [&](int x, int z) {
       const bool second = z > last - z || (z == last - z && x > last - x);
@@ -161,7 +163,7 @@ namespace
       const int sz = second ? last - z : z;
       return 4000 + 17 * sx + 9 * sz;
     });
-    EXPECT_EQ(faf::editor::DetectSymmetry(half.data(), kSize, kSize).symmetry, Symmetry::HalfTurn);
+    EXPECT_EQ(scfa::editor::DetectSymmetry(half.data(), kSize, kSize).symmetry, Symmetry::HalfTurn);
   }
 
   TEST(
@@ -173,12 +175,12 @@ namespace
     const auto flat = FieldOf(kSize, [](int, int) {
       return 6400;
     });
-    EXPECT_EQ(faf::editor::DetectSymmetry(flat.data(), kSize, kSize).symmetry, Symmetry::None);
+    EXPECT_EQ(scfa::editor::DetectSymmetry(flat.data(), kSize, kSize).symmetry, Symmetry::None);
     std::mt19937 random(3);
     const auto rough = FieldOf(kSize, [&](int, int) {
       return 4000 + static_cast<int>(random() % 4000);
     });
-    EXPECT_EQ(faf::editor::DetectSymmetry(rough.data(), kSize, kSize).symmetry, Symmetry::None);
+    EXPECT_EQ(scfa::editor::DetectSymmetry(rough.data(), kSize, kSize).symmetry, Symmetry::None);
   }
 
   TEST(

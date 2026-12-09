@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -90,9 +92,9 @@ namespace moho
     ~CConCommand();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CConCommand) == 0x0C, "CConCommand size must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(CConCommand, mName) == 0x04, "CConCommand::mName offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CConCommand, mDescription) == 0x08, "CConCommand::mDescription offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(CConCommand) == 0x0C, "CConCommand size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(CConCommand, mName) == 0x04, "CConCommand::mName offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CConCommand, mDescription) == 0x08, "CConCommand::mDescription offset must be 0x08");
 
   // Address-backed startup convar payloads.
   extern bool con_TestVarBool;
@@ -1073,11 +1075,11 @@ namespace moho
   template <>
   void TConVar<fa::string>::Handle(const fa::vector<fa::string>& args);
 
-  FAF_LAYOUT_ASSERT(sizeof(TConVar<bool>) == 0x10, "TConVar<bool> size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(TConVar<int>) == 0x10, "TConVar<int> size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(TConVar<std::uint8_t>) == 0x10, "TConVar<uint8_t> size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(TConVar<float>) == 0x10, "TConVar<float> size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(TConVar<std::uint32_t>) == 0x10, "TConVar<uint32_t> size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(TConVar<fa::string>) == 0x10, "TConVar<string> size must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(TConVar<int>, mValue) == 0x0C, "TConVar<T>::mValue offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(TConVar<bool>) == 0x10, "TConVar<bool> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(TConVar<int>) == 0x10, "TConVar<int> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(TConVar<std::uint8_t>) == 0x10, "TConVar<uint8_t> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(TConVar<float>) == 0x10, "TConVar<float> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(TConVar<std::uint32_t>) == 0x10, "TConVar<uint32_t> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(TConVar<fa::string>) == 0x10, "TConVar<string> size must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(TConVar<int>, mValue) == 0x0C, "TConVar<T>::mValue offset must be 0x0C");
 } // namespace moho

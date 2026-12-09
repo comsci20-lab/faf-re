@@ -1,0 +1,131 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='600' viewBox='0 0 900 600' font-family='system-ui, -apple-system, Segoe UI, sans-serif'>
+<title>The lab's simulated network, and how each design connects its players</title>
+<rect x='0' y='0' width='900' height='600' fill='#fcfcfb'/>
+<text x='24' y='30' font-size='16' font-weight='600' fill='#0b0b0b'>The lab: a simulated internet on one server</text>
+<text x='24' y='50' font-size='12' fill='#52514e'>Every box is a Linux network namespace; conditions are set on each simulated home connection</text>
+
+<!-- Homes -->
+<g font-size='11' fill='#0b0b0b'>
+  <!-- home template, 4 times -->
+  <g transform='translate(24,72)'>
+    <rect x='0' y='0' width='300' height='62' rx='8' fill='#ffffff' stroke='#b9b8b2'/>
+    <text x='10' y='16' font-size='11' font-weight='600' fill='#52514e'>Home 1</text>
+    <rect x='10' y='24' width='88' height='28' rx='5' fill='#eef3fb' stroke='#2a78d6'/>
+    <text x='54' y='42' text-anchor='middle'>player's game</text>
+    <rect x='106' y='24' width='88' height='28' rx='5' fill='#f4f3f0' stroke='#b9b8b2'/>
+    <text x='150' y='42' text-anchor='middle'>other device</text>
+    <rect x='210' y='18' width='80' height='36' rx='5' fill='#f4f3f0' stroke='#52514e'/>
+    <text x='250' y='33' text-anchor='middle'>home router</text>
+    <text x='250' y='47' text-anchor='middle' fill='#52514e'>NAT</text>
+  </g>
+  <g transform='translate(24,150)'>
+    <rect x='0' y='0' width='300' height='62' rx='8' fill='#ffffff' stroke='#b9b8b2'/>
+    <text x='10' y='16' font-size='11' font-weight='600' fill='#52514e'>Home 2</text>
+    <rect x='10' y='24' width='88' height='28' rx='5' fill='#eef3fb' stroke='#2a78d6'/>
+    <text x='54' y='42' text-anchor='middle'>player's game</text>
+    <rect x='106' y='24' width='88' height='28' rx='5' fill='#f4f3f0' stroke='#b9b8b2'/>
+    <text x='150' y='42' text-anchor='middle'>other device</text>
+    <rect x='210' y='18' width='80' height='36' rx='5' fill='#f4f3f0' stroke='#52514e'/>
+    <text x='250' y='33' text-anchor='middle'>home router</text>
+    <text x='250' y='47' text-anchor='middle' fill='#52514e'>NAT</text>
+  </g>
+  <g transform='translate(24,228)'>
+    <rect x='0' y='0' width='300' height='62' rx='8' fill='#ffffff' stroke='#b9b8b2'/>
+    <text x='10' y='16' font-size='11' font-weight='600' fill='#52514e'>Home 3</text>
+    <rect x='10' y='24' width='88' height='28' rx='5' fill='#eef3fb' stroke='#2a78d6'/>
+    <text x='54' y='42' text-anchor='middle'>player's game</text>
+    <rect x='106' y='24' width='88' height='28' rx='5' fill='#f4f3f0' stroke='#b9b8b2'/>
+    <text x='150' y='42' text-anchor='middle'>other device</text>
+    <rect x='210' y='18' width='80' height='36' rx='5' fill='#f4f3f0' stroke='#52514e'/>
+    <text x='250' y='33' text-anchor='middle'>home router</text>
+    <text x='250' y='47' text-anchor='middle' fill='#52514e'>NAT</text>
+  </g>
+  <g transform='translate(24,306)'>
+    <rect x='0' y='0' width='300' height='62' rx='8' fill='#ffffff' stroke='#b9b8b2'/>
+    <text x='10' y='16' font-size='11' font-weight='600' fill='#52514e'>Home 4</text>
+    <rect x='10' y='24' width='88' height='28' rx='5' fill='#eef3fb' stroke='#2a78d6'/>
+    <text x='54' y='42' text-anchor='middle'>player's game</text>
+    <rect x='106' y='24' width='88' height='28' rx='5' fill='#f4f3f0' stroke='#b9b8b2'/>
+    <text x='150' y='42' text-anchor='middle'>other device</text>
+    <rect x='210' y='18' width='80' height='36' rx='5' fill='#f4f3f0' stroke='#52514e'/>
+    <text x='250' y='33' text-anchor='middle'>home router</text>
+    <text x='250' y='47' text-anchor='middle' fill='#52514e'>NAT</text>
+  </g>
+</g>
+
+<!-- Home connections to the core -->
+<g stroke='#52514e' stroke-width='2' fill='none'>
+  <path d='M314,108 C380,108 400,190 450,200'/>
+  <path d='M314,186 C380,186 400,205 450,210'/>
+  <path d='M314,264 C380,264 400,225 450,230'/>
+  <path d='M314,342 C380,342 400,250 450,240'/>
+</g>
+<text x='340' y='384' font-size='10' fill='#52514e'>each home connection: delay, jitter, loss,</text>
+<text x='340' y='397' font-size='10' fill='#52514e'>bandwidth, router queue (both ways)</text>
+
+<!-- Core -->
+<rect x='450' y='170' width='110' height='100' rx='10' fill='#f4f3f0' stroke='#52514e'/>
+<text x='505' y='215' font-size='12' font-weight='600' text-anchor='middle' fill='#0b0b0b'>internet</text>
+<text x='505' y='232' font-size='11' text-anchor='middle' fill='#52514e'>(simulated)</text>
+
+<!-- Server and relay -->
+<path d='M560,205 C620,205 640,140 690,130' stroke='#52514e' stroke-width='2' fill='none'/>
+<rect x='690' y='104' width='180' height='52' rx='8' fill='#eef3fb' stroke='#2a78d6'/>
+<text x='780' y='126' font-size='12' font-weight='600' text-anchor='middle' fill='#0b0b0b'>dedicated server</text>
+<text x='780' y='143' font-size='10' text-anchor='middle' fill='#52514e'>data-centre link: delay only</text>
+<path d='M560,240 C620,240 640,300 690,305' stroke='#52514e' stroke-width='2' fill='none'/>
+<rect x='690' y='280' width='180' height='52' rx='8' fill='#fdf0ea' stroke='#eb6834'/>
+<text x='780' y='302' font-size='12' font-weight='600' text-anchor='middle' fill='#0b0b0b'>STUN / TURN relay</text>
+<text x='780' y='319' font-size='10' text-anchor='middle' fill='#52514e'>ICE finds a path; relays when direct fails</text>
+
+<!-- Divider -->
+<line x1='24' y1='418' x2='876' y2='418' stroke='#e4e3df'/>
+<text x='24' y='444' font-size='14' font-weight='600' fill='#0b0b0b'>Who talks to whom</text>
+
+<!-- Server design: star -->
+<g>
+  <text x='120' y='468' font-size='12' font-weight='600' fill='#2a78d6'>Server design</text>
+  <text x='120' y='484' font-size='11' fill='#52514e'>each player to the server: 4 links</text>
+  <g stroke='#2a78d6' stroke-width='2'>
+    <line x1='200' y1='545' x2='140' y2='510'/>
+    <line x1='200' y1='545' x2='260' y2='510'/>
+    <line x1='200' y1='545' x2='140' y2='580'/>
+    <line x1='200' y1='545' x2='260' y2='580'/>
+  </g>
+  <rect x='182' y='534' width='36' height='22' rx='5' fill='#eef3fb' stroke='#2a78d6'/>
+  <text x='200' y='549' font-size='10' text-anchor='middle' fill='#0b0b0b'>server</text>
+  <g fill='#ffffff' stroke='#2a78d6' stroke-width='2'>
+    <circle cx='140' cy='510' r='11'/><circle cx='260' cy='510' r='11'/>
+    <circle cx='140' cy='580' r='11'/><circle cx='260' cy='580' r='11'/>
+  </g>
+  <g font-size='10' text-anchor='middle' fill='#0b0b0b'>
+    <text x='140' y='514'>1</text><text x='260' y='514'>2</text><text x='140' y='584'>3</text><text x='260' y='584'>4</text>
+  </g>
+  <text x='300' y='535' font-size='10' fill='#52514e'>orders up, views down;</text>
+  <text x='300' y='549' font-size='10' fill='#52514e'>a bad link hurts its own player</text>
+</g>
+
+<!-- Lockstep: full mesh -->
+<g>
+  <text x='560' y='468' font-size='12' font-weight='600' fill='#eb6834'>Lockstep design</text>
+  <text x='560' y='484' font-size='11' fill='#52514e'>every player to every other: 6 links</text>
+  <g stroke='#eb6834' stroke-width='2'>
+    <line x1='580' y1='510' x2='700' y2='510'/>
+    <line x1='580' y1='580' x2='700' y2='580'/>
+    <line x1='580' y1='510' x2='580' y2='580'/>
+    <line x1='700' y1='510' x2='700' y2='580'/>
+    <line x1='580' y1='510' x2='700' y2='580'/>
+    <line x1='700' y1='510' x2='580' y2='580'/>
+  </g>
+  <g fill='#ffffff' stroke='#eb6834' stroke-width='2'>
+    <circle cx='580' cy='510' r='11'/><circle cx='700' cy='510' r='11'/>
+    <circle cx='580' cy='580' r='11'/><circle cx='700' cy='580' r='11'/>
+  </g>
+  <g font-size='10' text-anchor='middle' fill='#0b0b0b'>
+    <text x='580' y='514'>1</text><text x='700' y='514'>2</text><text x='580' y='584'>3</text><text x='700' y='584'>4</text>
+  </g>
+  <text x='730' y='535' font-size='10' fill='#52514e'>each beat to everyone;</text>
+  <text x='730' y='549' font-size='10' fill='#52514e'>the slowest link sets</text>
+  <text x='730' y='563' font-size='10' fill='#52514e'>everyone's pace</text>
+</g>
+</svg>

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "ReflectionTestSupport.h"
 
 #include <atomic>
@@ -12,7 +14,7 @@
 #include "gpg/core/utils/Global.h"
 #include "platform/Platform.h"
 
-namespace faf_reflection_tests
+namespace scfa_reflection_tests
 {
   namespace
   {
@@ -135,7 +137,7 @@ namespace faf_reflection_tests
 
   ArchiveFixture::ArchiveFixture()
   {
-    const std::string name = "faf_reflection_tests_" + std::to_string(::GetCurrentProcessId()) + "_" +
+    const std::string name = "scfa_reflection_tests_" + std::to_string(::GetCurrentProcessId()) + "_" +
       std::to_string(gFolderCounter.fetch_add(1u));
     mFolder = std::filesystem::temp_directory_path() / name;
     std::error_code error;
@@ -217,4 +219,4 @@ namespace faf_reflection_tests
     std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateTextReadArchive(stream));
     body(*archive);
   }
-} // namespace faf_reflection_tests
+} // namespace scfa_reflection_tests

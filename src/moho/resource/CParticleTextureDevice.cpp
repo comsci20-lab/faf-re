@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): CParticleTexture::GetTexture,
 // which loads the texture through the render device's resource cache, moved unchanged
 // out of moho/resource/CParticleTexture.cpp: only particle and beam drawing asks for it.

@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CD3DDevice.h"
+#include "platform/EnvNames.h"
 #include "gpg/core/profiling/Profiler.h"
 
 #include <Windows.h>
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <d3d9.h>
 #endif
 
@@ -30,7 +33,7 @@
 #include "gpg/gal/OutputContext.hpp"
 #include "gpg/gal/RenderTargetContext.hpp"
 // The Direct3D 9 backend is Windows-only (the Linux client, issue #255).
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include "gpg/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
 #include "gpg/gal/Effect.hpp"
@@ -231,7 +234,7 @@ namespace
   /**
    * FAF instrumentation, not in the shipped binary.
    *
-   * With FAF_DRAW_STATS_LOG=<frames> in the environment, logs the draw calls,
+   * With SCFA_DRAW_STATS_LOG=<frames> in the environment, logs the draw calls,
    * primitives and vertices submitted per frame, averaged over every <frames>
    * frames: figures to compare renderer changes by without driving the UI.
    * An instanced draw counts once, with one instance's primitives.
@@ -337,7 +340,7 @@ namespace
     {
       char text[16] = {};
       std::size_t length = 0;
-      if (::getenv_s(&length, text, sizeof(text), "FAF_DRAW_STATS_LOG") != 0 || length == 0u) {
+      if (::getenv_s(&length, text, sizeof(text), SCFA_ENV("DRAW_STATS_LOG")) != 0 || length == 0u) {
         return 0;
       }
       return std::max(0, std::atoi(text));
@@ -1903,7 +1906,7 @@ namespace moho
 
       const auto presentStart = std::chrono::steady_clock::now();
       {
-        FAF_PROFILE_ZONE_NAMED("Present");
+        SCFA_PROFILE_ZONE_NAMED("Present");
         device->Present();
       }
       sPresentSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - presentStart).count();

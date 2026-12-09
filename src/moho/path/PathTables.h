@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 #include <cstdint>
 
@@ -136,7 +138,7 @@ namespace moho
   private:
     std::unique_ptr<Impl> mImpl;
   };
-  FAF_LAYOUT_ASSERT(sizeof(PathQueue) == 0x04, "PathQueue size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(PathQueue) == 0x04, "PathQueue size must be 0x04");
 } // namespace moho
 
 namespace moho
@@ -211,5 +213,5 @@ namespace moho
     Impl* mImpl;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(PathTables) == 0x4, "PathTables size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(PathTables) == 0x4, "PathTables size must be 0x4");
 } // namespace moho

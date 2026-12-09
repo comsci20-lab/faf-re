@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <array>
@@ -24,7 +26,7 @@ namespace moho
   struct CMessage;
 }
 
-namespace faf::remote
+namespace scfa::remote
 {
   /** Whether a player may send this op. The beats, the checksums and who's playing are the server's, and cheats aren't
    * allowed. */
@@ -110,4 +112,4 @@ namespace faf::remote
     std::array<std::uint64_t, kOpCount> mRefused{};
     std::atomic<bool> mPauseAllowed{true};
   };
-} // namespace faf::remote
+} // namespace scfa::remote

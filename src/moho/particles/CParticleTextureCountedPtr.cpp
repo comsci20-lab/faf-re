@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/particles/CParticleTextureCountedPtr.h"
 
 #include <cstddef>
@@ -77,7 +79,7 @@ namespace gpg
     void SetCount(void* obj, int count) const override;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(RFastVectorType<moho::CountedPtr_CParticleTexture>) == 0x68,
     "RFastVectorType<CountedPtr<CParticleTexture>> size must be 0x68"
   );
@@ -551,7 +553,7 @@ namespace gpg
    */
   void RFastVectorType<moho::CountedPtr_CParticleTexture>::Init()
   {
-    FAF_LAYOUT_ASSERT(
+    SCFA_LAYOUT_ASSERT(
       sizeof(gpg::core::FastVectorInline<moho::CountedPtr_CParticleTexture>) == 0x10,
       "gpg::core::FastVectorInline<moho::CountedPtr_CParticleTexture> is 0x10 bytes on x86"
     );

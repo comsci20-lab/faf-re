@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Areas kept inside a rectangle (FAF Studio's "Limit to map bounds" and "Limit to playable area", tools.lua 54-100):
@@ -7,7 +9,7 @@
 
 #include <algorithm>
 
-namespace faf::editor
+namespace scfa::editor
 {
   struct AreaBounds
   {
@@ -51,4 +53,4 @@ namespace faf::editor
       rect[1] = std::min(rect[1], rect[3] - 1.0f);
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

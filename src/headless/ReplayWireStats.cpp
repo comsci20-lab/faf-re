@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayWireStats.h"
 
 #include <algorithm>
@@ -10,11 +12,11 @@
 
 // Engine addition, server mode: see ReplayWireStats.h.
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
-    namespace wire = faf::remote::wire;
+    namespace wire = scfa::remote::wire;
 
     constexpr std::uint32_t kFullFrameEvery = 100; // beats between full-frame size samples
 
@@ -22,13 +24,13 @@ namespace faf::headless
 
   namespace
   {
-    [[nodiscard]] faf::remote::wire::SFrameCodec MakeCodec(
+    [[nodiscard]] scfa::remote::wire::SFrameCodec MakeCodec(
       const float mapSizeX,
       const float mapSizeZ
     )
     {
-      faf::remote::wire::SFrameCodec codec{};
-      codec.position = faf::remote::wire::SPositionQuantizer::ForMap(mapSizeX, mapSizeZ);
+      scfa::remote::wire::SFrameCodec codec{};
+      codec.position = scfa::remote::wire::SPositionQuantizer::ForMap(mapSizeX, mapSizeZ);
       codec.maxEntities = 1u << 20;
       return codec;
     }
@@ -36,7 +38,7 @@ namespace faf::headless
 
   CReplayWireStats::CReplayWireStats(
     const std::string& path,
-    const faf::remote::wire::SContentTables& tables,
+    const scfa::remote::wire::SContentTables& tables,
     const float mapSizeX,
     const float mapSizeZ
   )
@@ -64,7 +66,7 @@ namespace faf::headless
       scheme.verticalAcceleration = bend;
       scheme.orientationTolerance = turnTolerance;
       scheme.followGround = ground;
-      mDeadReckoning.push_back(SDeadReckoningVariant{name, codec, faf::remote::CDeadReckoner(scheme), {}, 0});
+      mDeadReckoning.push_back(SDeadReckoningVariant{name, codec, scfa::remote::CDeadReckoner(scheme), {}, 0});
     };
     variant("WP7.5 4 steps", 4, 1, 0, false, 0);
     variant("WP7.5 16 steps", 16, 1, 0, false, 0);
@@ -200,7 +202,7 @@ namespace faf::headless
   }
 
   void CReplayWireStats::AccountFieldBits(
-    const faf::remote::wire::SFrameDelta& delta
+    const scfa::remote::wire::SFrameDelta& delta
   )
   {
     // The widths the encoder writes (EntityFrame.cpp), so the classes add up to its payload.
@@ -496,7 +498,7 @@ namespace faf::headless
     );
     std::string summary = text;
     {
-      const faf::remote::CDeadReckoner::SReanchorCauses& c = mDeadReckoning.front().reckoner.Causes();
+      const scfa::remote::CDeadReckoner::SReanchorCauses& c = mDeadReckoning.front().reckoner.Causes();
       const double all = mDeadReckoning.front().reckoner.Reanchors() != 0u
         ? static_cast<double>(mDeadReckoning.front().reckoner.Reanchors())
         : 1.0;
@@ -550,4 +552,4 @@ namespace faf::headless
     }
     return summary;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

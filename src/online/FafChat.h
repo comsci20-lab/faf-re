@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 // Engine addition (in-game launcher): FAF's chat, as FAF's clients speak it (FAForeverRustClient irc.rs, the Java
 // client's KittehChatService): IRC over a WebSocket to chat.faforever.com with the binary.ircv3.net subprotocol, one
@@ -18,12 +20,12 @@
 
 #include "platform/Http.h"
 
-namespace faf::online
+namespace scfa::online
 {
   struct FafChatSettings
   {
     std::string webSocketUrl = "wss://chat.faforever.com";
-    std::string userAgent = "faf-re-client";
+    std::string userAgent = "scfa-re-client";
     std::vector<std::string> channels{"#aeolus"};
     /** How many lines of each channel's history to ask for, and to keep. */
     std::size_t historyLines = 200;
@@ -135,4 +137,4 @@ namespace faf::online
     std::vector<std::string> mOrder;          ///< channels in the order they were joined
     std::map<std::string, Channel> mChannels; ///< by lower-case name
   };
-} // namespace faf::online
+} // namespace scfa::online

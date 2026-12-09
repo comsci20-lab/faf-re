@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdDecals.h"
 
 #include <algorithm>
@@ -12,7 +14,7 @@
 #include "moho/render/CWldTerrainDecal.h"
 #include "moho/terrain/splat/CWldSplat.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -292,4 +294,4 @@ namespace faf::editor
     });
     return textures;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

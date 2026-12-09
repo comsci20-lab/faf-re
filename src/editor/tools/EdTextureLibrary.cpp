@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdTextureLibrary.h"
 
 #include <algorithm>
@@ -14,7 +16,7 @@
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -75,7 +77,7 @@ namespace faf::editor
     if (vfs == nullptr) {
       return mTextures;
     }
-    // By type: the file system's wildcard never matches a pattern ending in '*'.
+    // By type: the library holds textures only.
     fa::vector<fa::string> found;
     vfs->EnumerateFiles("/env", "*.dds", true, &found);
     std::set<std::string> all;
@@ -306,4 +308,4 @@ namespace faf::editor
         EdImGuiRenderer::CreateImage(static_cast<int>(level.width), static_cast<int>(level.height), pixels.data());
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -128,6 +129,45 @@ func TestHostsArePolledAndCached(t *testing.T) {
 	a.lobbies = nil
 	a.mu.Unlock()
 	eventually(t, "a/l7 gone", func() bool { return !slices.Contains(lobbyKeys(t, e), "a/l7") })
+}
+
+// TestCreatePassesTheContentPolicy: an organised lobby's content policy goes to the host as given, a lobby without
+// one sends none, and every viewer sees the policy the host has.
+func TestCreatePassesTheContentPolicy(t *testing.T) {
+	b := newFakeHost(t, 10)
+	e := newEnv(t, map[string]*fakeHost{"b": b}, envOpts{store: testStore(t)})
+	eventually(t, "host polled", func() bool { hb, _ := e.s.reg.get("b").state(); return hb.Reachable })
+	to := e.browser(uidTO)
+	l := cupLobby()
+	l["content_check"] = "refuse"
+	l["ui_mods"] = []any{"ui-a"}
+	if code, out := e.do(to, http.MethodPost, "/api/v1/lobbies", l, nil); code != 200 {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	if code, out := e.do(to, http.MethodPost, "/api/v1/lobbies", cupLobby(), nil); code != 200 {
+		t.Fatalf("create without a policy: %d %v", code, out)
+	}
+	b.mu.Lock()
+	with, without := b.created[0], b.created[1]
+	b.mu.Unlock()
+	if with["content_check"] != "refuse" || fmt.Sprint(with["ui_mods"]) != "[ui-a]" {
+		t.Fatalf("the policy the host got: %v", with)
+	}
+	if _, ok := without["content_check"]; ok {
+		t.Fatalf("a lobby without a policy sent one: %v", without)
+	}
+	if _, ok := without["ui_mods"]; ok {
+		t.Fatalf("a lobby without a policy sent ui_mods: %v", without)
+	}
+	// As the host lists it: a player sees the policy, and an empty allowlist stays empty (none allowed).
+	b.addLobby(map[string]any{"id": "l9", "name": "policy", "state": "lobby", "content_check": "refuse", "ui_mods": []any{},
+		"seats": []any{}, "observers": []any{}})
+	eventually(t, "b/l9 listed", func() bool { return slices.Contains(lobbyKeys(t, e), "b/l9") })
+	code, out := e.do(e.browser(uidPlayerA), http.MethodGet, "/api/v1/lobbies/b/l9", nil, nil)
+	view, _ := out["lobby"].(map[string]any)
+	if code != 200 || view["content_check"] != "refuse" || fmt.Sprint(view["ui_mods"]) != "[]" {
+		t.Fatalf("a player's view of the policy: %d %v", code, out)
+	}
 }
 
 func TestCreateOnLeastLoadedHostThatFits(t *testing.T) {
@@ -259,6 +299,10 @@ func TestLobbyViewsOpsAndStop(t *testing.T) {
 	}
 	if o := view(uidOutsider); o["you"] != nil || joins(o) != 0 || strings.Contains(mustJSON(o), "secret") || strings.Contains(mustJSON(o), "watch1") {
 		t.Fatalf("an outsider sees: %v", o)
+	}
+	// The connection each player needs is shown to everyone, so a player can tell before joining.
+	if o := view(uidOutsider); o["min_connection_kbps"] != float64(165) || strings.Contains(mustJSON(o), "server_upload_kbps") {
+		t.Fatalf("an outsider sees the connection needed as: %v", o["min_connection_kbps"])
 	}
 	if t2 := view(uidTO); joins(t2) != 2 || t2["host_record"] == nil || t2["can_operate"] != true || t2["origin"] != "organised" || t2["tournament"] != "cup" {
 		t.Fatalf("the organiser sees: %v", t2)

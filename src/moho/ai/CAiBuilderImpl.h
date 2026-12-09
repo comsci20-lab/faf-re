@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/PartSlab.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -40,6 +44,9 @@ namespace moho
   class CAiBuilderImpl : public IAiBuilder
   {
   public:
+    // Engine addition (sim_UnitParts, 64-bit): one made for a unit while its part scope is open sits in the block
+    // behind the unit (moho/core/PartSlab.h).
+    SCFA_PART_SLAB_ALLOCATED
     /**
      * Address: 0x0059FAB0 (FUN_0059FAB0, default ctor)
      */
@@ -135,6 +142,8 @@ namespace moho
      * VFTable SLOT: 7
      */
     void BuilderSetFactoryQueueDirty(bool dirty) override;
+    /// `mFactoryQueueDirty = 1`, and the owner unit's queue hint (engine addition, sim_QueueHint).
+    void MarkFactoryQueueDirty() noexcept;
 
     /**
      * Address: 0x0059F470 (FUN_0059F470)
@@ -251,33 +260,41 @@ namespace moho
   public:
     static gpg::RType* sType;
 
+    SCFA_PACKED_PLACE(std::uint8_t mIsFactory);         // +0x08
+    SCFA_PACKED_PLACE(std::uint8_t mIsOnTarget);        // +0x09
+    SCFA_PACKED_PLACE(std::uint8_t mFactoryQueueDirty); // +0x0A
+    SCFA_PACKED_PLACE(std::uint8_t mPad0B);             // +0x0B
+    SCFA_PACKED_PLACE(Wm3::Vector3f mAimTarget);        // +0x0C
     Unit* mOwnerUnit;                                   // +0x04
-    std::uint8_t mIsFactory;                            // +0x08
-    std::uint8_t mIsOnTarget;                           // +0x09
-    std::uint8_t mFactoryQueueDirty;                    // +0x0A
-    std::uint8_t mPad0B;                                // +0x0B
-    Wm3::Vector3f mAimTarget;                           // +0x0C
+    SCFA_RETAIL_PLACE(std::uint8_t mIsFactory);         // +0x08
+    SCFA_RETAIL_PLACE(std::uint8_t mIsOnTarget);        // +0x09
+    SCFA_RETAIL_PLACE(std::uint8_t mFactoryQueueDirty); // +0x0A
+    SCFA_RETAIL_PLACE(std::uint8_t mPad0B);             // +0x0B
+    SCFA_RETAIL_PLACE(Wm3::Vector3f mAimTarget);        // +0x0C
     SBuilderRebuildMap mRebuildStructures;              // +0x18
     fa::vector<WeakPtr<CUnitCommand>> mFactoryCommands; // +0x24
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(SBuilderRebuildMap) == 0x0C, "SBuilderRebuildMap size must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(SBuilderRebuildMap::value_type) == 0x08, "SBuilderRebuildMap::value_type size must be 0x08");
+  SCFA_LAYOUT_ASSERT(sizeof(SBuilderRebuildMap) == 0x0C, "SBuilderRebuildMap size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
+    sizeof(SBuilderRebuildMap::value_type) == 0x08,
+    "SBuilderRebuildMap::value_type size must be 0x08"
+  );
 
-  FAF_LAYOUT_ASSERT(sizeof(CAiBuilderImpl) == 0x34, "CAiBuilderImpl size must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mOwnerUnit) == 0x04, "CAiBuilderImpl::mOwnerUnit offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mIsFactory) == 0x08, "CAiBuilderImpl::mIsFactory offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mIsOnTarget) == 0x09, "CAiBuilderImpl::mIsOnTarget offset must be 0x09");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(sizeof(CAiBuilderImpl) == 0x34, "CAiBuilderImpl size must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mOwnerUnit) == 0x04, "CAiBuilderImpl::mOwnerUnit offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mIsFactory) == 0x08, "CAiBuilderImpl::mIsFactory offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mIsOnTarget) == 0x09, "CAiBuilderImpl::mIsOnTarget offset must be 0x09");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiBuilderImpl, mFactoryQueueDirty) == 0x0A,
     "CAiBuilderImpl::mFactoryQueueDirty offset must be 0x0A"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mAimTarget) == 0x0C, "CAiBuilderImpl::mAimTarget offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CAiBuilderImpl, mAimTarget) == 0x0C, "CAiBuilderImpl::mAimTarget offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiBuilderImpl, mRebuildStructures) == 0x18,
     "CAiBuilderImpl::mRebuildStructures offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CAiBuilderImpl, mFactoryCommands) == 0x24,
     "CAiBuilderImpl::mFactoryCommands offset must be 0x24"
   );

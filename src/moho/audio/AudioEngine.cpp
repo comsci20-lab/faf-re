@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/audio/AudioEngine.h"
 
 #include <algorithm>
@@ -23,7 +25,7 @@
 #include <mmsystem.h>
 #include <dsound.h>
 #include "gpg/core/utils/SharedPtrUtils.h"
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
 // The Linux client's XACT and X3DAudio: FAudio (issue #258).
 #include <F3DAudio.h>
 #include "platform/posix/XactOverFact.h"
@@ -92,7 +94,7 @@ namespace
 
   const X3DAudioFunctions& X3DAudio()
   {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     // The Linux client (issue #258): FAudio's F3DAudio, built in, with X3DAudio's structures.
     static const X3DAudioFunctions functions = [] {
       X3DAudioFunctions linked;
@@ -186,7 +188,7 @@ namespace
     1.57079637f,
   };
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   // Engine addition (output recovery, defined with its state below): keeps a copy of a sound bank's
   // bytes as read from its file.
   void KeepSoundBankFile(const moho::AudioEngineImpl* engine, const void* loader, const char* begin, const char* end);
@@ -210,17 +212,17 @@ namespace
      */
     bool Load(gpg::StrArg soundBankPath);
   };
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(AudioSoundBankLoader, mBuffer) == 0x00,
     "AudioSoundBankLoader::mBuffer offset must be 0x00"
   );
-  FAF_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mBank) == 0x10, "AudioSoundBankLoader::mBank offset must be 0x10");
-  FAF_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mName) == 0x14, "AudioSoundBankLoader::mName offset must be 0x14");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mBank) == 0x10, "AudioSoundBankLoader::mBank offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mName) == 0x14, "AudioSoundBankLoader::mName offset must be 0x14");
+  SCFA_LAYOUT_ASSERT(
     offsetof(AudioSoundBankLoader, mEngine) == 0x30,
     "AudioSoundBankLoader::mEngine offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(sizeof(AudioSoundBankLoader) == 0x34, "AudioSoundBankLoader size must be 0x34");
+  SCFA_LAYOUT_ASSERT(sizeof(AudioSoundBankLoader) == 0x34, "AudioSoundBankLoader size must be 0x34");
 
   class AudioStreamingWaveBankLoader;
   class AudioInMemoryWaveBankLoader;
@@ -255,19 +257,19 @@ namespace
   // `RWaveBankResStreaming::LoadBank` reads the same engine lane at
   // `[esi+0x24]` (0x004DAE96) - which is where a 0x1C-byte `fa::string`
   // starting at +0x08 ends.
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(AudioWaveBankLoaderBase, mWaveBank) == 0x04,
     "AudioWaveBankLoaderBase::mWaveBank offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(AudioWaveBankLoaderBase, mName) == 0x08,
     "AudioWaveBankLoaderBase::mName offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(AudioWaveBankLoaderBase, mEngine) == 0x24,
     "AudioWaveBankLoaderBase::mEngine offset must be 0x24"
   );
-  FAF_LAYOUT_ASSERT(sizeof(AudioWaveBankLoaderBase) == 0x28, "AudioWaveBankLoaderBase size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(AudioWaveBankLoaderBase) == 0x28, "AudioWaveBankLoaderBase size must be 0x28");
 
   class AudioStreamingWaveBankLoader final : public AudioWaveBankLoaderBase
   {
@@ -296,7 +298,7 @@ namespace
     HANDLE mFileHandle; // +0x28
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(AudioStreamingWaveBankLoader, mFileHandle) == 0x28,
     "AudioStreamingWaveBankLoader::mFileHandle offset must be 0x28"
   );
@@ -327,7 +329,7 @@ namespace
     gpg::MemBuffer<const char> mMappedBuffer; // +0x28
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(AudioInMemoryWaveBankLoader, mMappedBuffer) == 0x28,
     "AudioInMemoryWaveBankLoader::mMappedBuffer offset must be 0x28"
   );
@@ -337,7 +339,7 @@ namespace
     offsetof(AudioStreamingWaveBankCreateParams, packetSize) == sizeof(HANDLE) + 8,
     "XACT streaming packet size offset mismatch"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(AudioStreamingWaveBankCreateParams) == (sizeof(void*) == 4 ? 0x10 : 0x18),
     "XACT streaming parameter size mismatch"
   );
@@ -476,7 +478,7 @@ namespace
 
     mName = moho::FILE_Base(soundBankPath, true);
     gpg::Debugf("SND: Loaded SoundBank '%s'", mName.c_str());
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     // Engine addition (output recovery): the bank's bytes as read, to make it again later.
     KeepSoundBankFile(mEngine, this, mBuffer.mBegin, mBuffer.mEnd);
 #endif
@@ -1030,7 +1032,7 @@ namespace
     return QuaternionFromBasis(right, up, forward);
   }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   /**
    * Engine addition (output recovery, see `SND_RecoverOutput`): what an engine needs, besides its
    * recovered fields, to come back on a new sound output.
@@ -1097,7 +1099,7 @@ namespace moho
 {
   namespace
   {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     // XACT's COM class and interface ids, for CoCreateInstance; the Linux client has FAudio (#258).
     const IID kXactAuditionComInterfaceClsid =
       {0xcedde475u, 0x50b5u, 0x47efu, {0x91u, 0xa7u, 0x3bu, 0x49u, 0xa0u, 0xe8u, 0xe5u, 0x88u}};
@@ -1128,7 +1130,7 @@ namespace moho
   )
   {
     *outEngineClass = nullptr;
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     // The Linux client (issue #258): XACT on FAudio's FACT; it has no debug or audition engine.
     (void)mode;
     return platform::posix::CreateXactEngineOverFact(outEngine);
@@ -1198,15 +1200,15 @@ namespace moho
   /// startup on "Run-Time Check Failure #2 - Stack around the variable
   /// 'finalMixFormat' was corrupted". The asserts below are kept because that
   /// is the failure they catch.
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(WAVEFORMATEXTENSIBLE, dwChannelMask) == 0x14,
     "WAVEFORMATEXTENSIBLE::dwChannelMask offset must be 0x14"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(WAVEFORMATEXTENSIBLE, SubFormat) == 0x18,
     "WAVEFORMATEXTENSIBLE::SubFormat offset must be 0x18"
   );
-  FAF_LAYOUT_ASSERT(sizeof(WAVEFORMATEXTENSIBLE) == 0x28, "WAVEFORMATEXTENSIBLE size must be 0x28");
+  SCFA_LAYOUT_ASSERT(sizeof(WAVEFORMATEXTENSIBLE) == 0x28, "WAVEFORMATEXTENSIBLE size must be 0x28");
 
   /**
    * Engine addition (issue #488): 3D sound as the original game played it, on the X3DAudio this
@@ -1898,7 +1900,7 @@ namespace moho
       }
     }
 
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     // The Linux client (issue #258) has no DirectSound to ask: stereo, the default the Windows
     // code falls back to as well. The cues' matrices follow FAudio's final mix format.
     sSoundConfiguration->mSpeakerConfiguration = 3u;
@@ -1960,7 +1962,7 @@ namespace moho
       return;
     }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     // Engine addition (output recovery): no DoWork while SND_RecoverOutput replaces an engine.
     const std::lock_guard<std::mutex> workGuard(sAudioWorkLock);
 #endif
@@ -1973,7 +1975,7 @@ namespace moho
         AudioEngineImpl* const impl = configuration->EngineImplAt(index); impl != nullptr && impl->mInstance != nullptr
       ) {
         const int workResult = impl->mInstance->DoWork();
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
         if (IsOutputLostResult(workResult)) {
           sOutputLost.store(true, std::memory_order_release);
         }
@@ -2157,7 +2159,7 @@ namespace moho
     if (engine->mImpl->mInstance->SetGlobalVariable(varIndex, value) < 0) {
       gpg::Warnf("SND: Error setting global variable [index:%i]", varIndex);
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     // Engine addition (output recovery): a rebuilt engine starts from the defaults again.
     const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
     OutputRecovery()[engine->mImpl].mGlobalVariables[varIndex] = value;
@@ -2437,7 +2439,7 @@ namespace moho
    */
   AudioEngineImpl::~AudioEngineImpl()
   {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     // Engine addition (output recovery): the XACT cues behind this engine's recoverable cues go
     // with it; the game may still hold those cues and destroy them later.
     {
@@ -2522,7 +2524,7 @@ namespace moho
     const int result =
       preloadOnly != 0 ? loader->mBank->Prepare(cueId, 0u, 0u, outCue) : loader->mBank->Play(cueId, 0u, 0u, outCue);
     if (result >= 0) {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       // Engine addition (output recovery): the caller keeps a cue that outlives a rebuild of this
       // engine on another output (SND_RecoverOutput). A play with no cue back has nothing to keep.
       if (outCue != nullptr && *outCue != nullptr) {
@@ -2972,7 +2974,7 @@ namespace moho
     return cueState == 0x20;
   }
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
   namespace
   {
     // A rebuild waits this long after the last change Windows reported: one change of the default

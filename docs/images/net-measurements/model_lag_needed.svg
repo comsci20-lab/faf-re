@@ -1,0 +1,239 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='760' height='420' viewBox='0 0 760 420' role='img' aria-label='Model against bench: order delay needed for under 0.1 % frozen'>
+<rect width='760' height='420' rx='8' fill='#fcfcfb'/>
+<text x='16' y='26' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='15' font-weight='600' fill='#0b0b0b'>Model against bench: order delay needed for under 0.1 % frozen</text>
+<text x='16' y='45' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='12' fill='#52514e'>every bench cell (networks, grid, settings); dashed: ±25 %</text>
+<line x1='64' x2='736' y1='368.0' y2='368.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='372.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>0</text>
+<line x1='64' x2='736' y1='297.5' y2='297.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='301.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>500</text>
+<line x1='64' x2='736' y1='227.0' y2='227.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='231.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,000</text>
+<line x1='64' x2='736' y1='156.5' y2='156.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='160.5' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>1,500</text>
+<line x1='64' x2='736' y1='86.0' y2='86.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='56' y='90.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='end'>2,000</text>
+<text x='14' y='227.0' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle' transform='rotate(-90 14 227.0)'>bench (ms)</text>
+<text x='400.0' y='410' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>model (ms)</text>
+<line x1='64' x2='736' y1='368' y2='368' stroke='#b9b8b2' stroke-width='1'/>
+<text x='64.0' y='384' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>0</text>
+<text x='232.0' y='384' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>500</text>
+<text x='400.0' y='384' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>1,000</text>
+<text x='568.0' y='384' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>1,500</text>
+<text x='736.0' y='384' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#52514e' text-anchor='middle'>2,000</text>
+<line x1='64.0' y1='368.0' x2='736.0' y2='86.0' stroke='#52514e' stroke-width='1.5'/>
+<line x1='64.0' y1='368.0' x2='601.6' y2='86.0' stroke='#52514e' stroke-width='1' stroke-dasharray='5 4'/>
+<line x1='64.0' y1='368.0' x2='736.0' y2='156.5' stroke='#52514e' stroke-width='1' stroke-dasharray='5 4'/>
+<circle cx='316.0' cy='174.1' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 750, measured 1,375</title></circle>
+<circle cx='106.0' cy='353.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 125, measured 100</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='131.2' cy='339.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 200, measured 200</title></circle>
+<circle cx='290.8' cy='311.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 675, measured 400</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 175, measured 175</title></circle>
+<circle cx='215.2' cy='304.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 450, measured 450</title></circle>
+<circle cx='383.2' cy='237.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 950, measured 925</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 75, measured 75</title></circle>
+<circle cx='131.2' cy='346.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 200, measured 150</title></circle>
+<circle cx='248.8' cy='322.2' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 550, measured 325</title></circle>
+<circle cx='316.0' cy='283.4' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 750, measured 600</title></circle>
+<circle cx='164.8' cy='339.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 300, measured 200</title></circle>
+<circle cx='282.4' cy='276.4' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 650, measured 650</title></circle>
+<circle cx='248.8' cy='322.2' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 550, measured 325</title></circle>
+<circle cx='492.4' cy='276.4' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 1,275, measured 650</title></circle>
+<circle cx='97.6' cy='353.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 100, measured 100</title></circle>
+<circle cx='215.2' cy='332.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 450, measured 250</title></circle>
+<circle cx='257.2' cy='286.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 575, measured 575</title></circle>
+<circle cx='257.2' cy='290.4' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 575, measured 550</title></circle>
+<circle cx='450.4' cy='219.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 1,150, measured 1,050</title></circle>
+<circle cx='458.8' cy='202.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 1,175, measured 1,175</title></circle>
+<circle cx='475.6' cy='205.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 1,225, measured 1,150</title></circle>
+<circle cx='324.4' cy='276.4' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 775, measured 650</title></circle>
+<circle cx='316.0' cy='156.5' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 750, measured 1,500</title></circle>
+<circle cx='316.0' cy='265.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 750, measured 725</title></circle>
+<circle cx='299.2' cy='191.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 700, measured 1,250</title></circle>
+<circle cx='358.0' cy='255.2' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 875, measured 800</title></circle>
+<circle cx='307.6' cy='265.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 725, measured 725</title></circle>
+<circle cx='307.6' cy='265.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 725, measured 725</title></circle>
+<circle cx='307.6' cy='170.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 725, measured 1,400</title></circle>
+<circle cx='324.4' cy='160.0' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 775, measured 1,475</title></circle>
+<circle cx='80.8' cy='357.4' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 75</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 50, measured 50</title></circle>
+<circle cx='89.2' cy='346.9' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 75, measured 150</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 175, measured 175</title></circle>
+<circle cx='139.6' cy='339.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 225, measured 200</title></circle>
+<circle cx='156.4' cy='329.2' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 275, measured 275</title></circle>
+<circle cx='131.2' cy='339.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 200, measured 200</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 175, measured 175</title></circle>
+<circle cx='139.6' cy='336.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 225, measured 225</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 175, measured 175</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 175, measured 175</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 175, measured 175</title></circle>
+<circle cx='139.6' cy='339.8' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 225, measured 200</title></circle>
+<circle cx='274.0' cy='322.2' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 625, measured 325</title></circle>
+<circle cx='358.0' cy='304.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 875, measured 450</title></circle>
+<circle cx='324.4' cy='304.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 775, measured 450</title></circle>
+<circle cx='290.8' cy='311.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 675, measured 400</title></circle>
+<circle cx='265.6' cy='322.2' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 600, measured 325</title></circle>
+<circle cx='358.0' cy='304.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 875, measured 450</title></circle>
+<circle cx='290.8' cy='318.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 675, measured 350</title></circle>
+<circle cx='290.8' cy='315.1' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 675, measured 375</title></circle>
+<circle cx='290.8' cy='318.6' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 675, measured 350</title></circle>
+<circle cx='307.6' cy='315.1' r='4' fill='#1baf7a' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>FAF retail: model 725, measured 375</title></circle>
+<circle cx='257.2' cy='276.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 575, measured 650</title></circle>
+<circle cx='80.8' cy='357.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 75</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='114.4' cy='350.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 150, measured 125</title></circle>
+<circle cx='173.2' cy='322.2' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 325, measured 325</title></circle>
+<circle cx='408.4' cy='237.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,025, measured 925</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 150, measured 150</title></circle>
+<circle cx='206.8' cy='311.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 425, measured 400</title></circle>
+<circle cx='274.0' cy='272.8' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 625, measured 675</title></circle>
+<circle cx='425.2' cy='258.7' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,075, measured 775</title></circle>
+<circle cx='433.6' cy='195.3' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,100, measured 1,225</title></circle>
+<circle cx='282.4' cy='308.1' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 650, measured 425</title></circle>
+<circle cx='341.2' cy='251.7' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 825, measured 825</title></circle>
+<circle cx='341.2' cy='269.3' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 825, measured 700</title></circle>
+<circle cx='358.0' cy='248.2' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 875, measured 850</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 75, measured 75</title></circle>
+<circle cx='173.2' cy='339.8' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 325, measured 200</title></circle>
+<circle cx='181.6' cy='322.2' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 325</title></circle>
+<circle cx='206.8' cy='297.5' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 425, measured 500</title></circle>
+<circle cx='122.8' cy='353.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 175, measured 100</title></circle>
+<circle cx='148.0' cy='339.8' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 250, measured 200</title></circle>
+<circle cx='198.4' cy='311.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 400, measured 400</title></circle>
+<circle cx='89.2' cy='353.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 75, measured 100</title></circle>
+<circle cx='181.6' cy='318.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 350</title></circle>
+<circle cx='232.0' cy='301.0' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 500, measured 475</title></circle>
+<circle cx='282.4' cy='279.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 650, measured 625</title></circle>
+<circle cx='332.8' cy='244.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 800, measured 875</title></circle>
+<circle cx='223.6' cy='301.0' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 475, measured 475</title></circle>
+<circle cx='248.8' cy='269.3' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 550, measured 700</title></circle>
+<circle cx='240.4' cy='290.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 525, measured 550</title></circle>
+<circle cx='282.4' cy='262.2' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 650, measured 750</title></circle>
+<circle cx='257.2' cy='279.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 575, measured 625</title></circle>
+<circle cx='257.2' cy='276.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 575, measured 650</title></circle>
+<circle cx='257.2' cy='276.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 575, measured 650</title></circle>
+<circle cx='248.8' cy='276.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 550, measured 650</title></circle>
+<circle cx='257.2' cy='272.8' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 575, measured 675</title></circle>
+<circle cx='257.2' cy='272.8' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 575, measured 675</title></circle>
+<circle cx='257.2' cy='276.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 575, measured 650</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 50, measured 50</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 150, measured 150</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 150, measured 150</title></circle>
+<circle cx='106.0' cy='350.4' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 125, measured 125</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 175, measured 175</title></circle>
+<circle cx='139.6' cy='336.3' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 225, measured 225</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 150, measured 150</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 150, measured 150</title></circle>
+<circle cx='181.6' cy='325.7' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 300</title></circle>
+<circle cx='181.6' cy='286.9' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 575</title></circle>
+<circle cx='181.6' cy='311.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 400</title></circle>
+<circle cx='181.6' cy='325.7' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 300</title></circle>
+<circle cx='181.6' cy='325.7' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 300</title></circle>
+<circle cx='181.6' cy='315.1' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 350, measured 375</title></circle>
+<circle cx='173.2' cy='325.7' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 325, measured 300</title></circle>
+<circle cx='400.0' cy='244.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,000, measured 875</title></circle>
+<circle cx='408.4' cy='244.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,025, measured 875</title></circle>
+<circle cx='332.8' cy='251.7' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 800, measured 825</title></circle>
+<circle cx='442.0' cy='227.0' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,125, measured 1,000</title></circle>
+<circle cx='484.0' cy='174.1' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,250, measured 1,375</title></circle>
+<circle cx='408.4' cy='244.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,025, measured 875</title></circle>
+<circle cx='408.4' cy='237.6' r='4' fill='#6250d6' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Our engine + FAF&#39;s ICE adapter: model 1,025, measured 925</title></circle>
+<circle cx='164.8' cy='325.7' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 300</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='148.0' cy='339.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 200</title></circle>
+<circle cx='148.0' cy='332.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 250</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 150, measured 150</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 150, measured 150</title></circle>
+<circle cx='206.8' cy='332.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 425, measured 250</title></circle>
+<circle cx='164.8' cy='322.2' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 325</title></circle>
+<circle cx='248.8' cy='290.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 550, measured 550</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 175, measured 175</title></circle>
+<circle cx='206.8' cy='308.1' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 425, measured 425</title></circle>
+<circle cx='139.6' cy='329.2' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 225, measured 275</title></circle>
+<circle cx='232.0' cy='297.5' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 500, measured 500</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 75</title></circle>
+<circle cx='131.2' cy='346.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 200, measured 150</title></circle>
+<circle cx='106.0' cy='350.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 125, measured 125</title></circle>
+<circle cx='173.2' cy='315.1' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 325, measured 375</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='139.6' cy='336.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 225, measured 225</title></circle>
+<circle cx='97.6' cy='350.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 100, measured 125</title></circle>
+<circle cx='156.4' cy='329.2' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 275, measured 275</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='97.6' cy='353.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 100, measured 100</title></circle>
+<circle cx='164.8' cy='332.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 250</title></circle>
+<circle cx='131.2' cy='343.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 200, measured 175</title></circle>
+<circle cx='215.2' cy='308.1' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 450, measured 425</title></circle>
+<circle cx='106.0' cy='350.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 125, measured 125</title></circle>
+<circle cx='181.6' cy='311.6' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 350, measured 400</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 150, measured 150</title></circle>
+<circle cx='198.4' cy='308.1' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 400, measured 425</title></circle>
+<circle cx='131.2' cy='336.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 200, measured 225</title></circle>
+<circle cx='181.6' cy='311.6' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 350, measured 400</title></circle>
+<circle cx='148.0' cy='339.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 200</title></circle>
+<circle cx='181.6' cy='325.7' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 350, measured 300</title></circle>
+<circle cx='257.2' cy='265.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 575, measured 725</title></circle>
+<circle cx='206.8' cy='308.1' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 425, measured 425</title></circle>
+<circle cx='190.0' cy='318.6' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 375, measured 350</title></circle>
+<circle cx='164.8' cy='325.7' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 300</title></circle>
+<circle cx='164.8' cy='325.7' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 300</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='80.8' cy='360.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 50, measured 50</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='114.4' cy='346.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 150, measured 150</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='97.6' cy='353.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 100, measured 100</title></circle>
+<circle cx='122.8' cy='343.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 175, measured 175</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='89.2' cy='357.4' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 75, measured 75</title></circle>
+<circle cx='131.2' cy='343.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 200, measured 175</title></circle>
+<circle cx='164.8' cy='332.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 250</title></circle>
+<circle cx='148.0' cy='339.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 200</title></circle>
+<circle cx='164.8' cy='336.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 225</title></circle>
+<circle cx='232.0' cy='325.7' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 500, measured 300</title></circle>
+<circle cx='198.4' cy='329.2' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 400, measured 275</title></circle>
+<circle cx='164.8' cy='332.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 300, measured 250</title></circle>
+<circle cx='148.0' cy='336.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 225</title></circle>
+<circle cx='148.0' cy='332.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 250</title></circle>
+<circle cx='139.6' cy='336.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 225, measured 225</title></circle>
+<circle cx='223.6' cy='301.0' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 475, measured 475</title></circle>
+<circle cx='139.6' cy='336.3' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 225, measured 225</title></circle>
+<circle cx='198.4' cy='322.2' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 400, measured 325</title></circle>
+<circle cx='433.6' cy='205.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 1,100, measured 1,150</title></circle>
+<circle cx='248.8' cy='286.9' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 550, measured 575</title></circle>
+<circle cx='198.4' cy='311.6' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 400, measured 400</title></circle>
+<circle cx='148.0' cy='332.8' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 250</title></circle>
+<circle cx='148.0' cy='325.7' r='4' fill='#eb6834' fill-opacity='0.75' stroke='#fcfcfb' stroke-width='1'><title>Native ICE: model 250, measured 300</title></circle>
+<line x1='64' x2='80' y1='66' y2='66' stroke='#1baf7a' stroke-width='3'/>
+<text x='85' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>FAF retail</text>
+<line x1='169.0' x2='185.0' y1='66' y2='66' stroke='#6250d6' stroke-width='3'/>
+<text x='190.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Our engine + FAF&#39;s ICE adapter</text>
+<line x1='406.0' x2='422.0' y1='66' y2='66' stroke='#eb6834' stroke-width='3'/>
+<text x='427.0' y='70' font-family='system-ui, -apple-system, Segoe UI, sans-serif' font-size='11' fill='#0b0b0b'>Native ICE</text>
+</svg>

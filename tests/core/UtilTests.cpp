@@ -1,8 +1,11 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // gpg/core/utils (ParseNum, the die handler, LocalCache) and gpg/core/time (Timer and the cycle conversions).
 // ParseNum's expected values follow the retail instructions at 0x008D8FA0, including its handling of capital
 // letters: only 'A' passes the letter check (`sub bl, 41h; jne fail`), and it then counts as 'A' - 'W' = -22.
 
 #include <cstdint>
+#include "platform/EnvNames.h"
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -180,16 +183,16 @@ namespace
   {
     // The directory is fixed on first use, so this is the process's first call (nothing in this suite or in
     // the engine's static initialisers asks for it before).
-    const faf_core_tests::TempDir folder;
+    const scfa_core_tests::TempDir folder;
     const std::filesystem::path wanted = folder.Path() / "cache";
-#if FAFRE_PLATFORM_WINDOWS
-    ASSERT_EQ(_putenv_s("FAF_SHADER_CACHE_DIR", wanted.string().c_str()), 0);
+#if SCFA_PLATFORM_WINDOWS
+    ASSERT_EQ(_putenv_s(SCFA_ENV("SHADER_CACHE_DIR"), wanted.string().c_str()), 0);
     const std::string& directory = gpg::LocalCacheDirectory();
-    (void)_putenv_s("FAF_SHADER_CACHE_DIR", "");
+    (void)_putenv_s(SCFA_ENV("SHADER_CACHE_DIR"), "");
 #else
-    ASSERT_EQ(setenv("FAF_SHADER_CACHE_DIR", wanted.string().c_str(), 1), 0);
+    ASSERT_EQ(setenv(SCFA_ENV("SHADER_CACHE_DIR"), wanted.string().c_str(), 1), 0);
     const std::string& directory = gpg::LocalCacheDirectory();
-    (void)unsetenv("FAF_SHADER_CACHE_DIR");
+    (void)unsetenv(SCFA_ENV("SHADER_CACHE_DIR"));
 #endif
     EXPECT_EQ(directory, wanted.string() + static_cast<char>(std::filesystem::path::preferred_separator));
     EXPECT_TRUE(std::filesystem::is_directory(wanted));

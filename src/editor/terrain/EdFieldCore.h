@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // the field engine core (FAF Studio's docs/projects/editor/TERRAIN_GEN_DESIGN.md, stage T1). Engine independent (no
 // moho types), so it is tested on its own (tests/editor/FieldTests.cpp).
 //
@@ -19,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace faf::editor::field
+namespace scfa::editor::field
 {
   struct Grid
   {
@@ -243,4 +245,4 @@ namespace faf::editor::field
     return kG;
   }
 
-} // namespace faf::editor::field
+} // namespace scfa::editor::field

@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/tools/EdBrushLibrary.h"
 
 #include "editor/tools/EdHeightFile.h"
@@ -9,7 +11,7 @@
 #include <fstream>
 #include <system_error>
 
-namespace faf::editor
+namespace scfa::editor
 {
   ShapeGrid RasterizeShape(
     const BrushShape shape,
@@ -284,4 +286,4 @@ namespace faf::editor
     travelled = length - (along - spacing);
     return dabs;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

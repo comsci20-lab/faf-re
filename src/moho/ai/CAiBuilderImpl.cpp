@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/ai/CAiBuilderImpl.h"
 
 #include <utility>
@@ -272,7 +274,7 @@ void CAiBuilderImpl::MemberDeserialize(
     archive->Read(commandQueueType, &mFactoryCommands, owner);
   }
 
-  mFactoryQueueDirty = 1u;
+  MarkFactoryQueueDirty();
 }
 
 // Addresses 0x005A1CE0/0x005A21E0 (the "ThunkA"/"ThunkB" serializer-load
@@ -383,7 +385,7 @@ void CAiBuilderImpl::BuilderSetUpInitialRally()
   issueData.mTarget.mPos = rallyWorldPos;
 
   (void)IssueFactoryCommandToSelectedUnits(mOwnerUnit->SimulationRef, factorySet, issueData, true);
-  mFactoryQueueDirty = 1;
+  MarkFactoryQueueDirty();
 }
 
 /**
@@ -420,7 +422,7 @@ void CAiBuilderImpl::BuilderValidateFactoryCommandQueue()
     ) {
       command->RemoveUnit(mOwnerUnit);
       it = mFactoryCommands.erase(it);
-      mFactoryQueueDirty = 1;
+      MarkFactoryQueueDirty();
       continue;
     }
 
@@ -455,7 +457,21 @@ void CAiBuilderImpl::BuilderSetFactoryQueueDirty(
   const bool dirty
 )
 {
-  mFactoryQueueDirty = static_cast<std::uint8_t>(dirty);
+  if (dirty) {
+    MarkFactoryQueueDirty();
+  } else {
+    mFactoryQueueDirty = 0u;
+  }
+}
+
+void CAiBuilderImpl::MarkFactoryQueueDirty() noexcept
+{
+  mFactoryQueueDirty = 1u;
+#if SCFA_ARCH_64BIT
+  if (mOwnerUnit != nullptr) {
+    mOwnerUnit->NoteFactoryQueueDirty(); // sim_QueueHint
+  }
+#endif
 }
 
 /**
@@ -509,7 +525,7 @@ void CAiBuilderImpl::BuilderAddFactoryCommand(
   }
 
   command->AddUnit(mOwnerUnit, mFactoryCommands, index);
-  mFactoryQueueDirty = 1;
+  MarkFactoryQueueDirty();
 }
 
 /**
@@ -562,7 +578,7 @@ void CAiBuilderImpl::BuilderRemoveFactoryCommand(
   }
 
   command->RemoveUnit(mOwnerUnit, mFactoryCommands);
-  mFactoryQueueDirty = 1;
+  MarkFactoryQueueDirty();
 }
 
 /**
@@ -580,7 +596,7 @@ void CAiBuilderImpl::BuilderClearFactoryCommandQueue()
     command->RemoveUnit(mOwnerUnit, mFactoryCommands);
   }
 
-  mFactoryQueueDirty = 1;
+  MarkFactoryQueueDirty();
 }
 
 /**

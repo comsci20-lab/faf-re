@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -27,5 +29,5 @@ namespace moho
     TASKSTATUS_Wait = 1,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ETaskStatus) == 0x4, "ETaskStatus size must be 4 bytes");
+  SCFA_LAYOUT_ASSERT(sizeof(ETaskStatus) == 0x4, "ETaskStatus size must be 4 bytes");
 } // namespace moho

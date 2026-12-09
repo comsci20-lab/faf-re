@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -116,5 +118,5 @@ namespace moho
     void RebindToPayloadUnchecked(std::ptrdiff_t readOff, std::ptrdiff_t writeOffPlus) noexcept;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CMessageStream) == 0x20, "CMessageStream size must be 0x20");
+  SCFA_LAYOUT_ASSERT(sizeof(CMessageStream) == 0x20, "CMessageStream size must be 0x20");
 } // namespace moho

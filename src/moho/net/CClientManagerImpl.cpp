@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CClientManagerImpl.h"
 #include "CLocalClient.h"
 #include "CMessage.h"
@@ -1555,11 +1557,12 @@ namespace
       const std::int64_t samples = gNetTraffic.pingSamples.load(std::memory_order_relaxed);
       const std::int64_t pingSum = gNetTraffic.pingMicrosSum.load(std::memory_order_relaxed);
       gpg::Logf(
-        "NET: traffic at beat %d: %lld packets, %lld bytes, %lld resends, %lld acks, mean ping %.1f ms",
+        "NET: traffic at beat %d: %lld packets, %lld bytes, %lld resends, %lld copies, %lld acks, mean ping %.1f ms",
         now,
         static_cast<long long>(gNetTraffic.packets.load(std::memory_order_relaxed)),
         static_cast<long long>(gNetTraffic.bytes.load(std::memory_order_relaxed)),
         static_cast<long long>(gNetTraffic.resends.load(std::memory_order_relaxed)),
+        static_cast<long long>(gNetTraffic.duplicates.load(std::memory_order_relaxed)),
         static_cast<long long>(gNetTraffic.acks.load(std::memory_order_relaxed)),
         samples > 0 ? static_cast<double>(pingSum) / static_cast<double>(samples) / 1000.0 : 0.0
       );

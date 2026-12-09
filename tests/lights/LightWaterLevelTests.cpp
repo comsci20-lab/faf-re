@@ -1,9 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Host test of the water level table of the light field (src/moho/render/lights/LightWaterLevels.h): the 16-bit
 // packing, the block order, the lookup the field's shader mirrors (a lake never takes the level of the sea beside it),
-// the share of a light path under water for two levels, and, with FAF_STOCK_FX_DIR set, that the patched terrain
+// the share of a light path under water for two levels, and, with SCFA_STOCK_FX_DIR set, that the patched terrain
 // effect takes the level of the sun-under-water dimming from the field. Called from main() in LightCollectorTests.cpp.
 
 #include <cmath>
+#include "platform/EnvNames.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -192,7 +195,7 @@ namespace
   {
     std::string text;
     if (!ReadFile(dir + "/terrain.fx", text)) {
-      std::printf("water levels: no terrain.fx in FAF_STOCK_FX_DIR, patch check skipped\n");
+      std::printf("water levels: no terrain.fx in SCFA_STOCK_FX_DIR, patch check skipped\n");
       return;
     }
     const EffectPatchResult r = PatchTerrainEffect(text);
@@ -202,13 +205,13 @@ namespace
     };
     LCHECK(find("float4 dynFieldWater;") != std::string::npos);
     LCHECK(find("float DynFieldWaterLevel(float3 p, float fallback)") != std::string::npos);
-    LCHECK(find("float FafSunUnder(float sun, float3 p)") != std::string::npos);
+    LCHECK(find("float ScfaSunUnder(float sun, float3 p)") != std::string::npos);
     LCHECK(find("DynFieldWaterLevel(p, WaterElevation) - p.y") != std::string::npos);
     // no read of the highest level of the map is left in the dimming
     LCHECK(find("max(WaterElevation - p.y, 0.0)") == std::string::npos);
-    LCHECK(find("float DynFieldWaterLevel(") < find("float FafSunUnder("));
-    LCHECK(find("float FafSunUnder(") < find("float4 CalculateLighting("));
-    LCHECK(find("float FafSunUnder(") < find("shadow = FafSunUnder("));
+    LCHECK(find("float DynFieldWaterLevel(") < find("float ScfaSunUnder("));
+    LCHECK(find("float ScfaSunUnder(") < find("float4 CalculateLighting("));
+    LCHECK(find("float ScfaSunUnder(") < find("shadow = ScfaSunUnder("));
     // the lookup is gated by the field and by the flag the binding sets only on a map with water bodies, and falls
     // back to the map's level otherwise
     LCHECK(find("dynFieldWater.x > 0.5") != std::string::npos);
@@ -232,7 +235,7 @@ int RunWaterLevelTests(
   TestPacking();
   TestTableAndLookup();
   TestPathFraction();
-  if (const char* const dir = std::getenv("FAF_STOCK_FX_DIR"); dir != nullptr && *dir != '\0') {
+  if (const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR")); dir != nullptr && *dir != '\0') {
     TestTerrainPatch(dir);
   }
   checks += gLevelChecks;

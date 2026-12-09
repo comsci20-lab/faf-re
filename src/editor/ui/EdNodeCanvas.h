@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "editor/graph/EdNodeGraph.h"
@@ -10,7 +12,7 @@
 struct ImVec2;
 struct ImDrawList;
 
-namespace faf::editor
+namespace scfa::editor
 {
   /**
    * Draws a node graph and edits it, as UE4's material graph does: nodes with a coloured header by category, typed
@@ -84,7 +86,7 @@ namespace faf::editor
       mAutoFit = true;
     }
     /** A palette panel's item being dragged is dropped here: the payload's id. */
-    static constexpr const char* kPalettePayload = "FAF_GRAPH_NODE";
+    static constexpr const char* kPalettePayload = "SCFA_GRAPH_NODE";
 
   private:
     enum class Drag : std::uint8_t
@@ -144,4 +146,4 @@ namespace faf::editor
 
   /** A category's header colour (ImU32). */
   std::uint32_t NodeCategoryColor(const std::string& category);
-} // namespace faf::editor
+} // namespace scfa::editor

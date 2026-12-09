@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/unit/tasks/CBuildTaskHelperTypeInfo.h"
 
 #include <typeinfo>
@@ -56,7 +58,7 @@ namespace moho
    */
   void CBuildTaskHelperTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(sizeof(moho::CBuildTaskHelper) == 0x44, "moho::CBuildTaskHelper is 0x44 bytes on x86");
+    SCFA_LAYOUT_ASSERT(sizeof(moho::CBuildTaskHelper) == 0x44, "moho::CBuildTaskHelper is 0x44 bytes on x86");
     size_ = sizeof(moho::CBuildTaskHelper);
     gpg::RType::Init();
     Finish();

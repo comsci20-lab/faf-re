@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "headless/ReplayRunner.h"
 #include "headless/BotObservation.h"
 #include "headless/SessionLoad.h"
@@ -5,12 +7,12 @@
 #include "headless/ReplaySyncWriters.h"
 #include "headless/StateDigest.h"
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include "remote/client/LoopbackLink.h"
 #endif
 
 #include <Windows.h>
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <Psapi.h>
 #endif
 
@@ -56,10 +58,10 @@
 #include "moho/sim/WldSessionInfo.h"
 #include "moho/unit/core/Unit.h"
 #include "headless/ReplayBoneStats.h"
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
 #include "headless/ReplaySeats.h"
 #endif
-#if FAF_HEADLESS_NET
+#if SCFA_HEADLESS_NET
 #include "headless/ReplayTargetAudit.h"
 #include "remote/net/UdpSocket.h"
 #include "server/ServerNet.h"
@@ -68,8 +70,8 @@
 #include "headless/ReplayFpuReport.h"
 #include "headless/ReplayEffectOps.h"
 #include "headless/ReplayKeyframes.h"
-#if FAF_SERVER_MODE
-// The wire format and the remote client (src/remote), built only with FAF_SERVER_MODE:
+#if SCFA_SERVER_MODE
+// The wire format and the remote client (src/remote), built only with SCFA_SERVER_MODE:
 // --wire-stats, --loopback and --command-check (docs/SWITCHES.md, "headless").
 #include "headless/ReplayCommandCheck.h"
 #include "headless/ReplayChangeSetCheck.h"
@@ -86,7 +88,7 @@
 #include "remote/ContentTables.h"
 #endif
 
-namespace faf::headless
+namespace scfa::headless
 {
   namespace
   {
@@ -102,7 +104,7 @@ namespace faf::headless
     /** This process's private bytes (Linux: resident), in MB. */
     [[nodiscard]] double ProcessMegabytes()
     {
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
       PROCESS_MEMORY_COUNTERS_EX counters{};
       counters.cb = sizeof(counters);
       if (
@@ -315,6 +317,17 @@ namespace faf::headless
     SReplayResult result{};
     const Clock::time_point loadStart = Clock::now();
     const char* const label = options.label.c_str();
+#if SCFA_ARCH_64BIT
+    // sim_SyncUnitDelta: these read every unit's whole record from the packets.
+    if (
+      options.changeSetCheck || options.loopback || !options.viewPacketsPath.empty() ||
+      !options.viewFramesPath.empty() || !options.viewBenchPath.empty() || !options.stateDigestPath.empty() ||
+      !options.botObsPath.empty() || !options.boneStatsPath.empty() || !options.laneSizesPath.empty() ||
+      !options.wireStatsPath.empty()
+    ) {
+      moho::BlockSyncUnitDelta();
+    }
+#endif
 
     // `--resume-from`: the keyframe's header says how far into the stream the session starts.
     std::shared_ptr<std::FILE> keyframeFile;
@@ -338,9 +351,18 @@ namespace faf::headless
 
     const bool liveRejoin = !options.rejoinPeers.empty();
     const bool rejoinRehearsal = options.rejoinSource >= 0 && !liveRejoin;
+    // Issue #529: one player of a live lockstep game, from the server's match file (LiveLockstep.h).
+    const bool liveLockstep = !options.live.matchPath.empty();
     std::unique_ptr<gpg::Stream> rejoinRecording;
     fa::auto_ptr<moho::SWldSessionInfo> sessionInfo;
-    if (liveRejoin) {
+    if (liveLockstep) {
+      auto setup = LIVE_Setup(options.live);
+      if (!setup) {
+        result.error = setup.error();
+        return result;
+      }
+      sessionInfo.reset(setup->sessionInfo.release());
+    } else if (liveRejoin) {
       // Issue #275: as `CScApp` does for /rejoin, without a window to wait in.
       fa::string reason;
       const auto begun = moho::REJOIN_BeginSetup(
@@ -379,7 +401,7 @@ namespace faf::headless
       return result;
     }
 
-    // Issue #275: this client's view of a live game, as `CLobby::LaunchGame` sets it up.
+    // Issue #275: this client's view of a live game, as `CMatchLobby::LaunchGame` sets it up.
     if (rejoinRehearsal) {
       if (static_cast<std::size_t>(options.rejoinSource) >= launchInfo->mCommandSources.mSrcs.size()) {
         result.error = "--rejoin-source out of range";
@@ -400,7 +422,7 @@ namespace faf::headless
       );
     }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     // `--seats`: outlives the driver, whose manager calls it.
     std::unique_ptr<CReplaySeatFeed> seatFeed;
     if (options.seats) {
@@ -414,19 +436,19 @@ namespace faf::headless
       sessionInfo->mClientManager = seatManager;
     }
 #endif
-#if !FAF_HEADLESS_NET
+#if !SCFA_HEADLESS_NET
     if (!options.seatsListen.empty()) {
       result.error = "--seats-listen needs the Linux build";
       return result;
     }
 #endif
-#if FAF_HEADLESS_NET
+#if SCFA_HEADLESS_NET
     // `--seats-listen`: the players' network on those seats. Nobody is waited for or put out: this
     // measures the load, and the recording goes on whoever is there.
-    std::unique_ptr<faf::server::CServerNet> seatNet;
+    std::unique_ptr<scfa::server::CServerNet> seatNet;
     if (seatFeed && !options.seatsListen.empty()) {
-      faf::server::SServerNetConfig netConfig;
-      if (!faf::remote::net::ParseEndpoint(options.seatsListen, netConfig.listen)) {
+      scfa::server::SServerNetConfig netConfig;
+      if (!scfa::remote::net::ParseEndpoint(options.seatsListen, netConfig.listen)) {
         result.error = "--seats-listen takes <ip:port>";
         return result;
       }
@@ -435,9 +457,9 @@ namespace faf::headless
       netConfig.holdViewsForJoin = !options.targetAudit;
       // Each player's stream compressed as the server compresses it (`srv_ViewCompression`), so a seat run measures
       // the bytes a real server sends; a probe with --no-view-compression still gets it uncompressed.
-      netConfig.viewCompression = faf::server::ViewCompressionSwitch();
-      seatNet = std::make_unique<faf::server::CServerNet>(netConfig);
-      for (faf::remote::CServerClient* const seat : seatFeed->Seats()) {
+      netConfig.viewCompression = scfa::server::ViewCompressionSwitch();
+      seatNet = std::make_unique<scfa::server::CServerNet>(netConfig);
+      for (scfa::remote::CServerClient* const seat : seatFeed->Seats()) {
         seatNet->AddSeat(
           seat->GetIndex(), seat->GetNickname().c_str(), "seat-" + std::to_string(seat->GetIndex()), *seat
         );
@@ -468,7 +490,7 @@ namespace faf::headless
 
     // `WLD_DoLoading`: the game version (and with it the engine patches) is fixed before the
     // driver creates the sim.
-    moho::FAF_BeginSession(sessionInfo->mIsReplay, moho::FAF_SessionScenarioText(*sessionInfo));
+    moho::SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
 
     // The session keeps these for the whole game; so does this run.
     std::unique_ptr<LuaPlus::LuaState> sessionState(gameData.mState);
@@ -491,9 +513,9 @@ namespace faf::headless
       std::println("[{}] blueprint order: {} blueprints written to {}", label, ordinal, options.blueprintOrderPath);
     }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     // The wire format's content tables (plan WP7.2), as a server or client builds them at load.
-    const faf::remote::wire::SContentTables tables = faf::remote::BuildContentTables(*rules);
+    const scfa::remote::wire::SContentTables tables = scfa::remote::BuildContentTables(*rules);
     {
       std::printf(
         "[%s] content: %u blueprints, %u meshes, hash %016llx\n",
@@ -511,9 +533,11 @@ namespace faf::headless
     [[maybe_unused]] const Wm3::AxisAlignedBox3f mapBounds = launchMap->GetBounds3D(); // the sim takes the map
 
     // The focus army: the sim and the driver both start from the launch info's original
-    // source, which a lockstep client sets to its own army (CLobby::LaunchGame) and a replay
+    // source, which a lockstep client sets to its own army (CMatchLobby::LaunchGame) and a replay
     // viewer to -1.
-    if (!liveRejoin) {
+    if (liveLockstep) {
+      // LIVE_Setup set it to this player's army, as `CMatchLobby::LaunchGame` does.
+    } else if (!liveRejoin) {
       launchInfo->mCommandSources.mOriginalSource = options.focusArmy;
     } else {
       moho::REJOIN_PrepareRestore(*sessionInfo);
@@ -591,7 +615,7 @@ namespace faf::headless
       botObs->Install();
     }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     // `--command-check`: watches the sim's decoder from its first message.
     std::unique_ptr<CReplayCommandCheck> commandCheck;
     if (options.commandCheck) {
@@ -741,13 +765,13 @@ namespace faf::headless
         viewBench->EnablePoseDump(options.poseDumpPath, options.focusArmy);
       }
       if (options.poseCameraHalf > 0.0f) {
-        // Plan WP8.4: the focus army's client reports a top-down camera over the square, as faf_server_probe's
+        // Plan WP8.4: the focus army's client reports a top-down camera over the square, as scfa_server_probe's
         // --camera-at (clip x from world x, clip y from world z, w 1).
         if (options.focusArmy < 0) {
           result.error = "--pose-camera needs --focus <army>";
           return result;
         }
-        faf::remote::SCameraReport camera;
+        scfa::remote::SCameraReport camera;
         const float scale = 1.0f / options.poseCameraHalf;
         camera.viewProjection[0] = scale;
         camera.viewProjection[9] = scale;
@@ -793,12 +817,12 @@ namespace faf::headless
     }
 #endif
 
-#if FAF_HEADLESS_NET
-    std::unique_ptr<faf::server::CServerViews> seatViews;
+#if SCFA_HEADLESS_NET
+    std::unique_ptr<scfa::server::CServerViews> seatViews;
     if (seatNet) {
       std::map<std::size_t, std::int32_t> players;
       const auto& armies = launchInfo->mArmyLaunchInfo;
-      for (faf::remote::CServerClient* const seat : seatFeed->Seats()) {
+      for (scfa::remote::CServerClient* const seat : seatFeed->Seats()) {
         std::int32_t playerArmy = -1;
         for (std::size_t army = 0; army < armies.size(); ++army) {
           if (armies[army].mUnitSources.Contains(static_cast<unsigned int>(seat->GetIndex()))) {
@@ -809,7 +833,7 @@ namespace faf::headless
         }
         seatNet->QueueView(
           seat->GetIndex(),
-          faf::server::MakeGameInfo(
+          scfa::server::MakeGameInfo(
             mapBounds.Max.x - mapBounds.Min.x,
             mapBounds.Max.z - mapBounds.Min.z,
             playerArmy,
@@ -818,7 +842,7 @@ namespace faf::headless
           )
         );
       }
-      seatViews = std::make_unique<faf::server::CServerViews>(
+      seatViews = std::make_unique<scfa::server::CServerViews>(
         tables,
         *rules,
         mapBounds.Max.x - mapBounds.Min.x,
@@ -848,7 +872,7 @@ namespace faf::headless
     moho::IClientManager* const clientManager = sessionInfo->mClientManager;
     sessionInfo->mClientManager = nullptr;
     moho::SIM_SetSessionPacing(
-      rejoinRehearsal || liveRejoin ? moho::ESimSessionPacing::Network : moho::ESimSessionPacing::Replay
+      rejoinRehearsal || liveRejoin || liveLockstep ? moho::ESimSessionPacing::Network : moho::ESimSessionPacing::Replay
     );
     // A replay file holds every beat, so playback never waits for a player. While the sim is paused or the game is
     // over, the driver's issue thread only issues a beat that some client has queued input for
@@ -856,7 +880,7 @@ namespace faf::headless
     // resumes (28088230 at beat 4864, 27993035 at 14215) stalled headless for good. Issuing anyway plays the
     // recorded beats as the game ran them: paused beats advance without a tick. A live game's stream (gpgnet://)
     // and the rejoin modes keep the network rule.
-    if (!rejoinRehearsal && !liveRejoin && !options.replayPath.starts_with("gpgnet://")) {
+    if (!rejoinRehearsal && !liveRejoin && !liveLockstep && !options.replayPath.starts_with("gpgnet://")) {
       moho::SIM_SetIssueWhilePaused(true);
     }
     std::unique_ptr<moho::ISTIDriver> driver(
@@ -865,17 +889,17 @@ namespace faf::headless
       )
     );
     auto* const simDriver = static_cast<moho::CSimDriver*>(driver.get());
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     if (viewBench && !options.effectDumpPath.empty()) {
       // Plan WP9.5: the lockstep sim draws for the camera its client gets (cameras decide nothing in the comparison).
       simDriver->SetGeomCams(CReplayEffectDump::EverywhereCamera());
     }
 #endif
-#if FAF_HEADLESS_NET
+#if SCFA_HEADLESS_NET
     // Ahead of the driver going away, on every way out: the network's thread touches its seats.
     struct SStopSeatNet
     {
-      faf::server::CServerNet* net;
+      scfa::server::CServerNet* net;
       ~SStopSeatNet()
       {
         if (net != nullptr) {
@@ -946,7 +970,7 @@ namespace faf::headless
       result.error = opened.error();
       return result;
     }
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     std::unique_ptr<CReplayWireStats> wireStats;
     if (!options.wireStatsPath.empty()) {
       wireStats = std::make_unique<CReplayWireStats>(
@@ -960,16 +984,16 @@ namespace faf::headless
 
     // `--loopback`: every packet through the wire format and the client's rebuild, after the
     // consumers above have seen the sim's own packet.
-    std::unique_ptr<faf::remote::client::CLoopbackLink> loopback;
+    std::unique_ptr<scfa::remote::client::CLoopbackLink> loopback;
     // The remote client's client manager, answering from the roster the link sends (WP11.4).
-    std::unique_ptr<faf::remote::client::CRemoteClientManager> rosterFacade;
+    std::unique_ptr<scfa::remote::client::CRemoteClientManager> rosterFacade;
     if (options.loopback) {
-      faf::remote::client::SLoopbackOptions loopbackOptions{};
+      scfa::remote::client::SLoopbackOptions loopbackOptions{};
       loopbackOptions.deadReckoningTolerance = static_cast<std::uint32_t>(options.loopbackDeadReckoning);
       loopbackOptions.orientationTolerance = static_cast<std::uint32_t>(options.loopbackTurnTolerance);
-      loopback = std::make_unique<faf::remote::client::CLoopbackLink>(
+      loopback = std::make_unique<scfa::remote::client::CLoopbackLink>(
         *rules,
-        faf::remote::client::MakeLoopbackCodec(
+        scfa::remote::client::MakeLoopbackCodec(
           mapBounds.Max.x - mapBounds.Min.x, mapBounds.Max.z - mapBounds.Min.z, loopbackOptions
         ),
         loopbackOptions
@@ -1006,13 +1030,18 @@ namespace faf::headless
       if (liveRejoin) {
         moho::REJOIN_MainFrame(*driver);
       }
+      if (liveLockstep) {
+        LIVE_OnFrame(*driver);
+      }
       driver->Dispatch();
       // `--pace`: the issue thread tops up only past the last beat taken from the queue, so holding
       // the next one back holds the sim too.
       if (pacePeriod > 0.0 && ready) {
         const double waitSeconds = nextPacedBeat - SecondsSince(playStart);
         if (waitSeconds > 0.0) {
-          ::Sleep(std::max(1, static_cast<int>(waitSeconds * 1000.0)));
+          // A live player's orders come at any moment, not only as a beat is shown: wake often enough to give them.
+          const int waitMs = std::max(1, static_cast<int>(waitSeconds * 1000.0));
+          ::Sleep(liveLockstep ? std::min(waitMs, 5) : waitMs);
           continue;
         }
       }
@@ -1028,7 +1057,7 @@ namespace faf::headless
             ready = true;
           }
         }
-        (void)::WaitForSingleObject(syncAvailable, 50);
+        (void)::WaitForSingleObject(syncAvailable, liveLockstep ? 5 : 50);
         continue;
       }
 
@@ -1042,6 +1071,12 @@ namespace faf::headless
 
         ++result.beats;
         result.lastBeat = packet->mCurBeat;
+        if (liveLockstep) {
+          LIVE_OnSync(*packet);
+          if (LIVE_Done()) {
+            stopped = true;
+          }
+        }
         if (packet->mCurBeat == options.focusSwitchBeat) {
           simDriver->SetPendingFocusArmyRaw(options.focusSwitchArmy);
         }
@@ -1139,7 +1174,7 @@ namespace faf::headless
           std::println("[{}] GAME-ENDED beat {}", label, packet->mCurBeat);
           std::fflush(stdout);
         }
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
         if (wireStats) {
           wireStats->OnPacket(*packet);
         }
@@ -1159,8 +1194,8 @@ namespace faf::headless
         if (packet->mGameOver) {
           result.gameOver = true;
         }
-#if FAF_SERVER_MODE
-#if FAF_HEADLESS_NET
+#if SCFA_SERVER_MODE
+#if SCFA_HEADLESS_NET
         if (seatNet) {
           seatNet->NoteBeat(packet->mCurBeat);
           for (const std::string& line : seatNet->TakeNews()) {
@@ -1180,7 +1215,7 @@ namespace faf::headless
           loopback->Pass(*packet);
           if (moho::CClientManagerImpl* const standIn = driver->GetClientManager(); standIn != nullptr) {
             if (!rosterFacade) {
-              rosterFacade = std::make_unique<faf::remote::client::CRemoteClientManager>(nullptr, standIn);
+              rosterFacade = std::make_unique<scfa::remote::client::CRemoteClientManager>(nullptr, standIn);
             }
             loopback->PassRoster(*standIn, *rosterFacade);
           }
@@ -1236,12 +1271,15 @@ namespace faf::headless
       }
     }
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     // The sim's thread keeps running beats after a time limit ends the loop; the sync-walk
     // observers are read (and destroyed) below, so none of them may be called from here on.
     moho::Sim::SetSyncObserver(nullptr);
 #endif
     result.playSeconds = SecondsSince(playStart);
+    if (liveLockstep) {
+      LIVE_Finish();
+    }
 
     // A session about to go first finishes the keyframe it asked for: the request reports to `keyframes`.
     const Clock::time_point tearDownStart = Clock::now();
@@ -1255,13 +1293,13 @@ namespace faf::headless
       (void)::WaitForSingleObject(syncAvailable, 50);
     }
     result.mismatches = ChecksumMismatchCount();
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     if (seatFeed) {
       std::printf("[%s] %s\n", label, seatFeed->Report().c_str());
       std::fflush(stdout);
     }
 #endif
-#if FAF_HEADLESS_NET
+#if SCFA_HEADLESS_NET
     if (seatNet) {
       std::printf(
         "[%s] seat network: %.1f MB sent, %.1f KB/s, %llu view lanes failed\n",
@@ -1324,7 +1362,7 @@ namespace faf::headless
     if (attributeSyncWrites) {
       result.syncWritersSummary = syncWriters.Write(options.syncWritersPath);
     }
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     if (wireStats) {
       result.wireSummary = wireStats->Summary();
     }
@@ -1357,6 +1395,10 @@ namespace faf::headless
       if (options.luaRouting && !options.tearDown) {
         driver->ShutDown();
       }
+      // Plan WP5.14: the run is over, so no beat's command records are still to come. A game that ended between a
+      // beat's views and that beat's records left each view's job waiting the full 30 s for them, counted as failures
+      // (2 in 28073687, a 2-army game; 6 in 28034007, 6 armies).
+      viewBench->StopCommandWaits();
       (void)viewBench->FinishViews();
       result.viewBenchSummary = viewBench->Summary();
       if (const std::string audit = viewBench->FinishViewAudit(); !audit.empty()) {
@@ -1513,4 +1555,4 @@ namespace faf::headless
     }
     return total;
   }
-} // namespace faf::headless
+} // namespace scfa::headless

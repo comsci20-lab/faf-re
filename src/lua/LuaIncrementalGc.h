@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include "lua/LuaRuntimeTypes.h"
@@ -154,20 +156,20 @@ namespace moho::lua_incremental
 // Implemented next to the collector in LuaObject.cpp. C linkage keeps these
 // definitions out of the LuaPlus namespace they are written in.
 extern "C" {
-void faf_lua51_gc_register_vm(lua_State* L, int role);
-void faf_lua51_gc_step(lua_State* L);
-bool faf_lua51_gc_slice(lua_State* L, int workBudget, bool forceStart);
-void faf_lua51_gc_full(lua_State* L);
-void faf_lua51_gc_link(lua_State* L, GCObject* object, int typeTag);
-void faf_lua51_gc_abandon(global_State* g);
-void faf_lua51_gc_release(global_State* g);
-void faf_lua51_gc_color_userdata(lua_State* L, Udata* userdata);
-void faf_lua51_gc_color_thread(lua_State* L, lua_State* thread);
-void faf_lua51_gc_link_upval(lua_State* L, UpVal* upvalue);
-void faf_lua51_gc_barrier_f(lua_State* L, GCObject* object, GCObject* value);
-void faf_lua51_gc_barrier_back(lua_State* L, Table* table);
-void faf_lua51_gc_barrier_value(lua_State* L, GCObject* object, const LuaPlus::TObject* value);
-void faf_lua51_gc_mark_object(global_State* g, GCObject* object);
-void faf_lua51_gc_revive_string(lua_State* L, GCObject* object);
-bool faf_lua51_gc_sweep_string_active(lua_State* L);
+void scfa_lua51_gc_register_vm(lua_State* L, int role);
+void scfa_lua51_gc_step(lua_State* L);
+bool scfa_lua51_gc_slice(lua_State* L, int workBudget, bool forceStart);
+void scfa_lua51_gc_full(lua_State* L);
+void scfa_lua51_gc_link(lua_State* L, GCObject* object, int typeTag);
+void scfa_lua51_gc_abandon(global_State* g);
+void scfa_lua51_gc_release(global_State* g);
+void scfa_lua51_gc_color_userdata(lua_State* L, Udata* userdata);
+void scfa_lua51_gc_color_thread(lua_State* L, lua_State* thread);
+void scfa_lua51_gc_link_upval(lua_State* L, UpVal* upvalue);
+void scfa_lua51_gc_barrier_f(lua_State* L, GCObject* object, GCObject* value);
+void scfa_lua51_gc_barrier_back(lua_State* L, Table* table);
+void scfa_lua51_gc_barrier_value(lua_State* L, GCObject* object, const LuaPlus::TObject* value);
+void scfa_lua51_gc_mark_object(global_State* g, GCObject* object);
+void scfa_lua51_gc_revive_string(lua_State* L, GCObject* object);
+bool scfa_lua51_gc_sweep_string_active(lua_State* L);
 }

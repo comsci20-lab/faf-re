@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/resource/ISimResourcesTypeInfo.h"
 
 #include <cstdlib>
@@ -57,7 +59,7 @@ namespace moho
    */
   void ISimResourcesTypeInfo::Init()
   {
-    FAF_LAYOUT_ASSERT(sizeof(moho::ISimResources) == 0x04, "moho::ISimResources is 0x04 bytes on x86");
+    SCFA_LAYOUT_ASSERT(sizeof(moho::ISimResources) == 0x04, "moho::ISimResources is 0x04 bytes on x86");
     size_ = sizeof(moho::ISimResources);
     gpg::RType::Init();
     AddBase_IResources(this);

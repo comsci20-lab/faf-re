@@ -36,7 +36,7 @@ from common import (GAME_URL, MOD_URL, REPLAY_URL, bucket_of, check_replay, extr
 
 # FAF's packages the init file mounts (allowedAssetsNxy in init_faf.lua). Not every version
 # publishes every one: 3835 has no mods package.
-FAF_PACKAGES = ("effects", "env", "etc", "loc", "lua", "meshes", "mods", "projectiles", "textures", "units")
+SCFA_PACKAGES = ("effects", "env", "etc", "loc", "lua", "meshes", "mods", "projectiles", "textures", "units")
 REQUIRED_PACKAGES = {"lua", "units"}
 # A map or M28AI version is unpacked under this prefix and renamed when complete, so a run
 # cancelled halfway never leaves (or caches) a half-written one under its real name.
@@ -217,7 +217,7 @@ def cmd_game(args):
     content = set(make_pack.CONTENT_TYPES)
     manifest = {"game_version": str(version), "content_types": sorted(content), "sources": {}}
     try:
-        for name in FAF_PACKAGES:
+        for name in SCFA_PACKAGES:
             remote = "%s.%d.nx2" % (name, version)
             src = os.path.join(work, remote)
             try:

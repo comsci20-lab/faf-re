@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdPopouts.h"
 #include "editor/ui/EdViewMenu.h"
 #include "editor/EdShell.h"
@@ -35,7 +37,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CWldSession.h"
 
-namespace faf::editor
+namespace scfa::editor
 {
   namespace
   {
@@ -429,7 +431,7 @@ namespace faf::editor
     }
     ImGui::End();
     DrawEffectStage();
-    // The panels shown now are the workspace's to keep (layout.ini, [FafEditor][Ui] Panels.<key>=).
+    // The panels shown now are the workspace's to keep (layout.ini, [ScfaEditor][Ui] Panels.<key>=).
     {
       std::vector<std::string>& kept = ShownPanels()[Workspaces()[static_cast<std::size_t>(workspace)].key];
       std::vector<std::string> now = ShownPanelIds();
@@ -1016,7 +1018,7 @@ namespace faf::editor
 
   void EdShell::ApplyShownPanels()
   {
-    // A named layout was just read (ImGui's settings, the [FafEditor] Panels.<key> lines with them): the active
+    // A named layout was just read (ImGui's settings, the [ScfaEditor] Panels.<key> lines with them): the active
     // workspace shows the panels it lists, before this frame's own list is kept over it.
     const auto saved = ShownPanels().find(Workspaces()[static_cast<std::size_t>(ActiveWorkspace())].key);
     if (saved != ShownPanels().end()) {
@@ -3265,4 +3267,4 @@ namespace faf::editor
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(4);
   }
-} // namespace faf::editor
+} // namespace scfa::editor

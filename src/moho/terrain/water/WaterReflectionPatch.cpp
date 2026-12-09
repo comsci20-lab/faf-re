@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/terrain/water/WaterReflectionPatch.h"
 
 #include <cstddef>
@@ -27,19 +29,19 @@ float4 waterSsrParams;    // x: steps of the march (0: off), y: the longest ray 
 float4 waterSsrParams2;   // x: how much the hits replace the reflection, y: 1 = show the hits, z: how much of the normal's tilt the marched ray keeps, w: 1 = the scene depth copy is bound (the traced reflections check their hits against it)
 
 // The distance along the view axis of a depth value (the engine's projection is right handed: Projection[2][3] is -1, the eye z is negative).
-float FafWaterViewZ(float depth)
+float ScfaWaterViewZ(float depth)
 {
     return -Projection[3][2] / (depth * Projection[2][3] - Projection[2][2]);
 }
 
-float2 FafWaterScreen(float4 clip)
+float2 ScfaWaterScreen(float4 clip)
 {
     return clip.xy / clip.w * ViewportScaleOffset.xy + ViewportScaleOffset.zw;
 }
 
-float FafWaterSceneZ(float2 uv)
+float ScfaWaterSceneZ(float2 uv)
 {
-    return FafWaterViewZ(tex2Dlod(waterSceneDepthSampler, float4(uv, 0.0, 0.0)).x);
+    return ScfaWaterViewZ(tex2Dlod(waterSceneDepthSampler, float4(uv, 0.0, 0.0)).x);
 }
 
 float4 waterAbsorbParams; // w: how far the Fresnel and the sky tint are moved from the shipped look (0..1); x: 0 = the baked depth map, 1 = the real depth, 2 = the real depth and colour extinction, y: the depth in world units of 63 percent tint
@@ -61,7 +63,7 @@ sampler2D waterShadowSampler = sampler_state
 };
 float4 waterShadowParams; // x: how much the shade darkens the water (0: off), y: world units per depth unit of the shadow map, z: caster distance that still shades fully, w: distance over which it fades out
 
-float FafWaterShadow(float3 position)
+float ScfaWaterShadow(float3 position)
 {
     if (waterShadowParams.x <= 0.0)
     {
@@ -82,7 +84,7 @@ float FafWaterShadow(float3 position)
 }
 
 // The debug views 10 to 13 of ren_WaterSSRDebug: what the shadow map holds at the water point (G, R, the distance to the caster, the coordinate).
-float3 FafWaterShadowDebug(float3 position, float mode)
+float3 ScfaWaterShadowDebug(float3 position, float mode)
 {
     float4 coord = mul(float4(position, 1.0), waterShadowMatrix);
     coord.xy = float2(coord.x + coord.w, -coord.y + coord.w) * 0.5 / coord.w;
@@ -97,11 +99,11 @@ float3 FafWaterShadowDebug(float3 position, float mode)
 
 // ---- caustics on the sea bed (replaces the finite differences of the 2 unit normal map, which aliased and had nothing to do with the surface) ----
 // The slope of the simulated surface at a world position and how far the simulation reaches there (x, z: slope, w: weight). Without the
-// simulation (FAF_WATER_SIM is defined by the patch only when the simulation patch is in the shader) the surface is treated as flat.
-float3 FafCausticWaves(float2 xz)
+// simulation (SCFA_WATER_SIM is defined by the patch only when the simulation patch is in the shader) the surface is treated as flat.
+float3 ScfaCausticWaves(float2 xz)
 {
-#ifdef FAF_WATER_SIM
-    float4 r = FafWaterRipple(xz);
+#ifdef SCFA_WATER_SIM
+    float4 r = ScfaWaterRipple(xz);
     return float3(r.x, r.y, r.w);
 #else
     return float3(0.0, 0.0, 0.0);
@@ -111,7 +113,7 @@ float3 FafCausticWaves(float2 xz)
 // ---- CAUSTIC WEB BEGIN (tools/watersimlab caustic compiles this text as it is) ----
 // A smooth, bounded web of bright lines (an iterated warp of sines; no texture lookups, so nothing to alias but its own lines). One layer repeats
 // every 10 units and evolves with `t` (radians of its slowest clock).
-float FafCausticLayer(float2 xz, float t)
+float ScfaCausticLayer(float2 xz, float t)
 {
     const float tau = 6.28318530718;
     float2 p = fmod(xz * (tau / 14.0), tau) - 250.0;
@@ -128,42 +130,42 @@ float FafCausticLayer(float2 xz, float t)
     return c2 * c * 2.03;
 }
 
-float FafCausticHash(float2 p)
+float ScfaCausticHash(float2 p)
 {
     p = frac(p * float2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return frac(p.x * p.y);
 }
 
-float FafCausticNoise(float2 p)
+float ScfaCausticNoise(float2 p)
 {
     float2 i = floor(p);
     float2 f = frac(p);
     f = f * f * (3.0 - 2.0 * f);
-    float a = FafCausticHash(i);
-    float b = FafCausticHash(i + float2(1.0, 0.0));
-    float c = FafCausticHash(i + float2(0.0, 1.0));
-    float d = FafCausticHash(i + float2(1.0, 1.0));
+    float a = ScfaCausticHash(i);
+    float b = ScfaCausticHash(i + float2(1.0, 0.0));
+    float c = ScfaCausticHash(i + float2(0.0, 1.0));
+    float d = ScfaCausticHash(i + float2(1.0, 1.0));
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
 // Two layers of different scale and heading (1.37 times finer, turned by 37 degrees), the position warped by a slow noise: a single layer repeats
 // every 10 units and the eye finds the tiles; two that do not fit, on a ground that is bent a little differently everywhere, do not. Mean 1.
-float FafCausticWeb(float2 xz, float t)
+float ScfaCausticWeb(float2 xz, float t)
 {
-    float2 warp = float2(FafCausticNoise(xz * 0.045 + 3.1), FafCausticNoise(xz * 0.045 + 17.3)) - 0.5;
+    float2 warp = float2(ScfaCausticNoise(xz * 0.045 + 3.1), ScfaCausticNoise(xz * 0.045 + 17.3)) - 0.5;
     float2 a = xz + warp * 16.0;
     float2 b = float2(a.x * 0.8 - a.y * 0.6, a.x * 0.6 + a.y * 0.8) * 1.37 + float2(31.0, 17.0);
-    float web = 0.5 * (FafCausticLayer(a, t) + FafCausticLayer(b, t * 0.71 + 3.0));
+    float web = 0.5 * (ScfaCausticLayer(a, t) + ScfaCausticLayer(b, t * 0.71 + 3.0));
     return max(1.0 + 1.5 * (web - 1.0), 0.05);
 }
 // ---- CAUSTIC WEB END ----
 
 // The debug views 6 to 9 of ren_WaterSSRDebug: the caustic factor, and the channels of the wave simulation at the point of the surface.
-float3 FafWaterDebugView(float mode, float caustic, float2 xz)
+float3 ScfaWaterDebugView(float mode, float caustic, float2 xz)
 {
     float3 view = float3(1.0, 1.0, 1.0) * saturate(0.5 * caustic);
-#ifdef FAF_WATER_SIM
+#ifdef SCFA_WATER_SIM
     if (mode > 6.5)
     {
         float4 t = float4(0.0, 0.0, 0.0, 0.0);
@@ -193,7 +195,7 @@ float3 FafWaterDebugView(float mode, float caustic, float2 xz)
 // up-sun of it (shifted by the refracted sun direction times the depth), so the pattern is pinned to the surface and slides with the depth and the
 // sun. The simulated waves act on it as they act on light: their slope displaces it (refraction), their curvature focuses it (a crest is a lens),
 // and calm water gives a soft pattern, rough water a contrasty one. `footprint` is the size of a pixel on the surface: a web finer than that fades out.
-float FafCaustic(float2 bedXZ, float depth, float footprint)
+float ScfaCaustic(float2 bedXZ, float depth, float footprint)
 {
     float2 toSun = SunDirection.xz;
     toSun = SunDirection.y < 0.0 ? -toSun : toSun;
@@ -201,12 +203,12 @@ float FafCaustic(float2 bedXZ, float depth, float footprint)
     float tanR = sinI / sqrt(1.7689 - sinI * sinI);
     float2 entry = bedXZ + (sinI > 0.001 ? toSun / sinI : float2(0.0, 0.0)) * (tanR * depth);
 
-    float3 w = FafCausticWaves(entry);
+    float3 w = ScfaCausticWaves(entry);
     const float e = 1.0;
-    float3 wx0 = FafCausticWaves(entry - float2(e, 0.0));
-    float3 wx1 = FafCausticWaves(entry + float2(e, 0.0));
-    float3 wz0 = FafCausticWaves(entry - float2(0.0, e));
-    float3 wz1 = FafCausticWaves(entry + float2(0.0, e));
+    float3 wx0 = ScfaCausticWaves(entry - float2(e, 0.0));
+    float3 wx1 = ScfaCausticWaves(entry + float2(e, 0.0));
+    float3 wz0 = ScfaCausticWaves(entry - float2(0.0, e));
+    float3 wz1 = ScfaCausticWaves(entry + float2(0.0, e));
     float curvature = ((wx1.x - wx0.x) + (wz1.y - wz0.y)) / (2.0 * e);   // the Laplacian of the height: negative on a crest
     float shake = w.z * saturate(length(w.xy) * 4.0);                       // how steep the waves are here, 0 in calm water and outside the simulation
 
@@ -215,7 +217,7 @@ float FafCaustic(float2 bedXZ, float depth, float footprint)
     shift *= min(1.0, 1.0 / max(length(shift), 1.0e-4));
     float2 pos = entry - shift;
     // `Time` counts game ticks (ten a second): an eighth of a radian a second (the slowest clock of the web) moves its fastest line about half a unit a second: the picture is a new one in ten seconds or so
-    float web = FafCausticWeb(pos, Time * 0.0125);
+    float web = ScfaCausticWeb(pos, Time * 0.0125);
     float focus = exp(clamp(-curvature * w.z * depth * 8.0, -0.8, 0.8));
     float contrast = 0.45 + 0.55 * shake;
     float caustic = lerp(1.0, web * focus, contrast);
@@ -223,9 +225,9 @@ float FafCaustic(float2 bedXZ, float depth, float footprint)
 }
 
 // The distance the view ray travels through the water before it meets what the scene drew at uv (0 when the scene is in front of the water).
-float FafWaterPath(float2 uv, float surfaceZ, float eyeDistance)
+float ScfaWaterPath(float2 uv, float surfaceZ, float eyeDistance)
 {
-    float sceneZ = FafWaterSceneZ(uv);
+    float sceneZ = ScfaWaterSceneZ(uv);
     if (!(sceneZ > 0.0))
     {
         sceneZ = 100000.0;                          // nothing drawn there: as deep as it gets
@@ -233,8 +235,8 @@ float FafWaterPath(float2 uv, float surfaceZ, float eyeDistance)
     return max(sceneZ - surfaceZ, 0.0) * eyeDistance / max(surfaceZ, 0.01);
 }
 
-// The march of FafWaterSSR below.
-float4 FafWaterMarch(float3 position, float3 dir, float2 pixel)
+// The march of ScfaWaterSSR below.
+float4 ScfaWaterMarch(float3 position, float3 dir, float2 pixel)
 {
     float4 result = float4(0.0, 0.0, 0.0, 0.0);
     float4x4 viewProjection = mul(WorldToView, Projection);
@@ -252,8 +254,8 @@ float4 FafWaterMarch(float3 position, float3 dir, float2 pixel)
     float4 c1 = c0 + dc * len;
     float k0 = 1.0 / c0.w;
     float k1 = 1.0 / c1.w;
-    float2 s0 = FafWaterScreen(c0);
-    float2 s1 = FafWaterScreen(c1);
+    float2 s0 = ScfaWaterScreen(c0);
+    float2 s1 = ScfaWaterScreen(c1);
     float2 delta = s1 - s0;
     float smax = 1.0;                               // the part of the ray that stays on the screen
     if (delta.x > 0.0001) { smax = min(smax, (1.0 - s0.x) / delta.x); }
@@ -273,7 +275,7 @@ float4 FafWaterMarch(float3 position, float3 dir, float2 pixel)
     {
         float s = smax * (float(i) + jitter) / 32.0;
         float rayZ = 1.0 / lerp(k0, k1, s);
-        float sceneZ = FafWaterSceneZ(lerp(s0, s1, s));
+        float sceneZ = ScfaWaterSceneZ(lerp(s0, s1, s));
         float nextZ = 1.0 / lerp(k0, k1, s + smax / 32.0);
         float stride = abs(nextZ - rayZ);
         float gap = rayZ - sceneZ;
@@ -292,7 +294,7 @@ float4 FafWaterMarch(float3 position, float3 dir, float2 pixel)
     {
         float mid = 0.5 * (lo + hi);
         float midZ = 1.0 / lerp(k0, k1, mid);
-        if (midZ > FafWaterSceneZ(lerp(s0, s1, mid))) { hi = mid; } else { lo = mid; }
+        if (midZ > ScfaWaterSceneZ(lerp(s0, s1, mid))) { hi = mid; } else { lo = mid; }
     }
     float2 uv = lerp(s0, s1, hi);
     float2 edge = min(uv, 1.0 - uv);
@@ -306,23 +308,23 @@ float4 FafWaterMarch(float3 position, float3 dir, float2 pixel)
 // `view` points from the surface to the camera. Seen from above, the reflected ray goes up past nearly everything and the Fresnel term leaves 8 to 11 %
 // of what it meets, so the reflection fades in from 30 degrees over the surface down to 17 and the march (32 depth reads a pixel) runs only there.
 // Measured on the usual game camera it changed 0.03 % of the pixels and cost up to 0.8 ms (TITAN RTX, 1920x1080).
-float4 FafWaterSSR(float3 position, float3 view, float3 dir, float2 pixel)
+float4 ScfaWaterSSR(float3 position, float3 view, float3 dir, float2 pixel)
 {
     float4 result = float4(0.0, 0.0, 0.0, 0.0);
     float grazing = saturate((0.5 - view.y) * 5.0);
     [branch] if (waterSsrParams.x > 0.5 && dir.y > 0.02 && grazing > 0.0)
     {
-        result = FafWaterMarch(position, dir, pixel);
+        result = ScfaWaterMarch(position, dir, pixel);
         result.a *= grazing;
     }
     return result;
 }
 
 // The ray of a surface with the normal `normal`: the wave normal with its tilt scaled (ren_WaterSSRTilt).
-float4 FafWaterReflection(float3 position, float3 view, float3 normal, float2 screenPos)
+float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 screenPos)
 {
     float3 flatter = normalize(float3(normal.x * waterSsrParams2.z, normal.y, normal.z * waterSsrParams2.z));
-    float4 hit = FafWaterSSR(position, view, reflect(-view, flatter), screenPos * waterSsrParams.zw);
+    float4 hit = ScfaWaterSSR(position, view, reflect(-view, flatter), screenPos * waterSsrParams.zw);
     hit.a = saturate(hit.a * waterSsrParams2.x);
     return hit;
 }
@@ -353,7 +355,7 @@ float4 FafWaterReflection(float3 position, float3 view, float3 normal, float2 sc
       "float3 water = lerp(refractedPixels, reflections, saturate(fresnel * skyreflectionAmount));";
     if (
       count(waterMix) != 1 || count(shader) != 1 || count(mixLine) != 1 || count(unitSun) != 1 || count(sunAdd) != 1 ||
-      count(refractOffset) != 1 || count(tintLine) != 1 || source.contains("FafWaterSSR")
+      count(refractOffset) != 1 || count(tintLine) != 1 || source.contains("ScfaWaterSSR")
     ) {
       result.error = "HighFidelityPS, the reflection mix lines or the refraction lines not found exactly once";
       return result;
@@ -386,20 +388,20 @@ float4 FafWaterReflection(float3 position, float3 view, float3 normal, float2 sc
     const std::size_t tintAt = text.find(tintLine);
     text.insert(
       tintAt,
-      "float2 fafSurfaceXZ = ViewPosition.xz - inV.mViewVec.xz;"
-      "\n    float fafFoot = length(ddx(fafSurfaceXZ)) + length(ddy(fafSurfaceXZ));"
-      "\n    if (waterAbsorbParams.x > 1.5) { refractedPixels.rgb *= exp(-float3(1.0, 0.4, 0.15) * fafPath / "
+      "float2 scfaSurfaceXZ = ViewPosition.xz - inV.mViewVec.xz;"
+      "\n    float scfaFoot = length(ddx(scfaSurfaceXZ)) + length(ddy(scfaSurfaceXZ));"
+      "\n    if (waterAbsorbParams.x > 1.5) { refractedPixels.rgb *= exp(-float3(1.0, 0.4, 0.15) * scfaPath / "
       "(waterAbsorbParams.y * 4.0)); }"
       // Deep water, the map's baked shade and far water have no caustics to show: most of a map's water skips the web.
-      "\n    float fafVerticalDepth = fafPath * abs(viewVector.y);"
-      "\n    float fafCausticAmount = waterAbsorbParams.x > 0.5 && fafPath > 0.0 ? waterAbsorbParams.z * "
+      "\n    float scfaVerticalDepth = scfaPath * abs(viewVector.y);"
+      "\n    float scfaCausticAmount = waterAbsorbParams.x > 0.5 && scfaPath > 0.0 ? waterAbsorbParams.z * "
       "waterTexture.r * "
-      "exp(-fafVerticalDepth / (waterAbsorbParams.y * 0.5)) - 0.004 : 0.0;"
-      "\n    [branch] if (fafCausticAmount > 0.0 && fafFoot < 1.0)"
+      "exp(-scfaVerticalDepth / (waterAbsorbParams.y * 0.5)) - 0.004 : 0.0;"
+      "\n    [branch] if (scfaCausticAmount > 0.0 && scfaFoot < 1.0)"
       "\n    {"
-      "\n        float3 fafBed = ViewPosition - inV.mViewVec - viewVector * fafPath;"
-      "\n        fafDebugCaustic = FafCaustic(fafBed.xz, fafVerticalDepth, fafFoot);"
-      "\n        refractedPixels.rgb *= 1.0 + fafCausticAmount * (fafDebugCaustic - 1.0);"
+      "\n        float3 scfaBed = ViewPosition - inV.mViewVec - viewVector * scfaPath;"
+      "\n        scfaDebugCaustic = ScfaCaustic(scfaBed.xz, scfaVerticalDepth, scfaFoot);"
+      "\n        refractedPixels.rgb *= 1.0 + scfaCausticAmount * (scfaDebugCaustic - 1.0);"
       "\n    }"
       "\n    "
     );
@@ -409,29 +411,29 @@ float4 FafWaterReflection(float3 position, float3 view, float3 normal, float2 sc
       sunAddAt + sunAdd.size(),
       "\n    if (waterSsrParams2.y > 0.5 && waterSsrParams2.y < 1.5) { water = lerp(float3(0.0, 0.0, 0.4), float3(1.0, "
       "0.0, 0.0), ssrHit.a); }"
-      "\n    if (waterSsrParams2.y > 1.5 && waterSsrParams2.y < 2.5) { water = float3(fafShadow, fafShadow, "
-      "waterShadowParams.x > 0.0 ? fafShadow : 0.0); }"
+      "\n    if (waterSsrParams2.y > 1.5 && waterSsrParams2.y < 2.5) { water = float3(scfaShadow, scfaShadow, "
+      "waterShadowParams.x > 0.0 ? scfaShadow : 0.0); }"
       "\n    if (waterSsrParams2.y > 2.5 && waterSsrParams2.y < 3.5) { water = sunReflection; }"
       "\n    if (waterSsrParams2.y > 3.5 && waterSsrParams2.y < 4.5) { water = reflections * saturate(fresnel * "
       "skyreflectionAmount); }"
       "\n    if (waterSsrParams2.y > 4.5 && waterSsrParams2.y < 5.5) { water = float3(saturate(fresnel * "
       "skyreflectionAmount), 0.0, 0.0); }"
-      "\n    if (waterSsrParams2.y > 5.5) { water = FafWaterDebugView(waterSsrParams2.y, fafDebugCaustic, "
+      "\n    if (waterSsrParams2.y > 5.5) { water = ScfaWaterDebugView(waterSsrParams2.y, scfaDebugCaustic, "
       "ViewPosition.xz - inV.mViewVec.xz); }"
-      "\n    if (waterSsrParams2.y > 9.5) { water = FafWaterShadowDebug(ViewPosition - inV.mViewVec, "
+      "\n    if (waterSsrParams2.y > 9.5) { water = ScfaWaterShadowDebug(ViewPosition - inV.mViewVec, "
       "waterSsrParams2.y); }"
     );
     const std::size_t unitSunAt = text.find(unitSun);
-    text.insert(unitSunAt + unitSun.size(), "\n\tsunReflection *= (1.0 - ssrHit.a) * fafShadow;");
+    text.insert(unitSunAt + unitSun.size(), "\n\tsunReflection *= (1.0 - ssrHit.a) * scfaShadow;");
     // the transmitted light is darker where a unit, a building or a tree shades the surface
-    text.insert(text.find(waterMix), "refractedPixels.rgb *= lerp(1.0 - waterShadowParams.x, 1.0, fafShadow);\n    ");
+    text.insert(text.find(waterMix), "refractedPixels.rgb *= lerp(1.0 - waterShadowParams.x, 1.0, scfaShadow);\n    ");
     const std::size_t mixAt = text.find(mixLine);
     text.insert(
       mixAt + mixLine.size(),
       "\n    reflections *= lerp(float3(1.0, 1.0, 1.0), waterColor / max(max(waterColor.r, max(waterColor.g, "
       "waterColor.b)), 0.001), 0.3 * waterAbsorbParams.w);"
-      "\n    float fafShadow = FafWaterShadow(ViewPosition - inV.mViewVec);"
-      "\n    float4 ssrHit = FafWaterReflection(ViewPosition - inV.mViewVec, viewVector, N, screenPos);"
+      "\n    float scfaShadow = ScfaWaterShadow(ViewPosition - inV.mViewVec);"
+      "\n    float4 ssrHit = ScfaWaterReflection(ViewPosition - inV.mViewVec, viewVector, N, screenPos);"
       "\n    reflections = lerp(reflections, ssrHit.rgb, ssrHit.a);"
     );
     // The thickness the view ray crosses replaces the baked depth: the map's waterLerp range, the refraction strength
@@ -443,29 +445,29 @@ float4 FafWaterReflection(float3 position, float3 view, float3 normal, float2 sc
       offsetAt + refractOffset.size(),
       "\n    if (waterAbsorbParams.x > 0.5)"
       "\n    {"
-      "\n        if (FafWaterSceneZ(refractionPos) < fafSurfaceZ - 0.05) { refractionPos = screenPos; }"
-      "\n        fafPath = FafWaterPath(refractionPos, fafSurfaceZ, fafEye);"
-      "\n        waterDepth = 1.0 - exp(-fafPath / waterAbsorbParams.y);"
+      "\n        if (ScfaWaterSceneZ(refractionPos) < scfaSurfaceZ - 0.05) { refractionPos = screenPos; }"
+      "\n        scfaPath = ScfaWaterPath(refractionPos, scfaSurfaceZ, scfaEye);"
+      "\n        waterDepth = 1.0 - exp(-scfaPath / waterAbsorbParams.y);"
       "\n    }"
     );
     text.insert(
       offsetAt,
-      "float fafSurfaceZ = inV.mScreenPos.w;"
-      "\n    float fafDebugCaustic = 1.0;"
-      "\n    float fafEye = length(inV.mViewVec);"
-      "\n    float fafPath = 0.0;"
+      "float scfaSurfaceZ = inV.mScreenPos.w;"
+      "\n    float scfaDebugCaustic = 1.0;"
+      "\n    float scfaEye = length(inV.mViewVec);"
+      "\n    float scfaPath = 0.0;"
       "\n    if (waterAbsorbParams.x > 0.5)"
       "\n    {"
-      "\n        fafPath = FafWaterPath(screenPos, fafSurfaceZ, fafEye);"
-      "\n        waterDepth = 1.0 - exp(-fafPath / waterAbsorbParams.y);"
+      "\n        scfaPath = ScfaWaterPath(screenPos, scfaSurfaceZ, scfaEye);"
+      "\n        waterDepth = 1.0 - exp(-scfaPath / waterAbsorbParams.y);"
       "\n    }"
       "\n    "
     );
-    // the caustics follow the wave simulation when its patch is in the shader (FafWaterRipple is declared before the
+    // the caustics follow the wave simulation when its patch is in the shader (ScfaWaterRipple is declared before the
     // pixel shader then)
     text.insert(
       text.find(shader),
-      std::string(text.contains("float4 FafWaterRipple(") ? "#define FAF_WATER_SIM 1\n" : "") + kDeclarations
+      std::string(text.contains("float4 ScfaWaterRipple(") ? "#define SCFA_WATER_SIM 1\n" : "") + kDeclarations
     );
     source = std::move(text);
     result.patched = true;
@@ -489,7 +491,7 @@ float4 FafWaterReflection(float3 position, float3 view, float3 normal, float2 sc
     };
     constexpr std::string_view kMix =
       "float3 reflections = lerp(skyReflection.rgb, unitReflections.rgb, saturate(unitReflections.a));";
-    if (text.contains("FafWaterReflection(")) {
+    if (text.contains("ScfaWaterReflection(")) {
       result.error = "already patched";
       return result;
     }
@@ -501,15 +503,15 @@ float4 FafWaterReflection(float3 position, float3 view, float3 normal, float2 sc
       !replace(
         kMix,
         std::string(kMix) +
-          "\n    const float fafShadow = FafWaterShadow(worldPos);"
-          "\n    const float4 ssrHit = FafWaterReflection(worldPos, viewVector, N, screenPos);"
+          "\n    const float scfaShadow = ScfaWaterShadow(worldPos);"
+          "\n    const float4 ssrHit = ScfaWaterReflection(worldPos, viewVector, N, screenPos);"
           "\n    reflections = lerp(reflections, ssrHit.rgb, ssrHit.a);"
-          "\n    refractedPixels.rgb *= lerp(1.0 - waterShadowParams.x, 1.0, fafShadow);"
+          "\n    refractedPixels.rgb *= lerp(1.0 - waterShadowParams.x, 1.0, scfaShadow);"
       ) ||
       !replace(
         "const float sunVisible = waterTexture.r * (1.0 - saturate(unitReflections.a * 4.0)) * step(0.0, L.y);",
         "const float sunVisible = waterTexture.r * (1.0 - saturate(unitReflections.a * 4.0)) * step(0.0, L.y) * "
-        "(1.0 - ssrHit.a) * fafShadow;"
+        "(1.0 - ssrHit.a) * scfaShadow;"
       ) ||
       !replace(
         "const float strength = WaterHdCausticGain * shallow",

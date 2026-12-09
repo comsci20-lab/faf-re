@@ -3,7 +3,7 @@ description: >
   Range-ring render cost, recovered x64 engine: 2000 UEF T1 engineers packed one unit apart
   with the Build Range overlay on. The UI hook holds six 12-second phases (no, half and all of
   them selected, each with range_StencilFlush 1 and 0) and logs "RINGPERF phase <name>" at each.
-  Run mpemu with FAF_GPU_PROFILE=<frames> in its environment so the game log carries each render
+  Run mpemu with SCFA_GPU_PROFILE=<frames> in its environment so the game log carries each render
   pass's CPU and GPU time ("pass Ranges"). Setup: tools/scenarios/ring-perf/map copied into the
   vault as maps/faf_re_ringperf, with the faf_re_lockstep scmap and save hard-linked in as
   faf_re_ringperf.scmap / faf_re_ringperf_save.lua; copy ring-perf/init_ringperf.lua into

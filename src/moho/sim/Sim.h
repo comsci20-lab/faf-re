@@ -1,4 +1,6 @@
-﻿#pragma once
+﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
 
 #include "gpg/core/containers/DList.h"
 #include "../../gpg/core/reflection/Reflection.h"
@@ -43,7 +45,7 @@ namespace moho
   class Unit;
   class CAniPose;
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
   class Entity;
   class Sim;
   struct SSyncData;
@@ -251,7 +253,7 @@ namespace moho
   // to call "not yet recovered" is that swap.
   using SPendingPoseCopy = SEntityPoseUpdateEntry;
 
-  FAF_LAYOUT_ASSERT(sizeof(SPendingPoseCopy) == 0x0C, "SPendingPoseCopy size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SPendingPoseCopy) == 0x0C, "SPendingPoseCopy size must be 0x0C");
 
   class Sim final : public ICommandSink
   {
@@ -1207,7 +1209,7 @@ namespace moho
      */
     void Sync(const SSyncFilter& filter, SSyncData*& outSyncData);
 
-#if FAF_SERVER_MODE
+#if SCFA_SERVER_MODE
     /**
      * Engine addition, server mode (plan WP5.1, WP4.1): the sync walk's observer, null by default
      * and in lockstep. `Sync` calls it on the sim's thread for every entity its walk syncs and
@@ -1593,6 +1595,17 @@ namespace moho
     uint32_t mReserved98C;
     uint32_t mReserved990;
     std::shared_ptr<SParticleBuffer> mParticleBuffer;
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_UnitFlagLists): the units the two per-tick flag passes need, instead of walking every
+    // unit. Valid only while mUnitFlagListsValid; a tick that finds them invalid runs the full passes and starts
+    // them again (first tick, after a load, after the switch was off).
+    std::vector<Unit*> mBeatAccumulated;        // units with Unit::mInBeatAccumulated set
+    std::vector<std::uint32_t> mKillCleanupIds; // ids of units that set mNeedsKillCleanup (may repeat or be stale)
+    bool mUnitFlagListsValid = false;
+    /// The kill-cleanup pass over mKillCleanupIds, in the full pass's order (unit id order); a unit flagged during the
+    /// pass is reached in it when its id is behind the current one, as the full walk reaches it.
+    void RunKillCleanupList();
+#endif
     CDecalBuffer* mDecalBuffer;
     gpg::DList<RDebugOverlay> mDebugOverlays;
     fa::vector<CSimConVarInstanceBase*> mSimVars;
@@ -7381,9 +7394,9 @@ namespace moho
     gpg::RType::save_func_t mSerSaveFunc; // +0x10, set to 0x00744F80 (SimSerializerSaveThunk)
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(SimSerializer, mSerLoadFunc) == 0x0C, "SimSerializer::mSerLoadFunc offset must be 0x0C");
-  FAF_LAYOUT_ASSERT(offsetof(SimSerializer, mSerSaveFunc) == 0x10, "SimSerializer::mSerSaveFunc offset must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
+  SCFA_LAYOUT_ASSERT(offsetof(SimSerializer, mSerLoadFunc) == 0x0C, "SimSerializer::mSerLoadFunc offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(SimSerializer, mSerSaveFunc) == 0x10, "SimSerializer::mSerSaveFunc offset must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
 
   /**
    * VFTABLE: 0x00E347EC
@@ -7423,31 +7436,31 @@ namespace moho
     void Init() override;
   };
 
-#if FAFRE_ARCH_X86
-  FAF_LAYOUT_ASSERT(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
-  FAF_LAYOUT_ASSERT(sizeof(SimTypeInfo) == 0x64, "SimTypeInfo size must be 0x64");
-  FAF_LAYOUT_ASSERT(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mLog) == 0x20, "Sim::mLog offset must be 0x20");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mDesyncLogLine) == 0x24, "Sim::mDesyncLogLine offset must be 0x24");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mDesyncLogLines) == 0x40, "Sim::mDesyncLogLines offset must be 0x40");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mIsDesyncFree) == 0x4C, "Sim::mIsDesyncFree offset must be 0x4C");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mCoordEntities) == 0x0A5C, "Sim::mCoordEntities offset must be 0x0A5C");
-  FAF_LAYOUT_ASSERT(
+#if SCFA_ARCH_X86
+  SCFA_LAYOUT_ASSERT(sizeof(SimSerializer) == 0x14, "SimSerializer size must be 0x14");
+  SCFA_LAYOUT_ASSERT(sizeof(SimTypeInfo) == 0x64, "SimTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CRandomStream) == 0x9CC, "CRandomStream size must be 0x9CC");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mLog) == 0x20, "Sim::mLog offset must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mDesyncLogLine) == 0x24, "Sim::mDesyncLogLine offset must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mDesyncLogLines) == 0x40, "Sim::mDesyncLogLines offset must be 0x40");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mIsDesyncFree) == 0x4C, "Sim::mIsDesyncFree offset must be 0x4C");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mCoordEntities) == 0x0A5C, "Sim::mCoordEntities offset must be 0x0A5C");
+  SCFA_LAYOUT_ASSERT(
     offsetof(Sim, mRequestXMLArmyStatsSubmit) == 0x0A64,
     "Sim::mRequestXMLArmyStatsSubmit offset must be 0x0A64"
   );
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncArmy) == 0x0A68, "Sim::mSyncArmy offset must be 0x0A68");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mDidSync) == 0x0A6C, "Sim::mDidSync offset must be 0x0A6C");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncSizes) == 0x0A70, "Sim::mSyncSizes offset must be 0x0A70");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncReserveUnused) == 0x0A84, "Sim::mSyncReserveUnused offset must be 0x0A84");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncFilter) == 0x0A88, "Sim::mSyncFilter offset must be 0x0A88");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mFormationDB) == 0x0980, "Sim::mFormationDB offset must be 0x0980");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mDebugCanvas1) == 0x096C, "Sim::mDebugCanvas1 offset must be 0x096C");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mDebugCanvas2) == 0x0974, "Sim::mDebugCanvas2 offset must be 0x0974");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mEntityDB) == 0x0984, "Sim::mEntityDB offset must be 0x0984");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mCommandDB) == 0x0988, "Sim::mCommandDB offset must be 0x0988");
-  FAF_LAYOUT_ASSERT(offsetof(Sim, mSyncSerializeGroup0) == 0x09B8, "Sim::mSyncSerializeGroup0 offset must be 0x09B8");
-  FAF_LAYOUT_ASSERT(sizeof(Sim) == 0xAF8, "Sim size must be 0xAF8");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mSyncArmy) == 0x0A68, "Sim::mSyncArmy offset must be 0x0A68");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mDidSync) == 0x0A6C, "Sim::mDidSync offset must be 0x0A6C");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mSyncSizes) == 0x0A70, "Sim::mSyncSizes offset must be 0x0A70");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mSyncReserveUnused) == 0x0A84, "Sim::mSyncReserveUnused offset must be 0x0A84");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mSyncFilter) == 0x0A88, "Sim::mSyncFilter offset must be 0x0A88");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mFormationDB) == 0x0980, "Sim::mFormationDB offset must be 0x0980");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mDebugCanvas1) == 0x096C, "Sim::mDebugCanvas1 offset must be 0x096C");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mDebugCanvas2) == 0x0974, "Sim::mDebugCanvas2 offset must be 0x0974");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mEntityDB) == 0x0984, "Sim::mEntityDB offset must be 0x0984");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mCommandDB) == 0x0988, "Sim::mCommandDB offset must be 0x0988");
+  SCFA_LAYOUT_ASSERT(offsetof(Sim, mSyncSerializeGroup0) == 0x09B8, "Sim::mSyncSerializeGroup0 offset must be 0x09B8");
+  SCFA_LAYOUT_ASSERT(sizeof(Sim) == 0xAF8, "Sim size must be 0xAF8");
 #endif
 
   /**

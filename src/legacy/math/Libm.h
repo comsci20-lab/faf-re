@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 namespace fa::libm
@@ -8,7 +10,7 @@ namespace fa::libm
    * in the engine instead of the host's libm, so Windows and Linux run the same code. Ports of
    * musl 1.2.5 (`exp` and `log` from Arm's optimized-routines, `asin` from fdlibm), SSE2 double
    * arithmetic with no contraction on every target. `(float)f((double)x)` equals the Windows
-   * x64 UCRT's for every float (faf_sim_math_tests --sweep against the UCRT sweep of WPL.12).
+   * x64 UCRT's for every float (scfa_sim_math_tests --sweep against the UCRT sweep of WPL.12).
    * Floating-point exception flags are not raised as the C library would; nothing reads them.
    */
   [[nodiscard]] double exp(double x) noexcept;

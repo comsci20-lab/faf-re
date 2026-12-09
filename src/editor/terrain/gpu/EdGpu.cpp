@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // EDITOR GPU compute backend: the device independent helpers (fields, dispatch geometry, RunIterations, the Lease) and
 // the Direct3D 11 implementation of Backend / Executor. See EdGpu.h and docs/projects/editor/GPU_COMPUTE.md. NOTHING IN
 // THE DIRECT3D 11 PART WAS RUN ON A GPU when this was written (Linux, g++ syntax check against hand written stub
@@ -25,13 +27,13 @@
 
 #include "editor/terrain/gpu/EdGpuShaders.generated.h"
 
-namespace faf::editor::gpu::hk
+namespace scfa::editor::gpu::hk
 {
   using uint = std::uint32_t;
 #include "editor/terrain/gpu/field_params.hlsli"
-} // namespace faf::editor::gpu::hk
+} // namespace scfa::editor::gpu::hk
 
-namespace faf::editor::gpu
+namespace scfa::editor::gpu
 {
   // ---- kernel table
   // --------------------------------------------------------------------------------------------------------------------------
@@ -189,7 +191,7 @@ namespace faf::editor::gpu
     if (g.v.size() != g.Count()) {
       return std::unexpected("grid size does not match its data");
     }
-    FAF_GPU_TRY(MakeField(ex, g.w, g.h, out));
+    SCFA_GPU_TRY(MakeField(ex, g.w, g.h, out));
     return UploadField(ex, out, g.v.data());
   }
 
@@ -394,13 +396,13 @@ namespace faf::editor::gpu
       backend_->MarkFailed(why);
     }
   }
-} // namespace faf::editor::gpu
+} // namespace scfa::editor::gpu
 
 // =================================================================================================================================================
 // Direct3D 11
 // =================================================================================================================================================
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -413,7 +415,7 @@ namespace faf::editor::gpu
 #include <d3d11.h>
 #include <dxgi.h>
 
-namespace faf::editor::gpu
+namespace scfa::editor::gpu
 {
   namespace
   {
@@ -1553,13 +1555,13 @@ namespace faf::editor::gpu
       BackendInfo info_;
     };
   } // namespace
-} // namespace faf::editor::gpu
+} // namespace scfa::editor::gpu
 
-#endif // FAFRE_PLATFORM_WINDOWS
+#endif // SCFA_PLATFORM_WINDOWS
 
-namespace faf::editor::gpu
+namespace scfa::editor::gpu
 {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
   namespace
   {
     /** Built without Direct3D 11 (the tests on other systems): never available. */
@@ -1603,11 +1605,11 @@ namespace faf::editor::gpu
     if (gOverride != nullptr) {
       return *gOverride;
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     static D3D11Backend backend;
 #else
     static NullBackend backend;
 #endif
     return backend;
   }
-} // namespace faf::editor::gpu
+} // namespace scfa::editor::gpu

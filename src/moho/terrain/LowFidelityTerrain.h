@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -363,51 +365,51 @@ namespace moho
     void DrawSplatComposite();
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mTerrainResource) == 0x0C,
     "LowFidelityTerrain::mTerrainResource offset must be 0x0C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mTesselator) == 0x10,
     "LowFidelityTerrain::mTesselator offset must be 0x10"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mCachedCameraTransform) == 0x34,
     "LowFidelityTerrain::mCachedCameraTransform offset must be 0x34"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mSkirtStartIndex) == 0x20,
     "LowFidelityTerrain::mSkirtStartIndex offset must be 0x20"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mSkirtEndIndex) == 0x28,
     "LowFidelityTerrain::mSkirtEndIndex offset must be 0x28"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mSkirtEndVertex) == 0x2C,
     "LowFidelityTerrain::mSkirtEndVertex offset must be 0x2C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mSkirtBaseVertex) == 0x30,
     "LowFidelityTerrain::mSkirtBaseVertex offset must be 0x30"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mDecalDrawCommands) == 0x50,
     "LowFidelityTerrain::mDecalDrawCommands offset must be 0x50"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mSplatVertices) == 0x2F40,
     "LowFidelityTerrain::mSplatVertices offset must be 0x2F40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mDynamicVertexSheet) == 0x9CB0,
     "LowFidelityTerrain::mDynamicVertexSheet offset must be 0x9CB0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(LowFidelityTerrain, mDynamicIndexSheet) == 0x9CB4,
     "LowFidelityTerrain::mDynamicIndexSheet offset must be 0x9CB4"
   );
-  FAF_LAYOUT_ASSERT(sizeof(LowFidelityTerrain) == 0x9CB8, "LowFidelityTerrain size must be 0x9CB8");
+  SCFA_LAYOUT_ASSERT(sizeof(LowFidelityTerrain) == 0x9CB8, "LowFidelityTerrain size must be 0x9CB8");
 
   extern CD3DTextureBatcher* texture_batcher;
 

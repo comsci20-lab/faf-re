@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdTipCheck.h"
 
 #include <algorithm>
 
-namespace faf::editor
+namespace scfa::editor
 {
   std::vector<TipPoint> TipCheckPoints(
     const std::vector<TipRect>& rects,
@@ -60,4 +62,4 @@ namespace faf::editor
     }
     return out;
   }
-} // namespace faf::editor
+} // namespace scfa::editor

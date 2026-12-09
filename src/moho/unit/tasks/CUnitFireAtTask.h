@@ -1,5 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include "moho/core/TypePool.h"
+#include "platform/FieldOrder.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -23,6 +27,10 @@ namespace moho
   class CUnitFireAtTask : public CCommandTask
   {
   public:
+    SCFA_TYPE_POOLED(
+      CUnitFireAtTask
+    ) // engine addition (sim_TypePools): its own dense pool
+
     /**
      * Address: 0x0060C0EA-0x0060C10C, inlined into
      * `CUnitFireAtTaskTypeInfo::NewRef` (0x0060C0B0) and its `CtrRef` sibling:
@@ -117,17 +125,19 @@ namespace moho
     void MemberSerialize(gpg::WriteArchive* archive) const;
 
   public:
+    SCFA_PACKED_PLACE(CAiTarget mTarget);   // +0x34
+    SCFA_PACKED_PLACE(UnitWeapon* mWeapon); // +0x54
     IAiCommandDispatchImpl* mDispatch; // +0x30
-    CAiTarget mTarget;                 // +0x34
-    UnitWeapon* mWeapon;               // +0x54
+    SCFA_RETAIL_PLACE(CAiTarget mTarget);   // +0x34
+    SCFA_RETAIL_PLACE(UnitWeapon* mWeapon); // +0x54
     std::int32_t mIsNuclear;           // +0x58
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mDispatch) == 0x30, "CUnitFireAtTask::mDispatch offset must be 0x30");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mTarget) == 0x34, "CUnitFireAtTask::mTarget offset must be 0x34");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mWeapon) == 0x54, "CUnitFireAtTask::mWeapon offset must be 0x54");
-  FAF_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mIsNuclear) == 0x58, "CUnitFireAtTask::mIsNuclear offset must be 0x58");
-  FAF_LAYOUT_ASSERT(sizeof(CUnitFireAtTask) == 0x5C, "CUnitFireAtTask size must be 0x5C");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mDispatch) == 0x30, "CUnitFireAtTask::mDispatch offset must be 0x30");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mTarget) == 0x34, "CUnitFireAtTask::mTarget offset must be 0x34");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mWeapon) == 0x54, "CUnitFireAtTask::mWeapon offset must be 0x54");
+  SCFA_LAYOUT_ASSERT(offsetof(CUnitFireAtTask, mIsNuclear) == 0x58, "CUnitFireAtTask::mIsNuclear offset must be 0x58");
+  SCFA_LAYOUT_ASSERT(sizeof(CUnitFireAtTask) == 0x5C, "CUnitFireAtTask size must be 0x5C");
 
   /**
    * VFTABLE: 0x00E20394 (`??_7CUnitFireAtTaskSerializer@Moho@@6B@`)

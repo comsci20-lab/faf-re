@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstdint>
@@ -22,7 +24,7 @@
 // IPv6 (issue #160) as the process treats it (`AddressPrefix`): a listed IPv6 address lists its /64, and the
 // per-source limit counts a /64 as one source, since an IPv6 host has its whole /64 to send from.
 
-namespace faf::server
+namespace scfa::server
 {
   struct SNftablesConfig
   {
@@ -44,7 +46,7 @@ namespace faf::server
   }
 
   /**
-   * The ruleset: its own table, `inet faf_server_<port>` (deleted and made again, so loading it twice is the same as
+   * The ruleset: its own table, `inet scfa_server_<port>` (deleted and made again, so loading it twice is the same as
    * once), an input chain ahead of the usual filter (priority -10) that only looks at UDP to the port.
    */
   [[nodiscard]] inline std::string MakeNftablesRuleset(
@@ -52,7 +54,7 @@ namespace faf::server
   )
   {
     const std::string port = std::to_string(config.port);
-    const std::string table = "faf_server_" + port;
+    const std::string table = "scfa_server_" + port;
     std::vector<std::string> listed4;
     std::vector<std::string> listed6;
     for (const remote::net::IpAddress& address : config.listed) {
@@ -82,6 +84,9 @@ namespace faf::server
       " (plan WPR.45): load with nft -f before the server starts.\n";
     out += "table inet " + table + "\n";
     out += "delete table inet " + table + "\n";
+    // A server built before 2026-12-08 named its table faf_server_<port>: removed too, or its rules stay.
+    out += "table inet faf_server_" + port + "\n";
+    out += "delete table inet faf_server_" + port + "\n";
     out += "table inet " + table + " {\n";
     out += "  set listed4 {\n    type ipv4_addr\n" + elements(listed4) + "  }\n";
     out += "  set listed6 {\n    type ipv6_addr\n    flags interval\n" + elements(listed6) + "  }\n";
@@ -104,4 +109,4 @@ namespace faf::server
     out += "  }\n}\n";
     return out;
   }
-} // namespace faf::server
+} // namespace scfa::server

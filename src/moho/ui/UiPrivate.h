@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 // Private to moho/ui: helpers the pieces of the former UiRuntimeTypes.cpp share.
@@ -8,7 +10,7 @@
 #include "moho/sim/BuildQueueCommandDecrement.h"
 #include "platform/BinaryObjectBytes.h"
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "platform/Window.h"
 #endif
 
@@ -76,7 +78,7 @@
 #include "moho/misc/StatItem.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/movie/CMovie.h"
-#include "moho/net/CGpgNetInterface.h"
+#include "moho/net/LauncherLink.h"
 #include "moho/net/IClient.h"
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -401,62 +403,62 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CLuaWldUIProvider>) == 0x8,
     "CScrLuaMetatableFactory<CLuaWldUIProvider> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CUIWorldMesh>) == 0x8,
     "CScrLuaMetatableFactory<CUIWorldMesh> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CUIWorldView>) == 0x8,
     "CScrLuaMetatableFactory<CUIWorldView> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CUIMapPreview>) == 0x8,
     "CScrLuaMetatableFactory<CUIMapPreview> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiControl>) == 0x8,
     "CScrLuaMetatableFactory<CMauiControl> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiBorder>) == 0x8,
     "CScrLuaMetatableFactory<CMauiBorder> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiBitmap>) == 0x8,
     "CScrLuaMetatableFactory<CMauiBitmap> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiCursor>) == 0x8,
     "CScrLuaMetatableFactory<CMauiCursor> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiLuaDragger>) == 0x8,
     "CScrLuaMetatableFactory<CMauiLuaDragger> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiEdit>) == 0x8,
     "CScrLuaMetatableFactory<CMauiEdit> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiScrollbar>) == 0x8,
     "CScrLuaMetatableFactory<CMauiScrollbar> size must be 0x8"
   );
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CMauiText>) == 0x8,
     "CScrLuaMetatableFactory<CMauiText> size must be 0x8"
   );
@@ -649,9 +651,9 @@ namespace
     }
   }
 
-  FAF_LAYOUT_ASSERT(sizeof(UiKeyActionMapBase) == 0x0C, "UI key action map base size must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(UiKeyActionMap) == 0x0C, "UI key action map size must be 0x0C");
-  FAF_LAYOUT_ASSERT(sizeof(UiKeyRepeatMap) == 0x0C, "UI key repeat map size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(UiKeyActionMapBase) == 0x0C, "UI key action map base size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(UiKeyActionMap) == 0x0C, "UI key action map size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(UiKeyRepeatMap) == 0x0C, "UI key repeat map size must be 0x0C");
 
   [[maybe_unused]] [[nodiscard]] LuaPlus::LuaState* ResolveUiManagerLuaState() noexcept
   {
@@ -741,7 +743,7 @@ namespace
    * `ecx = mCamera + [+0x1C]; call [+0x18]` (0x0086E146..0x0086E18D).
    */
   using CameraDragDeltaFn = void (moho::CameraImpl::*)(const Wm3::Vector2f&);
-  FAF_LAYOUT_ASSERT(sizeof(CameraDragDeltaFn) == 0x8, "a CameraImpl member pointer must be {code, this adjustment}");
+  SCFA_LAYOUT_ASSERT(sizeof(CameraDragDeltaFn) == 0x8, "a CameraImpl member pointer must be {code, this adjustment}");
 
   /**
    * The middle-button camera drag.
@@ -838,10 +840,10 @@ namespace
     CameraDragDeltaFn mDragDelta = nullptr; // +0x18 code, +0x1C this adjustment
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CameraDragger, mCamera) == 0x8, "CameraDragger::mCamera offset must be 0x8");
-  FAF_LAYOUT_ASSERT(offsetof(CameraDragger, mPos) == 0xC, "CameraDragger::mPos offset must be 0xC");
-  FAF_LAYOUT_ASSERT(offsetof(CameraDragger, mDragDelta) == 0x18, "CameraDragger::mDragDelta offset must be 0x18");
-  FAF_LAYOUT_ASSERT(sizeof(CameraDragger) == 0x20, "CameraDragger size must be 0x20");
+  SCFA_LAYOUT_ASSERT(offsetof(CameraDragger, mCamera) == 0x8, "CameraDragger::mCamera offset must be 0x8");
+  SCFA_LAYOUT_ASSERT(offsetof(CameraDragger, mPos) == 0xC, "CameraDragger::mPos offset must be 0xC");
+  SCFA_LAYOUT_ASSERT(offsetof(CameraDragger, mDragDelta) == 0x18, "CameraDragger::mDragDelta offset must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(CameraDragger) == 0x20, "CameraDragger size must be 0x20");
 
   /**
    * The minimap click-drag: retargets a named camera at whatever world point
@@ -911,8 +913,8 @@ namespace
     fa::string mCameraName{}; // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CMiniMapDragger, mCameraName) == 0x8, "CMiniMapDragger::mCameraName offset must be 0x8");
-  FAF_LAYOUT_ASSERT(sizeof(CMiniMapDragger) == 0x24, "CMiniMapDragger size must be 0x24");
+  SCFA_LAYOUT_ASSERT(offsetof(CMiniMapDragger, mCameraName) == 0x8, "CMiniMapDragger::mCameraName offset must be 0x8");
+  SCFA_LAYOUT_ASSERT(sizeof(CMiniMapDragger) == 0x24, "CMiniMapDragger size must be 0x24");
   constexpr std::int32_t kPostDraggerLeftButton = 1;
   constexpr std::int32_t kPostDraggerMiddleButton = 2;
   constexpr std::int32_t kPostDraggerRightButton = 3;
@@ -1109,8 +1111,8 @@ struct SBuildDragStep
   std::int32_t mStepCount; // +0x10
 };
 
-FAF_LAYOUT_ASSERT(sizeof(SBuildDragStep) == 0x14, "SBuildDragStep size must be 0x14");
-FAF_LAYOUT_ASSERT(offsetof(SBuildDragStep, mStepCount) == 0x10, "SBuildDragStep::mStepCount offset must be 0x10");
+SCFA_LAYOUT_ASSERT(sizeof(SBuildDragStep) == 0x14, "SBuildDragStep size must be 0x14");
+SCFA_LAYOUT_ASSERT(offsetof(SBuildDragStep, mStepCount) == 0x10, "SBuildDragStep::mStepCount offset must be 0x10");
 
 /**
  * Address: 0x0078DDC0 (FUN_0078DDC0, sub_78DDC0)
@@ -1165,7 +1167,7 @@ static IMauiDragger* func_GetCurrentDragger2()
     return;
   }
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   if (!platform::window::SetRelativeMouseMode(doStart)) {
     return;
   }
@@ -1175,7 +1177,7 @@ static IMauiDragger* func_GetCurrentDragger2()
   auto* const cursor = moho::g_UIManager->GetCursor();
   (void)SetCursorShowingAndMarkDirty(cursor, !doStart);
 
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   (void)control;
   sMouseScrubDelta = {};
 #else
@@ -1333,15 +1335,15 @@ namespace ui_detail
     float mCurTime;                    // +0x08
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCommandFeedbackBlip, mDuration) == 0x04,
     "SCommandFeedbackBlip::mDuration offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(SCommandFeedbackBlip, mCurTime) == 0x08,
     "SCommandFeedbackBlip::mCurTime offset must be 0x08"
   );
-  FAF_LAYOUT_ASSERT(sizeof(SCommandFeedbackBlip) == 0x0C, "SCommandFeedbackBlip size must be 0x0C");
+  SCFA_LAYOUT_ASSERT(sizeof(SCommandFeedbackBlip) == 0x0C, "SCommandFeedbackBlip size must be 0x0C");
 } // namespace ui_detail
 using namespace ui_detail;
 

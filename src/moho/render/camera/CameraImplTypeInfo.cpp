@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/render/camera/CameraImplTypeInfo.h"
 
 #include <typeinfo>
@@ -71,7 +73,7 @@ const char* CameraImplTypeInfo::GetName() const
  */
 void CameraImplTypeInfo::Init()
 {
-  FAF_LAYOUT_ASSERT(sizeof(moho::CameraImpl) == 0x858, "moho::CameraImpl is 0x858 bytes on x86");
+  SCFA_LAYOUT_ASSERT(sizeof(moho::CameraImpl) == 0x858, "moho::CameraImpl is 0x858 bytes on x86");
   size_ = sizeof(moho::CameraImpl);
   AddCScriptEventBaseToCameraImplType(this);
   gpg::RType::Init();

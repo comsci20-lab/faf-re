@@ -1,6 +1,9 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see XactClock.h.
 
 #include "moho/audio/XactClock.h"
+#include "platform/EnvNames.h"
 
 #include <array>
 #include <cstdlib>
@@ -9,7 +12,7 @@
 #include <mutex>
 #include <span>
 #include <Windows.h>
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 #include <objbase.h>
 #endif
 
@@ -17,7 +20,7 @@
 #include "moho/audio/AudioEngine.h"
 #include "moho/misc/StartupHelpers.h"
 
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
 // XACT's clock is patched through the KERNEL32 imports of its DLL. The Linux client's XACT is
 // FAudio, linked in, with no import table to patch (issue #258); SND_InstallXactClock does nothing
 // there.
@@ -32,7 +35,7 @@ namespace
     LONGLONG mFrequency = 1;      // QueryPerformanceFrequency
     LONGLONG mCounterAtStart = 0; // system counter when the first engine was created
     DWORD mTicksAtStart = 0;      // system GetTickCount at the same moment
-    double mTestOffsetDays = 0.0; // FAF_TEST_TICK_OFFSET_DAYS
+    double mTestOffsetDays = 0.0; // SCFA_TEST_TICK_OFFSET_DAYS
     LONGLONG mTestCounterOffset = 0;
     DWORD mTestTickOffset = 0;
   };
@@ -66,7 +69,7 @@ namespace
     return ReadSystemTicks() - sOrigin.mTicksAtStart + static_cast<DWORD>(kClockBaseSeconds * 1000);
   }
 
-  /// Test only (`/realtickcount` with FAF_TEST_TICK_OFFSET_DAYS): the system
+  /// Test only (`/realtickcount` with SCFA_TEST_TICK_OFFSET_DAYS): the system
   /// clock as a machine up that many days longer would report it.
   BOOL WINAPI QueryShiftedSystemCounter(
     LARGE_INTEGER* const counter
@@ -88,7 +91,7 @@ namespace
       sOrigin.mFrequency = frequency.QuadPart;
     }
 
-    if (const char* const days = std::getenv("FAF_TEST_TICK_OFFSET_DAYS"); days != nullptr && *days != '\0') {
+    if (const char* const days = std::getenv(SCFA_ENV("TEST_TICK_OFFSET_DAYS")); days != nullptr && *days != '\0') {
       sOrigin.mTestOffsetDays = std::strtod(days, nullptr);
       const double seconds = sOrigin.mTestOffsetDays * 86400.0;
       sOrigin.mTestCounterOffset = static_cast<LONGLONG>(seconds * static_cast<double>(sOrigin.mFrequency));
@@ -174,7 +177,7 @@ namespace
     return patched;
   }
 } // namespace
-#endif // FAFRE_PLATFORM_WINDOWS
+#endif // SCFA_PLATFORM_WINDOWS
 
 namespace moho
 {
@@ -182,7 +185,7 @@ namespace moho
     const _GUID* const engineClass
   )
   {
-#if !FAFRE_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS
     (void)engineClass;
     gpg::Logf("SND: FAudio keeps its own clock; nothing to patch");
 #else
@@ -245,7 +248,7 @@ namespace moho
     if (systemClock) {
       gpg::Logf(
         "SND: /realtickcount: %s times itself with the system uptime clock, shifted %.2f days by "
-        "FAF_TEST_TICK_OFFSET_DAYS (%d imports)",
+        "SCFA_TEST_TICK_OFFSET_DAYS (%d imports)",
         moduleName,
         sOrigin.mTestOffsetDays,
         patched
@@ -259,7 +262,7 @@ namespace moho
       moduleName,
       replacements[0].mPatched ? "yes" : "no",
       replacements[1].mPatched ? "yes" : "no",
-      sOrigin.mTestOffsetDays != 0.0 ? ", system clock shifted by FAF_TEST_TICK_OFFSET_DAYS" : ""
+      sOrigin.mTestOffsetDays != 0.0 ? ", system clock shifted by SCFA_TEST_TICK_OFFSET_DAYS" : ""
     );
 #endif
   }

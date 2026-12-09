@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -13,7 +15,7 @@ namespace moho
     FORMATIONSTATUS_FormationAtGoal = 1,
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EFormationdStatus) == 0x4, "EFormationdStatus size must be 0x4");
+  SCFA_LAYOUT_ASSERT(sizeof(EFormationdStatus) == 0x4, "EFormationdStatus size must be 0x4");
 
   class EFormationdStatusTypeInfo final : public gpg::REnumType
   {
@@ -48,7 +50,7 @@ namespace moho
     void AddEnums();
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(EFormationdStatusTypeInfo) == 0x78, "EFormationdStatusTypeInfo size must be 0x78");
+  SCFA_LAYOUT_ASSERT(sizeof(EFormationdStatusTypeInfo) == 0x78, "EFormationdStatusTypeInfo size must be 0x78");
   /**
    * Address: 0x00BCAA80 (FUN_00BCAA80, sub_BCAA80)
    *

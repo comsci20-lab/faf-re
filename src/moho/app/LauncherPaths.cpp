@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/LauncherPaths.h"
 
 #include <algorithm>
@@ -5,7 +7,7 @@
 #include <system_error>
 
 #include "platform/PlatformDefines.h"
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
 #include "platform/posix/NativePath.h"
 #else
 #include <Windows.h>
@@ -15,7 +17,7 @@ std::filesystem::path moho::PathFromUtf8(
   const std::string_view text
 )
 {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   return std::filesystem::path(text);
 #else
   const int bytes = static_cast<int>(text.size());
@@ -29,7 +31,7 @@ std::string moho::PathToUtf8(
   const std::filesystem::path& path
 )
 {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   return path.string();
 #else
   const std::wstring& wide = path.native();
@@ -45,7 +47,7 @@ std::filesystem::path moho::PathFromEnv(
   const char* const name
 )
 {
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   const char* const value = std::getenv(name);
   return value != nullptr ? std::filesystem::path(value) : std::filesystem::path();
 #else
@@ -62,7 +64,7 @@ std::filesystem::path moho::NativeFolder(
   while (folder.size() > 1 && (folder.back() == '/' || folder.back() == '\\')) {
     folder.pop_back();
   }
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   return platform::posix::NativePath(folder.c_str());
 #else
   return PathFromUtf8(folder);
@@ -91,14 +93,14 @@ std::vector<std::filesystem::path> moho::FafDataFolders(
     }
     const std::filesystem::path data = std::filesystem::absolute(initFile, error).parent_path().parent_path();
     add(data);
-#if FAFRE_PLATFORM_POSIX
-    // Only the link faf-launch made: FAF's own gamedata may be a link to somewhere else in turn.
+#if SCFA_PLATFORM_POSIX
+    // Only the link scfa-launch made: FAF's own gamedata may be a link to somewhere else in turn.
     if (const std::filesystem::path link = std::filesystem::read_symlink(data / "gamedata", error); !error) {
       add((data / link).lexically_normal().parent_path());
     }
 #endif
   }
-#if FAFRE_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX
   if (const std::filesystem::path home = PathFromEnv("HOME"); home.is_absolute()) {
     add(home / ".faforever");
   }

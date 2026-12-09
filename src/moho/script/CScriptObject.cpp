@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/script/CScriptObject.h"
 #include "CScriptObject.h"
@@ -564,7 +566,8 @@ int CScriptObject::CreateLuaObject(
   const LuaPlus::LuaObject& metaOrFactory,
   const LuaPlus::LuaObject& arg1,
   const LuaPlus::LuaObject& arg2,
-  const LuaPlus::LuaObject& arg3
+  const LuaPlus::LuaObject& arg3,
+  const bool entityFactory
 )
 {
   // 0x004C70D0 opens with a plain `fn->m_state` read and puts the whole body
@@ -581,65 +584,75 @@ int CScriptObject::CreateLuaObject(
   lua_State* lstate = state->GetCState();
   const int stackTop = lua_gettop(lstate);
 
-  LuaPlus::LuaObject callObject;
-  metaOrFactory.PushStack(lstate);
-  if (lua_getmetatable(lstate, -1) != 0) {
-    lua_pushstring(lstate, "__call");
-    lua_gettable(lstate, -2);
-    callObject = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, -1));
-  }
-  lua_settop(lstate, stackTop);
+  // Engine fix (#533), not in the binary: running out of Lua memory here is fatal. The binary
+  // warns and returns, leaving the object without its script table, and the first engine call
+  // that reads the script state through it faults (a unit's InitializeArmor hands SCR_Import a
+  // null state). Every VM shares one heap, so nothing else could continue either. The base
+  // description, because an entity under construction has no blueprint yet.
+  const auto dieOutOfMemory = [this, entityFactory] {
+    if (entityFactory) {
+      throw lua::EntityFactoryOutOfMemory{};
+    }
+    gpg::Die("Out of Lua memory while creating the script object of %s", CScriptObject::GetErrorDescription().c_str());
+  };
 
-  LuaPlus::LuaObject created;
-  if (callObject.IsNil()) {
-    created.AssignNewTable(state, 0, 1);
-    created.SetMetaTable(metaOrFactory);
-  } else {
-    callObject.PushStack(lstate);
-    const int funcTop = lua_gettop(lstate);
-
+  try {
+    LuaPlus::LuaObject callObject;
     metaOrFactory.PushStack(lstate);
-    if (arg1.m_state) {
-      const_cast<LuaPlus::LuaObject&>(arg1).PushStack(lstate);
+    if (lua_getmetatable(lstate, -1) != 0) {
+      lua_pushstring(lstate, "__call");
+      lua_gettable(lstate, -2);
+      callObject = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, -1));
     }
-    if (arg2.m_state) {
-      const_cast<LuaPlus::LuaObject&>(arg2).PushStack(lstate);
-    }
-    if (arg3.m_state) {
-      const_cast<LuaPlus::LuaObject&>(arg3).PushStack(lstate);
-    }
-
-    const int nargs = lua_gettop(lstate) - funcTop;
-    const int status = LuaCallProtected(lstate, nargs, 1);
-    if (status != 0) {
-      // Reporting an allocation failure must also work when Lua cannot build the error string.
-      const char* message = status == LUA_ERRMEM ? "out of memory" : LuaPlus::LuaStackObject(state, -1).GetString();
-      gpg::Warnf("Error in lua: %s", message);
-      lua_settop(lstate, stackTop);
-      return status;
-    }
-
-    created = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, -1));
     lua_settop(lstate, stackTop);
-  }
 
-  SetLuaObject(created);
+    LuaPlus::LuaObject created;
+    if (callObject.IsNil()) {
+      created.AssignNewTable(state, 0, 1);
+      created.SetMetaTable(metaOrFactory);
+    } else {
+      callObject.PushStack(lstate);
+      const int funcTop = lua_gettop(lstate);
+
+      metaOrFactory.PushStack(lstate);
+      if (arg1.m_state) {
+        const_cast<LuaPlus::LuaObject&>(arg1).PushStack(lstate);
+      }
+      if (arg2.m_state) {
+        const_cast<LuaPlus::LuaObject&>(arg2).PushStack(lstate);
+      }
+      if (arg3.m_state) {
+        const_cast<LuaPlus::LuaObject&>(arg3).PushStack(lstate);
+      }
+
+      const int nargs = lua_gettop(lstate) - funcTop;
+      const int status = LuaCallProtected(lstate, nargs, 1);
+      if (status == LUA_ERRMEM) {
+        dieOutOfMemory();
+      }
+      if (status != 0) {
+        const LuaPlus::LuaStackObject err(state, -1);
+        gpg::Warnf("Error in lua: %s", err.GetString());
+        lua_settop(lstate, stackTop);
+        return status;
+      }
+
+      created = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, -1));
+      lua_settop(lstate, stackTop);
+    }
+
+    SetLuaObject(created);
+  } catch (const lua_MemError&) {
+    // The table, metatable, argument pushes and binding allocate outside the protected call.
+    dieOutOfMemory();
+  }
   return 0;
 }
 
-void CScriptObject::CreateEntityLuaObject(
-  const LuaPlus::LuaObject& factory
-)
+void CScriptObject::CreateEntityLuaObject(const LuaPlus::LuaObject& factory)
 {
   const LuaPlus::LuaObject empty;
-  try {
-    if (CreateLuaObject(factory, empty, empty, empty) == LUA_ERRMEM) {
-      throw lua::EntityFactoryOutOfMemory{};
-    }
-  } catch (const lua_MemError&) {
-    // Table creation and argument setup can allocate outside the protected factory call.
-    throw lua::EntityFactoryOutOfMemory{};
-  }
+  CreateLuaObject(factory, empty, empty, empty, true);
 }
 
 /**
@@ -688,7 +701,7 @@ void CScriptObject::LogScriptWarning(
 
   gpg::Warnf("Error running %s script in %s: %s", which ? which : "<unknown>", where, message ? message : "");
   if (IsSimThread()) {
-    gpg::diag::NoteSimLuaError(message); // engine addition: FAF_DUMP_ON_SIM_LUA_ERROR (default off)
+    gpg::diag::NoteSimLuaError(message); // engine addition: SCFA_DUMP_ON_SIM_LUA_ERROR (default off)
   }
 }
 

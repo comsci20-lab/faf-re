@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -242,7 +244,7 @@ namespace moho
     virtual void DumpPreloadedTextures(gpg::Stream* stream) = 0;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(ID3DDeviceResources) == 0x04, "ID3DDeviceResources size must be 0x04");
+  SCFA_LAYOUT_ASSERT(sizeof(ID3DDeviceResources) == 0x04, "ID3DDeviceResources size must be 0x04");
 
   /**
    * Engine addition (dedicated-server plan WPL.4): the device resources' texture

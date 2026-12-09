@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "editor/ui/EdUnitLabPanel.h"
 
 #include "editor/doc/EdModProject.h"
@@ -18,7 +20,7 @@
 #include <cctype>
 #include <cstdio>
 
-namespace faf::editor
+namespace scfa::editor
 {
   EdUnitLabPanel::EdUnitLabPanel(
     EdModPanel& project
@@ -550,4 +552,4 @@ namespace faf::editor
       ImGui::PopID();
     }
   }
-} // namespace faf::editor
+} // namespace scfa::editor

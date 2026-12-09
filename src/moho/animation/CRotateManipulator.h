@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -66,6 +68,30 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
+    /// Engine addition (sim_PoseSteadySkip): `mPoseWriteKind` codes of this type.
+    static constexpr std::uint8_t kPoseWriteNone = 0u;
+    static constexpr std::uint8_t kPoseWriteTurn = 1u;
+
+    /**
+     * Engine addition (sim_PoseSteadySkip), not in the binary: what this tick's update would write into the pose
+     * (a code above, or `kPoseWriteUnknown`), and in `outSteady` whether it would leave this manipulator as it is.
+     * Writes nothing.
+     */
+    [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
+
+  private:
+    /// The speed, angle and signal one update step leaves.
+    struct SRotateStep
+    {
+      float mAngle;
+      float mSpeed;
+      bool mSignal;
+    };
+
+    /// Engine refactor: the step of `ManipulatorUpdate` (0x00643860) without its stores.
+    [[nodiscard]] SRotateStep NextRotateStep() const;
+
+  public:
     /**
      * Address: 0x00643CF0 (FUN_00643CF0, Moho::CRotateManipulator::SetCurrentAngle)
      *
@@ -123,31 +149,34 @@ namespace moho
     std::int32_t mFollowBone = -1; // +0xA4
   };
 
-  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mHasGoal) == 0x80, "CRotateManipulator::mHasGoal offset must be 0x80");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(CRotateManipulator, mHasGoal) == 0x80,
+    "CRotateManipulator::mHasGoal offset must be 0x80"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mSpinDown) == 0x81,
     "CRotateManipulator::mSpinDown offset must be 0x81"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mAxis) == 0x84, "CRotateManipulator::mAxis offset must be 0x84");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CRotateManipulator, mAxis) == 0x84, "CRotateManipulator::mAxis offset must be 0x84");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mCurrentAngle) == 0x90,
     "CRotateManipulator::mCurrentAngle offset must be 0x90"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mGoalAngle) == 0x94,
     "CRotateManipulator::mGoalAngle offset must be 0x94"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mSpeed) == 0x98, "CRotateManipulator::mSpeed offset must be 0x98");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CRotateManipulator, mSpeed) == 0x98, "CRotateManipulator::mSpeed offset must be 0x98");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mTargetSpeed) == 0x9C,
     "CRotateManipulator::mTargetSpeed offset must be 0x9C"
   );
-  FAF_LAYOUT_ASSERT(offsetof(CRotateManipulator, mAccel) == 0xA0, "CRotateManipulator::mAccel offset must be 0xA0");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(CRotateManipulator, mAccel) == 0xA0, "CRotateManipulator::mAccel offset must be 0xA0");
+  SCFA_LAYOUT_ASSERT(
     offsetof(CRotateManipulator, mFollowBone) == 0xA4,
     "CRotateManipulator::mFollowBone offset must be 0xA4"
   );
-  FAF_LAYOUT_ASSERT(sizeof(CRotateManipulator) == 0xA8, "CRotateManipulator size must be 0xA8");
+  SCFA_LAYOUT_ASSERT(sizeof(CRotateManipulator) == 0xA8, "CRotateManipulator size must be 0xA8");
 
   /**
    * VFTABLE: 0x00E22B30
@@ -257,7 +286,7 @@ namespace moho
     static CRotateManipulatorTypeInfo* ConfigureDtorCallbacks(CRotateManipulatorTypeInfo* typeInfo);
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(CRotateManipulatorTypeInfo) == 0x64, "CRotateManipulatorTypeInfo size must be 0x64");
+  SCFA_LAYOUT_ASSERT(sizeof(CRotateManipulatorTypeInfo) == 0x64, "CRotateManipulatorTypeInfo size must be 0x64");
 
   /**
    * Address: 0x00643D80 (FUN_00643D80, cfunc_CreateRotator)
@@ -413,7 +442,7 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     sizeof(CScrLuaMetatableFactory<CRotateManipulator>) == 0x08,
     "CScrLuaMetatableFactory<CRotateManipulator> size must be 0x8"
   );

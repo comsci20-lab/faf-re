@@ -39,7 +39,7 @@ dependencies/googletest/
 dependencies/DirectXTex/
 dependencies/imgui/
 dependencies/SDL3/
-# The Linux and macOS clients' downloads (cmake/FafDependencies.cmake).
+# The Linux and macOS clients' downloads (cmake/ScfaDependencies.cmake).
 dependencies/DirectX-Headers/
 dependencies/DirectXMath/
 dependencies/FAudio/

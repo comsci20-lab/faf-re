@@ -1,8 +1,10 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // FAF addition, not in the shipped binary: see VulkanLoader.h.
 
 #include "VulkanLoader.h"
 
-#if FAFRE_PLATFORM_MACOS // MoltenVK's path beside the executable
+#if SCFA_PLATFORM_MACOS // MoltenVK's path beside the executable
 #include <filesystem>
 
 #include "platform/posix/SystemPosix.h"
@@ -21,9 +23,9 @@ namespace gpg::gal::vulkan
     if (module != nullptr) {
       return true;
     }
-#if FAFRE_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS
     module = ::LoadLibraryA("vulkan-1.dll");
-#elif FAFRE_PLATFORM_MACOS // MoltenVK, Vulkan over Metal: macOS has no system Vulkan
+#elif SCFA_PLATFORM_MACOS // MoltenVK, Vulkan over Metal: macOS has no system Vulkan
     // The macOS client (issue #263): MoltenVK beside the executable is the whole Vulkan API, with no
     // loader in between; a system loader (the Vulkan SDK's or Homebrew's) when it isn't there.
     // LoadLibraryA is dlopen here.
@@ -45,9 +47,9 @@ namespace gpg::gal::vulkan
       Unload();
       return false;
     }
-#define FAF_VK_LOAD_GLOBAL(name) name = reinterpret_cast<PFN_##name>(vkGetInstanceProcAddr(nullptr, #name));
-    FAF_VK_GLOBAL_FUNCTIONS(FAF_VK_LOAD_GLOBAL)
-#undef FAF_VK_LOAD_GLOBAL
+#define SCFA_VK_LOAD_GLOBAL(name) name = reinterpret_cast<PFN_##name>(vkGetInstanceProcAddr(nullptr, #name));
+    SCFA_VK_GLOBAL_FUNCTIONS(SCFA_VK_LOAD_GLOBAL)
+#undef SCFA_VK_LOAD_GLOBAL
     return vkCreateInstance != nullptr && vkEnumerateInstanceExtensionProperties != nullptr;
   }
 
@@ -56,14 +58,14 @@ namespace gpg::gal::vulkan
   )
   {
     bool complete = true;
-#define FAF_VK_LOAD_INSTANCE(name)                                                                                     \
+#define SCFA_VK_LOAD_INSTANCE(name)                                                                                    \
   name = reinterpret_cast<PFN_##name>(vkGetInstanceProcAddr(instance, #name));                                         \
   complete = complete && (name != nullptr);
-    FAF_VK_INSTANCE_FUNCTIONS(FAF_VK_LOAD_INSTANCE)
-#undef FAF_VK_LOAD_INSTANCE
-#define FAF_VK_LOAD_OPTIONAL(name) name = reinterpret_cast<PFN_##name>(vkGetInstanceProcAddr(instance, #name));
-    FAF_VK_DEBUG_FUNCTIONS(FAF_VK_LOAD_OPTIONAL)
-#undef FAF_VK_LOAD_OPTIONAL
+    SCFA_VK_INSTANCE_FUNCTIONS(SCFA_VK_LOAD_INSTANCE)
+#undef SCFA_VK_LOAD_INSTANCE
+#define SCFA_VK_LOAD_OPTIONAL(name) name = reinterpret_cast<PFN_##name>(vkGetInstanceProcAddr(instance, #name));
+    SCFA_VK_DEBUG_FUNCTIONS(SCFA_VK_LOAD_OPTIONAL)
+#undef SCFA_VK_LOAD_OPTIONAL
     return complete;
   }
 
@@ -72,11 +74,11 @@ namespace gpg::gal::vulkan
   )
   {
     bool complete = true;
-#define FAF_VK_LOAD_DEVICE(name)                                                                                       \
+#define SCFA_VK_LOAD_DEVICE(name)                                                                                      \
   name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name));                                             \
   complete = complete && (name != nullptr);
-    FAF_VK_DEVICE_FUNCTIONS(FAF_VK_LOAD_DEVICE)
-#undef FAF_VK_LOAD_DEVICE
+    SCFA_VK_DEVICE_FUNCTIONS(SCFA_VK_LOAD_DEVICE)
+#undef SCFA_VK_LOAD_DEVICE
     return complete;
   }
 
@@ -85,11 +87,11 @@ namespace gpg::gal::vulkan
   )
   {
     bool complete = true;
-#define FAF_VK_LOAD_RAY(name)                                                                                          \
+#define SCFA_VK_LOAD_RAY(name)                                                                                         \
   name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name));                                             \
   complete = complete && (name != nullptr);
-    FAF_VK_RAY_FUNCTIONS(FAF_VK_LOAD_RAY)
-#undef FAF_VK_LOAD_RAY
+    SCFA_VK_RAY_FUNCTIONS(SCFA_VK_LOAD_RAY)
+#undef SCFA_VK_LOAD_RAY
     return complete;
   }
 

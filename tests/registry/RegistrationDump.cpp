@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition (dedicated-server plan WPL.4, WPR.11, WPL.18): prints what the
 // engine's static initialisers registered, in registration order:
 //
@@ -11,7 +13,7 @@
 // file must leave the output unchanged. Built from the simulation's objects
 // only, on Windows and Linux, it compares the two platforms (WPL.18).
 //
-// Usage: faf_registration_dump [out.txt]   (default: stdout)
+// Usage: scfa_registration_dump [out.txt]   (default: stdout)
 
 #include <algorithm>
 #include <cstdio>

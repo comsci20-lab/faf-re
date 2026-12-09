@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
 #include <cstddef>
@@ -267,179 +269,188 @@ namespace moho
     ~REmitterBlueprint() override;
   };
 
-  FAF_LAYOUT_ASSERT(sizeof(REmitterCurveKey) == 0x10, "REmitterCurveKey size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(REmitterCurveKeyListStorage) == 0x10, "REmitterCurveKeyListStorage size must be 0x10");
-  FAF_LAYOUT_ASSERT(sizeof(REmitterBlueprintCurve) == 0x18, "REmitterBlueprintCurve size must be 0x18");
+  SCFA_LAYOUT_ASSERT(sizeof(REmitterCurveKey) == 0x10, "REmitterCurveKey size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(REmitterCurveKeyListStorage) == 0x10, "REmitterCurveKeyListStorage size must be 0x10");
+  SCFA_LAYOUT_ASSERT(sizeof(REmitterBlueprintCurve) == 0x18, "REmitterBlueprintCurve size must be 0x18");
 
-  FAF_LAYOUT_ASSERT(offsetof(REmitterCurveKey, X) == 0x04, "REmitterCurveKey::X offset must be 0x04");
-  FAF_LAYOUT_ASSERT(offsetof(REmitterCurveKey, Y) == 0x08, "REmitterCurveKey::Y offset must be 0x08");
-  FAF_LAYOUT_ASSERT(offsetof(REmitterCurveKey, Z) == 0x0C, "REmitterCurveKey::Z offset must be 0x0C");
+  SCFA_LAYOUT_ASSERT(offsetof(REmitterCurveKey, X) == 0x04, "REmitterCurveKey::X offset must be 0x04");
+  SCFA_LAYOUT_ASSERT(offsetof(REmitterCurveKey, Y) == 0x08, "REmitterCurveKey::Y offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(offsetof(REmitterCurveKey, Z) == 0x0C, "REmitterCurveKey::Z offset must be 0x0C");
 
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprintCurve, XRange) == 0x04,
     "REmitterBlueprintCurve::XRange offset must be 0x04"
   );
-  FAF_LAYOUT_ASSERT(offsetof(REmitterBlueprintCurve, Keys) == 0x08, "REmitterBlueprintCurve::Keys offset must be 0x08");
+  SCFA_LAYOUT_ASSERT(
+    offsetof(REmitterBlueprintCurve, Keys) == 0x08,
+    "REmitterBlueprintCurve::Keys offset must be 0x08"
+  );
 
-  FAF_LAYOUT_ASSERT(offsetof(REmitterBlueprint, SizeCurve) == 0x28, "REmitterBlueprint::SizeCurve offset must be 0x28");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(REmitterBlueprint, SizeCurve) == 0x28,
+    "REmitterBlueprint::SizeCurve offset must be 0x28"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, XDirectionCurve) == 0x40,
     "REmitterBlueprint::XDirectionCurve offset must be 0x40"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, YDirectionCurve) == 0x58,
     "REmitterBlueprint::YDirectionCurve offset must be 0x58"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, ZDirectionCurve) == 0x70,
     "REmitterBlueprint::ZDirectionCurve offset must be 0x70"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, EmitRateCurve) == 0x88,
     "REmitterBlueprint::EmitRateCurve offset must be 0x88"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, LifetimeCurve) == 0xA0,
     "REmitterBlueprint::LifetimeCurve offset must be 0xA0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, VelocityCurve) == 0xB8,
     "REmitterBlueprint::VelocityCurve offset must be 0xB8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, XAccelCurve) == 0xD0,
     "REmitterBlueprint::XAccelCurve offset must be 0xD0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, YAccelCurve) == 0xE8,
     "REmitterBlueprint::YAccelCurve offset must be 0xE8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, ZAccelCurve) == 0x100,
     "REmitterBlueprint::ZAccelCurve offset must be 0x100"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, ResistanceCurve) == 0x118,
     "REmitterBlueprint::ResistanceCurve offset must be 0x118"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, StartSizeCurve) == 0x130,
     "REmitterBlueprint::StartSizeCurve offset must be 0x130"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, EndSizeCurve) == 0x148,
     "REmitterBlueprint::EndSizeCurve offset must be 0x148"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, InitialRotationCurve) == 0x160,
     "REmitterBlueprint::InitialRotationCurve offset must be 0x160"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, RotationRateCurve) == 0x178,
     "REmitterBlueprint::RotationRateCurve offset must be 0x178"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, FrameRateCurve) == 0x190,
     "REmitterBlueprint::FrameRateCurve offset must be 0x190"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, TextureSelectionCurve) == 0x1A8,
     "REmitterBlueprint::TextureSelectionCurve offset must be 0x1A8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, XPosCurve) == 0x1C0,
     "REmitterBlueprint::XPosCurve offset must be 0x1C0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, YPosCurve) == 0x1D8,
     "REmitterBlueprint::YPosCurve offset must be 0x1D8"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, ZPosCurve) == 0x1F0,
     "REmitterBlueprint::ZPosCurve offset must be 0x1F0"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, RampSelectionCurve) == 0x208,
     "REmitterBlueprint::RampSelectionCurve offset must be 0x208"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, LocalVelocity) == 0x220,
     "REmitterBlueprint::LocalVelocity offset must be 0x220"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, LocalAcceleration) == 0x221,
     "REmitterBlueprint::LocalAcceleration offset must be 0x221"
   );
-  FAF_LAYOUT_ASSERT(offsetof(REmitterBlueprint, Gravity) == 0x222, "REmitterBlueprint::Gravity offset must be 0x222");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(REmitterBlueprint, Gravity) == 0x222, "REmitterBlueprint::Gravity offset must be 0x222");
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, AlignRotation) == 0x223,
     "REmitterBlueprint::AlignRotation offset must be 0x223"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, AlignToBone) == 0x224,
     "REmitterBlueprint::AlignToBone offset must be 0x224"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, EmitIfVisible) == 0x225,
     "REmitterBlueprint::EmitIfVisible offset must be 0x225"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, CatchupEmit) == 0x226,
     "REmitterBlueprint::CatchupEmit offset must be 0x226"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, CreateIfVisible) == 0x227,
     "REmitterBlueprint::CreateIfVisible offset must be 0x227"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, ParticleResistance) == 0x228,
     "REmitterBlueprint::ParticleResistance offset must be 0x228"
   );
-  FAF_LAYOUT_ASSERT(offsetof(REmitterBlueprint, Flat) == 0x229, "REmitterBlueprint::Flat offset must be 0x229");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(offsetof(REmitterBlueprint, Flat) == 0x229, "REmitterBlueprint::Flat offset must be 0x229");
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, InterpolateEmission) == 0x22A,
     "REmitterBlueprint::InterpolateEmission offset must be 0x22A"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, SnapToWaterline) == 0x22B,
     "REmitterBlueprint::SnapToWaterline offset must be 0x22B"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, OnlyEmitOnWater) == 0x22C,
     "REmitterBlueprint::OnlyEmitOnWater offset must be 0x22C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, TextureStripCount) == 0x230,
     "REmitterBlueprint::TextureStripCount offset must be 0x230"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, SortOrder) == 0x234,
     "REmitterBlueprint::SortOrder offset must be 0x234"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, LODCutoff) == 0x238,
     "REmitterBlueprint::LODCutoff offset must be 0x238"
   );
-  FAF_LAYOUT_ASSERT(offsetof(REmitterBlueprint, Lifetime) == 0x23C, "REmitterBlueprint::Lifetime offset must be 0x23C");
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
+    offsetof(REmitterBlueprint, Lifetime) == 0x23C,
+    "REmitterBlueprint::Lifetime offset must be 0x23C"
+  );
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, RepeatTime) == 0x240,
     "REmitterBlueprint::RepeatTime offset must be 0x240"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, TextureFrameCount) == 0x244,
     "REmitterBlueprint::TextureFrameCount offset must be 0x244"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, BlendMode) == 0x248,
     "REmitterBlueprint::BlendMode offset must be 0x248"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, TextureName) == 0x24C,
     "REmitterBlueprint::TextureName offset must be 0x24C"
   );
-  FAF_LAYOUT_ASSERT(
+  SCFA_LAYOUT_ASSERT(
     offsetof(REmitterBlueprint, RampTextureName) == 0x268,
     "REmitterBlueprint::RampTextureName offset must be 0x268"
   );
-  FAF_LAYOUT_ASSERT(sizeof(REmitterBlueprint) == 0x284, "REmitterBlueprint size must be 0x284");
+  SCFA_LAYOUT_ASSERT(sizeof(REmitterBlueprint) == 0x284, "REmitterBlueprint size must be 0x284");
 } // namespace moho

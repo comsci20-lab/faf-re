@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // SCR_ImportLuaModule and SCR_GetLuaTableField (src/moho/lua/CScrLuaObjectFactory.cpp) when the
 // import or the lookup fails, and the formation lookups that call them.
 //
@@ -18,7 +20,7 @@ namespace
 {
   using moho::EFormationType;
 
-  class ScrImport : public faf_lua_tests::LuaFixture
+  class ScrImport : public scfa_lua_tests::LuaFixture
   {};
 
   TEST_F(

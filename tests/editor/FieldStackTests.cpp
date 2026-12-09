@@ -1,10 +1,12 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // The Fields panel's model: ops stacked on the map's heights, Back, and the typed parameters.
 
 #include "editor/tools/EdFieldStack.h"
 
 #include <gtest/gtest.h>
 
-namespace faf::editor
+namespace scfa::editor
 {
   TEST(
     FieldStack,
@@ -43,4 +45,4 @@ namespace faf::editor
     EXPECT_EQ(p.S("name", ""), "x y");
     EXPECT_EQ(ParamsText(p), "radius=4 mode=soft name=x y levels=0,0.5,1");
   }
-} // namespace faf::editor
+} // namespace scfa::editor

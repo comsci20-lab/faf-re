@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // stage T7 generators and domain warps of the field engine (FAF Studio's docs/projects/editor/TERRAIN_GEN_DESIGN.md,
 // section T7). Engine independent like EdFieldCore; registered through RegisterOp.
 //
@@ -44,7 +46,7 @@
 
 #include <cmath>
 
-namespace faf::editor::field
+namespace scfa::editor::field
 {
   using namespace t7;
 
@@ -680,4 +682,4 @@ namespace faf::editor::field
     };
     const GenOpRegistrar gGenOpRegistrar{};
   } // namespace
-} // namespace faf::editor::field
+} // namespace scfa::editor::field

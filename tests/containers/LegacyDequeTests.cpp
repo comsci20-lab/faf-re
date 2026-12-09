@@ -1,3 +1,5 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // fa::deque (src/legacy/containers/Deque.h) against std::deque for every block size it picks,
 // and fa::auto_ptr (AutoPtr.h).
 
@@ -17,7 +19,7 @@
 
 namespace
 {
-  using faf_container_tests::Tracked;
+  using scfa_container_tests::Tracked;
 
   /** 16 bytes: the deque keeps one element per block. */
   struct Wide
