@@ -3956,8 +3956,10 @@ void moho::ONLINE_Frame()
       LogLine("matchmaker: the match was cancelled");
       s.matchmaking = "cancelled";
       s.searching.clear();
-      if (s.handoff && s.handoffStep == 2 && s.handoffIntent.kind == HandoffIntent::Kind::Queue &&
-          s.match == MatchState::Idle) {
+      if (
+        s.handoff && s.handoffStep == 2 && s.handoffIntent.kind == HandoffIntent::Kind::Queue &&
+        s.match == MatchState::Idle
+      ) {
         EndHandoff(s, "failed", "the matchmaker cancelled the search");
       }
     } else if (command == "update_party") {

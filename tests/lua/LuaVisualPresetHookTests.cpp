@@ -10,7 +10,10 @@ namespace
 {
   using LuaVisualPresetHook = scfa_lua_tests::LuaFixture;
 
-  TEST_F(LuaVisualPresetHook, ChangingAnOptionAfterRevertUsesTheRestoredPreset)
+  TEST_F(
+    LuaVisualPresetHook,
+    ChangingAnOptionAfterRevertUsesTheRestoredPreset
+  )
   {
     std::ifstream in(std::string(SCFA_HOOK_LUA_DIR) + "/options/optionslogic.lua", std::ios::binary);
     ASSERT_TRUE(in.good());
