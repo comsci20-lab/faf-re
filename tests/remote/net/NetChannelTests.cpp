@@ -1636,6 +1636,33 @@ TEST(
 }
 TEST(
   NetChannel,
+  RepeatLossLimitOnBusyLongRttLink
+)
+{
+  ChannelConfig config = ServerRepeatConfig(2, 0.20);
+  config.reliableRepeatMinLoss = 0.0;
+  LinkConfig link;
+  link.latencyUs = 250'000;
+  Pair pair(config, link, 71);
+  const Bytes message(800, 1u);
+  for (int ms = 0; ms < 12'000; ++ms) {
+    if (ms == 6'000) {
+      EXPECT_EQ(pair.a.Stats().reliableRepeatLossStops, 0u);
+      pair.link.loss = 0.50;
+    }
+    // At 500 datagrams/s the ring lasts half a second, but two round trips take a full second.
+    if (ms % 2 == 0) {
+      ASSERT_TRUE(pair.a.SendUnreliable(message.data(), message.size()));
+    }
+    pair.Step();
+    Bytes received;
+    while (pair.b.TakeUnreliable(received)) {}
+  }
+  EXPECT_GT(pair.a.Stats().lossRecentConfirmed, 0.20);
+  EXPECT_GT(pair.a.Stats().reliableRepeatLossStops, 0u);
+}
+TEST(
+  NetChannel,
   RepeatLossLimitEdges
 )
 {

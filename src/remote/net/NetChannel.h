@@ -235,7 +235,8 @@ namespace scfa::remote::net
     double lossRecent = 0.0;
     /**
      * Issue #529: of those 256, the ones resolved at least two minimum round trips ago (250 ms at least), the share
-     * counted lost and not shown late since (a late ack of one still among them clears it). What
+     * counted lost and not shown late since. When the ring turns over before 32 samples age, use a saved window
+     * of 256 once its newest sample has aged; late acknowledgements correct the saved counts too. What
      * reliableRepeatMaxLossRise reads, kept while that limit is on: a burst shuffled on the way, such as a game's first
      * state of 130 KB sent at once, is counted half lost within a round trip, before the late acks show it was not.
      */
@@ -428,8 +429,16 @@ namespace scfa::remote::net
     std::vector<bool> mRecentSpurious;
     std::size_t mRecentSpuriousCount = 0;
     std::vector<std::uint64_t> mRecentResolvedUs; // when each slot's datagram was acked or counted lost
-    std::uint64_t mClockUs = 0;                   // the latest Receive or Poll time, for Resolve
-    std::uint64_t mResolutions = 0;               // resolutions so far
+    struct LossWindow
+    {
+      std::uint64_t end = 0; // exclusive resolution index of a full window; zero when empty
+      std::uint64_t capturedUs = 0;
+      std::size_t lost = 0;
+    };
+    LossWindow mPendingLossWindow;
+    LossWindow mConfirmedLossWindow;
+    std::uint64_t mClockUs = 0;       // the latest Receive or Poll time, for Resolve
+    std::uint64_t mResolutions = 0;   // resolutions so far
     std::deque<LaneMessage> mLaneOut; // by lane sequence
     std::uint32_t mNextLaneSequence = 1;
     std::uint64_t mRepeatsUntilUs = 0; // reliableRepeatHoldUs: repeats on until then (0: not started)

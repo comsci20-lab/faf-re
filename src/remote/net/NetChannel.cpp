@@ -476,6 +476,11 @@ namespace scfa::remote::net
         LaneAcked(it->redundant);
         ++mStats.spuriousLosses;
         mLossesSinceSpurious = 0;
+        for (LossWindow* const window : {&mPendingLossWindow, &mConfirmedLossWindow}) {
+          if (it->lostAt < window->end && window->end - it->lostAt <= kRecentWindow) {
+            --window->lost;
+          }
+        }
         // Issue #529: still in the window, it leaves lossRecentConfirmed (lossRecent keeps it).
         if (mResolutions - it->lostAt <= mRecentCount) {
           const std::size_t slot = static_cast<std::size_t>(it->lostAt % kRecentWindow);
@@ -575,6 +580,24 @@ namespace scfa::remote::net
       ++aged;
       if (mRecentOutcomes[i] && !mRecentSpurious[i]) {
         ++confirmed;
+      }
+    }
+    if (aged >= kTestDatagrams) {
+      mPendingLossWindow = {};
+      mConfirmedLossWindow = {};
+    } else if (mRecentCount == kRecentWindow) {
+      // A busy link can replace the whole ring within two round trips. Keep the bounds and loss count of a
+      // full window while it ages; AckDown corrects it even after the individual slots have been reused.
+      if (mPendingLossWindow.end != 0 && nowUs - mPendingLossWindow.capturedUs >= confirmUs) {
+        mConfirmedLossWindow = mPendingLossWindow;
+        mPendingLossWindow = {};
+      }
+      if (mPendingLossWindow.end == 0) {
+        mPendingLossWindow = {mResolutions, nowUs, mRecentLost - mRecentSpuriousCount};
+      }
+      if (mConfirmedLossWindow.end != 0) {
+        confirmed = mConfirmedLossWindow.lost;
+        aged = kRecentWindow;
       }
     }
     mStats.lossRecentConfirmed = static_cast<double>(confirmed) / static_cast<double>(std::max<std::size_t>(aged, 1));
