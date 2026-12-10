@@ -31,6 +31,7 @@
 #include "gpg/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/app/LauncherPaths.h"
+#include "moho/audio/AudioEngine.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -51,6 +52,7 @@
 #include "online/FafUid.h"
 #include "online/GameLink.h"
 #include "online/LaunchArgs.h"
+#include "online/LauncherHandoff.h"
 #include "online/ReplayRelay.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
@@ -407,6 +409,12 @@ namespace
   /** Its name before 2026-12-08: a game an older build restarts into this one after an update still carries it. */
   constexpr const char* kLegacyReturnInitArg = "/fafre_return_init";
 
+  /**
+   * How long a match found lifts the minimized window's mute (SND_LiftMute): the launcher looks every half second
+   * and plays its short alert (UI_Announcement_Open) then.
+   */
+  constexpr float kMatchFoundSoundSeconds = 4.0f;
+
   /** The init file this game goes back to after a replay on its own game files, or empty (kReturnInitArg). */
   const std::string& ReturnInit()
   {
@@ -505,6 +513,9 @@ namespace
     std::set<std::string> searching;  ///< the queues this player searches in (`search_info`)
     std::string matchmaking = "idle"; ///< idle, searching, found (a match is being made), cancelled
     std::string matchedQueue;
+    /// Every match_found since start: the launcher's notices compare it with the last count they saw, as "found"
+    /// can last less than their half-second poll when game_launch follows at once.
+    int matchesFound = 0;
     bool askedQueues = false; ///< matchmaker_info asked for on this lobby connection
     /// The matchmaker party this player is in (FAF lobby server party_service.py): its owner's FAF id ("" when the
     /// player is in none, which the lobby counts as a party of one) and its members with the factions each may get.
@@ -550,7 +561,9 @@ namespace
     std::atomic<bool> iceReady{false};
     std::string iceJson = "[]";
     bool forceRelay = false;
-    std::unique_ptr<GameLink> link;
+    /// Shared: the game's launcher link holds it weakly, from the native links' thread too
+    /// (LAUNCHLINK_AttachInProcess).
+    std::shared_ptr<GameLink> link;
     std::unique_ptr<ReplayRelay> relay;
     std::unique_ptr<ReplayRelay> finishingRelay; ///< the last match's, sending its last bytes
     std::chrono::steady_clock::time_point finishingSince;
@@ -560,6 +573,18 @@ namespace
     bool serverGame = false;
     std::string serverGameKey; ///< its lobby, <host>/<id>
     std::string fixedToken;    ///< SCFA_ONLINE_ACCESS_TOKEN_FILE's, a test hook
+    /**
+     * A launcher's handoff (`/scfahandoff`, online/LauncherHandoff.h): the player's FAF sign-in comes from it, and the
+     * game it asked for runs once (RunHandoff). Null when the game wasn't handed over.
+     */
+    std::unique_ptr<LauncherHandoff> handoff;
+    HandoffIntent handoffIntent;
+    /// 0: wait for FAF's lobby; 1: the queues or the game list; 2: asked; 3: a match runs; 4: the game runs; 5: done
+    int handoffStep = 0;
+    std::chrono::steady_clock::time_point handoffSince;
+    /// When the launcher's last token came, in steady-clock seconds: a token lasts an hour, a fresh one is asked
+    /// for after 45 minutes (Tokens, on any thread).
+    std::atomic<std::int64_t> handoffTokenAt{0};
     std::string accountWritten; ///< the name last written to this server's account file
     /// Our control services (ControlServiceAddresses), followed while the player is signed in to FAF.
     std::vector<std::unique_ptr<ControlServiceClient>> controls;
@@ -634,19 +659,63 @@ namespace
         LogLine(("autotest: join the first open game, leave the lobby after " + std::to_string(autotestSeconds) + " s")
                   .c_str());
       }
-      if (fixedToken.empty()) {
+      StartHandoff();
+      if (fixedToken.empty() && !handoff) {
         auth.Resume(); // a kept sign-in signs in again; without one, nothing goes out
       }
     }
 
+    /** A launcher's handoff from the command line (allowed by the startup check), once. */
+    void StartHandoff()
+    {
+      fa::vector<fa::string> args;
+      if (!moho::CFG_GetArgOption("/scfahandoff", 2, &args) || args.size() < 2) {
+        return;
+      }
+      const auto port = ParseHandoffAddress(args[0].c_str());
+      if (!port) {
+        LogLine(("handoff: " + port.error()).c_str());
+        return;
+      }
+      auto taken = std::make_unique<LauncherHandoff>();
+      const auto intent = taken->Start(*port, args[1].c_str(), gpg::diag::BuildVersion(), std::chrono::seconds(15));
+      if (!intent) {
+        LogLine(("handoff: " + intent.error()).c_str());
+        handoffStep = 5;
+        return;
+      }
+      handoffIntent = *intent;
+      handoffTokenAt = NowSeconds();
+      handoff = std::move(taken);
+      const char* const kinds[] = {"join", "host", "queue"};
+      LogLine((std::string("handoff: the launcher handed over its sign-in, to ") +
+               kinds[static_cast<int>(handoffIntent.kind)] + " a game")
+                .c_str());
+    }
+
+    [[nodiscard]] static std::int64_t NowSeconds()
+    {
+      return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+    }
+
+    /** The token comes from outside the game's own sign-in: a test hook's file or a launcher's handoff. */
+    [[nodiscard]] bool OutsideToken() const
+    {
+      return !fixedToken.empty() || handoff != nullptr;
+    }
+
     [[nodiscard]] bool SignedIn() const
     {
-      return !fixedToken.empty() || auth.GetState() == FafAuth::State::LoggedIn;
+      return OutsideToken() || auth.GetState() == FafAuth::State::LoggedIn;
     }
 
     [[nodiscard]] std::string CurrentToken() const
     {
-      return !fixedToken.empty() ? fixedToken : auth.AccessToken();
+      if (!fixedToken.empty()) {
+        return fixedToken;
+      }
+      return handoff ? handoff->Token() : auth.AccessToken();
     }
 
     ~Service()
@@ -668,6 +737,9 @@ namespace
       lobby.SetGameHandler({});
       lobby.Disconnect();
       if (link) {
+        if (moho::LAUNCHLINK_GetPtr()) {
+          moho::LAUNCHLINK_Shutdown(); // its other end is `link`
+        }
         link->Stop();
       }
     }
@@ -681,6 +753,16 @@ namespace
       return [this]() -> std::expected<std::string, std::string> {
         if (!fixedToken.empty()) {
           return fixedToken;
+        }
+        if (handoff) {
+          if (NowSeconds() - handoffTokenAt.load() < 45 * 60) {
+            return handoff->Token();
+          }
+          auto fresh = handoff->FreshToken(std::chrono::seconds(15));
+          if (fresh) {
+            handoffTokenAt = NowSeconds();
+          }
+          return fresh ? fresh : std::expected<std::string, std::string>(handoff->Token()); // the old one, at worst
         }
         return auth.FreshAccessToken();
       };
@@ -800,13 +882,8 @@ namespace
     Service& s
   )
   {
-    s.link = std::make_unique<GameLink>();
+    s.link = std::make_shared<GameLink>();
     s.link->SetLog(LogLine);
-    const auto port = s.link->Listen();
-    if (!port) {
-      AbortMatch(s, port.error());
-      return;
-    }
     GameLinkSettings link;
     link.login = s.haveMe ? s.me.login : s.auth.UserName();
     link.playerId = s.haveMe ? std::atoi(s.me.id.c_str()) : 0;
@@ -814,9 +891,21 @@ namespace
     link.iceServersJson = s.iceJson;
     s.link->Start(link, [&s](const JsonNode& message) {
       (void)s.lobby.Send(message);
+    }, [](const scfa::online::link::LinkMessage& message) {
+      fa::vector<moho::SNetCommandArg> args;
+      for (const scfa::online::link::LinkArg& arg : message.args) {
+        if (arg.kind == scfa::online::link::LinkArg::Kind::Int) {
+          args.push_back(moho::SNetCommandArg(arg.number));
+        } else {
+          args.push_back(moho::SNetCommandArg(fa::string(arg.text.c_str(), arg.text.size())));
+        }
+      }
+      moho::LAUNCHLINK_FromLauncher(message.command.c_str(), args);
     });
-    s.lobby.SetGameHandler([game = s.link.get()](const JsonNode& message) {
-      game->FromLobby(message);
+    s.lobby.SetGameHandler([weak = std::weak_ptr<GameLink>(s.link)](const JsonNode& message) {
+      if (const std::shared_ptr<GameLink> game = weak.lock()) {
+        game->FromLobby(message); // the lobby's thread: the match may have ended meanwhile
+      }
     });
 
     ReplayRelaySettings relaySettings;
@@ -829,24 +918,31 @@ namespace
     }
 
     LaunchLocal local;
-    local.linkPort = *port;
     local.replayPort = replayPort ? *replayPort : 0;
     local.initFile = s.realInit;
     local.forceRelay = s.forceRelay;
     moho::CFG_SetLaunchArgs(BuildLaunchArgs(s.launch, s.haveMe ? &s.me : nullptr, local));
 
-    // What StartLauncherLinkFromCommandLine does at startup (CScApp.cpp), now for this match.
-    u_long address = 0;
-    u_short linkPort = 0;
-    const std::string endpoint = "127.0.0.1:" + std::to_string(*port);
-    if (!moho::NET_GetAddrInfo(endpoint.c_str(), 0, true, address, linkPort)) {
-      AbortMatch(s, "no address for the game's GPGNet");
-      return;
-    }
+    // The game's launcher link, with this launcher as its other end in this process (no socket).
     try {
-      moho::LAUNCHLINK_Attach(address, linkPort);
+      moho::LAUNCHLINK_AttachInProcess(
+        [weak = std::weak_ptr<GameLink>(s.link)](const char* const name, const fa::vector<moho::SNetCommandArg>& args) {
+        scfa::online::link::LinkMessage message;
+        message.command = name != nullptr ? name : "";
+        for (const moho::SNetCommandArg& arg : args) {
+          if (arg.mType == moho::SNetCommandArg::NETARG_Num) {
+            message.args.push_back(scfa::online::link::LinkArg::Int(arg.mNum));
+          } else {
+            message.args.push_back(scfa::online::link::LinkArg::Str(std::string(arg.mStr.c_str(), arg.mStr.size())));
+          }
+        }
+        if (const std::shared_ptr<GameLink> game = weak.lock()) {
+          game->FromGame(message); // gone: the match ended while this message was on its way
+        }
+      }
+      );
     } catch (const std::exception& exception) {
-      AbortMatch(s, std::string("GPGNet: ") + exception.what());
+      AbortMatch(s, std::string("the game's launcher link: ") + exception.what());
       return;
     }
     LuaPlus::LuaState* const state = moho::USER_GetLuaState();
@@ -1011,7 +1107,8 @@ namespace
   {
     const std::string name = Lower(moho::PathToUtf8(moho::PathFromUtf8(s.realInit).filename()));
     if (!name.starts_with("init_") || !name.ends_with(".lua") || name.size() <= 9) {
-      return {};
+      // A launcher's handoff says whose files it readied when the init file's name doesn't (FAF's client: init.lua).
+      return s.handoff ? Lower(s.handoffIntent.files) : std::string();
     }
     return name.substr(5, name.size() - 9);
   }
@@ -1512,7 +1609,7 @@ namespace
     if (nick.empty()) {
       nick = s.lobby.Login();
     }
-    if (nick.empty() && !s.fixedToken.empty()) {
+    if (nick.empty() && !s.fixedToken.empty() && !s.handoff) {
       nick =
         TestSetting(SCFA_ENV("ONLINE_TEST_NICK")); // a test hook: a fixed token names nobody, and no lobby may answer
     }
@@ -1655,6 +1752,7 @@ namespace
     lua_newtable(L);
     SetField(L, "state", s.matchmaking);
     SetField(L, "matched", s.matchedQueue);
+    SetField(L, "foundCount", static_cast<double>(s.matchesFound));
     lua_pushstring(L, "queues");
     lua_newtable(L);
     int index = 1;
@@ -3515,7 +3613,145 @@ namespace
   };
 
   OnlineLuaFuncDefBootstrap gOnlineLuaFuncDefBootstrap;
+
+  /** The handoff's end: the launcher hears why, and this game quits (the launcher signs in to FAF again). */
+  void EndHandoff(
+    Service& s,
+    const char* const state,
+    const std::string& detail
+  )
+  {
+    LogLine(("handoff: " + std::string(state) + (detail.empty() ? "" : ": " + detail) + "; quitting").c_str());
+    s.handoff->Report(state, detail);
+    s.handoffStep = 5;
+    if (LuaPlus::LuaState* const lua = moho::USER_GetLuaState()) {
+      (void)moho::SCR_LuaDoString("ExitApplication()", lua);
+    }
+  }
+
+  /**
+   * Each frame with a launcher's handoff: once in FAF's lobby, the game it asked for (a join, a game to host, a
+   * matchmaker search), as the launcher's own Join, Create game and Search do; then what happens to it, to the
+   * launcher; at its end, or when it can't start, the game quits.
+   */
+  void RunHandoff(
+    Service& s
+  )
+  {
+    if (!s.handoff || s.handoffStep >= 5) {
+      return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const HandoffIntent& intent = s.handoffIntent;
+    if (s.handoffStep == 0) {
+      if (s.lobby.GetState() == FafServerSession::State::SignedIn) {
+        s.handoff->Report("signed_in", s.haveMe ? s.me.login : s.lobby.Login());
+        s.handoffStep = 1;
+        s.handoffSince = now;
+      } else if (s.lobby.GetState() == FafServerSession::State::Failed) {
+        EndHandoff(s, "failed", "FAF's lobby didn't take the sign-in: " + s.lobby.Message());
+      }
+      return;
+    }
+    if (s.handoffStep == 1) {
+      // The lobby's lists come just after the sign-in: the game to join (its featured mod), the queues.
+      const bool waited = now - s.handoffSince > std::chrono::seconds(10);
+      std::expected<void, std::string> asked;
+      if (intent.kind == HandoffIntent::Kind::Join) {
+        std::string featuredMod;
+        bool listed = false;
+        for (const FafGame& game : s.lobby.Games()) {
+          if (game.uid == intent.game) {
+            featuredMod = game.featuredMod;
+            listed = true;
+          }
+        }
+        if (!listed && !waited) {
+          return;
+        }
+        asked = CheckFeaturedMod(s, featuredMod);
+        if (asked) {
+          asked = s.lobby.JoinGame(intent.game, intent.password);
+        }
+      } else if (intent.kind == HandoffIntent::Kind::Host) {
+        FafHostRequest request;
+        request.title = intent.title;
+        request.mapname = intent.map;
+        request.featuredMod = intent.mod.empty() ? LoadedFeaturedMod(s) : intent.mod;
+        if (!intent.visibility.empty()) {
+          request.visibility = intent.visibility;
+        }
+        request.password = intent.password;
+        request.ratingMin = intent.ratingMin;
+        request.ratingMax = intent.ratingMax;
+        request.enforceRatingRange = intent.enforceRating;
+        asked = CheckFeaturedMod(s, request.featuredMod);
+        if (asked) {
+          asked = s.lobby.HostGame(request);
+        }
+      } else {
+        const auto known = [&s](const std::string& queue) {
+          return s.queues.contains(queue);
+        };
+        const bool all = std::all_of(intent.queues.begin(), intent.queues.end(), known);
+        if (!all && !waited) {
+          return;
+        }
+        for (const std::string& queue : intent.queues) {
+          if (!known(queue)) {
+            asked = std::unexpected("FAF has no matchmaker queue " + queue);
+            break;
+          }
+          asked = s.lobby.Send(JsonObject(
+            {{"command", JsonString("game_matchmaking")},
+             {"queue_name", JsonString(queue)},
+             {"state", JsonString("start")}}
+          ));
+          if (!asked) {
+            break;
+          }
+        }
+      }
+      if (!asked) {
+        EndHandoff(s, "failed", asked.error());
+        return;
+      }
+      LogLine("handoff: asked FAF's lobby for the game");
+      s.handoff->Report(intent.kind == HandoffIntent::Kind::Queue ? "searching" : "asked");
+      s.handoffStep = 2;
+      s.handoffSince = now;
+      return;
+    }
+    if (s.handoffStep == 2) {
+      if (s.match == MatchState::Running) {
+        s.handoff->Report("lobby", s.launch.uid); // the game's uid, as FAF's lobby server lists it
+        s.handoffStep = 3;
+      } else if (s.match == MatchState::Failed) {
+        EndHandoff(s, "failed", s.matchMessage);
+      } else if (
+        intent.kind != HandoffIntent::Kind::Queue && s.match == MatchState::Idle &&
+        now - s.handoffSince > std::chrono::seconds(60)
+      ) {
+        EndHandoff(s, "failed", "FAF's lobby started no game in 60 s");
+      }
+      return;
+    }
+    if (s.handoffStep == 3 && moho::WLD_GetActiveSession() != nullptr) {
+      s.handoff->Report("game");
+      s.handoffStep = 4;
+      return;
+    }
+    if ((s.handoffStep == 3 || s.handoffStep == 4) && (s.match == MatchState::Idle || s.match == MatchState::Failed)) {
+      // The match is over (FinishMatch): back in this game's front end, which the handoff doesn't keep.
+      EndHandoff(s, s.match == MatchState::Failed ? "failed" : "ended", s.matchMessage);
+    }
+  }
 } // namespace
+
+bool moho::ONLINE_Running()
+{
+  return static_cast<bool>(gService);
+}
 
 void moho::ONLINE_Frame()
 {
@@ -3543,7 +3779,9 @@ void moho::ONLINE_Frame()
     static const bool autotest = TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("host:") ||
       TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("join:") ||
       TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("server:");
-    if (!autotest || moho::USER_GetLuaState() == nullptr) {
+    // A launcher's handoff (`/scfahandoff`, answered only when the startup check allowed it) starts it too.
+    static const bool handoff = moho::CFG_GetArgOption("/scfahandoff", 2, nullptr);
+    if ((!autotest && !handoff) || moho::USER_GetLuaState() == nullptr) {
       return;
     }
     (void)TheService();
@@ -3555,7 +3793,7 @@ void moho::ONLINE_Frame()
     OpenSignInPage(s);
   }
   // Signed in with a name: it goes beside this server's sign-in, for the launcher's server menus (KeptAccount).
-  if (s.fixedToken.empty() && s.SignedIn()) {
+  if (!s.OutsideToken() && s.SignedIn()) {
     if (const std::string name = s.auth.UserName(); !name.empty() && name != s.accountWritten) {
       s.accountWritten = name;
       std::ofstream(DataFolder() / CurrentServer().accountFile, std::ios::binary | std::ios::trunc) << name << "\n";
@@ -3699,7 +3937,11 @@ void moho::ONLINE_Frame()
     } else if (command == "match_found") {
       s.matchmaking = "found";
       s.matchedQueue = message.String("queue_name");
+      ++s.matchesFound;
       LogLine(("matchmaker: match found in " + s.matchedQueue).c_str());
+      // The launcher's alert (notify.lua) is heard with the window minimized too, as FAF's client plays its own:
+      // the minimized window's mute waits until it has played.
+      moho::SND_LiftMute(kMatchFoundSoundSeconds);
       // Ready at once, as FAF's clients answer; the game_launch that follows starts the match.
       (void)s.lobby.Send(JsonObject({{"command", JsonString("match_ready")}}));
     } else if (command == "match_cancelled") {
@@ -3786,6 +4028,7 @@ void moho::ONLINE_Frame()
   if (s.match == MatchState::Ending && moho::WLD_GetActiveSession() == nullptr) {
     FinishMatch(s);
   }
+  RunHandoff(s);
   if (!s.autotestMap.empty()) {
     const auto now = std::chrono::steady_clock::now();
     if (s.autotestStep == 0 && s.autotestJoin) {

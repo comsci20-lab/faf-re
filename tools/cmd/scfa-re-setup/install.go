@@ -16,6 +16,10 @@ import (
 	"time"
 )
 
+// releaseManifestName is the release's own release.json (tools/release/release_manifest.py), kept with its signature
+// next to the exe.
+const releaseManifestName = "release.json"
+
 const (
 	manifestName  = "scfa-re-setup.json"
 	stageName     = ".scfa-re-setup-new"
@@ -125,6 +129,20 @@ func install(s *system, o options, p *pkgSource) error {
 	replaced, err := swapIn(s.installDir, stage, backup, files)
 	if err != nil {
 		return err
+	}
+
+	// The release's signed release.json goes next to the exe: the engine checks it, and that it lists the exe, before
+	// another program may run its lobby (src/moho/app/OutsideLaunch.h). An install without one leaves none behind.
+	if len(p.manifest) > 0 && len(p.manifestSig) > 0 {
+		for _, f := range []struct {
+			name string
+			data []byte
+		}{{releaseManifestName, p.manifest}, {releaseManifestName + ".sig", p.manifestSig}} {
+			if err := os.WriteFile(filepath.Join(s.installDir, f.name), f.data, 0o644); err != nil {
+				return err
+			}
+			files = append(files, f.name)
+		}
 	}
 
 	m := &manifest{Version: p.tag, Installed: time.Now().UTC().Truncate(time.Second), Files: files,

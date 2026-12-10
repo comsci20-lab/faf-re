@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1957,6 +1958,7 @@ namespace moho
    */
   void SND_Frame()
   {
+    SND_UpdateMute(std::chrono::steady_clock::now()); // engine addition: a lifted mute (SND_LiftMute) comes back
     SoundConfiguration* configuration = GetSoundConfigurationSingletonB();
     if (configuration == nullptr) {
       return;
@@ -2026,6 +2028,43 @@ namespace moho
   {
     std::uint32_t sMuteReasons = 0;
     std::uint32_t sMuteTransitions = 0;
+    bool sMuteApplied = false; ///< the engines' "Global" volume is saved and silenced now
+    std::chrono::steady_clock::time_point sMuteLiftedUntil{}; ///< SND_LiftMute: no mute before this
+
+    /**
+     * The binary's SND_Mute body, run only when the muted state changes: with two reasons (minimized, the editor's
+     * unfocused window), muting twice would save the first mute's zero as the volume to give back. Muted while any
+     * reason holds and no lift (SND_LiftMute) runs.
+     */
+    void ApplyMuteState(
+      const std::chrono::steady_clock::time_point now
+    )
+    {
+      const bool doMute = sMuteReasons != 0 && now >= sMuteLiftedUntil;
+      if (doMute == sMuteApplied) {
+        return;
+      }
+      sMuteApplied = doMute;
+      ++sMuteTransitions;
+      SoundConfiguration* configuration = GetSoundConfigurationSingletonB();
+      if (configuration == nullptr) {
+        return;
+      }
+
+      for (std::uint32_t index = 0;; ++index) {
+        if (index >= configuration->EngineCount()) {
+          break;
+        }
+
+        AudioEngineImpl* const impl = configuration->EngineImplAt(index);
+        if (impl == nullptr || impl->mInstance == nullptr) {
+          continue;
+        }
+
+        ApplyGlobalMuteToEngine(*impl, doMute);
+        configuration = GetSoundConfigurationSingletonB();
+      }
+    }
   } // namespace
 
   std::uint32_t SND_MuteReasons()
@@ -2038,37 +2077,42 @@ namespace moho
     return sMuteTransitions;
   }
 
+  bool SND_MuteApplied()
+  {
+    return sMuteApplied;
+  }
+
   void SND_MuteFor(
     const std::uint32_t reason,
     const bool on
   )
   {
-    // The binary's SND_Mute body, run only when the muted state changes: with two reasons (minimized, the editor's
-    // unfocused window), muting twice would save the first mute's zero as the volume to give back.
-    const bool wasMuted = sMuteReasons != 0;
     sMuteReasons = on ? (sMuteReasons | reason) : (sMuteReasons & ~reason);
-    const bool doMute = sMuteReasons != 0;
-    if (doMute == wasMuted) {
-      return;
+    ApplyMuteState(std::chrono::steady_clock::now());
+  }
+
+  void SND_LiftMute(
+    const float seconds,
+    const std::chrono::steady_clock::time_point now
+  )
+  {
+    const auto until = now +
+      std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                         std::chrono::duration<float>(std::max(seconds, 0.0f))
+      );
+    sMuteLiftedUntil = std::max(sMuteLiftedUntil, until);
+    ApplyMuteState(now);
+  }
+
+  void SND_UpdateMute(
+    const std::chrono::steady_clock::time_point now
+  )
+  {
+    if (sMuteLiftedUntil != std::chrono::steady_clock::time_point{} && now >= sMuteLiftedUntil) {
+      sMuteLiftedUntil = {}; // over: what comes later (a minimize) mutes at once
     }
-    ++sMuteTransitions;
-    SoundConfiguration* configuration = GetSoundConfigurationSingletonB();
-    if (configuration == nullptr) {
-      return;
-    }
-
-    for (std::uint32_t index = 0;; ++index) {
-      if (index >= configuration->EngineCount()) {
-        break;
-      }
-
-      AudioEngineImpl* const impl = configuration->EngineImplAt(index);
-      if (impl == nullptr || impl->mInstance == nullptr) {
-        continue;
-      }
-
-      ApplyGlobalMuteToEngine(*impl, doMute);
-      configuration = GetSoundConfigurationSingletonB();
+    if (sMuteReasons != 0) {
+      ApplyMuteState(now);
     }
   }
 

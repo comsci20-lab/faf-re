@@ -71,6 +71,18 @@ if(SCFA_ASAN)
   add_link_options(-fsanitize=address)
 endif()
 
+# ThreadSanitizer (the linux-clang-x64-tsan preset): reports two threads touching the same memory without ordering,
+# among them two flags packed into one byte that sim workers write at once. Like ASan it needs the pool off
+# (FAF_SMALLPOOL=0 / SCFA_SMALLPOOL=0) to see heap blocks of 4 KB or less.
+option(SCFA_TSAN "Build with ThreadSanitizer" OFF)
+if(SCFA_TSAN)
+  if(SCFA_ASAN OR SCFA_PGO_GENERATE OR SCFA_PGO_PROFILE)
+    message(FATAL_ERROR "SCFA_TSAN builds alone, without ASan or a profile: use the linux-clang-x64-tsan preset.")
+  endif()
+  add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=thread)
+endif()
+
 if(NOT SCFA_PLATFORM_POSIX)
   message(FATAL_ERROR "cmake/ScfaPosix.cmake needs a Linux, macOS or Android toolchain (cmake/toolchains/linux-clang-x64.cmake, macos-clang-arm64.cmake, android-*.cmake).")
 endif()
@@ -357,6 +369,7 @@ if(TARGET scfa_mbedtls OR EXISTS "${SCFA_DEPENDENCIES_DIR}/mbedtls/library/ssl_t
   endif()
   add_subdirectory("${PROJECT_SOURCE_DIR}/src/online" "${CMAKE_BINARY_DIR}/online" EXCLUDE_FROM_ALL)
   add_executable(scfa_online_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/online/OnlineTests.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/LauncherHandoffTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/UpdateRulesTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/UpdateRules.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/ResumableDownloadTests.cpp"
     "${PROJECT_SOURCE_DIR}/src/moho/app/ResumableDownload.cpp")
@@ -702,6 +715,8 @@ function(_scfa_linux_portable_test target test)
   add_test(NAME ${test} COMMAND ${target})
 endfunction()
 _scfa_linux_portable_test(scfa_shadow_fit_tests shadow_stable_fit tests/render/ShadowStableFitTests.cpp)
+_scfa_linux_portable_test(scfa_visual_preset_tests visual_preset
+  tests/render/VisualPresetTests.cpp src/moho/render/VisualPreset.cpp)
 _scfa_linux_portable_test(scfa_scripted_decal_tests scripted_decal_placement tests/scripted_decal/PlacementTests.cpp)
 _scfa_linux_portable_test(scfa_effect_scan_tests effect_scan tests/effect_scan/EffectScanTests.cpp)
 _scfa_linux_portable_test(scfa_effect_op_encoder_tests effect_op_encoder
@@ -791,7 +806,8 @@ target_link_libraries(scfa_lua_tests PRIVATE scfa_sim gtest_main)
 target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/updates.lua\""
   "SCFA_LAUNCHER_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher\""
-  "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\"")
+  "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
+  "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\"")
 target_link_options(scfa_lua_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME lua COMMAND scfa_lua_tests)
 

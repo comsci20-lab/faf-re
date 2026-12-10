@@ -5,7 +5,7 @@
 **The *Supreme Commander: Forged Alliance* engine, rebuilt as C++23**
 
 [![Replay parity](https://img.shields.io/badge/replay%20parity-0%20desyncs%20on%203840-brightgreen)](#retail-parity)
-[![x64 vs retail](https://img.shields.io/badge/x64%20vs%20retail-1.96%C3%97%20in%2012--player%20games-blue)](#performance)
+[![x64 vs retail](https://img.shields.io/badge/x64%20vs%20retail-1.98%C3%97%20in%2012--player%20games-blue)](#performance)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20x86-0078D6?logo=windows&logoColor=white)](#build)
 [![Linux](https://img.shields.io/badge/Linux-x64-FCC624?logo=linux&logoColor=black)](#linux)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-000000?logo=apple&logoColor=white)](#macos-apple-silicon)
@@ -18,11 +18,15 @@
 > [!IMPORTANT]
 > **The engine is developed here, and only here. Players are welcome to every release.**
 >
-> **Why it left FAF.** The rebuild is about a year of work: 5,735 of its first 5,843 commits (98 %) are mine, and it started from IDA exports of the original binary by [Hdt80bro](https://github.com/Hdt80bro), [4z0t](https://github.com/4z0t) and others. I offered it to Forged Alliance Forever for free and did the integration work in FAF's own projects, including five fixes to its game code. Two were merged on 1 December ([fa#7414](https://github.com/FAForever/fa/pull/7414), [fa#7418](https://github.com/FAForever/fa/pull/7418)); three are still open ([fa#7415](https://github.com/FAForever/fa/pull/7415), [fa#7416](https://github.com/FAForever/fa/pull/7416), [fa#7417](https://github.com/FAForever/fa/pull/7417)).
+> **Why it left FAF.** The rebuild is about a year of work: 5,735 of its first 5,843 commits (98 %) are mine, and it started from IDA exports of the original binary by [Hdt80bro](https://github.com/Hdt80bro), [4z0t](https://github.com/4z0t) and others. I offered it to Forged Alliance Forever for free and did the integration work in FAF's own projects, including five fixes to its game code. Two were merged on 1 December ([fa#7414](https://github.com/FAForever/fa/pull/7414), [fa#7418](https://github.com/FAForever/fa/pull/7418)); three are still open ([fa#7415](https://github.com/FAForever/fa/pull/7415), [fa#7416](https://github.com/FAForever/fa/pull/7416), [fa#7417](https://github.com/FAForever/fa/pull/7417)). To play on dedicated servers it still needed changes on FAF's side: in FAF's client, its lobby server and its replay server. FAF did not want to support that, so development stopped waiting for FAF and went its own way: an in-game launcher that signs in to FAF and joins FAF's games, and servers of its own.
 >
 > **How FAF now "owns" it.** Instead, FAF kept a copy of its own, [FAForever/faf-re](https://github.com/FAForever/faf-re). On 7 December it took this repository's master as of that day, added three commits that point its CI and releases at its own branches, and rewrote the code owners file: every change to the engine now needs approval from three FAF maintainers instead of the person who wrote it ([df238d7](https://github.com/FAForever/faf-re/commit/df238d75122426af86971c1492e82be9a0451b0b)). Nobody here was asked. Work offered to be shared was taken to be owned.
 >
-> **What that means.** No license is granted for that copy or any other ([LEGAL.md](LEGAL.md)): it gets no releases, reviews or support from here. FAF's players are still welcome to the official release binaries, unmodified. The engine starts only from its own launcher, which signs in to FAF and joins the same games, so nobody's player base is split.
+> **What that means.** No license is granted for that copy or any other ([LEGAL.md](LEGAL.md)): it gets no releases, reviews or support from here. FAF's players are still welcome to the official release binaries, unmodified. The engine starts from its own launcher, which signs in to FAF and joins the same games, so nobody's player base is split. Another program can start it only as an official signed release, playing on the engine's own network ([LAUNCHER_NATIVE_NETWORK.md](docs/LAUNCHER_NATIVE_NETWORK.md#who-may-start-the-game-this-way)).
+>
+> **Testing and reports.** Changes to the simulation are checked against real games from FAF's replay vault, which must match retail's checksum at every recorded beat ([how](docs/RETAIL_REPLAY_PARITY.md)). If something is broken, a report with the replay, the log and what happened lets me fix it: [open an issue](https://github.com/Draiget/scfa-re/issues/new). Testing the engine needs neither FAF's repositories nor a copy of this one.
+>
+> **Releases.** Releases are built in the open by this repository's own GitHub Actions, with a SHA-256 list for every file and a signed release manifest that setup and the updater check, so anyone can match a release to its source. Moving the code to another organisation's repository adds no safety to that; it only moves who decides what goes in.
 >
 > - This repository and its releases are the only official source.
 > - Bug reports go to the GitHub issues here, with a replay or a log.
@@ -38,9 +42,9 @@ The Moho engine behind *Supreme Commander: Forged Alliance* (2007), rebuilt as r
 | Renderers | [![Direct3D 9](https://img.shields.io/badge/Direct3D-9-0078D6)](docs/RENDERER_BACKENDS.md) [![Direct3D 10](https://img.shields.io/badge/Direct3D-10-0078D6)](docs/RENDERER_BACKENDS.md) [![Direct3D 11](https://img.shields.io/badge/Direct3D-11-0078D6)](docs/RENDERER_BACKENDS.md) [![Direct3D 12](https://img.shields.io/badge/Direct3D-12-0078D6)](docs/RENDERER_BACKENDS.md) [![Vulkan 1.3](https://img.shields.io/badge/Vulkan-1.3-AC162C)](docs/RENDERER_BACKENDS.md) |
 | Replay parity | On game version 3840, no vault replay has desynced: release 2026.11.015 passed 702 of 703 (24/11/2026), the 17/11 nightly 2,572 of 2,575; the rest are crashes ([Retail parity](#retail-parity)) |
 | Live multiplayer | Retail, rebuilt x86 and rebuilt x64 in one game: 21 min of AI-driven fighting without a desync; retail and our x64 also ran 30 min without a desync, with and without sim workers |
-| Performance | x64 simulates a 12-player game 1.96× as fast as retail with 4 sim worker threads, 1.46× on one thread; a 6-player AI game 1.41× and 1.25×, measured 09/12/2026 ([Performance](#performance)) |
+| Performance | x64 simulates a 12-player game 1.98× as fast as retail with 4 sim worker threads, 1.49× on one thread; a 6-player AI game 1.65× and 1.34×, measured 10/12/2026 ([Performance](#performance)) |
 | Recovery | Complete: all 40,617 engine functions the game uses are source, 0 outstanding; FAF's fixes to the exe are ported ([switches](docs/SWITCHES.md)) |
-| Launch | Starts only from inside the game: its own launcher signs in to FAF, lists FAF's games next to our servers' games and joins either; outside launchers no longer start it ([LEGAL.md](LEGAL.md)) |
+| Launch | Starts from inside the game: its own launcher signs in to FAF, lists FAF's games next to our servers' games and joins either. It has no GPGNet: a FAF client hands an official signed release the player's sign-in and the game to play, and the engine does the rest ([LAUNCHER_HANDOFF.md](docs/LAUNCHER_HANDOFF.md), [LEGAL.md](LEGAL.md)) |
 | Map editor | `ScfaEditor_x64.exe`, built from the same engine: Direct3D 12 or Vulkan, test plays in its own window, missions, packaging and upload to the FAF vault ([Map editor](#map-editor)) |
 
 The rest of the shipped exe is library code (its window library, the MSVC runtime, libpng, Wild Magic, ...) or unreferenced fragments. The window library is replaced by SDL3 and Dear ImGui on every platform (#416). Most symbols in the retail engine were never hand-written: they are template instantiations, folded aliases, unwind glue and static-init thunks the 2007 compiler emitted from a single source line. Those are rebuilt as that one line, so the function count understates how much is covered.
@@ -49,17 +53,18 @@ The rest of the shipped exe is library code (its window library, the MSVC runtim
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-vs-retail-dark.svg">
-  <img alt="Game seconds simulated per real second over the game, retail against our x64 on one sim thread and with 4 sim worker threads. 12-player game: 1.46x and 1.96x retail's speed. 6-player AI game: 1.25x and 1.41x." src="docs/images/speed-vs-retail-light.svg">
+  <img alt="Game seconds simulated per real second over the game, retail against our x64 on one sim thread and with 4 sim worker threads. 12-player game: 1.49x and 1.98x retail's speed. 6-player AI game: 1.34x and 1.65x." src="docs/images/speed-vs-retail-light.svg">
 </picture>
 
-- **Against retail** (09/12/2026, master 4de373f22): the same two vault replays and method as on 06/12, played flat out in the game client, minimized, one game at a time on the same Windows PC, both on game version 3835's files. Each version played each replay twice, the second time in reverse order, and every run matched every recorded checksum. Time from game start to the end, averaged over both runs:
+- **Against retail** (10/12/2026, master bc37e42dd): the same two vault replays and method as on 06/12 and 09/12, played flat out in the game client, minimized, one game at a time on the same Windows PC, both on game version 3835's files. Each version played each replay twice, the second time in reverse order, and every finished run matched every recorded checksum. Time from game start to the end, averaged over the finished runs:
 
   | Replay | Retail | x64, one sim thread | x64, 4 sim worker threads |
   |---|---|---|---|
-  | 26885749, 12 players, 54 min | 1768 s | 1210 s (1.46×) | 904 s (1.96×) |
-  | 26943656, 6 players with M28AI, 15 min | 294 s | 236 s (1.25×) | 208 s (1.41×) |
+  | 26885749, 12 players, 54 min | 2186 s | 1467 s (1.49×) | 1102 s (1.98×) |
+  | 26943656, 6 players with M28AI, 15 min | 400 s | 298 s (1.34×) | 242 s (1.65×) |
 
-  Other work kept the PC busy during this run, so every game took longer than on 06/12: in the 12-player game retail 22 % longer, ours 7 % and 13 %; in the AI game retail 19 %, ours 20 % and 29 %. Retail's first 12-player run started with 28 of 36 logical processors busy and took 2005 s; its second started with 14 busy and took 1593 s. The 12-player averages above therefore lean in our favour. The second pass alone, where all three 12-player runs started with 13 to 18 busy, gives 1.34× and 1.88×.
+  The PC was busier than on 09/12 (20 to 36 of its 36 logical processors busy before each game), so every game took longer than then; the factors compare runs on the same machine. Retail's second 12-player run stopped at beat 19,851 of 32,534 (the cause isn't known yet), so the 12-player retail time is its first run alone. Over the first 1,980 game seconds, which both retail runs played, x64 ran 1.60× and 1.99× as fast.
+- **09/12/2026** (master 4de373f22, same method, a busy PC): 12-player game 1.46× and 1.96×, AI game 1.25× and 1.41×.
 - **06/12/2026** (master d3df22526, same method, a quieter PC): 12-player game 1.29× and 1.81×, AI game 1.26× and 1.53×.
 - **Earlier measurement** (10/11/2026, 8 worker threads, the game drawing frames): on five vault replays, played back to back with retail in the same session, the x64 build saved 41 % of the time all together (5122 s → 3027 s, 1.69× the speed). The bigger the battle, the bigger the gain:
 

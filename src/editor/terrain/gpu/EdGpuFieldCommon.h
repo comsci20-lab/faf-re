@@ -3,7 +3,11 @@
 // EDITOR GPU compute: helpers shared by the field op files (EdGpuFieldIter.cpp, EdGpuFieldFilt.cpp). Internal: no other
 // file includes it. docs/projects/editor/GPU_COMPUTE.md, "More field ops (GP4)".
 #pragma once
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include <map>
 

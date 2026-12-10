@@ -2145,126 +2145,71 @@ TEST(
 // --- WP4: the launcher's launcher link side of a match
 // ----------------------------------------------------------------------
 
-namespace
-{
-  /** A fake game: connects to the link's port and speaks launcher link. */
-  class FakeGame
-  {
-  public:
-    explicit FakeGame(
-      std::uint16_t port
-    )
-    {
-      mSocket = ConnectLocal(port, 5000);
-      connected = mSocket != net::kInvalidSocket;
-    }
-
-    ~FakeGame()
-    {
-      net::CloseSocket(mSocket);
-    }
-
-    void Send(
-      const scfa::online::link::LinkMessage& message
-    )
-    {
-      const std::string bytes = scfa::online::link::EncodeLink(message);
-      (void)net::SendAll(mSocket, bytes.data(), bytes.size());
-    }
-
-    /** The next message from the link; an empty command after 5 s without one. */
-    scfa::online::link::LinkMessage Next()
-    {
-      for (;;) {
-        bool bad = false;
-        if (auto message = mDecoder.Next(&bad)) {
-          return *message;
-        }
-        char buffer[4096];
-        const int got = ::recv(mSocket, buffer, sizeof(buffer), 0);
-        if (got <= 0 || bad) {
-          return {};
-        }
-        mDecoder.Feed(buffer, static_cast<std::size_t>(got));
-      }
-    }
-
-    bool connected = false;
-
-  private:
-    net::SocketHandle mSocket = net::kInvalidSocket;
-    scfa::online::link::LinkDecoder mDecoder;
-  };
-} // namespace
-
 TEST(
   OnlineGameLink,
   CreatesTheLobbyOnIdleAndHoldsLobbyMessagesUntilTheGameIsInItsLobby
 )
 {
+  // The game's launcher link is in this process (moho::LAUNCHLINK_AttachInProcess): what it sends comes in through
+  // FromGame, and what the link hands it goes out through the ToGame callback. No socket.
   using scfa::online::link::LinkArg;
+  using scfa::online::link::LinkMessage;
   scfa::online::GameLink link;
-  const auto port = link.Listen();
-  ASSERT_TRUE(port) << port.error();
-  std::mutex lock;
   std::vector<std::string> toLobby;
+  std::vector<LinkMessage> toGame;
   scfa::online::GameLinkSettings settings;
   settings.login = "Tester";
   settings.playerId = 346886;
   settings.iceServersJson = R"({"id":"s1","forceRelay":false,"servers":[]})";
   link.Start(settings, [&](const scfa::online::JsonNode& message) {
-    std::lock_guard<std::mutex> guard(lock);
     toLobby.push_back(scfa::online::ToJson(message));
+  }, [&](const LinkMessage& message) {
+    toGame.push_back(message);
   });
+  EXPECT_TRUE(link.Connected());
   // The lobby's HostGame before the game is in its lobby: held.
   link.FromLobby(*scfa::online::ParseJson(R"({"command":"HostGame","target":"game","args":["scmp_009"]})"));
+  EXPECT_TRUE(toGame.empty());
 
-  FakeGame game(*port);
-  ASSERT_TRUE(game.connected);
-  game.Send({"GameState", {LinkArg::Str("Idle")}});
-  const auto ice = game.Next();
-  EXPECT_EQ(ice.command, "IceServers");
-  ASSERT_EQ(ice.args.size(), 1u);
-  EXPECT_EQ(ice.args[0].text, settings.iceServersJson);
-  const auto create = game.Next();
-  EXPECT_EQ(create.command, "CreateLobby");
-  ASSERT_EQ(create.args.size(), 5u);
-  EXPECT_EQ(create.args[0].number, 0);
-  EXPECT_EQ(create.args[2].text, "Tester");
-  EXPECT_EQ(create.args[3].number, 346886);
-  EXPECT_EQ(create.args[4].number, 1);
+  link.FromGame({"GameState", {LinkArg::Str("Idle")}});
+  ASSERT_EQ(toGame.size(), 2u);
+  EXPECT_EQ(toGame[0].command, "IceServers");
+  ASSERT_EQ(toGame[0].args.size(), 1u);
+  EXPECT_EQ(toGame[0].args[0].text, settings.iceServersJson);
+  EXPECT_EQ(toGame[1].command, "CreateLobby");
+  ASSERT_EQ(toGame[1].args.size(), 5u);
+  EXPECT_EQ(toGame[1].args[0].number, 0);
+  EXPECT_EQ(toGame[1].args[2].text, "Tester");
+  EXPECT_EQ(toGame[1].args[3].number, 346886);
+  EXPECT_EQ(toGame[1].args[4].number, 1);
 
-  game.Send({"GameState", {LinkArg::Str("Lobby")}});
-  const auto host = game.Next();
-  EXPECT_EQ(host.command, "HostGame");
-  ASSERT_EQ(host.args.size(), 1u);
-  EXPECT_EQ(host.args[0].text, "scmp_009");
+  link.FromGame({"GameState", {LinkArg::Str("Lobby")}});
+  ASSERT_EQ(toGame.size(), 3u);
+  EXPECT_EQ(toGame[2].command, "HostGame");
+  ASSERT_EQ(toGame[2].args.size(), 1u);
+  EXPECT_EQ(toGame[2].args[0].text, "scmp_009");
 
   // In the lobby: sent at once, the lobby's numbers as launcher link ints.
   link.FromLobby(*scfa::online::ParseJson(R"({"command":"ConnectToPeer","target":"game","args":["Bo",42,1]})"));
-  const auto peer = game.Next();
-  EXPECT_EQ(peer.command, "ConnectToPeer");
-  ASSERT_EQ(peer.args.size(), 3u);
-  EXPECT_EQ(peer.args[1].kind, LinkArg::Kind::Int);
-  EXPECT_EQ(peer.args[1].number, 42);
+  ASSERT_EQ(toGame.size(), 4u);
+  EXPECT_EQ(toGame[3].command, "ConnectToPeer");
+  ASSERT_EQ(toGame[3].args.size(), 3u);
+  EXPECT_EQ(toGame[3].args[1].kind, LinkArg::Kind::Int);
+  EXPECT_EQ(toGame[3].args[1].number, 42);
 
-  game.Send({"GameOption", {LinkArg::Str("Title"), LinkArg::Str("a/tb")}});
-  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  for (;;) {
-    {
-      std::lock_guard<std::mutex> guard(lock);
-      if (toLobby.size() >= 3u || std::chrono::steady_clock::now() > until) {
-        break;
-      }
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  link.Stop();
-  std::lock_guard<std::mutex> guard(lock);
+  link.FromGame({"GameOption", {LinkArg::Str("Title"), LinkArg::Str("a/tb")}});
   ASSERT_EQ(toLobby.size(), 3u);
   EXPECT_EQ(toLobby[0], R"({"command":"GameState","target":"game","args":["Idle"]})");
   EXPECT_EQ(toLobby[1], R"({"command":"GameState","target":"game","args":["Lobby"]})");
   EXPECT_EQ(toLobby[2], R"({"command":"GameOption","target":"game","args":["Title","a\tb"]})");
+
+  // Stopped: nothing goes either way any more.
+  link.Stop();
+  EXPECT_FALSE(link.Connected());
+  link.FromLobby(*scfa::online::ParseJson(R"({"command":"DisconnectFromPeer","target":"game","args":[42]})"));
+  link.FromGame({"GameState", {LinkArg::Str("Ended")}});
+  EXPECT_EQ(toGame.size(), 4u);
+  EXPECT_EQ(toLobby.size(), 3u);
 }
 
 TEST(
@@ -2334,7 +2279,6 @@ TEST(
   EXPECT_EQ(player.id, "346886");
   ASSERT_EQ(player.ratings.size(), 2u);
   LaunchLocal local;
-  local.linkPort = 52114;
   local.replayPort = 52115;
   local.logFile = "C:\\logs\\game_51.log";
   local.forceRelay = true;
@@ -2355,7 +2299,7 @@ TEST(
     "/savereplay",
     "gpgnet://127.0.0.1:52115/51/Draiget.SCFAreplay",
     "/gpgnet",
-    "127.0.0.1:52114",
+    "in-process",
     "/log",
     "C:\\logs\\game_51.log",
     "/nativenet",
@@ -2374,7 +2318,6 @@ TEST(
   launch.uid = "7";
   launch.ratingType = "tmm_2v2";
   LaunchLocal local;
-  local.linkPort = 1;
   local.nativeNet = false;
   // No player record: the TrueSkill starting pair.
   auto args = BuildLaunchArgs(launch, nullptr, local);
@@ -2433,7 +2376,6 @@ TEST(
   player.login = "Ann";
   player.ratings["ladder_1v1"] = {1650.0, 70.0, 40};
   LaunchLocal local;
-  local.linkPort = 2;
   local.nativeNet = false;
   const std::vector<std::string> expected{
     "/numgames",
@@ -2455,7 +2397,7 @@ TEST(
     "init_faf.lua",
     "/nobugreport",
     "/gpgnet",
-    "127.0.0.1:2",
+    "in-process",
   };
   EXPECT_EQ(BuildLaunchArgs(launch, &player, local), expected);
 }

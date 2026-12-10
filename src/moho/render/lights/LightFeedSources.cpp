@@ -163,7 +163,8 @@ namespace moho::lights
       const auto q = [cell](const float v) {
         return static_cast<std::int64_t>(std::floor(v / cell)) & 0xFFFFF;
       };
-      return static_cast<std::uint64_t>(q(x)) | (static_cast<std::uint64_t>(q(y)) << 20);
+      return static_cast<std::uint64_t>(q(x)) | (static_cast<std::uint64_t>(q(z)) << 20) |
+        (static_cast<std::uint64_t>(q(y)) << 40);
     }
 
     std::uint64_t Mix(

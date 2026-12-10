@@ -55,8 +55,10 @@ namespace scfa::remote::wire
    * Entities 14: the pose lane carries each unit's animation playback after its bones (plan WP8.5, PoseLane.h).
    * Entities 15: a changed position carries a bit saying the sim moved the entity without a step of motion, and then
    * where its beat started when that is not where it ended (`SEntityRecord::jumped`, issue #529).
+   * Entities 16: a unit block's detail scalars and economy floats each go behind a mask (14 and 6 bits) and only those
+   * that differ from the baseline's record, or from the defaults in a creation, follow it (issue #136).
    */
-  inline constexpr std::array<std::uint16_t, kLaneCount> kLaneVersions{15, 1, 1, 1, 1, 1};
+  inline constexpr std::array<std::uint16_t, kLaneCount> kLaneVersions{16, 1, 1, 1, 1, 1};
 
   [[nodiscard]] const char* LaneName(ELane lane) noexcept;
 

@@ -9,6 +9,7 @@
 #include "gpg/gal/Device.hpp"
 #include "gpg/gal/DeviceContext.hpp"
 #include "gpg/gal/GpuDriven.h"
+#include "gpg/gal/PipelineDefer.h"
 #include "gpg/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HdrShader.h"
@@ -182,6 +183,12 @@ namespace moho
     std::shared_ptr<CD3DRenderTarget>& frameCopy
   )
   {
+    // ren_PipelineSettle: the world draws into another format from this frame on, so every world pipeline is new.
+    static bool lastWanted = false;
+    if ((ren_Hdr != 0) != lastWanted) {
+      lastWanted = ren_Hdr != 0;
+      gpg::gal::SettlePipelines();
+    }
     if (mInView || ren_Hdr == 0 || head < 0 || head > 1 || !frameCopy || !IsSupported()) {
       return false;
     }

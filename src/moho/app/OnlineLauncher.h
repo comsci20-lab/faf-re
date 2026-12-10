@@ -19,6 +19,12 @@ namespace moho
   void ONLINE_Frame();
 
   /**
+   * Whether the service runs (the launcher's Lua started it): then a minimized window with no game still gets frames
+   * (CScApp::Main), so a match found is answered and its alert plays.
+   */
+  [[nodiscard]] bool ONLINE_Running();
+
+  /**
    * For ExitApplication. While a match the in-game launcher started runs, quitting ends that match and brings the
    * player back to the launcher instead: in launcher mode a finished game never quits. True when it did, and the
    * caller doesn't quit.

@@ -26,9 +26,10 @@ The rest of this page covers mpemu. It is one Go module (`faf-main/tools`): shar
 
 | Package | Role |
 |---|---|
-| `gpgnet` | GPGNet wire codec (int / string / binary data args) and the launcher-side endpoint a game connects to |
+| `gpgnet` | GPGNet wire codec (int / string / binary data args) and the launcher-side endpoint a game connects to: the original exe, fakegame and builds of ours from before the handoff |
+| `handoff` | Games of ours, which have no GPGNet: the launcher's side of the handoff (`/scfahandoff`, [docs/LAUNCHER_HANDOFF.md](../docs/LAUNCHER_HANDOFF.md)) and a stand-in FAF lobby server on 127.0.0.1 (sign-in, `game_host` / `game_join` / `game_launch`, target-game messages, `IceMsg` routing, the API's ICE session, the replay service); `FakeEngine` plays the engine's side in tests |
 | `launcher` | The director (lobby-server half): `HostGame`, full-mesh `JoinGame`/`ConnectToPeer`, `DisconnectFromPeer` on leave, per-mode addressing; local seats directly, remote seats through the hub |
-| `seat` | One player's game where it runs (client half): GPGNet endpoint, `CreateLobby` on `Idle`, lobby port, adapter and game processes, private prefs |
+| `seat` | One player's game where it runs (client half): GPGNet endpoint, `CreateLobby` on `Idle`, lobby port, adapter and game processes, private prefs; for a game of ours the handoff instead, its messages on the stand-in lobby |
 | `hub` | Envelopes, hub server (mailboxes, agent presence, per-run relays, ICE/TURN record forwarding) and client |
 | `agent` | Runs seats for a remote director with this machine's paths, streams their records back |
 | `icebreaker` | Stand-in for faf-icebreaker (the signalling service faf-pioneer talks to): token, session, SSE events, log upload |
@@ -61,6 +62,31 @@ go test ./...
 | `ice` | game ↔ faf-pioneer adapter ↔ WebRTC data channel ↔ adapter ↔ game, signalled via mpemu's icebreaker, optionally forced through mpemu's TURN | `bin\faf-adapter.exe` |
 
 No Docker, database, RabbitMQ or eturnal is involved: all of it runs inside mpemu.
+
+## Games of ours: the handoff
+
+Our engine has no GPGNet: `/gpgnet` on its command line is refused at startup. A FAF client hands it the player's sign-in and the game to play over a one-time loopback channel, and the game signs in to FAF's lobby server and runs the lobby and every peer link itself ([docs/LAUNCHER_HANDOFF.md](../docs/LAUNCHER_HANDOFF.md), [docs/LAUNCHER_NATIVE_NETWORK.md](../docs/LAUNCHER_NATIVE_NETWORK.md)). mpemu plays both: the client's side of the handoff, and the lobby server (package `handoff`, on 127.0.0.1 only).
+
+**Which seats.** mpemu reads each player's exe's version resource, as a FAF client does: `ScfaOutsideLaunch` `handoff-signed` is a game of ours started by a handoff; anything else, or no version resource (the original `ForgedAlliance.exe`, fakegame, builds of ours from before the handoff), keeps `/gpgnet` exactly as before. `launch: handoff | gpgnet` on `game` or on a player overrides the file (a Linux build has no version resource).
+
+**What a seat of ours does:**
+
+1. It opens the player's account in the run's stand-in lobby and listens on 127.0.0.1 with a new nonce, then starts the game with `/scfahandoff 127.0.0.1:<port> <nonce>` in place of `/gpgnet ...`; every other switch stays (`/windowed`, `/log`, `/prefs`, `/players`, `/team`, `/startspot`, `/gameoptions`, `/nativenet`, `/nativenetbind`, ...). The game's environment points its in-game launcher at the lobby: `SCFA_ONLINE_WS`, `SCFA_ONLINE_API`, `SCFA_ONLINE_USER_SERVICE`, `SCFA_ONLINE_OAUTH`, `SCFA_ONLINE_CHAT` and `SCFA_ONLINE_TEST_UNIQUE_ID` (the `SCFA_` names win over the `FAF_` ones the engine also reads).
+2. It checks the game's hello and nonce and answers with a token of that player and the intent: the host (the scenario's first `host:` step, else the first player) `{"kind": "host", "title", "map"}` on the scenario's map and the featured mod the game was started on; every other player `{"kind": "join", "game": "<game id>"}`, the uid the lobby gives the host's game (`gameId`, default 100). The answer comes at once: the engine waits only 15 s for it. A `{"want": "token"}` gets a fresh token; the game's states (`signed_in`, `asked`, `lobby`, `game`, `ended`, `failed`) are journaled as `handoff` records.
+3. The lobby signs the game in by that token (`session`, `auth`, `welcome` with the seat's name and uid as `me`), lists the game (`game_info`), answers `game_host` with `game_launch` at once, and holds each `game_join` until the host's game reports `GameState Lobby`. The game then fetches its ICE session from the lobby's API (`/ice/session/game/<uid>`: the ICE servers and `forceRelay` the mode gives that player) and, inside the process, sends itself `IceServers` and `CreateLobby`; mpemu sends neither.
+4. From there the director drives it as before: `HostGame`, `JoinGame` / `ConnectToPeer` (in the lobby server's form, the lower id offering), `DisconnectFromPeer` and `send:` steps go to the game as `{"command", "target": "game", "args"}` on its lobby connection, and everything the game sends (`GameState`, `GameEnded`, `Desync`, `Stats`, ...) comes back the same way. They are journaled as `gpgnet.out` / `gpgnet.in`, and the lobby connection's start and end as `gpgnet.connect` / `gpgnet.close`, so scenarios and their checks read the same. The lobby routes `IceMsg [receiver, text]` to the receiver as `IceMsg [sender, text]`, to a seat behind FAF's adapter through the run's IceMsg relay. Lobby events are `lobby.event` records.
+5. `saveReplays`: the in-game launcher streams the replay to FAF's replay service instead of `/savereplay`, so the lobby's replay service writes it to `<run>\replay-<uid>.scfareplay`.
+
+**Per mode:**
+
+| Mode | Games of ours |
+|---|---|
+| `direct` | handoff, native links on host candidates; every player must be ours (the original exe's plain UDP links can't meet ICE) |
+| `relay` | the same, with no relay between the games: `link:` steps and `isolate:` / `restore:` shape every netlink link's own sends (`SCFA_NETLINK_TEST_SHAPING`; `from` and `to` aren't told apart, `isolate` blocks the player's links, `restore` clears every impairment) |
+| `contract` | `adapter: native` players are ours, started by a handoff, with mpemu's TURN servers; `jar` and native adapters stay for the original exe, which speaks GPGNet with them. A host behind the jar is listed in the stand-in lobby for ours to join |
+| `ice`, `server` | refused: every game there is started with `/gpgnet` |
+
+Refused before anything starts, with the reason: a player of ours on an agent or with a hub (the lobby is on this machine's loopback), an init file that names no featured mod (`init.lua`; the engine hosts and joins only on `init_<mod>.lua`'s mod), and a `rejoin:` step for a game of ours (the scenario ends `NOT RUNNABLE`): the game holds its own lobby connection and dies with it, so no launcher replays `JoinGame` and `ConnectToPeer` to a game that starts again ([docs/LAUNCHER_NATIVE_NETWORK.md](../docs/LAUNCHER_NATIVE_NETWORK.md#when-the-game-crashes-in-a-match)). Rejoin scenarios still run with the original exe and with builds from before the handoff. The rig has no matchmaker queues, so no seat gets the `queue` intent.
 
 ## Use
 
@@ -100,6 +126,8 @@ Variants ending in `-synclog` add `/synclog` on every client: one checksum log p
 /init <FAF bin>\init.lua /nobugreport /gpgnet 127.0.0.1:<port> /log <run>\game-<uid>.log
 /windowed 1600 1000 /players N /team T /startspot S /nosound /prefs mpemu-p<uid>.prefs /position x y
 ```
+
+A game of ours gets `/scfahandoff 127.0.0.1:<port> <nonce>` where the others get `/gpgnet 127.0.0.1:<port>`, `/nativenet`, and no `/savereplay` (see [Games of ours](#games-of-ours-the-handoff)).
 
 - **Always windowed.** `/windowed W H` is always passed (the engine's own flag, 0x008D02D0), and a scenario with `/fullscreen` is rejected when it loads. Size: `game.window`.
 - **Private preferences.** The engine resolves `/prefs` as a *file name inside* `%LOCALAPPDATA%\Gas Powered Games\Supreme Commander Forged Alliance`; a path silently gives empty preferences. Each instance gets a copy of `Game.prefs` there as `mpemu-p<uid>.prefs`, moved into the run directory afterwards. Your `Game.prefs` is never written. `prefs: shared` turns this off.
@@ -145,6 +173,7 @@ game:
   tile: true
   spawn: true              # false: print the command line and wait (debugger)
   saveReplays: true        # each instance records <run>\replay-<uid>.scfareplay
+  launch: handoff          # gpgnet | handoff; empty reads each exe's version resource (a player may override it)
 ice: { forceRelay: false, noTurn: false, logLevel: 0 }
 link: { latency: 0ms }     # default impairment for new relay links
 players:
@@ -178,7 +207,7 @@ expect:
 
 ## Debugging
 
-- **The engine:** set `spawn: false` on a player (see `2p-debug-main.yaml`). mpemu prints the exact working directory and arguments, and writes `debug-args-<uid>.txt` and `start-game-<uid>.cmd` into the run directory. Run the exe from `%ProgramData%\FAForever\bin`; elsewhere it dies at startup.
+- **The engine:** set `spawn: false` on a player (see `2p-debug-main.yaml`). mpemu prints the exact working directory and arguments, and writes `debug-args-<uid>.txt` and `start-game-<uid>.cmd` into the run directory. Run the exe from `%ProgramData%\FAForever\bin`; elsewhere it dies at startup. A game of ours also needs the stand-in lobby's `SCFA_ONLINE_*` variables, which mpemu prints and `start-game-<uid>.cmd` sets; its handoff takes one game, so start it once per run.
 - **The Go side:** everything except the games and adapters runs in the one mpemu process: `dlv debug ./cmd/mpemu -- lobby -n 2`.
 - **The adapter:** `mpemu-server` gives you the icebreaker and TURN on fixed ports and prints ready-made access tokens. Run `faf-adapter` under a debugger against it.
 - **After the fact:** `journal.jsonl` holds the whole run, `result.json` the verdict. In `ice` mode the icebreaker's `GET /debug/state` shows members, pending queue depth and TURN allocations live.
@@ -188,3 +217,4 @@ expect:
 - **faf-pioneer offer race:** faf-pioneer restarts a peer whose first WebRTC offer is still unanswered when `ConnectToPeer` arrives (`addPeerIfMissing` treats the peer as inactive, and `scheduleReconnection` only spares peers in the `connecting` state). The other side is never told, so it answers the old offer and the two never agree again ("stable->SetRemote(answer)"). The real game loads for seconds before `Idle`, and ICE usually finishes in that time; through a distant TURN server a game that is ready almost at once hits the race every time. The remote ICE selftest therefore gives fakegame `/loadtime 4s`; drop that to reproduce the bug.
 - **faf-pioneer message limits:** its GPGNet reader (`faf/stream_reader.go`) drops the connection on a message with more than 10 arguments or a string over 64 KiB. End-of-game `JsonStats` exceeds that in larger games, so in `ice` mode the adapter can lose its launcher link exactly at game end. mpemu's own codec has no such limit.
 - **One GPU:** several instances share it, so mpemu keeps them windowed; exclusive fullscreen instances fail to create their D3D9 device.
+- **Games of ours reach the control service:** once signed in, the in-game launcher follows our control services' lobbies: those listed in `control-services.txt` in `%LOCALAPPDATA%\scfa-re\online`, else the built-in one on the internet (`OnlineLauncher.cpp` `ControlServiceAddresses`), with the test token. `SCFA_ONLINE_CONTROL` only adds to that list, so a run of games of ours is loopback-only only on a machine whose `control-services.txt` exists (an empty file lists none).

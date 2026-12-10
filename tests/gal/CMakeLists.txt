@@ -25,6 +25,7 @@ add_executable(scfa_gal_tests EXCLUDE_FROM_ALL
   BackendHelperTests.cpp
   CopyRegionTests.cpp
   PipelineDeferTests.cpp
+  WindowsCursorTests.cpp
 )
 target_link_libraries(scfa_gal_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_gal_tests PROPERTIES FOLDER "Tests/Gal")

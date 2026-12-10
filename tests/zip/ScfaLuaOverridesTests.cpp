@@ -8,11 +8,14 @@
 // to a folder of its own, mounts the first like an init file does and applies the second.
 // ScfaLuaArchive reads the archive the build made (SCFA_FA_LUA_ARCHIVE) with the engine's zip reader,
 // which skips entries it can't read, so a packer the engine can't read fails here, not in a game.
+// ProcessExitDeathTest leaves a child process with an archive mounted, as closing the game does (#543, #554).
 //
 // usage: scfa_fa_lua_tests
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -400,5 +403,48 @@ TEST(
   EXPECT_TRUE(std::filesystem::remove(aside, error)) << error.message();
   before.reset();
   after.reset();
+  std::filesystem::remove_all(root, error);
+}
+
+namespace
+{
+  /**
+   * Runs in the child process of the test below: mounts an archive in the process's file system, as startup does,
+   * and leaves through `std::exit`, which destroys the statics as closing the game does.
+   */
+  [[noreturn]] void ExitWithAnArchiveMounted(
+    const std::filesystem::path& root
+  )
+  {
+    const std::filesystem::path archive = root / "lua.nx2";
+    WriteZip(archive, {{"lua/a.lua", "-- a\n"}});
+    fa::vector<moho::SVFSMountPoint> mounts;
+    mounts.push_back(moho::SVFSMountPoint(archive.string().c_str(), "/"));
+    auto* const vfs = new moho::CVFSImpl(mounts, root);
+    if (ReadMounted(*vfs, "/lua/a.lua") != "-- a\n") {
+      std::fputs("the archive did not mount\n", stderr);
+      std::_Exit(5);
+    }
+    delete moho::DISK_ExchangeVFS(vfs);
+    std::fputs("leaving with the archive mounted\n", stderr);
+    std::exit(0);
+  }
+} // namespace
+
+// Closing the game (#543, #554): the wait-handle set is a function-local static made before the first archive is
+// mounted, so the C runtime destroys it after every static made later. Its destructor deletes the file system, whose
+// archives then leave the mounted-archive index through RemoveEntry; nothing that RemoveEntry reaches may be a static
+// destroyed before then. The exit crashed with an access violation when the archive stamps map was one.
+TEST(
+  ProcessExitDeathTest,
+  ExitWithAnArchiveMountedInTheProcessFileSystemIsClean
+)
+{
+  const std::filesystem::path root = std::filesystem::temp_directory_path() / "scfa_exit_with_archive";
+  std::error_code error;
+  std::filesystem::remove_all(root, error);
+  std::filesystem::create_directories(root);
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  EXPECT_EXIT(ExitWithAnArchiveMounted(root), ::testing::ExitedWithCode(0), "leaving with the archive mounted");
   std::filesystem::remove_all(root, error);
 }

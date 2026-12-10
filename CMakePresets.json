@@ -131,6 +131,15 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "SCFA_ASAN": "ON" }
     },
     {
+      "name": "linux-clang-x64-tsan",
+      "displayName": "Linux clang x64 with ThreadSanitizer (optimised, debug info; packed-field race checks)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "toolchainFile": "${sourceDir}/cmake/toolchains/linux-clang-x64.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "SCFA_TSAN": "ON" }
+    },
+    {
       "name": "linux-clang-x64-release-pgogen",
       "displayName": "Linux clang x64 Release (records a profile, tools/pgo/record.sh)",
       "generator": "Ninja",
@@ -196,6 +205,7 @@
     { "name": "macos-clang-arm64-release", "configurePreset": "macos-clang-arm64-release" },
     { "name": "macos-clang-arm64-debug", "configurePreset": "macos-clang-arm64-debug" },
     { "name": "linux-clang-x64-asan", "configurePreset": "linux-clang-x64-asan" },
+    { "name": "linux-clang-x64-tsan", "configurePreset": "linux-clang-x64-tsan" },
     { "name": "clang-x64-release-coverage", "configurePreset": "clang-x64-release-coverage" },
     { "name": "linux-clang-x64-release-coverage", "configurePreset": "linux-clang-x64-release-coverage" },
     { "name": "android-arm64-release", "configurePreset": "android-arm64-release", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_jobstream_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },

@@ -1,9 +1,11 @@
 // Package seat runs one player's game on the machine it is on: the GPGNet
 // endpoint the game (or its ICE adapter) connects to, the game's UDP lobby
 // port, the adapter and game processes, and the FAF client's part of the
-// protocol (CreateLobby once the game reports Idle). Everything it does is
-// reported as journal records through a sink, so the same seat serves a
-// director in the same process or one on another machine (via an agent).
+// protocol (CreateLobby once the game reports Idle). A game of our engine has
+// no GPGNet: its seat hands it over instead (handoff.go) and talks to it
+// through the run's stand-in FAF lobby. Everything it does is reported as
+// journal records through a sink, so the same seat serves a director in the
+// same process or one on another machine (via an agent).
 package seat
 
 import (
@@ -22,6 +24,7 @@ import (
 	"time"
 
 	"faf-main/tools/gpgnet"
+	"faf-main/tools/handoff"
 	"faf-main/tools/icebreaker"
 	"faf-main/tools/journal"
 	"faf-main/tools/procs"
@@ -80,6 +83,9 @@ type Config struct {
 	// Native runs the game with no adapter, linking every peer itself
 	// (native.go, issue #274).
 	Native *Native `json:"native,omitempty"`
+	// Handoff starts our engine, which has no GPGNet, by a handoff and the
+	// run's stand-in lobby (handoff.go); always with Native.
+	Handoff *Handoff `json:"handoff,omitempty"`
 	// Server puts the game on a dedicated game server instead of a peer lobby
 	// (server.go, plan WP12.2): this seat's connection string only.
 	Server *ServerJoin `json:"server,omitempty"`
@@ -132,6 +138,9 @@ type Snapshot struct {
 	GamePid   int  `json:"gamePid,omitempty"`
 	AdapterID int  `json:"adapterPid,omitempty"`
 	External  bool `json:"external,omitempty"`
+	// Handoff: the game is ours, started by a handoff; GpgPort is the handoff's
+	// port and Connected its lobby connection.
+	Handoff bool `json:"handoff,omitempty"`
 }
 
 // Seat is one running player.
@@ -152,6 +161,7 @@ type Seat struct {
 	once     sync.Once
 	contract *contractLink
 	bridge   *jarBridge
+	channel  *handoff.Channel // a handed-over game's handoff (handoff.go)
 
 	// Native mode: what the lobby server said about the peers, and whether the
 	// next game to connect is one coming back (native.go).
@@ -178,6 +188,13 @@ func New(cfg Config, job *procs.Job, sink func(journal.Record)) (*Seat, error) {
 	}
 	s := &Seat{cfg: cfg, job: job, sink: sink, adapterC: make(chan struct{})}
 	uid := cfg.UID
+	if cfg.Handoff != nil {
+		// No GPGNet endpoint and no lobby port: the game links its peers itself.
+		if cfg.Native == nil || cfg.ICE != nil || cfg.Contract != nil || cfg.Server != nil {
+			return nil, fmt.Errorf("player %d: a handed-over game runs native peer links only", uid)
+		}
+		return s, nil
+	}
 	ep, err := gpgnet.Listen("127.0.0.1:0", gpgnet.Handler{
 		Connected: func(remote string) {
 			if cfg.ICE != nil {
@@ -264,13 +281,16 @@ func freeTCPPort() (int, error) {
 // Start brings the seat up: the ICE adapter when configured, then the game
 // (or printed instructions to start it by hand).
 func (s *Seat) Start(ctx context.Context) error {
+	if s.cfg.Handoff != nil {
+		return s.startHandoff()
+	}
 	gpgPort := s.endpoint.Port()
 	if s.cfg.Native != nil {
 		if s.cfg.Native.Bus == nil {
 			return fmt.Errorf("player %d: native mode needs the run's IceMsg bus (local seats only)", s.cfg.UID)
 		}
 		s.cfg.Native.Bus.add(s.cfg.UID, nativeTarget{s})
-		return s.startGame(gpgPort)
+		return s.startGPGNetGame(gpgPort)
 	}
 	if s.cfg.Contract != nil {
 		if err := s.startContract(ctx); err != nil {
@@ -281,9 +301,9 @@ func (s *Seat) Start(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			return s.startGame(port)
+			return s.startGPGNetGame(port)
 		}
-		return s.startGame(s.adapterPort)
+		return s.startGPGNetGame(s.adapterPort)
 	}
 	if s.cfg.ICE != nil {
 		if err := s.startAdapter(ctx); err != nil {
@@ -291,7 +311,7 @@ func (s *Seat) Start(ctx context.Context) error {
 		}
 		gpgPort = s.adapterPort
 	}
-	return s.startGame(gpgPort)
+	return s.startGPGNetGame(gpgPort)
 }
 
 func (s *Seat) startAdapter(ctx context.Context) error {
@@ -352,16 +372,24 @@ func (s *Seat) startAdapter(ctx context.Context) error {
 // GameArgs is the command line a seat's game gets, for a GPGNet endpoint
 // (the seat's own, or its ICE adapter's) on gpgPort.
 func (c Config) GameArgs(gpgPort int) []string {
+	return c.launchArgs([]string{"/gpgnet", fmt.Sprintf("127.0.0.1:%d", gpgPort)})
+}
+
+// launchArgs is the command line with link, the switches of the game's
+// launcher link: /gpgnet's, or a handoff's /scfahandoff.
+func (c Config) launchArgs(link []string) []string {
 	args := []string{
 		"/init", c.Init,
 		"/nobugreport",
-		"/gpgnet", fmt.Sprintf("127.0.0.1:%d", gpgPort),
+	}
+	args = append(args, link...)
+	args = append(args,
 		"/log", filepath.Join(c.RunDir, fmt.Sprintf("game-%d.log", c.UID)),
 		"/rejoinkeyfile", filepath.Join(c.RunDir, fmt.Sprintf("rejoin-%d.key", c.UID)),
 		// Always windowed: display preferences alone are not trusted to keep
 		// an instance off the whole screen.
 		"/windowed", strconv.Itoa(c.Window.Width), strconv.Itoa(c.Window.Height),
-	}
+	)
 	if c.AutoLobby {
 		args = append(args,
 			"/players", strconv.Itoa(c.Players),
@@ -392,8 +420,9 @@ func (c Config) GameArgs(gpgPort int) []string {
 	if len(c.Position) == 2 {
 		args = append(args, "/position", strconv.Itoa(c.Position[0]), strconv.Itoa(c.Position[1]))
 	}
-	if c.SaveReplay {
-		// A path, so every instance records its own: instances sharing a
+	if c.SaveReplay && c.Handoff == nil {
+		// A handed-over game's replay goes to the lobby's replay service
+		// instead (handoff.go). A path, so every instance records its own: instances sharing a
 		// profile otherwise all target LastGame and only the first gets it.
 		// The engine appends the replay extension (VCR_CreateReplay).
 		args = append(args, "/savereplay", filepath.Join(c.RunDir, fmt.Sprintf("replay-%d", c.UID)))
@@ -424,7 +453,13 @@ func hasArg(args []string, name string) bool {
 	return false
 }
 
-func (s *Seat) startGame(gpgPort int) error {
+func (s *Seat) startGPGNetGame(gpgPort int) error {
+	return s.startGame(s.cfg.GameArgs(gpgPort), nil)
+}
+
+// startGame starts the game with args, and env added to this process's
+// environment (a handed-over game's stand-in lobby).
+func (s *Seat) startGame(args, env []string) error {
 	c, uid := s.cfg, s.cfg.UID
 	dir := c.Dir
 	if dir == "" {
@@ -437,28 +472,35 @@ func (s *Seat) startGame(gpgPort int) error {
 			s.emit(journal.Record{Kind: journal.Warn, UID: uid, Text: "prefs template not copied: " + err.Error()})
 		}
 	}
-	args := c.GameArgs(gpgPort)
 	cmdline := procs.CommandLine(c.Exe, args)
 	shownCmdline := procs.CommandLine(c.Exe, RedactArgs(args)) // the journal never holds a server token
 
 	// Always leave a way to start the same instance by hand.
-	script := fmt.Sprintf("@echo off\r`ncd /d \"%s\"\r`n%s\r`n", dir, cmdline)
+	var sets strings.Builder
+	for _, kv := range env {
+		fmt.Fprintf(&sets, "set \"%s\"\r\n", kv)
+	}
+	script := fmt.Sprintf("@echo off\r\n%scd /d \"%s\"\r\n%s\r\n", sets.String(), dir, cmdline)
 	_ = os.WriteFile(filepath.Join(c.RunDir, fmt.Sprintf("start-game-%d.cmd", uid)), []byte(script), 0o644)
 	_ = os.WriteFile(filepath.Join(c.RunDir, fmt.Sprintf("debug-args-%d.txt", uid)),
-		[]byte(procs.Arguments(args)+"\r`n"), 0o644)
+		[]byte(procs.Arguments(args)+"\r\n"), 0o644)
 
 	if !c.Spawn {
 		s.mu.Lock()
 		s.external = true
 		s.mu.Unlock()
 		s.emit(journal.Record{Kind: journal.ProcExternal, UID: uid, Text: "waiting for a game started by hand",
-			Data: map[string]any{"exe": c.Exe, "dir": dir, "args": procs.Arguments(RedactArgs(args))}})
-		fmt.Printf("`n== player %d (%s): start the game yourself ==`n   working dir : %s`n   command     : %s`n   VS args     : %s`n`n",
+			Data: map[string]any{"exe": c.Exe, "dir": dir, "args": procs.Arguments(RedactArgs(args)), "env": env}})
+		fmt.Printf("\n== player %d (%s): start the game yourself ==\n   working dir : %s\n   command     : %s\n   VS args     : %s\n",
 			uid, c.Name, dir, cmdline, procs.Arguments(args))
+		for _, kv := range env {
+			fmt.Printf("   environment : %s\n", kv)
+		}
+		fmt.Println()
 		return nil
 	}
 
-	proc, err := procs.Start(procs.Spec{Name: fmt.Sprintf("game-%d", uid), Exe: c.Exe, Dir: dir, Args: args}, s.job)
+	proc, err := procs.Start(procs.Spec{Name: fmt.Sprintf("game-%d", uid), Exe: c.Exe, Dir: dir, Args: args, Env: env}, s.job)
 	if err != nil {
 		return err
 	}
@@ -476,6 +518,9 @@ func (s *Seat) startGame(gpgPort int) error {
 // list, the source, then the path of the seat's key. Whoever runs that client copies
 // the key there, as a player's own machine would hold it.
 func (s *Seat) RejoinElsewhere(peers string, source int) error {
+	if s.cfg.Handoff != nil {
+		return fmt.Errorf("player %d: %w", s.cfg.UID, ErrHandoffRejoin)
+	}
 	c := s.cfg
 	key := filepath.Join(c.RunDir, fmt.Sprintf("rejoin-%d.key", c.UID))
 	text := fmt.Sprintf("%s\n%d\n%s\n", peers, source, key)
@@ -490,6 +535,9 @@ func (s *Seat) RejoinElsewhere(peers string, source int) error {
 // keyOf, when above 0, starts it with that player's key instead of its own: the test
 // that a player who is not this seat's gets nothing.
 func (s *Seat) Rejoin(peers string, source, keyOf int, launcher bool) error {
+	if s.cfg.Handoff != nil {
+		return fmt.Errorf("player %d: %w", s.cfg.UID, ErrHandoffRejoin)
+	}
 	c, uid := s.cfg, s.cfg.UID
 	dir := c.Dir
 	if dir == "" {
@@ -580,6 +628,9 @@ func (s *Seat) onMessage(m gpgnet.Message) {
 // game runs on, so a hub known by name resolves the way this machine sees it
 // (split-horizon DNS) and no address is fixed anywhere else.
 func (s *Seat) Send(m gpgnet.Message) error {
+	if s.cfg.Handoff != nil {
+		return s.sendHandoff(m)
+	}
 	if s.cfg.Native != nil {
 		m = s.nativeOutgoing(m)
 		s.nativeRemember(m)
@@ -625,8 +676,11 @@ func (s *Seat) Kill() {
 // preferences file into the run directory.
 func (s *Seat) Close() {
 	s.mu.Lock()
-	link := s.contract
+	link, channel := s.contract, s.channel
 	s.mu.Unlock()
+	if channel != nil {
+		channel.Close()
+	}
 	if link != nil {
 		_, _ = link.rpc.Call("quit")
 		time.Sleep(200 * time.Millisecond)
@@ -634,7 +688,9 @@ func (s *Seat) Close() {
 		_ = link.gpg.Close()
 	}
 	s.Kill()
-	s.endpoint.Close()
+	if s.endpoint != nil {
+		s.endpoint.Close()
+	}
 	if s.cfg.Prefs == PrefsShared {
 		return
 	}
@@ -652,6 +708,19 @@ func (s *Seat) Close() {
 
 // Snapshot reports the seat's live state.
 func (s *Seat) Snapshot() Snapshot {
+	if s.cfg.Handoff != nil {
+		signedIn := s.cfg.Handoff.Lobby != nil && s.cfg.Handoff.Lobby.SignedIn(s.cfg.UID)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		snap := Snapshot{Connected: signedIn, External: s.external, Handoff: true}
+		if s.channel != nil {
+			snap.GpgPort = s.channel.Port()
+		}
+		if s.game != nil && !s.game.Exited() {
+			snap.GamePid = s.game.Pid()
+		}
+		return snap
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	snap := Snapshot{GpgPort: s.endpoint.Port(), Connected: s.endpoint.Connected(),

@@ -152,6 +152,10 @@ namespace scfa::server
       channel.reliableRepeatMaxInFlight = static_cast<std::uint64_t>(std::max(0.0, config.viewRepeatMaxKb) * 1024.0);
       channel.reliableRepeatHoldUs = static_cast<std::uint64_t>(std::max(0.0, config.viewRepeatHoldMs) * 1000.0);
       channel.reliableRepeatMinLoss = std::max(0.0, config.viewRepeatMinLossPercent) / 100.0;
+      channel.reliableRepeatMaxLossRise = std::max(0.0, config.viewRepeatMaxLossRisePercent) / 100.0;
+      channel.reliableRepeatStopUs = static_cast<std::uint64_t>(std::max(0.0, config.viewRepeatStopMs) * 1000.0);
+      channel.reliableRepeatStopMaxUs =
+        static_cast<std::uint64_t>(std::max(config.viewRepeatStopMs, config.viewRepeatStopMaxMs) * 1000.0);
       return channel;
     }())
   {
@@ -979,7 +983,8 @@ namespace scfa::server
         sizeof(line),
         "link %d: rtt %.1f var %.1f min %.1f ms, sent %llu (reliable %llu, unreliable only %llu, ack only %llu, "
         "keepalive %llu) lost %llu (spurious %llu), reorder allowance %u datagrams "
-        "%u/8 rtt (reset %llu times), timeouts %llu backoff %u, resent %llu copied %llu bytes",
+        "%u/8 rtt (reset %llu times), timeouts %llu backoff %u, resent %llu copied %llu repeated %llu bytes, repeats "
+        "stopped by their own loss %llu times (%llu of them back at once, the loss the link's own)",
         uid,
         static_cast<double>(stats->rttSmoothedUs) / 1000.0,
         static_cast<double>(stats->rttVarUs) / 1000.0,
@@ -997,7 +1002,10 @@ namespace scfa::server
         static_cast<unsigned long long>(stats->rtoTimeouts),
         static_cast<unsigned>(stats->rtoBackoff),
         static_cast<unsigned long long>(stats->reliableBytesResent),
-        static_cast<unsigned long long>(stats->reliableBytesCopied)
+        static_cast<unsigned long long>(stats->reliableBytesCopied),
+        static_cast<unsigned long long>(stats->reliableBytesRepeated),
+        static_cast<unsigned long long>(stats->reliableRepeatLossStops),
+        static_cast<unsigned long long>(stats->reliableRepeatLossResumes)
       );
       Say(line);
     }

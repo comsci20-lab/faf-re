@@ -127,7 +127,8 @@ namespace
     "observe|disconnect] [--lobby-seconds <n> [--start-when-ready <seconds>]] [--lobby-away-seconds <n>] "
     "[--stats-every <beats>] [--pose-budget-kbps <n>] [--no-effect-ops | --effect-ops-all] [--no-command-records] "
     "[--view-audit] [--congestion-control] [--link-stats <s>] [--reorder-persist <n>] [--timeout-copy-ms <ms>] "
-    "[--view-repeats <n> [--view-repeat-max-kb <kb>] [--view-repeat-hold-ms <ms>] [--view-repeat-min-loss <percent>]] "
+    "[--view-repeats <n> [--view-repeat-max-kb <kb>] [--view-repeat-hold-ms <ms>] [--view-repeat-min-loss <percent>] "
+    "[--view-repeat-max-loss-rise <percent>] [--view-repeat-stop-ms <ms>] [--view-repeat-stop-max-ms <ms>]] "
     "[--view-compression <level>] "
     "[--pose-tracks <0|1>] [--pose-still-first <0|1>] "
     "[--nftables-out <file> "
@@ -1320,6 +1321,15 @@ namespace
     }
     if (ReadOption("--view-repeat-min-loss", text)) {
       netConfig.viewRepeatMinLossPercent = std::atof(text.c_str()); // issue #529
+    }
+    if (ReadOption("--view-repeat-max-loss-rise", text)) {
+      netConfig.viewRepeatMaxLossRisePercent = std::atof(text.c_str()); // issue #529
+    }
+    if (ReadOption("--view-repeat-stop-ms", text)) {
+      netConfig.viewRepeatStopMs = std::atof(text.c_str()); // issue #529
+    }
+    if (ReadOption("--view-repeat-stop-max-ms", text)) {
+      netConfig.viewRepeatStopMaxMs = std::atof(text.c_str()); // issue #529
     }
     if (ReadOption("--link-stats", text)) {
       netConfig.linkStatsSeconds = std::atof(text.c_str()); // issue #529

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <functional>
 #include <map>
 #include <random>
 #include <set>
@@ -82,6 +83,10 @@ namespace
     std::vector<std::pair<std::uint64_t, std::uint64_t>> partitions;
     /** A to B only: an uplink that sends this many bytes a ms, one datagram after another; 0: no limit. */
     double uplinkBytesPerMs = 0.0;
+    /** Issue #529: that uplink's queue in us; a datagram that would wait longer is dropped (drop-tail); 0: never. */
+    std::uint64_t uplinkQueueUs = 0;
+    /** Issue #529: [begin, end) times B reads and sends nothing (a client busy loading); what reaches it waits. */
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> receiverStalls;
   };
 
   /** Two channels, A and B, joined by the simulated link, stepped 1 ms at a time. */
@@ -95,7 +100,9 @@ namespace
     std::multimap<std::uint64_t, std::pair<bool, Bytes>> inFlight; // time -> (to B?, datagram)
     std::uint64_t carried = 0;
     std::uint64_t uplinkFreeAt = 0; // when A's uplink has sent everything queued so far
+    std::uint64_t queueDrops = 0;   // dropped by A's full uplink queue (LinkConfig::uplinkQueueUs)
     std::vector<ReceiveResult> resultsAtB;
+    std::vector<Bytes> heldAtB; // reached B during one of LinkConfig::receiverStalls
 
     Pair(
       const ChannelConfig& config,
@@ -126,6 +133,10 @@ namespace
         carried += d.size();
         std::uint64_t departure = now;
         if (toB && link.uplinkBytesPerMs > 0.0) {
+          if (link.uplinkQueueUs != 0 && uplinkFreeAt > now + link.uplinkQueueUs) {
+            ++queueDrops;
+            continue;
+          }
           uplinkFreeAt = std::max(uplinkFreeAt, now) +
             static_cast<std::uint64_t>(static_cast<double>(d.size()) * 1000.0 / link.uplinkBytesPerMs);
           departure = uplinkFreeAt;
@@ -145,10 +156,21 @@ namespace
     void Step()
     {
       now += 1000;
+      const bool stalled = std::any_of(link.receiverStalls.begin(), link.receiverStalls.end(), [&](const auto& p) {
+        return now >= p.first && now < p.second;
+      });
+      if (!stalled) {
+        for (const Bytes& held : heldAtB) {
+          resultsAtB.push_back(b.Receive(held.data(), held.size(), now));
+        }
+        heldAtB.clear();
+      }
       while (!inFlight.empty() && inFlight.begin()->first <= now) {
         auto node = inFlight.extract(inFlight.begin());
         const auto& [toB, datagram] = node.mapped();
-        if (toB) {
+        if (toB && stalled) {
+          heldAtB.push_back(datagram);
+        } else if (toB) {
           resultsAtB.push_back(b.Receive(datagram.data(), datagram.size(), now));
         } else {
           a.Receive(datagram.data(), datagram.size(), now);
@@ -157,8 +179,10 @@ namespace
       std::vector<Bytes> out;
       a.Poll(now, out);
       Carry(true, out);
-      b.Poll(now, out);
-      Carry(false, out);
+      if (!stalled) {
+        b.Poll(now, out);
+        Carry(false, out);
+      }
     }
   };
 
@@ -786,6 +810,240 @@ namespace
     EXPECT_TRUE(repeatP99 <= 100.0);
   }
 
+  // Issue #529 (reliableRepeatMaxLossRise): a 10 KB view every 100 ms (about 100 KB/s, as late in a big game) over a
+  // 150 KB/s link with a 200 ms drop-tail queue, 30 ms one way and 1 % loss, with the server's repeats (2, 64 KB in
+  // flight, a 10 s hold after each loss, at least 1 % recent loss). Their bytes overflow the queue, its drops count as
+  // loss and keep them on. With the loss limit they stop once the loss they make shows. Returns the median and 99th
+  // percentile delivery (ms), the queue's drops, the stops and the bytes repeated.
+  struct SQueueRun
+  {
+    double p50 = 0.0;
+    double p99 = 0.0;
+    std::uint64_t queueDrops = 0;
+    std::uint64_t stops = 0;
+    std::uint64_t repeated = 0;
+    bool activeAtEnd = false;
+    std::uint64_t resumes = 0;
+    std::uint64_t spurious = 0;
+  };
+
+  ChannelConfig ServerRepeatConfig(
+    const std::uint32_t repeats,
+    const double maxLossRise
+  )
+  {
+    ChannelConfig config;
+    config.reliableRepeats = repeats;
+    config.reliableRepeatMaxInFlight = 64 * 1024;
+    config.reliableRepeatHoldUs = 10'000'000;
+    config.reliableRepeatMinLoss = 0.01;
+    config.reliableRepeatMaxLossRise = maxLossRise;
+    return config;
+  }
+
+  // A 10 KB view every 100 ms for `seconds` over `link`; `each` runs every ms before the step (to change the link).
+  SQueueRun RunViews(
+    const ChannelConfig& config,
+    const LinkConfig& link,
+    const int seconds,
+    const std::function<void(Pair&, int)>& each = {}
+  )
+  {
+    Pair pair(config, link, 61);
+    std::mt19937_64 rng(62);
+    std::vector<std::uint64_t> sentAt;
+    std::vector<double> delays;
+    std::size_t next = 0;
+    for (int ms = 0; ms < seconds * 1000; ++ms) {
+      if (each) {
+        each(pair, ms);
+      }
+      if (ms < seconds * 1000 - 2'000 && ms % 100 == 0) {
+        Bytes m = RandomBytes(rng, 10'000);
+        EXPECT_TRUE(pair.a.SendReliable(m.data(), m.size()));
+        sentAt.push_back(pair.now);
+      }
+      pair.Step();
+      Bytes got;
+      while (pair.b.TakeReliable(got)) {
+        delays.push_back(static_cast<double>(pair.now - sentAt[next]) / 1000.0);
+        ++next;
+      }
+    }
+    EXPECT_EQ(next, sentAt.size());
+    std::sort(delays.begin(), delays.end());
+    SQueueRun r;
+    r.p50 = delays.empty() ? 0.0 : delays[delays.size() / 2];
+    r.p99 = delays.empty() ? 0.0 : delays[delays.size() * 99 / 100];
+    r.queueDrops = pair.queueDrops;
+    r.stops = pair.a.Stats().reliableRepeatLossStops;
+    r.repeated = pair.a.Stats().reliableBytesRepeated;
+    r.activeAtEnd = pair.a.Stats().reliableRepeatsActive;
+    r.resumes = pair.a.Stats().reliableRepeatLossResumes;
+    r.spurious = pair.a.Stats().spuriousLosses;
+    return r;
+  }
+
+  SQueueRun RepeatsOverLink(
+    const std::uint32_t repeats,
+    const double maxLossRise,
+    const double bytesPerMs,
+    const std::uint64_t queueUs,
+    const std::uint64_t jitterUs,
+    const double loss
+  )
+  {
+    LinkConfig link;
+    link.latencyUs = 30'000;
+    link.jitterUs = jitterUs;
+    link.loss = loss;
+    link.uplinkBytesPerMs = bytesPerMs;
+    link.uplinkQueueUs = queueUs;
+    return RunViews(ServerRepeatConfig(repeats, maxLossRise), link, 60);
+  }
+
+  void TestRepeatsStopOnOwnLoss()
+  {
+    const SQueueRun always = RepeatsOverLink(2, 0.0, 150.0, 200'000, 0, 0.01);
+    const SQueueRun limited = RepeatsOverLink(2, 0.20, 150.0, 200'000, 0, 0.01);
+    const SQueueRun none = RepeatsOverLink(0, 0.0, 150.0, 200'000, 0, 0.01);
+    std::println(
+      "    150 KB/s link, 200 ms queue, 100 KB/s of views, 1% loss: median / 99% {:.0f} / {:.0f} ms and {} queue drops "
+      "with repeats always, {:.0f} / {:.0f} ms and {} drops ({} stop) with the loss limit, {:.0f} / {:.0f} ms and {} "
+      "drops without repeats",
+      always.p50,
+      always.p99,
+      static_cast<unsigned long long>(always.queueDrops),
+      limited.p50,
+      limited.p99,
+      static_cast<unsigned long long>(limited.queueDrops),
+      static_cast<unsigned long long>(limited.stops),
+      none.p50,
+      none.p99,
+      static_cast<unsigned long long>(none.queueDrops)
+    );
+    EXPECT_EQ(always.stops, 0u);
+    EXPECT_EQ(limited.stops, 1u);
+    EXPECT_TRUE(limited.queueDrops * 4 < always.queueDrops);
+    EXPECT_TRUE(limited.p50 < always.p50);
+    EXPECT_TRUE(limited.p99 < always.p99);
+    // No queue, 30 ms of jitter and 5 % loss: the loss doesn't rise with the repeats, so they stay on.
+    const SQueueRun open = RepeatsOverLink(2, 0.20, 0.0, 0, 30'000, 0.05);
+    const SQueueRun openAlways = RepeatsOverLink(2, 0.0, 0.0, 0, 30'000, 0.05);
+    std::println(
+      "    no queue, 30 ms jitter, 5% loss: {} bytes repeated with the loss limit ({} stops), {} without it",
+      static_cast<unsigned long long>(open.repeated),
+      static_cast<unsigned long long>(open.stops),
+      static_cast<unsigned long long>(openAlways.repeated)
+    );
+    EXPECT_EQ(open.stops, 0u);
+    EXPECT_EQ(open.repeated, openAlways.repeated);
+  }
+
+  // The loss limit against what it must not take for its own loss, and over a long slow link.
+  void TestRepeatLossLimitEdges()
+  {
+    LinkConfig lossy;
+    lossy.latencyUs = 30'000;
+    lossy.jitterUs = 30'000;
+    lossy.loss = 0.05;
+    // A 3 s outage at 60 s on a lossy link: whatever it stops comes back after the shortest stop (60 s).
+    LinkConfig cut = lossy;
+    cut.partitions.push_back({60'000'000, 63'000'000});
+    const SQueueRun outage = RunViews(ServerRepeatConfig(2, 0.20), cut, 180);
+    // The link's own loss rising from 1 % to 25 % at 60 s, no queue: at most one stop, found to be the link's own once
+    // the loss stays up without the repeats, so they come back at once, and the repeats on at the end.
+    LinkConfig worse = lossy;
+    worse.loss = 0.01;
+    const SQueueRun degrade = RunViews(ServerRepeatConfig(2, 0.20), worse, 240, [](Pair& pair, const int ms) {
+      if (ms == 60'000) {
+        pair.link.loss = 0.25;
+      }
+    });
+    // 400 s over the slow link: the repeats fill its queue again after each stop, the stops come 60 s, then 120 s,
+    // then 240 s apart.
+    LinkConfig slow;
+    slow.latencyUs = 30'000;
+    slow.loss = 0.01;
+    slow.uplinkBytesPerMs = 150.0;
+    slow.uplinkQueueUs = 200'000;
+    const SQueueRun cycle = RunViews(ServerRepeatConfig(2, 0.20), slow, 400);
+    const SQueueRun cycleAlways = RunViews(ServerRepeatConfig(2, 0.0), slow, 400);
+    std::println(
+      "    3 s outage on a 5% lossy link: {} stops, repeats on at the end {}; loss 1% -> 25% with no queue: {} stops "
+      "({} "
+      "back at once), on at the end {}; 400 s on the slow link: {} stops, {} queue drops (always on: {})",
+      static_cast<unsigned long long>(outage.stops),
+      outage.activeAtEnd,
+      static_cast<unsigned long long>(degrade.stops),
+      static_cast<unsigned long long>(degrade.resumes),
+      degrade.activeAtEnd,
+      static_cast<unsigned long long>(cycle.stops),
+      static_cast<unsigned long long>(cycle.queueDrops),
+      static_cast<unsigned long long>(cycleAlways.queueDrops)
+    );
+    EXPECT_TRUE(outage.stops <= 1u);
+    EXPECT_TRUE(outage.activeAtEnd);
+    EXPECT_TRUE(degrade.stops <= 1u);
+    EXPECT_EQ(degrade.resumes, degrade.stops);
+    EXPECT_TRUE(degrade.activeAtEnd);
+    EXPECT_EQ(cycle.stops, 3u);
+    EXPECT_EQ(cycle.resumes, 0u);
+    // A link losing 1 % that starts to reorder a lot at 10 s (100 ms of jitter on 30 ms), after the repeats came on and
+    // took their level: many datagrams counted lost too early before the reordering allowance grows, none a queue's
+    // (the lab's game starts). The limit reads only the losses that stayed losses.
+    LinkConfig reorders;
+    reorders.latencyUs = 30'000;
+    reorders.loss = 0.01;
+    const SQueueRun shuffled = RunViews(ServerRepeatConfig(2, 0.20), reorders, 60, [](Pair& pair, const int ms) {
+      if (ms == 10'000) {
+        pair.link.jitterUs = 100'000;
+      }
+    });
+    std::println(
+      "    100 ms of jitter from 10 s, 1% loss: {} datagrams counted lost too early, {} stops",
+      static_cast<unsigned long long>(shuffled.spurious),
+      static_cast<unsigned long long>(shuffled.stops)
+    );
+    EXPECT_TRUE(shuffled.spurious > 0u);
+    EXPECT_EQ(shuffled.stops, 0u);
+    // A game's start: its first state, 130 KB at once, and another at 5.5 s, between views of 1.5 KB every 100 ms, on
+    // a link of 50 ms that loses 5 % and shuffles by up to 5 ms (the lab's 5 % network; the server's congestion window
+    // off, as by default). Each burst is counted half lost within a round trip, before the late acknowledgements come;
+    // the limit counts a loss only once it is a second old.
+    std::uint64_t startStops = 0;
+    std::uint64_t startSpurious = 0;
+    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+      ChannelConfig config = ServerRepeatConfig(2, 0.20);
+      config.timeoutCopyUs = 20'000;
+      LinkConfig start;
+      start.latencyUs = 50'000;
+      start.jitterUs = 5'000;
+      start.loss = 0.05;
+      Pair pair(config, start, 100 + seed);
+      std::mt19937_64 rng(200 + seed);
+      for (int ms = 0; ms < 30'000; ++ms) {
+        if (ms % 100 == 0) {
+          Bytes m = RandomBytes(rng, ms == 1'000 || ms == 5'500 ? 130'000 : 1'500);
+          EXPECT_TRUE(pair.a.SendReliable(m.data(), m.size()));
+        }
+        pair.Step();
+        Bytes got;
+        while (pair.b.TakeReliable(got)) {}
+      }
+      startStops += pair.a.Stats().reliableRepeatLossStops;
+      startSpurious += pair.a.Stats().spuriousLosses;
+    }
+    std::println(
+      "    a game's start, two 130 KB states on a 5% link, 4 runs: {} datagrams counted lost too early, {} stops",
+      static_cast<unsigned long long>(startSpurious),
+      static_cast<unsigned long long>(startStops)
+    );
+    EXPECT_TRUE(startSpurious > 0u);
+    EXPECT_EQ(startStops, 0u);
+    EXPECT_TRUE(cycle.queueDrops * 4 < cycleAlways.queueDrops);
+  }
+
   // After an outage (resendAfterSilenceUs): beats every 100 ms over a 25 ms link cut for 3 s. Without the option the
   // beats written during the cut wait for a timeout that doubled through it; with it the peer's first datagram after
   // the cut sends them again at once. Returns the longest delivery time (ms) of a beat written during the cut,
@@ -1368,6 +1626,20 @@ TEST(
 )
 {
   TestReliableRepeats();
+}
+TEST(
+  NetChannel,
+  RepeatsStopOnOwnLoss
+)
+{
+  TestRepeatsStopOnOwnLoss();
+}
+TEST(
+  NetChannel,
+  RepeatLossLimitEdges
+)
+{
+  TestRepeatLossLimitEdges();
 }
 TEST(
   NetChannel,

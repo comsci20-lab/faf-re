@@ -142,6 +142,22 @@ set_target_properties(scfa_shadow_fit_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME shadow_stable_fit COMMAND scfa_shadow_fit_tests)
 set_tests_properties(shadow_stable_fit PROPERTIES LABELS "Render")
 
+# Engine addition (issue #553): the Visual preset's decisions (src/moho/render/VisualPreset.cpp): weak graphics cards,
+# the preset table and the preset a profile matches. No device, no Lua.
+add_executable(scfa_visual_preset_tests EXCLUDE_FROM_ALL render/VisualPresetTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/moho/render/VisualPreset.cpp)
+target_include_directories(scfa_visual_preset_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_visual_preset_tests PRIVATE gtest_main)
+set_target_properties(scfa_visual_preset_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME visual_preset COMMAND scfa_visual_preset_tests)
+set_tests_properties(visual_preset PROPERTIES LABELS "Render")
+# The same against the registry the engine builds (every table entry a registered feature with those states).
+add_executable(scfa_visual_preset_registry_tests EXCLUDE_FROM_ALL render/VisualPresetRegistryTests.cpp)
+target_link_libraries(scfa_visual_preset_registry_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_visual_preset_registry_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME visual_preset_registry COMMAND scfa_visual_preset_registry_tests)
+set_tests_properties(visual_preset_registry PROPERTIES LABELS "Render")
+
 # Engine addition: EffectScan.h against the std::regex patterns it replaced, on generated text.
 # The SFD movie header parser on synthetic headers (moved from tools/sfd-inspect); no engine needed.
 add_executable(scfa_sfd_parser_tests EXCLUDE_FROM_ALL movie/SfdHeaderParserTests.cpp
@@ -819,7 +835,7 @@ endif()
 if(SCFA_PLATFORM_WINDOWS)
   # With the launcher's paths as text (issue #522); Linux and macOS: scfa_win32_shim_tests.
   add_executable(scfa_online_tests EXCLUDE_FROM_ALL online/OnlineTests.cpp online/LauncherPathTextTests.cpp
-    online/UpdateRulesTests.cpp online/GameFilesUpdateTests.cpp online/ResumableDownloadTests.cpp
+    online/LauncherHandoffTests.cpp online/UpdateRulesTests.cpp online/GameFilesUpdateTests.cpp online/ResumableDownloadTests.cpp
     ${CMAKE_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/UpdateRules.cpp
     ${CMAKE_SOURCE_DIR}/src/moho/misc/GameFilesUpdate.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/ResumableDownload.cpp)
   target_compile_options(scfa_online_tests PRIVATE /EHsc)

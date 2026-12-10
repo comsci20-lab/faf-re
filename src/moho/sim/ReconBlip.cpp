@@ -1065,7 +1065,16 @@ void ReconBlip::Refresh()
   // The blip mirrors the source unit's sync payload: +0x0A is `mIsBusy`
   // (which the UI reads back as "attached and hidden"), and +0x208/+0x209 are
   // `mAttributes.mReclaimable` / `mAttributes.mCapturable`.
+#if SCFA_ARCH_64BIT
+  // sim_BlipBusyHint: the attachment (a line of its own) is read only when the unit's hint byte, in a line this
+  // refresh reads anyway, says it may have a target; every attach sets the bit and only a target seen empty clears it.
+  const bool mayBeAttached = !sim_BlipBusyHint || !sim_TaskTickHint ||
+    (std::atomic_ref<std::uint8_t>(sourceUnit->mShootersHint).load(std::memory_order_relaxed) &
+     Entity::kHintAttached) != 0u;
+  const bool sourceBusy = mayBeAttached && sourceUnit->mAttachInfo.HasAttachTarget();
+#else
   const bool sourceBusy = sourceUnit->mAttachInfo.HasAttachTarget();
+#endif
 #if SCFA_ARCH_64BIT
   // sim_HotHints: the unit's reclaimable/capturable flags from its hint byte while valid (the writable attribute
   // accessor clears it); refreshes of other armies may run at once, so the byte is accessed atomically.
@@ -1131,6 +1140,14 @@ moho::TConVar<bool> gTConVar_sim_BlipRefreshShadow(
 #endif
 
 #if SCFA_ARCH_64BIT
+bool moho::sim_BlipBusyHint = true;
+moho::TConVar<bool> gTConVar_sim_BlipBusyHint(
+  "sim_BlipBusyHint",
+  "64-bit, with sim_TaskTickHint: a recon blip's per-step refresh reads its unit's attachment only when the unit's "
+  "hint says it may be attached (same sim).",
+  &moho::sim_BlipBusyHint
+);
+
 bool moho::sim_BlipHotFlags = true;
 moho::TConVar<bool> gTConVar_sim_BlipHotFlags(
   "sim_BlipHotFlags",
@@ -1178,7 +1195,7 @@ void ReconBlip::SetReconFlags(
   if (record == nullptr) {
     return;
   }
-  const bool changed = record->mReconFlags != flags;
+  [[maybe_unused]] const bool changed = record->mReconFlags != flags; // read by the 64-bit build only
   record->mReconFlags = flags;
 #if SCFA_ARCH_64BIT
   if (changed) {
@@ -1204,6 +1221,7 @@ void ReconBlip::RebuildKnownByArmies() noexcept
   mKnownByArmies = 0u;
   mReconSynced = 0u;
   mSumValid = 0u;
+  mPoseMay = ~0u; // sim_BlipPoseHint: the loaded records may hold poses
   const std::ptrdiff_t count = mReconDat.end() - mReconDat.begin();
   for (std::ptrdiff_t army = 0; army < count && army < 32; ++army) {
     if (mReconDat.begin()[army].mReconFlags != 0u) {

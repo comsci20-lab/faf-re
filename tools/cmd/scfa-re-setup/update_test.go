@@ -163,3 +163,69 @@ func TestResultFileOnFailure(t *testing.T) {
 		t.Errorf("tag %v for a run that installed nothing", got["tag"])
 	}
 }
+
+// An install from a signed release keeps its release.json and signature next to the exe, byte for byte (the engine
+// checks them before another program may run its lobby); an install without one leaves neither, nor does uninstall.
+func TestInstallKeepsSignedReleaseJson(t *testing.T) {
+	key := useTestKey(t)
+	s := fakeSystem(t, "-x64.zip", "main_x64.exe")
+	o := options{noShortcut: true, yes: true}
+	src := t.TempDir()
+
+	v1 := filepath.Join(src, "scfa-engine-2026.12.001-x64.zip")
+	makeZip(t, v1, []entry{{name: "main_x64.exe", body: "v1"}})
+	path := writeSignedManifest(t, src, "2026.12.001", key, map[string]string{filepath.Base(v1): fileSum(t, v1)})
+	p, err := localPackage(s, v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyManifest(p, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := install(s, o, p); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"release.json", "release.json.sig"} {
+		want, _ := os.ReadFile(filepath.Join(src, name))
+		got, err := os.ReadFile(filepath.Join(s.installDir, name))
+		if err != nil || string(got) != string(want) {
+			t.Errorf("%s in the install: %v, same bytes %v", name, err, string(got) == string(want))
+		}
+	}
+	if m, _ := readManifest(s.installDir); m == nil || !contains(m.Files, "release.json") || !contains(m.Files, "release.json.sig") {
+		t.Errorf("setup's manifest doesn't list release.json and its signature: %+v", m)
+	}
+
+	// A local package without a release.json: the old one would no longer describe the exe.
+	v2 := filepath.Join(src, "scfa-engine-2026.12.002-x64.zip")
+	makeZip(t, v2, []entry{{name: "main_x64.exe", body: "v2"}})
+	writeSums(t, src, filepath.Base(v1), filepath.Base(v2))
+	if p, err = localPackage(s, v2); err != nil {
+		t.Fatal(err)
+	}
+	if err := install(s, o, p); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"release.json", "release.json.sig"} {
+		if _, err := os.Stat(filepath.Join(s.installDir, name)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there after an install without one (%v)", name, err)
+		}
+	}
+
+	// Installed again from the signed release, then removed: nothing of it stays.
+	if p, err = localPackage(s, v1); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyManifest(p, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := install(s, o, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstall(s, o); err != nil {
+		t.Fatal(err)
+	}
+	if got := readAll(t, s.installDir); len(got) != 0 {
+		t.Errorf("after uninstall: %v", got)
+	}
+}

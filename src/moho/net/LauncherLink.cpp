@@ -120,23 +120,6 @@ namespace
     return arg->mNum;
   }
 
-  void ReadExactFromSocket(
-    INetTCPSocket* socket,
-    char* out,
-    const size_t size,
-    const char* eofMessage
-  )
-  {
-    size_t total = 0;
-    while (total < size) {
-      const size_t got = socket->Read(out + total, size - total);
-      if (got == 0) {
-        throw std::runtime_error(eofMessage);
-      }
-      total += got;
-    }
-  }
-
   /**
    * Address: 0x007B9040 (FUN_007B9040, func_UnknownCommand)
    *
@@ -401,11 +384,12 @@ void moho::LAUNCHLINK_ReportRejoinOffer(
  * Address: 0x007B9360 (FUN_007B9360, ?GPGNET_Attach@Moho@@YAXIG@Z)
  *
  * What it does:
- * Creates and connects the process-global launcher link interface.
+ * Creates the process-global launcher link interface. Engine change: retail connected it to the FAF client over
+ * TCP (GPGNet, `/gpgnet <host:port>`); ours has no socket. The in-game launcher, which holds the player's FAF lobby
+ * connection, takes what the game sends (`toLauncher`) and hands it the lobby's messages (LAUNCHLINK_FromLauncher).
  */
-void moho::LAUNCHLINK_Attach(
-  const u_long addr,
-  const u_short port
+void moho::LAUNCHLINK_AttachInProcess(
+  CLauncherLink::InProcessSink toLauncher
 )
 {
   if (LAUNCHLINK_GetPtr()) {
@@ -413,8 +397,22 @@ void moho::LAUNCHLINK_Attach(
   }
 
   std::shared_ptr<CLauncherLink> created = CLauncherLink::CreatePtr(new CLauncherLink{});
-  created->Connect(addr, port);
+  created->AttachInProcess(std::move(toLauncher));
   LAUNCHLINK_SetPtr(created);
+}
+
+/**
+ * Engine addition: one message of the player's FAF lobby connection for the game ("target": "game"), queued for the
+ * link's pull task as retail queued each one it read from the socket. Nothing without a link.
+ */
+void moho::LAUNCHLINK_FromLauncher(
+  const char* const name,
+  fa::vector<SNetCommandArg>& args
+)
+{
+  if (const std::shared_ptr<CLauncherLink> active = LAUNCHLINK_GetPtr(); active) {
+    active->EnqueueCommand(name, args, kNetStateEstablishing);
+  }
 }
 
 /**
@@ -655,11 +653,8 @@ std::shared_ptr<moho::CLauncherLink> moho::CLauncherLink::CreatePtr(
 CLauncherLink::CLauncherLink()
   : enable_shared_from_this()
   , mConnectionState(kNetStatePending)
-  , mTcpServer(nullptr)
-  , mTcpSocket(nullptr)
   , mCommands()
   , mQueueEvent(nullptr)
-  , mConnectThreadWorker(nullptr)
   , mLobbyObject()
   , mNATHandler()
 {
@@ -703,31 +698,12 @@ CLauncherLink::~CLauncherLink()
  */
 bool CLauncherLink::Shutdown()
 {
-  if (mTcpSocket) {
-    mTcpSocket->VirtClose(gpg::Stream::ModeBoth);
-  }
-
-  if (mTcpServer) {
-    mTcpServer->CloseSocket();
-  }
-
-  if (mConnectThreadWorker) {
-    mConnectThreadWorker->join();
-    delete mConnectThreadWorker;
-    mConnectThreadWorker = nullptr;
+  {
+    fa::mutex::scoped_lock lock(mLock);
+    mToLauncher = nullptr;
   }
 
   ClearCommandQueue(mCommands);
-
-  if (mTcpSocket) {
-    delete mTcpSocket;
-    mTcpSocket = nullptr;
-  }
-
-  if (mTcpServer) {
-    delete mTcpServer;
-    mTcpServer = nullptr;
-  }
 
   mConnectionState = kNetStatePending;
   return mQueueEvent ? ResetEvent(mQueueEvent) != FALSE : true;
@@ -837,186 +813,50 @@ void CLauncherLink::EnqueueCommand0(
   EnqueueCommand(str, args, val);
 }
 
-namespace
-{
-  /**
-   * Address: 0x007BC3F0 (FUN_007BC3F0, boost::bind_CGpgNetInterfaceConnect)
-   *          0x007BD560 (FUN_007BD560) - basic_vtable<F>::get_vtable(), magic-static
-   *                       guarded install of the shared manager/invoker pair
-   *          0x007BE9A0 (FUN_007BE9A0) - stores the bound target (ConnectThread
-   *                       pointer, `this`, `address`, `port`) into the
-   *                       function_buffer
-   *          0x007BEE50 (FUN_007BEE50) - basic_vtable<F>::invoker: adjusts
-   *                       `this` by the stored offset and dispatches through
-   *                       the stored thiscall function pointer with the two
-   *                       bound (DWORD, WORD) payload args
-   *          0x007BEE70 (FUN_007BEE70) - basic_vtable<F>::manager: publishes
-   *                       functor-type RTTI for `check_functor_type_tag`,
-   *                       delegates clone/destroy to FUN_007BEFA0
-   *
-   * What it does:
-   * Builds the callable handed to the address/port connect worker thread.
-   *
-   * `Connect(u_long,u_short)` binds `this`, `address`, and `port` to
-   * `ConnectThread` and hands the result to `boost::thread`'s `function0<void>`
-   * constructor. This Functor's bound-argument list (two plain DWORD-sized
-   * values plus `this`) fits boost::function's small-object buffer, so MSVC8
-   * emits the flat this-adjusted-thiscall invoker/manager pair instead of the
-   * heap-allocating path the sibling `Connect(const fa::string&)` overload
-   * needs for its `std::string`-bound Functor (see `MakeConnectThreadLaunchCallback`
-   * below). IDA's own analysis names the bind assembler
-   * `boost::bind_CLauncherLinkConnect`, confirming the correspondence.
-   */
-  [[nodiscard]] auto MakeConnectThreadLaunchCallback(
-    CLauncherLink* const self,
-    const u_long address,
-    const u_short port
-  )
-  {
-    return [self, address, port]() {
-      self->ConnectThread(address, port);
-    };
-  }
-} // namespace
-
 /**
- * Address: 0x007B6A30 (FUN_007B6A30)
- *
- * What it does:
- * Starts async TCP connect worker and marks connection state as connecting.
+ * Engine addition: the link's other end is the in-game launcher in this process (LAUNCHLINK_AttachInProcess), not a
+ * socket. "Connected" is queued as retail's read loop queued it once its socket was up.
  */
-void CLauncherLink::Connect(
-  const u_long address,
-  const u_short port
+void CLauncherLink::AttachInProcess(
+  InProcessSink toLauncher
 )
 {
-  fa::mutex::scoped_lock lock(mLock);
-
-  if (mConnectionState != kNetStatePending) {
-    throw std::runtime_error("Already connected.");
+  {
+    fa::mutex::scoped_lock lock(mLock);
+    if (mConnectionState != kNetStatePending) {
+      throw std::runtime_error("Already connected.");
+    }
+    mConnectionState = kNetStateConnecting;
+    mToLauncher = std::move(toLauncher);
   }
+  EnqueueCommand0("Connected", kNetStateEstablishing);
+}
 
-  mConnectionState = kNetStateConnecting;
-
-  fa::thread* const thread = new fa::thread(MakeConnectThreadLaunchCallback(this, address, port));
-
-  fa::thread* const oldThread = mConnectThreadWorker;
-  mConnectThreadWorker = thread;
-  if (oldThread != nullptr) {
-    delete oldThread;
+/** Engine addition: one command to the in-game launcher, outside the link's lock (its answer may queue a command). */
+void CLauncherLink::Deliver(
+  const InProcessSink& sink,
+  const char* const name,
+  const fa::vector<SNetCommandArg>& args
+)
+{
+  if (sink) {
+    sink(name, args);
   }
 }
 
-namespace
-{
-  /**
-   * Address: 0x007BC440 (FUN_007BC440) - bind_t<> assembly (member-pointer half)
-   *          0x007BD070 (FUN_007BD070) - bind_t<> assembly (bound-argument-list half)
-   *          0x007BD2D0 (FUN_007BD2D0) - list2<value<this>,value<string>> construction
-   *          0x007BC520 (FUN_007BC520) - boost::function0<void> converting ctor
-   *          0x007BD5E0 (FUN_007BD5E0) - boost::function0<void>::assign_to<Functor>
-   *          0x007BDCF0 (FUN_007BDCF0) - magic-statics guard for the local static vtable
-   *          0x007BE9F0 (FUN_007BE9F0) - basic_vtable0<>::basic_vtable0 / init(functor_obj_tag)
-   *          0x007BDD90 (FUN_007BDD90) - basic_vtable0<>::assign_to dispatcher
-   *          0x007BEAA0 (FUN_007BEAA0) - basic_vtable0<>::assign_to(...,function_obj_tag)
-   *          0x007BECE0 (FUN_007BECE0) - assign_functor() heap-allocation branch
-   *          0x007BF180 (FUN_007BF180) - list2<value<this>,value<string>>
-   *          copy-construction into the heap-allocated bind_t clone (raw
-   *          12-byte copy of the mf1<> + CLauncherLink* prefix, then a
-   *          real Dinkumware std::string copy-construct via assign() for
-   *          the trailing value<std::string> member)
-   *
-   * What it does:
-   * Builds the callable handed to the launch-template connect worker thread.
-   *
-   * `Connect(const fa::string&)` binds `this` and a copy of
-   * `launchCommandTemplate` to `ConnectThread` and hands the result to
-   * `boost::thread`'s `function0<void>` constructor. Unlike the simpler
-   * `Connect(u_long,u_short)` overload (see `boost::bind_CLauncherLinkConnect`
-   * / FUN_007BC3F0), the bound argument here is a full `std::string`, which
-   * does not fit boost::function's small-object buffer, so MSVC8 emits the
-   * *heap-allocating* path instead of a single flat helper. The functor
-   * manager publishes its own RTTI at 0x00F86BE8; the mangled name reads
-   *   `.?AV?$bind_t@XV?$mf1@XVCGpgNetInterface@Moho@@VStrArg@gpg@@@_mfi@boost@@
-   *     V?$list2@V?$value@PAVCGpgNetInterface@Moho@@@_bi@boost@@
-   *       V?$value@V?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@23@@_bi@3@@_bi@boost@@`
-   * i.e. `boost::_bi::bind_t<void,
-   *   boost::_mfi::mf1<void, Moho::CLauncherLink, gpg::StrArg>,
-   *   boost::_bi::list2<boost::_bi::value<Moho::CLauncherLink*>,
-   *                      boost::_bi::value<std::string>>>` - the bound value is
-   * a real (Dinkumware) `std::string` copy, matching `list2`'s second
-   * `value<std::string>` slot exactly (payload copied end-to-end through
-   * FUN_007BD2D0 -> FUN_007BC440 -> FUN_007BC520 -> FUN_007BD5E0 ->
-   * FUN_007BECE0's heap clone).
-   *
-   * The RTTI shows the bound member-function-pointer target type as
-   * `gpg::StrArg`, a *class* type (`V` mangling), not the raw
-   * `using StrArg = const char*;` alias this SDK currently models in
-   * `gpg/core/containers/String.h`. `gpg/core/utils/Logging.h` documents the
-   * same collision independently (its `LogScopeEntry` comment: "the simple
-   * API-level alias `gpg::StrArg = const char*` already occupies that
-   * identifier"): the *original* `gpg::StrArg` was a real class with its own
-   * constructor (`??0StrArg@gpg@@QAE@@Z`), and today's alias is a
-   * simplification introduced by an earlier recovery pass. Untangling that
-   * is a separate, codebase-wide effort (`gpg::StrArg` / `moho::StrArg` are
-   * used as `const char*` at dozens of call sites already). This helper
-   * therefore keeps `ConnectThread`'s existing `const fa::string&`
-   * parameter rather than silently reintroducing a conflicting `StrArg`
-   * class here; the mismatch is a known, evidenced gap, not a guess.
-   *
-   * `FUN_007BEAA0`'s heap-allocation call chain bottoms out through
-   * `FUN_007BECE0` in one already-recovered, ICF-shared allocator leaf
-   * cited elsewhere and intentionally not re-claimed here: `FUN_007BF120`
-   * (checked `operator new` for the 40-byte `bind_t` object,
-   * `src/legacy/containers/Vector.cpp`). `FUN_007BF180` (the matching
-   * construction half, see the Address list above) belongs to this same
-   * chain -- an earlier DB-integrity pass mis-attributed it to
-   * `CrtRuntimeHelpers.cpp` with no real citation there; corrected here.
-   * Address: 0x007BEEB0 (FUN_007BEEB0 -- `boost::detail::function::void_function_obj_invoker0<F, void>::invoke` for
-   * this heap-stored `F = bind_t<void, mf1<void, CLauncherLink, gpg::StrArg>, list2<value<CLauncherLink*>,
-   * value<std::string>>>` (the 40-byte clone: pmf `{fn +0x00, this-adjust +0x04}`, bound `this` +0x08, bound
-   * `std::string` +0x0C whose `_Myres` at +0x24 picks the inline or heap buffer handed over as the `StrArg`, then
-   * `(self->*pmf)(StrArg)`); no direct callers -- stored as the invoker slot (+4) of the static vtable at 0x01104140
-   * (manager 0x007BEEE0) by 0x007BEA4B (FUN_007BE9F0) and by the second install at 0x007BECA5; formerly
-   * `DispatchSsoPayloadToDestinationRuntime` in moho/sim/SimRecoveryRuntime.cpp (RULE ONE), removed 2026-09-30.)
-   */
-  [[nodiscard]] auto MakeConnectThreadLaunchCallback(
-    CLauncherLink* const self,
-    const fa::string& launchCommandTemplate
-  )
-  {
-    return [self, launchCommandTemplate]() {
-      self->ConnectThread(launchCommandTemplate);
-    };
-  }
-} // namespace
-
-/**
- * Address: 0x007B6BA0 (FUN_007B6BA0, func_NET_connect)
- *
- * What it does:
- * Starts async launcher link-launch connect worker from one command-line template
- * (for example containing `%s` endpoint substitution).
- */
-void CLauncherLink::Connect(
-  const fa::string& launchCommandTemplate
+void CLauncherLink::Deliver(
+  const InProcessSink& sink,
+  const char* const name,
+  const std::initializer_list<const SNetCommandArg*> args
 )
 {
-  fa::mutex::scoped_lock lock(mLock);
-
-  if (mConnectionState != kNetStatePending) {
-    throw std::runtime_error("Already connected.");
+  fa::vector<SNetCommandArg> list;
+  for (const SNetCommandArg* const arg : args) {
+    if (arg != nullptr) {
+      list.push_back(*arg);
+    }
   }
-
-  mConnectionState = kNetStateConnecting;
-
-  fa::thread* const thread = new fa::thread(MakeConnectThreadLaunchCallback(this, launchCommandTemplate));
-
-  fa::thread* const oldThread = mConnectThreadWorker;
-  mConnectThreadWorker = thread;
-  if (oldThread != nullptr) {
-    delete oldThread;
-  }
+  Deliver(sink, name, list);
 }
 
 /**
@@ -1035,24 +875,13 @@ void CLauncherLink::WriteCommand(
   if (mConnectionState != kNetStateEstablishing) {
     throw std::runtime_error("Gpg.net not connected");
   }
-
-  if (!mTcpSocket) {
-    return;
-  }
+  const InProcessSink sink = mToLauncher;
+  lock.unlock();
 
   // Engine addition (issue #274): GameEnded from the lobby script stops the
   // native links' restarts.
   NATIVENET_OnGameMessage(name);
-  WriteCommandName(name);
-
-  const uint32_t argc = static_cast<uint32_t>(GetCommandArgCount(args));
-  mTcpSocket->Write(argc);
-
-  for (const SNetCommandArg& arg : args) {
-    WriteArg(&arg);
-  }
-
-  mTcpSocket->VirtFlush();
+  Deliver(sink, name, args);
 }
 
 /**
@@ -1068,15 +897,9 @@ void CLauncherLink::SendBottleneckCleared()
   if (mConnectionState != kNetStateEstablishing) {
     throw std::runtime_error("Gpg.net not connected");
   }
-
-  if (!mTcpSocket) {
-    return;
-  }
-
-  WriteCommandName("BottleneckCleared");
-  constexpr uint32_t argc = 0;
-  mTcpSocket->Write(argc);
-  mTcpSocket->VirtFlush();
+  const InProcessSink sink = mToLauncher;
+  lock.unlock();
+  Deliver(sink, "BottleneckCleared", fa::vector<SNetCommandArg>{});
 }
 
 /**
@@ -1095,16 +918,9 @@ void CLauncherLink::WriteCommandWith1Arg(
   if (mConnectionState != kNetStateEstablishing) {
     throw std::runtime_error("Gpg.net not connected");
   }
-
-  if (!mTcpSocket) {
-    return;
-  }
-
-  WriteCommandName(name);
-  constexpr uint32_t argc = 1;
-  mTcpSocket->Write(argc);
-  WriteArg(arg);
-  mTcpSocket->VirtFlush();
+  const InProcessSink sink = mToLauncher;
+  lock.unlock();
+  Deliver(sink, name, {arg});
 }
 
 /**
@@ -1124,18 +940,9 @@ void CLauncherLink::WriteCommandWith2Args(
   if (mConnectionState != kNetStateEstablishing) {
     throw std::runtime_error("Gpg.net not connected");
   }
-
-  if (!mTcpSocket) {
-    return;
-  }
-
-  WriteCommandName(name);
-
-  constexpr uint32_t argc = 2;
-  mTcpSocket->Write(argc);
-  WriteArg(arg1);
-  WriteArg(arg2);
-  mTcpSocket->VirtFlush();
+  const InProcessSink sink = mToLauncher;
+  lock.unlock();
+  Deliver(sink, name, {arg1, arg2});
 }
 
 /**
@@ -1156,19 +963,9 @@ void CLauncherLink::WriteCommandWith3Args(
   if (mConnectionState != kNetStateEstablishing) {
     throw std::runtime_error("Gpg.net not connected");
   }
-
-  if (!mTcpSocket) {
-    return;
-  }
-
-  WriteCommandName(name);
-
-  constexpr uint32_t argc = 3;
-  mTcpSocket->Write(argc);
-  WriteArg(arg1);
-  WriteArg(arg2);
-  WriteArg(arg3);
-  mTcpSocket->VirtFlush();
+  const InProcessSink sink = mToLauncher;
+  lock.unlock();
+  Deliver(sink, name, {arg1, arg2, arg3});
 }
 
 /**
@@ -1190,94 +987,9 @@ void CLauncherLink::WriteCommandWith4Args(
   if (mConnectionState != kNetStateEstablishing) {
     throw std::runtime_error("Gpg.net not connected");
   }
-
-  if (!mTcpSocket) {
-    return;
-  }
-
-  WriteCommandName(name);
-
-  constexpr uint32_t argc = 4;
-  mTcpSocket->Write(argc);
-  WriteArg(arg1);
-  WriteArg(arg2);
-  WriteArg(arg3);
-  WriteArg(arg4);
-  mTcpSocket->VirtFlush();
-}
-
-/**
- * Address: 0x007B7420 (FUN_007B7420)
- *
- * What it does:
- * Writes command name as `uint32 len + raw bytes`.
- */
-void CLauncherLink::WriteCommandName(
-  const char* name
-)
-{
-  if (!mTcpSocket) {
-    return;
-  }
-
-  const char* const value = name ? name : "";
-  const uint32_t len = static_cast<uint32_t>(std::strlen(value));
-  mTcpSocket->Write(len);
-  if (len != 0) {
-    mTcpSocket->Write(value, len);
-  }
-}
-
-/**
- * Address: 0x007B74A0 (FUN_007B74A0)
- *
- * What it does:
- * Writes `fa::string` payload as `uint32 len + raw bytes`.
- */
-void CLauncherLink::WriteString(
-  const fa::string& str
-)
-{
-  if (!mTcpSocket) {
-    return;
-  }
-
-  const uint32_t len = static_cast<uint32_t>(str.size());
-  mTcpSocket->Write(len);
-  if (len != 0) {
-    mTcpSocket->Write(str.data(), len);
-  }
-}
-
-/**
- * Address: 0x007B7520 (FUN_007B7520)
- *
- * What it does:
- * Serializes one `SNetCommandArg` as tagged payload (`type` + body).
- */
-void CLauncherLink::WriteArg(
-  const SNetCommandArg* arg
-)
-{
-  if (!mTcpSocket || !arg) {
-    return;
-  }
-
-  const uint8_t type = static_cast<uint8_t>(arg->mType);
-  mTcpSocket->Write(type);
-  switch (arg->mType) {
-  case SNetCommandArg::NETARG_Num:
-    mTcpSocket->Write(arg->mNum);
-    return;
-  case SNetCommandArg::NETARG_String:
-    WriteString(ExpectedString(arg));
-    return;
-  case SNetCommandArg::NETARG_Data:
-    WriteString(arg->mStr);
-    return;
-  default:
-    return;
-  }
+  const InProcessSink sink = mToLauncher;
+  lock.unlock();
+  Deliver(sink, name, {arg1, arg2, arg3, arg4});
 }
 
 /**
@@ -1770,182 +1482,6 @@ void CLauncherLink::EjectPlayer(
   const fa::string localizedMessage =
     Loc(USER_GetLuaState(), "<LOC Engine0017>%s has been ejected due to connectivity issues.");
   CON_Printf("%s", LocFormat(localizedMessage.c_str(), {targetClient->GetNickname().c_str()}).c_str());
-}
-
-/**
- * Address: 0x007BA5E0 (FUN_007BA5E0)
- *
- * What it does:
- * Performs synchronous TCP connect and starts inbound socket read loop.
- */
-void CLauncherLink::ConnectThread(
-  const u_long address,
-  const u_short port
-)
-{
-  INetTCPSocket* const connectedSocket = NET_TCPConnect(address, port);
-  INetTCPSocket* const oldSocket = mTcpSocket;
-  mTcpSocket = connectedSocket;
-  if (oldSocket) {
-    delete oldSocket;
-  }
-
-  if (mTcpSocket) {
-    ReadFromSocket();
-  } else {
-    EnqueueCommand0("ConnectFailed", kNetStateTimedOut);
-  }
-}
-
-/**
- * Address: 0x007BA640 (FUN_007BA640, func_NET_ConnectThread)
- *
- * What it does:
- * Creates a local loopback TCP listener, launches external launcher link process
- * using one command-line template, accepts the incoming socket, and starts
- * command read loop.
- */
-void CLauncherLink::ConnectThread(
-  const fa::string& launchCommandTemplate
-)
-{
-  const fa::string loopbackAddress("127.0.0.1");
-  INetTCPServer* const createdServer = NET_CreateTCPServer(NET_GetUInt32FromDottedOcted(loopbackAddress), 0);
-
-  INetTCPServer* const oldServer = mTcpServer;
-  mTcpServer = createdServer;
-  if (oldServer != nullptr) {
-    delete oldServer;
-  }
-
-  if (mTcpServer == nullptr) {
-    EnqueueCommand0("LaunchFailed", kNetStateTimedOut);
-    return;
-  }
-
-  const u_short localPort = mTcpServer->GetLocalPort();
-  const fa::string listenerAddress = gpg::STR_Printf("127.0.0.1:%d", static_cast<int>(localPort));
-  const fa::string launchCommand = gpg::STR_Printf(launchCommandTemplate.c_str(), listenerAddress.c_str());
-
-#if !SCFA_PLATFORM_WINDOWS
-  // The Linux client (issue #255): the command line through the shell, as CreateProcess takes one
-  // command string; the child isn't waited for, as on Windows.
-  {
-    char shell[] = "/bin/sh";
-    char dashC[] = "-c";
-    std::vector<char> commandLine(launchCommand.c_str(), launchCommand.c_str() + launchCommand.size() + 1u);
-    char* const argv[] = {shell, dashC, commandLine.data(), nullptr};
-    pid_t child = 0;
-    const int spawnError = ::posix_spawn(&child, "/bin/sh", nullptr, nullptr, argv, platform::posix::Environment());
-    if (spawnError != 0) {
-      gpg::Logf("CreateProcess() failed: %s", std::strerror(spawnError));
-      EnqueueCommand0("LaunchFailed", kNetStateTimedOut);
-      return;
-    }
-  }
-#else
-  STARTUPINFOA startupInfo{};
-  startupInfo.cb = sizeof(startupInfo);
-  PROCESS_INFORMATION processInformation{};
-
-  std::vector<char> launchCommandBuffer(launchCommand.size() + 1u, '\0');
-  if (!launchCommand.empty()) {
-    // Raw command-string blob into the launch buffer.
-    std::copy_n(launchCommand.data(), launchCommand.size(), launchCommandBuffer.data());
-  }
-
-  const BOOL launchOk = ::CreateProcessA(
-    nullptr, launchCommandBuffer.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startupInfo, &processInformation
-  );
-
-  if (!launchOk) {
-    const fa::string lastError = WIN_GetLastError();
-    gpg::Logf("CreateProcess() failed: %s", lastError.c_str());
-    EnqueueCommand0("LaunchFailed", kNetStateTimedOut);
-    return;
-  }
-
-  ::CloseHandle(processInformation.hProcess);
-  ::CloseHandle(processInformation.hThread);
-#endif
-
-  INetTCPSocket* const acceptedSocket = mTcpServer->Accept();
-  INetTCPSocket* const oldSocket = mTcpSocket;
-  mTcpSocket = acceptedSocket;
-  if (oldSocket != nullptr) {
-    delete oldSocket;
-  }
-
-  INetTCPServer* const serverToDestroy = mTcpServer;
-  mTcpServer = nullptr;
-  if (serverToDestroy != nullptr) {
-    delete serverToDestroy;
-  }
-
-  if (mTcpSocket == nullptr) {
-    EnqueueCommand0("LaunchFailed", kNetStateTimedOut);
-    return;
-  }
-
-  ReadFromSocket();
-}
-
-/**
- * Address: 0x007BA880 (FUN_007BA880)
- *
- * What it does:
- * Reads and decodes framed commands from TCP stream and enqueues them for
- * pull-task dispatch.
- */
-void CLauncherLink::ReadFromSocket()
-{
-  if (!mTcpSocket) {
-    return;
-  }
-
-  EnqueueCommand0("Connected", kNetStateEstablishing);
-
-  try {
-    for (;;) {
-      uint32_t commandNameLength = 0;
-      const size_t got = mTcpSocket->Read(&commandNameLength, sizeof(commandNameLength));
-      if (got == 0) {
-        EnqueueCommand0("ConnectionShutdown", kNetStateEstablishing);
-        return;
-      }
-      if (got < sizeof(commandNameLength)) {
-        throw std::runtime_error("premature EOF reading from gpg.net socket");
-      }
-
-      fa::string commandName;
-      if (commandNameLength != 0) {
-        std::vector<char> nameBuffer(commandNameLength);
-        ReadExactFromSocket(
-          mTcpSocket, nameBuffer.data(), commandNameLength, "premature EOF reading from gpg.net socket"
-        );
-        commandName.assign(nameBuffer.data(), commandNameLength);
-      }
-
-      gpg::BinaryReader reader(mTcpSocket);
-      uint32_t argCount = 0;
-      reader.ReadExact(argCount);
-
-      // Address: 0x007BAF70 (FUN_007BAF70) -- this per-command arg-vector
-      // prefill is the real call site of the vector(count, value)
-      // constructor cited at Vector.h FUN_007BB6A0; each slot is
-      // overwritten in place below with its decoded value.
-      fa::vector<SNetCommandArg> args(argCount, SNetCommandArg{0});
-      for (uint32_t i = 0; i < argCount; ++i) {
-        args[i] = moho::NET_DecodeSocketArg(reader);
-      }
-
-      EnqueueCommand(commandName.c_str(), args, kNetStateEstablishing);
-    }
-  } catch (const std::exception& ex) {
-    fa::vector<SNetCommandArg> args;
-    args.push_back(SNetCommandArg(fa::string(ex.what() ? ex.what() : "communication error")));
-    EnqueueCommand("CommunicationError", args, kNetStateTimedOut);
-  }
 }
 
 /**

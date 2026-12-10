@@ -240,12 +240,28 @@ function Notifier:PollChat()
     end
 end
 
+--- The alert a match found plays, as FAF's client plays its own: the game's announcement chime. The engine lifts the
+--- minimized window's mute for it (SND_LiftMute).
+function MatchFoundSound()
+    PlaySound(Sound({ Cue = 'UI_Announcement_Open', Bank = 'Interface' }))
+end
+
+--- A match found: by the engine's count of them, as the 'found' state can end before the next poll when the game
+--- starts at once (older builds without the count: by the state).
 function Notifier:PollMatch()
     if not rawget(_G, 'FafOnline_Queues') then
         return
     end
     local info = FafOnline_Queues() or {}
-    if info.state == 'found' and self.matchState ~= 'found' and self.matchState ~= nil then
+    local found
+    if info.foundCount then
+        found = self.matchCount ~= nil and info.foundCount > self.matchCount
+        self.matchCount = info.foundCount
+    else
+        found = info.state == 'found' and self.matchState ~= 'found' and self.matchState ~= nil
+    end
+    if found then
+        MatchFoundSound()
         self:Add('match', 'Match found', 'In ' .. tostring(info.matched or 'the matchmaker') .. ': the game is starting.',
             function() self.launcher:ShowPage('matchmaking') end)
     end

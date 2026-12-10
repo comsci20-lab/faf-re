@@ -2,10 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-// Engine addition: the updater's decisions (moho/app/LauncherUpdates.cpp) as functions of their inputs alone, so
-// tests/online/UpdateRulesTests.cpp covers them without a network, a Lua state or an installed game.
+// Engine addition: the updater's decisions (moho/app/LauncherUpdates.cpp) and the startup check of how the game was
+// started (moho/app/OutsideLaunch.cpp) as functions of their inputs alone, so tests/online/UpdateRulesTests.cpp covers
+// them without a network, a Lua state or an installed game.
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,4 +34,38 @@ namespace moho
   /** release.json's entry with `field` == `value`: its file name and SHA-256 (lowercase). */
   [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string>
   ManifestFile(const scfa::online::JsonNode& manifest, const std::string& field, const std::string& value);
+
+  /**
+   * Whether a program that started this one (platform::process::Ancestor) is a launcher this engine refuses to be
+   * started from: a program named faforever-rust-client, or one whose product name is "FAForever Client". Every other
+   * launcher, the official FAF client (faf-client, "FAF Client") among them, is not refused here.
+   */
+  [[nodiscard]] bool IsRefusedLauncher(std::string_view program, std::string_view product);
+
+  /**
+   * release.json's tag when one of its game files (an entry that is neither a package nor a setup) has SHA-256
+   * `sha256` (hex, any case), else why not. By content, not by name: a launcher may start the exe under another name
+   * (FAF's client runs ForgedAlliance.exe). The signature of `manifestText` is checked before (ReleaseSigning.h).
+   */
+  [[nodiscard]] std::expected<std::string, std::string>
+  ReleaseListsFile(const std::string& manifestText, std::string_view sha256);
+
+  /** What startup knows about how the game was started (moho/app/OutsideLaunch.cpp). */
+  struct OutsideLaunchFacts
+  {
+    bool handoff = false;        ///< `/scfahandoff`: a launcher hands the game its sign-in and the game to play
+    bool gpgnet = false;         ///< `/gpgnet`: retail's link to the FAF client, which this engine doesn't have
+    bool rejoin = false;         ///< `/rejoin`: back to a match after a crash (issue #275)
+    bool testBuild = false;      ///< a build for the multiplayer test rigs (SCFA_EXTERNAL_LAUNCH_LINK)
+    std::string refusedLauncher; ///< the refused launcher above this program, empty when there is none
+    std::expected<std::string, std::string> release = std::unexpected(std::string()); ///< tag, or why not a release
+  };
+
+  /**
+   * Why the game won't start as it was started, or nothing. A refused launcher is refused whatever it asks for. The
+   * engine has no GPGNet, so a start with `/gpgnet` is refused. A launcher's handoff (`/scfahandoff`) is taken only
+   * by an official signed release of this engine, or by a test build, and not to return to a match (`/rejoin`): the
+   * crashed game held the player's lobby connection, so nothing can give the returning one what the server sent.
+   */
+  [[nodiscard]] std::optional<std::string> OutsideLaunchRefusal(const OutsideLaunchFacts& facts);
 } // namespace moho

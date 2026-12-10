@@ -6,6 +6,7 @@
 
 #include "gpg/gal/backends/common/ImageCodec.h"
 #include "gpg/gal/backends/common/PipelineMemo.h"
+#include "gpg/gal/backends/common/WindowsCursor.h"
 #include "gpg/gal/backends/d3d11/EffectSourceD3D11.h"
 #include "gpg/gal/Device.hpp"
 #include "gpg/gal/effects/EffectRuntime.h"
@@ -39,6 +40,15 @@ namespace moho
       &gpg::gal::gPipelineDiskCache
     );
 
+    /** Engine addition: `ren_CursorIconCache` (see gpg/gal/backends/common/WindowsCursor.h). */
+    TConVar<bool> gTConVar_ren_CursorIconCache(
+      "ren_CursorIconCache",
+      "Direct3D 12 and Vulkan: each mouse cursor image is read from the GPU once and kept (1, the default), or read "
+      "again at every cursor change, which waits for the GPU to finish its queued frames (0). Read at each cursor "
+      "change.",
+      &gpg::gal::gCursorIconCache
+    );
+
     // The Direct3D 12 backend's switches; it is Windows-only (the Linux client, issue #255).
 #if SCFA_PLATFORM_WINDOWS
 
@@ -68,6 +78,16 @@ namespace moho
       "the "
       "driver builds it (0). Read at each draw.",
       &gpg::gal::gAsyncPipelines
+    );
+
+    /** Engine addition: `ren_PipelineSettle` (see gpg/gal/PipelineDefer.h). */
+    TConVar<bool> gTConVar_ren_PipelineSettle(
+      "ren_PipelineSettle",
+      "Direct3D 12 and Vulkan: for two frames after the world's pipelines were all replaced (a live video option "
+      "rebuilt the effects, or HDR lighting went on or off), missing pipelines are built in place, up to 250 ms a "
+      "frame, and past that 16 build at once (1, the default): a longer frame instead of a black one and units "
+      "popping in; 0 lets those draws wait for workers as any other.",
+      &gpg::gal::gPipelineSettle
     );
 
     /** Engine addition: `ren_PipelineMemo` (see gpg/gal/backends/common/PipelineMemo.h). */

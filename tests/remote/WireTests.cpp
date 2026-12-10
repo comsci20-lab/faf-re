@@ -617,8 +617,13 @@ namespace
             unit.detail.Edit().attributes = fresh.attributes;
             break;
           default:
+            // Entities 16: one scalar and some of the economy floats, so the masks carry partial changes.
             unit.detail.Edit().focusUnit = fresh.focusUnit;
-            unit.detail.Edit().economy = fresh.economy;
+            for (std::size_t i = 0; i < fresh.economy.size(); ++i) {
+              if ((mRng() & 1u) != 0u) {
+                unit.detail.Edit().economy[i] = fresh.economy[i];
+              }
+            }
             break;
           }
         }
@@ -1792,6 +1797,89 @@ namespace
     SViewFrame decodedWalked{};
     ASSERT_TRUE(Decode(Encode(walked, &decodedHealed), &decodedHealed, decodedWalked));
     EXPECT_FALSE(decodedWalked.entities[jumped.entities.size() / 2].jumped);
+  }
+
+  void TestFrameUnitMasks()
+  {
+    // Issue #136: a unit whose economy changes one float, or whose detail block changes one scalar, sends that value
+    // behind its block's mask, not the whole block (six floats are 24 bytes).
+    CFrameGenerator generator(7u);
+    SViewFrame frame{};
+    for (int i = 0; i < 10; ++i) {
+      frame = generator.Next();
+    }
+    std::size_t unitIndex = frame.entities.size();
+    for (std::size_t i = 0; i < frame.entities.size(); ++i) {
+      if (frame.entities[i].isUnit) {
+        unitIndex = i;
+        break;
+      }
+    }
+    ASSERT_TRUE(unitIndex < frame.entities.size());
+    frame.entities[unitIndex].unit.detail.Edit().economy = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
+    frame.entities[unitIndex].unit.detail.Edit().stunTicks = 0;
+    SViewFrame same = frame;
+    same.frameId += 1;
+
+    // One economy float against all six: the five that didn't change are 20 bytes not sent.
+    SViewFrame spent = same;
+    spent.entities[unitIndex].unit.detail.Edit().economy[3] = 4.5f;
+    const std::vector<std::uint8_t> spentBytes = Encode(spent, &frame);
+    SViewFrame allSpent = same;
+    allSpent.entities[unitIndex].unit.detail.Edit().economy = {1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f};
+    const std::vector<std::uint8_t> allSpentBytes = Encode(allSpent, &frame);
+    EXPECT_TRUE(spentBytes.size() + 20u <= allSpentBytes.size());
+    SViewFrame decoded{};
+    ASSERT_TRUE(Decode(spentBytes, &frame, decoded));
+    EXPECT_EQ(decoded, spent);
+    ASSERT_TRUE(Decode(allSpentBytes, &frame, decoded));
+    EXPECT_EQ(decoded, allSpent);
+
+    // One detail scalar against all 14 changed to values of about the same size: at least a byte for each of the 13.
+    SViewFrame stunned = same;
+    stunned.entities[unitIndex].unit.detail.Edit().stunTicks = 12;
+    const std::vector<std::uint8_t> stunnedBytes = Encode(stunned, &frame);
+    SViewFrame allDetail = stunned;
+    {
+      SUnitDetail& d = allDetail.entities[unitIndex].unit.detail.Edit();
+      d.creator ^= 1u;
+      d.creationTick ^= 2;
+      d.jobType ^= 2;
+      d.fireState ^= 2;
+      d.siloMaxStorage[0] ^= 2;
+      d.siloMaxStorage[1] ^= 2;
+      d.selectionInheritor ^= 1u;
+      d.customName ^= 1u;
+      d.focusUnit ^= 1u;
+      d.guardedUnit ^= 1u;
+      d.targetBlip ^= 1u;
+      d.didRefresh ^= 1u;
+      d.reconFlags ^= 2;
+    }
+    const std::vector<std::uint8_t> allDetailBytes = Encode(allDetail, &frame);
+    std::printf(
+      "unit masks: one economy float %zu, all six %zu; one detail scalar %zu, all 14 %zu bytes\n",
+      spentBytes.size(),
+      allSpentBytes.size(),
+      stunnedBytes.size(),
+      allDetailBytes.size()
+    );
+    EXPECT_TRUE(stunnedBytes.size() + 13u <= allDetailBytes.size());
+    ASSERT_TRUE(Decode(stunnedBytes, &frame, decoded));
+    EXPECT_EQ(decoded, stunned);
+    ASSERT_TRUE(Decode(allDetailBytes, &frame, decoded));
+    EXPECT_EQ(decoded, allDetail);
+
+    // A creation sends the economy floats that aren't zero, and the decoder's defaults fill the rest.
+    SViewFrame born = same;
+    born.frameId += 1;
+    SEntityRecord newcomer = frame.entities[unitIndex];
+    newcomer.id = frame.entities.back().id + 1u;
+    newcomer.unit.detail.Edit().economy = {0.0f, 7.0f, 0.0f, 0.0f, -0.0f, 0.0f};
+    born.entities.push_back(newcomer);
+    ASSERT_TRUE(Decode(Encode(born, &frame), &frame, decoded));
+    EXPECT_EQ(decoded, born);
+    EXPECT_EQ(std::bit_cast<std::uint32_t>(decoded.entities.back().unit.detail->economy[4]), 0x80000000u);
   }
 
   void TestFrameBaselineChecks()
@@ -3513,6 +3601,13 @@ TEST(
 )
 {
   TestFrameJumpBit();
+}
+TEST(
+  Existing_Wire,
+  FrameUnitMasks
+)
+{
+  TestFrameUnitMasks();
 }
 TEST(
   Existing_Wire,

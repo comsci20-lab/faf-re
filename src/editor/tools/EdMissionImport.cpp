@@ -1221,7 +1221,11 @@ namespace scfa::editor
         bool lit = false;
         const std::string v = Literal(plain, code, at, eol - 1, lit);
         if (lit) {
-          texts.lines.push_back({v, name, 0.0});
+          MissionDialogueLine line;
+          line.text = v;
+          line.speaker = name;
+          line.seconds = 0.0;
+          texts.lines.push_back(std::move(line));
         }
         pos = eol;
       }

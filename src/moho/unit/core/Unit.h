@@ -2074,9 +2074,10 @@ namespace moho
     /// Engine addition (sim_QueueHint), in the same padding: bit 1, the command queue may need a sync refresh; bit 2,
     /// the factory queue may be dirty; bit 4, the command queue may hold commands. Every write of the queue's refresh
     /// flag (which follows every change of its commands) sets bit 1 and sets bit 4 exactly as the queue then is; every
-    /// write of the factory flag sets bit 2; the sync clears bits 1 and 2 once it has seen both flags clear. A new
-    /// unit and a load start with all three set.
-    std::uint8_t mQueueHint = 7u;
+    /// write of the factory flag sets bit 2; the sync clears bits 1 and 2 once it has seen both flags clear. Bit 8
+    /// (sim_EconomyEventHint): the economy-event list may hold events; every link of an event sets it, the motion tick
+    /// clears it when it finds the list empty. A new unit and a load start with all four set.
+    std::uint8_t mQueueHint = 15u;
 #endif
     SCFA_PACKED_PLACE(float ResourceConsumed);
     SCFA_PACKED_PLACE(bool mIsNotPod);
@@ -2103,10 +2104,12 @@ namespace moho
     SCFA_PACKED_PLACE(WeakPtr<Unit> GuardedUnitRef);                              // 0x04E0
     SCFA_PACKED_PLACE(EntitySetTemplate<Unit> GuardedByList);                     // 0x04F8
     SCFA_PACKED_PLACE(class CAiAttackerImpl* AiAttacker);                         // 0x0544
+    SCFA_PACKED_PLACE(gpg::DList<CEconomyEvent> mEconomyEventListHead);           // 0x0574
+    // The formation cache in one line: every mobile unit's PreMotion reads and writes it, and the two plain
+    // pointers that sat before the event list fill the rest of that line.
+    SCFA_PACKED_PLACE(SInfoCache mInfoCache);                                     // 0x0580
     SCFA_PACKED_PLACE(IAiNavigator* AiNavigator);                                 // 0x054C
     SCFA_PACKED_PLACE(IAiSteering* AiSteering);                                   // 0x0550
-    SCFA_PACKED_PLACE(gpg::DList<CEconomyEvent> mEconomyEventListHead);           // 0x0574
-    SCFA_PACKED_PLACE(SInfoCache mInfoCache);                                     // 0x0580
     SCFA_PACKED_PLACE(gpg::core::FastVectorN<WeakPtr<Entity>, 20> mBlipsInRange); // 0x05B8
     SCFA_PACKED_PLACE(char pad_053A[2]);
     SCFA_PACKED_PLACE(char pad_068F[1]);
@@ -2227,6 +2230,13 @@ namespace moho
     [[nodiscard]] bool HoldsClientPoseHandles() const noexcept;
     /// Engine addition (sim_QueueHint): the command queue wrote its refresh flag; `hasCommands` is what it holds now.
     void NoteQueueChanged(bool hasCommands) noexcept;
+    /// Engine addition (sim_EconomyEventHint, 64-bit): an event was linked into mEconomyEventListHead.
+    void NoteEconomyEvent() noexcept
+    {
+#if SCFA_ARCH_64BIT
+      std::atomic_ref<std::uint8_t>(mQueueHint).fetch_or(8u, std::memory_order_relaxed);
+#endif
+    }
     /// Engine addition (sim_QueueHint): the factory queue wrote its dirty flag.
     void NoteFactoryQueueDirty() noexcept;
     /// Engine addition (sim_QueueHint): false only when the command queue is known to be empty.

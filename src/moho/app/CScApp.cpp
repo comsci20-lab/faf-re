@@ -563,18 +563,6 @@ namespace
       args[0].c_str(), std::atoi(args[1].c_str()), static_cast<unsigned short>(std::atoi(args[2].c_str()))
     );
     if (begun) {
-      // The launcher, if there is one, still wants this game's results.
-      if (moho::CFG_GetArgOption("/gpgnet", 1, &args) && !args.empty()) {
-        u_long address = 0;
-        u_short port = 0;
-        if (moho::NET_GetAddrInfo(args[0].c_str(), 0, true, address, port) && port != 0) {
-          try {
-            moho::LAUNCHLINK_Attach(address, port);
-          } catch (const std::exception& exception) {
-            gpg::Warnf("REJOIN: can't reach the launcher: %s", exception.what());
-          }
-        }
-      }
       (void)moho::UI_StartRejoinScreen();
       return;
     }
@@ -651,77 +639,11 @@ namespace
   }
 
   /**
-   * Part of InitializeSessionFromCommandLine (0x008CE3D0), `/gpgnet <host:port>`: attach to the FAF client and start
-   * its lobby UI. Every path ends startup handling; the caller returns after it.
-   */
-  void StartLauncherLinkFromCommandLine(
-    fa::vector<fa::string>& args
-  )
-  {
-    const fa::string endpoint = args[0];
-    u_long address = 0;
-    u_short port = 0;
-    if (!moho::NET_GetAddrInfo(endpoint.c_str(), 0, true, address, port) || port == 0) {
-      const fa::string message =
-        gpg::STR_Printf("Invalid address:port for connecting to the gpg.net client: \"%s\".", endpoint.c_str());
-      moho::WIN_OkBox("Ack!", message.c_str());
-      if (gShellApp != nullptr) {
-        gShellApp->ExitMainLoop();
-      }
-      return;
-    }
-
-    try {
-      moho::LAUNCHLINK_Attach(address, port);
-    } catch (const std::exception& exception) {
-      const fa::string message =
-        gpg::STR_Printf("Unable to connect to gpgnet endpoint \"%s\":\n%s", endpoint.c_str(), exception.what());
-      moho::WIN_OkBox("Ack!", message.c_str());
-      if (gShellApp != nullptr) {
-        gShellApp->ExitMainLoop();
-      }
-      return;
-    }
-
-    LuaPlus::LuaState* const state = moho::USER_GetLuaState();
-    moho::IUIManager* const uiManager = moho::UI_GetManager();
-    if (state == nullptr || uiManager == nullptr || !uiManager->SetNewLuaState(state)) {
-      moho::WIN_OkBox("Ack!", "UI_GetManager()->SetNewLuaState(state) failed!");
-      if (gShellApp != nullptr) {
-        gShellApp->ExitMainLoop();
-      }
-      return;
-    }
-
-    try {
-      const LuaPlus::LuaObject gpgNetModule = moho::SCR_ImportLuaModule(state, "/lua/multiplayer/gpgnet.lua");
-      const LuaPlus::LuaObject createUi = moho::SCR_GetLuaTableField(state, gpgNetModule, "CreateUI");
-      if (createUi.IsNil()) {
-        throw std::runtime_error("Missing CreateUI entrypoint in /lua/multiplayer/gpgnet.lua");
-      }
-
-      LuaPlus::LuaFunction<void> createUiFn(createUi);
-      createUiFn();
-    } catch (const std::exception& exception) {
-      const fa::string message = gpg::STR_Printf("Unable to start gpgnet UI:\n%s", exception.what());
-      moho::WIN_OkBox("Ack!", message.c_str());
-      if (gShellApp != nullptr) {
-        gShellApp->ExitMainLoop();
-      }
-    } catch (...) {
-      moho::WIN_OkBox("Ack!", "Unable to start gpgnet UI.");
-      if (gShellApp != nullptr) {
-        gShellApp->ExitMainLoop();
-      }
-    }
-  }
-
-  /**
    * Address: 0x008CE3D0 (FUN_008CE3D0, func_InitializeSession)
    *
    * What it does:
    * Runs first-frame command-line session bootstrap and chooses one UI/session
-   * startup path (`scenario/map`, lobby host/join, perf, gpgnet, or splash).
+   * startup path (`scenario/map`, lobby host/join, perf, a launcher's handoff, or splash).
    */
   void InitializeSessionFromCommandLine()
   {
@@ -753,21 +675,6 @@ namespace
     case scfa::remote::EServerSessionStart::NotRequested:
       break;
     case scfa::remote::EServerSessionStart::Started:
-      // Plan WP12.2: a launcher that started the game with /gpgnet too keeps it as its channel (states, results);
-      // its lobby and link commands are ignored (ServerRoomUi.h).
-      if (moho::CFG_GetArgOption("/gpgnet", 1, &args) && !args.empty()) {
-        u_long address = 0;
-        u_short port = 0;
-        if (moho::NET_GetAddrInfo(args[0].c_str(), 0, true, address, port) && port != 0) {
-          try {
-            moho::LAUNCHLINK_Attach(address, port);
-          } catch (const std::exception& exception) {
-            gpg::Warnf("Server session: can't reach the launcher: %s", exception.what());
-          }
-        } else {
-          gpg::Warnf("Server session: invalid launcher address \"%s\".", args[0].c_str());
-        }
-      }
       return;
     case scfa::remote::EServerSessionStart::Failed:
       if (gShellApp != nullptr) {
@@ -831,8 +738,11 @@ namespace
       return;
     }
 
-    if (moho::CFG_GetArgOption("/gpgnet", 1, &args) && !args.empty()) {
-      StartLauncherLinkFromCommandLine(args);
+    // Engine change: retail's `/gpgnet <host:port>` (the FAF client's lobby over a socket) is gone. A launcher hands
+    // the game its sign-in and the game to play instead (`/scfahandoff`, online/LauncherHandoff.h); the in-game
+    // launcher runs that from the front end (ONLINE_Frame), so no intro movies first.
+    if (moho::CFG_GetArgOption("/scfahandoff", 2, &args) && args.size() >= 2) {
+      (void)moho::UI_StartFrontEnd();
       return;
     }
 
@@ -1635,6 +1545,10 @@ void CScApp::Main()
           waitHandleSet->AddHandle(simDriver->GetSyncDataAvailableEvent());
         }
       }
+    } else if (moho::ONLINE_Running()) {
+      // Engine addition (issue #556): the in-game launcher, minimized, keeps running ten times a second (nothing is
+      // drawn) instead of waiting for a window message: a match found is answered and its alert plays.
+      moho::WIN_SetWakeupTimer(100.0f);
     }
   } else if (moho::CD3DDevice* const device = moho::D3D_GetDevice(); device != nullptr) {
     device->Refresh();

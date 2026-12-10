@@ -15,7 +15,11 @@
 // Everything around the solve (hardness / rain / protect factors, the cell noise filter of the hydraulic op, conserve,
 // keep_range, max_change, the outputs) is the CPU op's own code, exported from EdErosion.cpp (BuildOpFactors,
 // FinishHydroOp, FinishDropletOp), so a setting means the same on both paths.
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include <algorithm>
 #include <cmath>

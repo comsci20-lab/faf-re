@@ -125,3 +125,97 @@ TEST(
   EXPECT_FALSE(moho::ManifestFile(Json("{}"), "package", "windows-x64").has_value());
   EXPECT_FALSE(moho::ManifestFile(Json(R"({"files": []})"), "package", "windows-x64").has_value());
 }
+
+TEST(
+  UpdateRules,
+  OnlyTheRefusedLauncherIsRefused
+)
+{
+  EXPECT_TRUE(moho::IsRefusedLauncher(R"(C:\Program Files\x\faforever-rust-client.exe)", ""));
+  EXPECT_TRUE(moho::IsRefusedLauncher("/usr/bin/faforever-rust-client", ""));
+  EXPECT_TRUE(moho::IsRefusedLauncher("C:/x/FAFOREVER-RUST-CLIENT.EXE", ""));
+  EXPECT_TRUE(moho::IsRefusedLauncher(R"(C:\x\renamed.exe)", "FAForever Client"));
+  // The official FAF client, other launchers, shells and Wine itself are not refused.
+  EXPECT_FALSE(moho::IsRefusedLauncher(R"(C:\Program Files\FAF Client\faf-client.exe)", "FAF Client"));
+  EXPECT_FALSE(moho::IsRefusedLauncher(R"(C:\Program Files\Java\bin\javaw.exe)", "Java(TM) Platform SE 21"));
+  EXPECT_FALSE(moho::IsRefusedLauncher(R"(C:\Windows\System32\cmd.exe)", "Microsoft Windows Operating System"));
+  EXPECT_FALSE(moho::IsRefusedLauncher("/usr/bin/wine64-preloader", ""));
+  EXPECT_FALSE(moho::IsRefusedLauncher("faforever-rust-client-helper", ""));
+  EXPECT_FALSE(moho::IsRefusedLauncher("", ""));
+}
+
+TEST(
+  UpdateRules,
+  ReleaseJsonListsThisExe
+)
+{
+  const std::string b(64, 'b');
+  const std::string c(64, 'c');
+  const std::string d(64, 'd');
+  const std::string manifest = R"({"schema": 1, "tag": "2026.12.003", "files": {"main_x64.exe": {"sha256": ")" + kSha +
+    R"("}, "main.exe": {"sha256": ")" + b + R"("}, "scfa-engine-2026.12.003-x64.zip": {"package": "windows-x64", )" +
+    R"("sha256": ")" + c + R"("}, "scfa-re-setup.exe": {"setup": "windows", "sha256": ")" + d + R"("}}})";
+  // By content, in any case: FAF's client may run the exe as ForgedAlliance.exe.
+  const auto x64 = moho::ReleaseListsFile(manifest, kShaLower);
+  ASSERT_TRUE(x64.has_value()) << x64.error();
+  EXPECT_EQ(*x64, "2026.12.003");
+  EXPECT_TRUE(moho::ReleaseListsFile(manifest, kSha).has_value());
+  EXPECT_TRUE(moho::ReleaseListsFile(manifest, b).has_value());
+  EXPECT_FALSE(moho::ReleaseListsFile(manifest, std::string(64, 'e')).has_value()); // not in the release
+  EXPECT_FALSE(moho::ReleaseListsFile(manifest, c).has_value());                    // a package isn't an exe
+  EXPECT_FALSE(moho::ReleaseListsFile(manifest, d).has_value());                    // nor is the setup
+  EXPECT_FALSE(moho::ReleaseListsFile(manifest, "").has_value());                   // an exe that can't be read
+  EXPECT_FALSE(moho::ReleaseListsFile(R"({"schema": 2, "tag": "x", "files": {}})", kSha).has_value());
+  EXPECT_FALSE(moho::ReleaseListsFile("not json", kSha).has_value());
+}
+
+TEST(
+  UpdateRules,
+  ALauncherHandsTheGameOverOnlyToASignedReleaseAndNeverOverGpgNet
+)
+{
+  moho::OutsideLaunchFacts facts;
+  // Started from its own shortcut: nothing to refuse, release or not.
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(facts).has_value());
+
+  facts.handoff = true;
+  facts.release = std::unexpected(std::string("there is no signed release.json next to it"));
+  const auto unsigned_ = moho::OutsideLaunchRefusal(facts);
+  ASSERT_TRUE(unsigned_.has_value());
+  EXPECT_NE(unsigned_->find("there is no signed release.json next to it"), std::string::npos);
+  facts.release = std::string("2026.12.003");
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(facts).has_value());
+
+  // The test rigs' builds take the handoff without the release's conditions.
+  moho::OutsideLaunchFacts rig;
+  rig.handoff = true;
+  rig.testBuild = true;
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(rig).has_value());
+
+  // No GPGNet: a start that asks for it is refused, signed release and test build alike.
+  for (moho::OutsideLaunchFacts old : {moho::OutsideLaunchFacts{}, facts, rig}) {
+    old.gpgnet = true;
+    const auto refusal = moho::OutsideLaunchRefusal(old);
+    ASSERT_TRUE(refusal.has_value());
+    EXPECT_NE(refusal->find("/gpgnet"), std::string::npos);
+  }
+
+  // No return to a match by a handoff, in any build; a /rejoin without one (the game's own restart) stays.
+  for (moho::OutsideLaunchFacts back : {facts, rig}) {
+    back.rejoin = true;
+    const auto refusal = moho::OutsideLaunchRefusal(back);
+    ASSERT_TRUE(refusal.has_value());
+    EXPECT_NE(refusal->find("/rejoin"), std::string::npos);
+  }
+  moho::OutsideLaunchFacts restart;
+  restart.rejoin = true;
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(restart).has_value());
+
+  // The refused launcher is refused whatever it asks for, in any build.
+  for (moho::OutsideLaunchFacts refused : {moho::OutsideLaunchFacts{}, facts, rig}) {
+    refused.refusedLauncher = "faforever-rust-client.exe";
+    const auto refusal = moho::OutsideLaunchRefusal(refused);
+    ASSERT_TRUE(refusal.has_value());
+    EXPECT_NE(refusal->find("faforever-rust-client.exe"), std::string::npos);
+  }
+}

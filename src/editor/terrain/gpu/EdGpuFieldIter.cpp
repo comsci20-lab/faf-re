@@ -6,7 +6,11 @@
 // the device for all iterations (ping-pong buffers, RunIterations: time limited submissions), so only one upload and
 // one download cross the bus. The arithmetic is the CPU op's, in the same order. docs/projects/editor/GPU_COMPUTE.md,
 // "More field ops (GP4)".
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include "editor/terrain/EdFieldUtil.h"
 #include "editor/terrain/gpu/EdGpuFieldCommon.h"

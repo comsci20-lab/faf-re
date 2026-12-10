@@ -94,4 +94,84 @@ namespace moho
     }
     return std::unexpected("the release has no " + field + " for " + value);
   }
+
+  namespace
+  {
+    std::string Lower(
+      const std::string_view text
+    )
+    {
+      std::string out(text);
+      std::ranges::transform(out, out.begin(), [](const unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+      });
+      return out;
+    }
+  } // namespace
+
+  bool IsRefusedLauncher(
+    const std::string_view program,
+    const std::string_view product
+  )
+  {
+    std::string name = Lower(program.substr(program.find_last_of("/\\") + 1));
+    if (name.ends_with(".exe")) {
+      name.resize(name.size() - 4);
+    }
+    return name == "faforever-rust-client" || Lower(product) == "faforever client";
+  }
+
+  std::expected<std::string, std::string> ReleaseListsFile(
+    const std::string& manifestText,
+    const std::string_view sha256
+  )
+  {
+    const auto manifest = scfa::online::ParseJson(manifestText);
+    if (!manifest || manifest->Number("schema") != 1.0 || manifest->String("tag").empty()) {
+      return std::unexpected(std::string("its release.json can't be read"));
+    }
+    const scfa::online::JsonNode* const files = manifest->Get("files");
+    if (sha256.size() == 64 && files != nullptr && files->kind == scfa::online::JsonNode::Kind::Object) {
+      for (const auto& [name, entry] : files->members) {
+        const std::string sha = entry.String("sha256");
+        if (entry.String("package").empty() && entry.String("setup").empty() && Lower(sha) == Lower(sha256)) {
+          return manifest->String("tag");
+        }
+      }
+    }
+    return std::unexpected("the exe isn't a file of release " + manifest->String("tag") + " beside it");
+  }
+
+  std::optional<std::string> OutsideLaunchRefusal(
+    const OutsideLaunchFacts& facts
+  )
+  {
+    if (!facts.refusedLauncher.empty()) {
+      return "The game can't be started from this launcher (" + facts.refusedLauncher +
+        ").\n\nStart it from the official FAF client, or from the game's own shortcut.";
+    }
+    if (facts.gpgnet) {
+      return std::string(
+        "Another program started the game to run its lobby over GPGNet (/gpgnet), which this engine doesn't have: it "
+        "signs in to FAF and plays over its own network itself.\n\nUse a FAF client that supports this engine, or "
+        "start "
+        "the game from its own shortcut."
+      );
+    }
+    if (facts.handoff && facts.rejoin) {
+      return std::string(
+        "A launcher handed the game over to return to a match (/rejoin), which a handed-over game can't do yet: the "
+        "game "
+        "that crashed held the player's connection to FAF.\n\nStart a new game from the FAF client."
+      );
+    }
+    if (!facts.handoff || facts.testBuild) {
+      return std::nullopt;
+    }
+    if (!facts.release) {
+      return "Another program may start only an official release of this engine, and this copy isn't one: " +
+        facts.release.error() + ".\n\nInstall the release with scfa-re-setup, or start the game from its own shortcut.";
+    }
+    return std::nullopt;
+  }
 } // namespace moho

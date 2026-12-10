@@ -228,6 +228,7 @@ set(SCFA_ENGINE_SOURCES
   moho/resource/ResourceReflectionHelpers.cpp
   moho/render/d3d/CD3DTextureResourceFactory.cpp
   moho/resource/IResources.cpp
+  moho/render/textures/BatchTextureStats.cpp
   moho/render/textures/CD3DBatchTexture.cpp
   moho/render/textures/CD3DSolidBatchTexture.cpp
   moho/render/textures/CD3DDynamicTextureSheet.cpp
@@ -984,6 +985,8 @@ set(SCFA_ENGINE_SOURCES
   moho/render/FrameLimiter.cpp
   moho/render/RenderFeatures.cpp
   moho/render/ImageQualityFeatures.cpp
+  moho/render/VisualPreset.cpp
+  moho/render/VisualPresetFeatures.cpp
   moho/render/RenderScale.cpp
   moho/render/BoundaryRenderer.cpp
   moho/render/FxaaRenderer.cpp
@@ -1166,6 +1169,7 @@ set(SCFA_ENGINE_SOURCES
   moho/app/ResumableDownload.cpp
   moho/app/UpdateRules.cpp
   moho/app/OnlineLauncher.cpp
+  moho/app/OutsideLaunch.cpp
   moho/app/ServerRoomUi.cpp
   moho/app/UserWorkerPool.cpp
   moho/app/CWaitHandleSet.cpp

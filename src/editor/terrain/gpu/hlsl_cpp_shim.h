@@ -25,7 +25,9 @@
 // a GPU would silently ignore them. No fast-math, no multiply-add fusing: bit equal to the CPU where the maths is.
 #pragma once
 
-#if defined(_MSC_VER)
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
 #endif
 

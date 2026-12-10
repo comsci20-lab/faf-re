@@ -23,6 +23,7 @@ import (
 
 	"faf-main/tools/fafclient"
 	"faf-main/tools/gpgnet"
+	"faf-main/tools/handoff"
 	"faf-main/tools/hub"
 	"faf-main/tools/icebreaker"
 	"faf-main/tools/journal"
@@ -57,6 +58,7 @@ type Player struct {
 	external  bool
 	live      bool // the game instance is running (external: its GPGNet link is up)
 	wasLive   bool
+	handoff   bool // our engine, started by a handoff (resolveLaunches)
 }
 
 // Gone reports whether the player's game ran and has since exited.
@@ -84,8 +86,11 @@ type Launcher struct {
 	turn  *turnsrv.Server
 	hub   *hubSession // players on other machines, or services on a remote hub
 
-	contractBus *seat.ContractBus // ModeContract: IceMsg between the seats
-	shapingFile string            // ModeContract with shaping "links": SCFA_NETLINK_TEST_SHAPING
+	contractBus  *seat.ContractBus // ModeContract: IceMsg between the seats
+	shapingFile  string            // ModeContract with shaping "links", or ModeRelay with games of ours: SCFA_NETLINK_TEST_SHAPING
+	lobby        *handoff.Lobby    // the stand-in FAF lobby of the games of ours (handoff.go)
+	plannedHost  int               // the player the games of ours were told hosts
+	handoffFiles string            // the featured mod handed over as the intent's files, for an init file naming none
 
 	players map[int]*Player
 	order   []int
@@ -140,6 +145,10 @@ func New(cfg Config, j *journal.Journal) (*Launcher, error) {
 		l.players[pc.UID] = &Player{Cfg: pc, host: localHost}
 		l.order = append(l.order, pc.UID)
 	}
+	if err = l.resolveLaunches(); err != nil {
+		job.Close()
+		return nil, err
+	}
 	if cfg.Hub != "" {
 		if err = l.openHub(); err != nil {
 			job.Close()
@@ -148,6 +157,13 @@ func New(cfg Config, j *journal.Journal) (*Launcher, error) {
 	}
 
 	switch {
+	case cfg.Mode == ModeRelay && l.plannedHost != 0:
+		// Games of ours link over ICE by themselves (every player is one, resolveLaunches): no relay stands
+		// between them, so link steps shape the links' own sends.
+		if err := l.startShaping(); err != nil {
+			job.Close()
+			return nil, err
+		}
 	case cfg.Mode == ModeRelay && l.hub == nil:
 		// The relay listens where the games are: a socket bound to 127.0.0.1
 		// cannot send to -advertise's address (WSAEADDRNOTAVAIL).
@@ -160,17 +176,10 @@ func New(cfg Config, j *journal.Journal) (*Launcher, error) {
 		l.contractBus = seat.NewContractBus()
 		if cfg.Contract.Shaping == "links" {
 			// Every game and adapter this process starts inherits the variable.
-			dir := cfg.RunDir
-			if dir == "" {
-				dir = os.TempDir()
-			}
-			l.shapingFile = filepath.Join(dir, "link-shaping.txt")
-			if err := writeShaping(l.shapingFile, relay.Impairment{}); err != nil {
+			if err := l.startShaping(); err != nil {
 				job.Close()
 				return nil, err
 			}
-			_ = os.Setenv("SCFA_NETLINK_TEST_SHAPING", l.shapingFile)
-			j.Note(journal.Note, 0, "link steps shape every netlink link's sends: "+l.shapingFile, nil)
 		}
 		if !cfg.Contract.NoTurn {
 			l.turn, err = turnsrv.Start(turnConfig(cfg), j)
@@ -209,6 +218,13 @@ func New(cfg Config, j *journal.Journal) (*Launcher, error) {
 		}
 		j.Note(journal.Note, 0, fmt.Sprintf("icebreaker at %s, TURN at %s, forceRelay=%v",
 			l.ice.URL(), turnAddr, cfg.ICE.ForceRelay), nil)
+	}
+	if l.plannedHost != 0 {
+		if err = l.openLobby(); err != nil {
+			l.closeServices()
+			job.Close()
+			return nil, err
+		}
 	}
 	return l, nil
 }
@@ -366,6 +382,10 @@ func (l *Launcher) seatConfig(p *Player) seat.Config {
 		// Cascade: each window's title bar stays visible and clickable.
 		idx := sort.SearchInts(l.sortedUIDs(), pc.UID)
 		sc.Position = []int{20 + idx*60, 20 + idx*60}
+	}
+	if p.handoff {
+		l.handoffConfig(&sc, pc)
+		return sc
 	}
 	if c.Mode == ModeContract {
 		choice := pc.Adapter
@@ -621,6 +641,11 @@ func (l *Launcher) waitGameState(ctx context.Context, uid int, what string, want
 
 // addr is where viewer's game must send to reach target's game.
 func (l *Launcher) addr(viewer, target *Player) (string, error) {
+	if viewer.handoff || target.handoff {
+		// A game of ours gets the lobby server's form, with no address (seat nativeOutgoing), and no relay
+		// stands between games of ours.
+		return "127.0.0.1:0", nil
+	}
 	switch l.cfg.Mode {
 	case ModeDirect:
 		target.mu.Lock()
@@ -655,6 +680,10 @@ func (l *Launcher) HostGame(ctx context.Context, uid int) error {
 	p, err := l.Player(uid)
 	if err != nil {
 		return err
+	}
+	if l.plannedHost != 0 && uid != l.plannedHost {
+		return fmt.Errorf("player %d can't host: the games of ours were handed over with player %d as the host "+
+			"(the scenario's first host step)", uid, l.plannedHost)
 	}
 	if err = l.WaitState(ctx, uid, "Lobby"); err != nil {
 		return err
@@ -764,6 +793,9 @@ func (l *Launcher) Rejoin(uid, source, keyOf int, launcher bool, remote bool, pe
 	if err != nil {
 		return err
 	}
+	if p.handoff {
+		return fmt.Errorf("player %d: %w", uid, seat.ErrHandoffRejoin)
+	}
 	local, ok := p.seat.(*seat.Seat)
 	if !ok {
 		return fmt.Errorf("player %d: rejoin needs a seat on this machine", uid)
@@ -856,6 +888,9 @@ func (l *Launcher) Close() {
 }
 
 func (l *Launcher) closeServices() {
+	if l.lobby != nil {
+		l.lobby.Close()
+	}
 	if l.relay != nil {
 		l.relay.Close()
 	}

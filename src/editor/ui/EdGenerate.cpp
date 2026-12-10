@@ -315,7 +315,8 @@ namespace scfa::editor
       field::Grid heights;
       bool plain = true;
       if (mPreview.FinalHeight(*mGraph, ground, heights, &plain)) {
-        mAsk = HeightsAsk{HeightsAsk::Kind::Preview, std::move(heights), plain};
+        mAsk =
+          HeightsAsk{.kind = HeightsAsk::Kind::Preview, .result = std::move(heights), .plain = plain, .writes = {}};
         mAsked = true;
         mShownOnMap = true;
       } else {
@@ -436,8 +437,12 @@ namespace scfa::editor
         }
         gpg::Logf("editor: generate: %s", mStatus.c_str());
       } else {
-        mAsk = HeightsAsk{HeightsAsk::Kind::Build, hasHeights ? std::move(heights) : field::Grid{}, plain};
-        mAsk.writes = std::move(writes);
+        mAsk = HeightsAsk{
+          .kind = HeightsAsk::Kind::Build,
+          .result = hasHeights ? std::move(heights) : field::Grid{},
+          .plain = plain,
+          .writes = std::move(writes),
+        };
         mAsked = true;
         mShowOnMap = false;
         mShownOnMap = false;

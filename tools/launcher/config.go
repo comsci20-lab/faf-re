@@ -91,6 +91,13 @@ type GameConfig struct {
 	// directory as replay-<uid>.scfareplay, so the command streams the
 	// clients dispatched can be compared afterwards.
 	SaveReplays bool `yaml:"saveReplays"`
+	// Launch is how every instance is started: "gpgnet" (/gpgnet, the
+	// original exe, fakegame, builds of ours before the handoff), "handoff"
+	// (our engine since it has no GPGNet: /scfahandoff and the run's stand-in
+	// FAF lobby, seat.Handoff), or empty to read it from each exe's version
+	// resource (ScfaOutsideLaunch "handoff-signed" is a handoff, anything else
+	// or no resource GPGNet). A player may override it.
+	Launch string `yaml:"launch"`
 }
 
 // ICEConfig configures ModeICE.
@@ -185,6 +192,8 @@ type PlayerConfig struct {
 	ServerToken string `yaml:"serverToken"`
 	// ServerDelivery overrides ServerConfig.Delivery for this player.
 	ServerDelivery string `yaml:"serverDelivery"`
+	// Launch overrides GameConfig.Launch for this player.
+	Launch string `yaml:"launch"`
 }
 
 // Config is a whole run.
@@ -216,10 +225,14 @@ type Config struct {
 	RelayFollow bool   `yaml:"relayFollow"`
 	RunID       string `yaml:"-"`
 	RunDir      string `yaml:"-"`
-	HTTPAddr    string `yaml:"-"`
-	TurnPort    int    `yaml:"-"`
-	TurnIP      string `yaml:"-"`
-	FAFBinDir   string `yaml:"-"`
+	// HostUID is the player a scenario's first host step names. Games of ours
+	// learn whether they host or join at their handoff, before any step runs;
+	// 0 is the first player.
+	HostUID   int    `yaml:"-"`
+	HTTPAddr  string `yaml:"-"`
+	TurnPort  int    `yaml:"-"`
+	TurnIP    string `yaml:"-"`
+	FAFBinDir string `yaml:"-"`
 }
 
 // DefaultFAFBin is where the FAF client installs the game data and init files.
@@ -317,6 +330,14 @@ func (c *Config) Normalize() error {
 	if err := seat.CheckNoFullscreen("game.args", c.Game.Args); err != nil {
 		return err
 	}
+	if !validLaunch(c.Game.Launch) {
+		return fmt.Errorf("game.launch %q: want gpgnet, handoff or nothing", c.Game.Launch)
+	}
+	for _, p := range c.Players {
+		if !validLaunch(p.Launch) {
+			return fmt.Errorf("player %d launch %q: want gpgnet, handoff or nothing", p.UID, p.Launch)
+		}
+	}
 	for _, p := range c.Players {
 		if err := seat.CheckNoFullscreen(fmt.Sprintf("player %d args", p.UID), p.Args); err != nil {
 			return err
@@ -400,6 +421,10 @@ func (c *Config) normalizeServer() error {
 		tokens[p.ServerToken] = p.UID
 	}
 	return nil
+}
+
+func validLaunch(l string) bool {
+	return l == "" || l == seat.LaunchGpgNet || l == seat.LaunchHandoff
 }
 
 func validServerToken(t string) bool {

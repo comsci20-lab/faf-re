@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include "legacy/containers/Vector.h"
 #include <cstdint>
@@ -795,6 +796,19 @@ namespace moho
    * and silenced when the first reason starts, and given back when the last one ends.
    */
   void SND_MuteFor(std::uint32_t reason, bool doMute);
+
+  /**
+   * Engine addition: the sound plays for `seconds` from `now` whatever mutes it, so an alert (the in-game launcher's
+   * match found) is heard with the window minimized. The mute reasons stay as they are; SND_Frame silences again
+   * once the time is over and a reason still holds. A second lift only ever lengthens the first.
+   */
+  void SND_LiftMute(float seconds, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+  /** Engine addition: the mute back once a lift is over (SND_Frame calls it each frame). */
+  void SND_UpdateMute(std::chrono::steady_clock::time_point now);
+
+  /** Engine addition: whether the engines' "Global" volume is silenced now (a reason holds and no lift runs). */
+  [[nodiscard]] bool SND_MuteApplied();
 
   /** Engine addition: the mute reasons holding now (0: sound on); `SND_MuteFor` keeps them. */
   [[nodiscard]] std::uint32_t SND_MuteReasons();

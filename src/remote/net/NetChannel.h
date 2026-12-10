@@ -89,6 +89,24 @@ namespace scfa::remote::net
      */
     double reliableRepeatMinLoss = 0.0;
     /**
+     * Issue #529: with a hold, repeats stop when the share of the last 256 datagrams lost, over those resolved two
+     * minimum round trips ago and not shown late since (`ChannelStats::lossRecentConfirmed`), rose more than this above
+     * its level while they were on (taken when they came on, then following the loss down over about 3 s and up over
+     * about 30 s), and stay off for reliableRepeatStopUs, unless, over 256 datagrams sent from 5 s after the stop, the
+     * loss stays more than half this above that level and less than this below the loss
+     * at the stop (the link's own loss: they come back at once). Then their own bytes overflow a queue on the way, as a
+     * slow downlink's router drops what it can't carry, and they make the loss they answer. On a link that loses at
+     * random the share stays where it was (bench, the worst network early in a game: 4.1 % of the server's datagrams
+     * lost without repeats, 4.5 % with them); a full queue moves it from 4-7.5 % to 45-71 %. 0: no such limit.
+     */
+    double reliableRepeatMaxLossRise = 0.0;
+    /**
+     * Issue #529: how long repeats stay off once reliableRepeatMaxLossRise stopped them, and the longest: each stop
+     * that comes within reliableRepeatStopMaxUs of the repeats coming back doubles the time, up to that.
+     */
+    std::uint64_t reliableRepeatStopUs = 60'000'000;
+    std::uint64_t reliableRepeatStopMaxUs = 960'000'000;
+    /**
      * A datagram after this long without one means the path is back (an outage, a route change): whatever is in
      * flight is resent at once and the timeout backoff starts over, instead of waiting out a timer that doubled
      * through the outage. 0: off.
@@ -208,9 +226,20 @@ namespace scfa::remote::net
     std::uint64_t silenceRecoveries = 0;
     /** Whether reliable repeats are on now (reliableRepeatHoldUs). */
     bool reliableRepeatsActive = false;
+    /** Issue #529: times the repeats stopped because the loss rose while they were on (reliableRepeatMaxLossRise). */
+    std::uint64_t reliableRepeatLossStops = 0;
+    /** Issue #529: of those, times the loss stayed up without them, so they came back at once (the link's own loss). */
+    std::uint64_t reliableRepeatLossResumes = 0;
     /** Lost share of the last 256 ack-eliciting datagrams resolved (acked or counted lost;
      * a later spurious ack does not change it). */
     double lossRecent = 0.0;
+    /**
+     * Issue #529: of those 256, the ones resolved at least two minimum round trips ago (250 ms at least), the share
+     * counted lost and not shown late since (a late ack of one still among them clears it). What
+     * reliableRepeatMaxLossRise reads, kept while that limit is on: a burst shuffled on the way, such as a game's first
+     * state of 130 KB sent at once, is counted half lost within a round trip, before the late acks show it was not.
+     */
+    double lossRecentConfirmed = 0.0;
     /** Peer sequences skipped and not (yet) filled by a late arrival: inbound loss. */
     std::uint64_t inboundMissing = 0;
     std::uint64_t inboundReordered = 0;
@@ -301,6 +330,7 @@ namespace scfa::remote::net
       bool lostByTime = false;
       bool lostByTimeout = false;   // issue #529: counted lost by the resend timeout (its resend gets a timeout copy)
       std::uint32_t lostBehind = 0; // how far behind the largest acked it was counted lost
+      std::uint64_t lostAt = 0;     // issue #529: the resolution it was counted lost at (mResolutions), for the window
       std::vector<StreamRange> reliable;
       std::uint64_t reliableBytes = 0;      // plan WP10.7: the reliable bytes it carried, in flight until resolved
       std::vector<std::uint32_t> redundant; // lane sequences it carried
@@ -354,6 +384,7 @@ namespace scfa::remote::net
     void Resolve(SentDatagram& sent, bool acked);
     void DropSettled(std::uint64_t nowUs);
     void DetectLoss(std::uint64_t nowUs);
+    void UpdateRepeatLossLimit(std::uint64_t nowUs);
     void SampleRtt(std::uint64_t latestUs, std::uint64_t adjustedUs);
     [[nodiscard]] std::uint64_t Rto() const noexcept;
     void Emit(
@@ -392,9 +423,27 @@ namespace scfa::remote::net
     std::size_t mRecentNext = 0;
     std::size_t mRecentCount = 0;
     std::size_t mRecentLost = 0;
+    // Issue #529: of those lost, the ones whose late ack came while they were still in the window
+    // (lossRecentConfirmed).
+    std::vector<bool> mRecentSpurious;
+    std::size_t mRecentSpuriousCount = 0;
+    std::vector<std::uint64_t> mRecentResolvedUs; // when each slot's datagram was acked or counted lost
+    std::uint64_t mClockUs = 0;                   // the latest Receive or Poll time, for Resolve
+    std::uint64_t mResolutions = 0;               // resolutions so far
     std::deque<LaneMessage> mLaneOut; // by lane sequence
     std::uint32_t mNextLaneSequence = 1;
     std::uint64_t mRepeatsUntilUs = 0; // reliableRepeatHoldUs: repeats on until then (0: not started)
+    std::uint64_t mRepeatsStoppedUntilUs = 0; // reliableRepeatStopUs: repeats off until then after a loss stop
+    std::uint64_t mRepeatsStopUs = 0;         // the last stop's length (0: none yet); doubles on a stop soon after
+    std::uint64_t mRepeatsOnSinceUs = 0;      // when the repeats last came on
+    std::uint64_t mLossLimitPolledUs = 0;     // the last poll, for the base's following
+    std::uint64_t mStopUsBefore = 0;          // mRepeatsStopUs before the last stop (a stop found not theirs undoes it)
+    std::uint64_t mStoppedAtUs = 0;           // when the last stop came
+    std::uint64_t mResolvedAtSettle = 0;      // datagrams acked + lost 5 s after it (0: not yet)
+    double mLossAtStop = 0.0;                 // lossRecentConfirmed at the last stop
+    bool mStopChecked = true;                 // whether the last stop was checked against the loss without repeats
+    double mLossBase = 0.0;                   // reliableRepeatMaxLossRise: the recent loss with the repeats on
+    bool mLossBaseSet = false;
     std::uint64_t mLostSeen = 0;       // datagramsLost when Poll last looked
     std::uint64_t mLastLaneRepeatUs = 0;
 

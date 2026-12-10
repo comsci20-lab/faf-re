@@ -12,6 +12,8 @@ on:
       - "cmake/ScfaLuaArchive.cmake"
       - "tests/release/**"
       - "tools/release/**"
+      - "tools/fa-lua/**"
+      - "data/fa-lua/**"
       - "tools/releasesig/**"
       - "tools/cmd/scfa-re-setup/**"
       - "tools/cmd/release-sign/**"
@@ -54,6 +56,8 @@ jobs:
         run: cmake "-DSCFA_ROOT=${{ github.workspace }}" "-DWORK=${{ runner.temp }}/build-info" -P tests/release/BuildInfoTests.cmake
       - name: The release scripts
         run: python -m unittest discover -s tools/release -p "test_*.py"
+      - name: The FAF Lua fix refresh (scfa-lua.nx2)
+        run: python -m unittest discover -s tools/fa-lua -p "test_*.py"
       - name: Setup and its signature check
         working-directory: tools
         run: go test ./cmd/scfa-re-setup ./releasesig

@@ -9,10 +9,21 @@
 
 #include <Windows.h>
 
+#include <memory>
+#include <vector>
+
 namespace gpg::gal
 {
   class CursorContext;
   class Texture;
+
+  /**
+   * Engine addition: `ren_CursorIconCache` (moho/render/GpuPathSettings.cpp). On, each cursor texture's icon is built
+   * once and kept: building one reads the texture back from the GPU, which waits for the GPU to finish every frame in
+   * flight, so a cursor that changes as it moves over units (any builder selected: build, reclaim, repair, assist,
+   * capture) stalled the frame each time. Off, the icon is built at every change, as the D3D10 backend does.
+   */
+  extern bool gCursorIconCache;
 
   class WindowsCursor
   {
@@ -35,8 +46,23 @@ namespace gpg::gal
     int ShowCursor(bool show);
 
   private:
+    /** One built icon of gCursorIconCache; `texture` expired = the texture is gone and `key` may name another. */
+    struct CachedIcon
+    {
+      const Texture* key = nullptr;
+      std::weak_ptr<Texture> texture;
+      int hotspotX = 0;
+      int hotspotY = 0;
+      HICON icon = nullptr;
+    };
+
+    [[nodiscard]] HICON CachedIconFor(const CursorContext& context);
+    void DropCachedIcons() noexcept;
+
     RgbaQuery mIsRgba = nullptr;
     HCURSOR mPreviousCursor = nullptr;
     HICON mCursorIcon = nullptr;
+    bool mCursorIconOwned = false; // mCursorIcon isn't one of mIcons: SetCursor and Destroy free it
+    std::vector<CachedIcon> mIcons;
   };
 } // namespace gpg::gal

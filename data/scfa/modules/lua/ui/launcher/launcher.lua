@@ -4554,6 +4554,42 @@ function TestWalk()
           end
           ConExecute('ren_MsdfAdvances 1')
         end
+        -- /launcherpresettest: Options > Video's Visual preset on the real page (issue #553): Original puts its keys on
+        -- the entries, a change by hand shows Custom, Enhanced puts the engine's defaults back; nothing is applied, the
+        -- page is reverted. Each step logs the pending values. Then the walk ends.
+        if GetCommandLineArg('/launcherpresettest', 0) and current and current.optionsView then
+            current:ShowPage('options')
+            Wait(2)
+            local options = current.optionsView
+            options.tab = 'video'
+            options:Refresh()
+            local logic = import('/lua/options/optionsLogic.lua')
+            local function Pending()
+                local parts = {}
+                for _, key in { 'scfa_visual_preset', 'water_sim', 'ambient_occlusion', 'water_reflections',
+                                'texture_anisotropy', 'shadow_filtering' } do
+                    table.insert(parts, key .. '=' .. tostring(options.pending[key]))
+                end
+                return table.concat(parts, ' ')
+            end
+            local preset = logic.FindOptionItem('scfa_visual_preset')
+            local waterSim = logic.FindOptionItem('water_sim')
+            Step('preset: listed ' .. tostring(preset ~= nil) .. ', saved ' .. Pending())
+            if preset and waterSim then
+                options:Set(preset, 'original')
+                Step('preset: original picked, pending ' .. Pending())
+                options:Set(waterSim, 1)
+                Step('preset: water_sim set by hand, pending ' .. Pending())
+                options:Set(preset, 'enhanced')
+                Step('preset: enhanced picked, pending ' .. Pending())
+                options:Set(preset, 'balanced')
+                Step('preset: balanced picked, pending ' .. Pending())
+                options:Revert()
+                Step('preset: reverted, pending ' .. Pending())
+            end
+            Step('preset: done')
+            return
+        end
         -- /launcherservercardtest: the first listed lobby of our control services (FafOnline_ServerGames(), waited for
         -- up to 20 s), else a made-up one as it gives them (its host asks 165 KB/s down of each player, one of two
         -- seats taken), made into the games list's item and drawn in the list's own details panel; its lines are

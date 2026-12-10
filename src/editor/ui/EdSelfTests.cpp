@@ -175,7 +175,7 @@ namespace scfa::editor
     if (ImGui::Button("Layout check")) {
       askLayoutCheck = true;
     }
-    EdSetItemTooltip("At 100, 125, 150 and 200 %: every control inside its panel across, none covering another");
+    EdSetItemTooltip("At 100, 125, 150 and 200 %%: every control inside its panel across, none covering another");
     for (const std::string& line : qaReport) {
       ImGui::TextWrapped("%s", line.c_str());
     }

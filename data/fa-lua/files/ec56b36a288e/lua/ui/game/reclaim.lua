@@ -12,6 +12,7 @@ local MathLog = math.log
 local MathSqrt = math.sqrt
 local MathMax = math.max
 local MathMin = math.min
+local MathFloor = math.floor
 local TableGetn = table.getn
 
 ---@class UIReclaimDataPoint
@@ -52,6 +53,9 @@ local totalReclaimData = 0
 ---@type WorldLabel[]
 local LabelPool = {}
 
+--- How many labels from the start of `LabelPool` UpdateLabels showed last
+local ShownLabels = 0
+
 ---@type boolean
 local ReclaimChanged = true
 local PlayableArea
@@ -72,20 +76,25 @@ local WorldLabel = ClassUI(Group) {
         self.Left:Set(0)
         LayoutHelpers.SetDimensions(self, 25, 25)
 
+        -- The icon and the text get their positions as plain values in PlaceParts, computed the way AtLeftIn and
+        -- AtVerticalCenterIn compute them, instead of being anchored to the label: anchored, each move of the label
+        -- made the frame work out their positions again, about 26 us a label, most of the overlay's cost while the
+        -- camera moves.
         self.mass = Bitmap(self)
         self.mass:SetTexture(UIUtil.UIFile('/game/build-ui/icon-mass_bmp.dds'))
-        LayoutHelpers.AtLeftIn(self.mass, self)
-        LayoutHelpers.AtVerticalCenterIn(self.mass, self)
+        self.mass.Left:Set(0)
+        self.mass.Top:Set(0)
         LayoutHelpers.SetDimensions(self.mass, 14, 14)
 
         self.text = UIUtil.CreateText(self, "", 10, UIUtil.bodyFont)
         self.text:SetColor('ffc7ff8f')
         self.text:SetDropShadow(true)
-        LayoutHelpers.AtLeftIn(self.text, self, 16)
-        LayoutHelpers.AtVerticalCenterIn(self.text, self)
+        self.text.Left:Set(0)
+        self.text.Top:Set(0)
 
         self:DisableHitTest(true)
-        self:SetNeedsFrameUpdate(true)
+        -- No frame update of its own: the reclaim group's frame update calls `OnFrame` of every shown label, which
+        -- saves the engine a call into Lua per label and frame.
     end,
 
     --- Returns the color of the reclaim label
@@ -192,13 +201,37 @@ local WorldLabel = ClassUI(Group) {
         return math.floor(value)
     end,
 
+    --- Places the icon and the text inside the label at (left, top), as AtLeftIn(mass), AtLeftIn(text, 16) and
+    --- AtVerticalCenterIn would.
+    ---@param self WorldLabel
+    ---@param left number
+    ---@param top number
+    PlaceParts = function(self, left, top)
+        local height = self.Height()
+        local mass, text = self.mass, self.text
+        mass.Left:SetValue(left)
+        mass.Top:SetValue(MathFloor(top + (height - mass.Height()) * 0.5))
+        text.Left:SetValue(MathFloor(left + 16 * LayoutHelpers.GetPixelScaleFactor()))
+        text.Top:SetValue(MathFloor(top + (height - text.Height()) * 0.5))
+    end,
+
     ---@param self WorldLabel
     ProjectToScreen = function(self)
         local view = self.parent.view
         local proj = view:Project(self.position)
-        self.Left:SetValue(proj.x - 0.5 * self.Width())
-        self.Top:SetValue(proj.y - 0.5 * self.Height() + 1)
-    end,    
+        -- Whole pixels, and set only when the pixel changes, when the text changed size (_partsDirty) or when the UI
+        -- scale changed (the text's offset from the icon scales with it)
+        local left = MathFloor(proj.x - 0.5 * self.Width() + 0.5)
+        local top = MathFloor(proj.y - 0.5 * self.Height() + 1.5)
+        local scale = LayoutHelpers.GetPixelScaleFactor()
+        if self.Left() ~= left or self.Top() ~= top or self._partsDirty or self._partsScale ~= scale then
+            self.Left:SetValue(left)
+            self.Top:SetValue(top)
+            self:PlaceParts(left, top)
+            self._partsDirty = false
+            self._partsScale = scale
+        end
+    end,
     
     --- Updates the reclaim that this label displays
     ---@param self WorldLabel
@@ -221,27 +254,22 @@ local WorldLabel = ClassUI(Group) {
         end
 
         self.position = r.position
-        self:ProjectToScreen()
         if r.mass ~= self.oldMass then
             self:UpdateLabel(r)
             self.oldMass = r.mass
+            -- a new font size changes the text's height
+            self._partsDirty = true
         end
+        self:ProjectToScreen()
     end,
 
-    --- Called each frame by the engine
+    --- Called each frame by the reclaim group's frame update while the label is shown
     ---@param self WorldLabel
     ---@param delta number
     OnFrame = function(self, delta)
         if self.parent.isMoving then
             self:ProjectToScreen()
         end
-    end,
-
-    --- Called when the control is hidden or shown, used to start updating
-    ---@param self WorldLabel
-    ---@param hidden boolean
-    OnHide = function(self, hidden)
-        self:SetNeedsFrameUpdate(not hidden)
     end,
 }
 
@@ -557,6 +585,7 @@ function UpdateLabels()
             labelIndex = labelIndex + 1
         end
     end
+    ShownLabels = labelIndex - 1
     -- Hide labels we didn't use
     for index = labelIndex, MaxLabels do
         local label = LabelPool[index]
@@ -598,6 +627,28 @@ function InitReclaimGroup(view)
                 curPos[3] ~= self._prevPos[3] or zoom ~= self._prevZoom
             self._prevPos = curPos
             self._prevZoom = zoom
+            -- the shown labels' frame updates: UpdateLabels shows labels 1 to ShownLabels and hides the rest. The
+            -- label's own OnFrame does nothing while the camera is still, so then only a label whose OnFrame a mod
+            -- replaced is called.
+            local shown = 0
+            if not self:IsHidden() then
+                shown = ShownLabels
+            end
+            local moving = self.isMoving
+            local ownFrame = WorldLabel.OnFrame
+            -- a UI scale change moves the text against the icon, also while the camera is still
+            local scale = LayoutHelpers.GetPixelScaleFactor()
+            local rescaled = self._prevScale ~= nil and self._prevScale ~= scale
+            self._prevScale = scale
+            for index = 1, shown do
+                local label = LabelPool[index]
+                if label and (moving or rescaled or label.OnFrame ~= ownFrame) and label.parent == self and not IsDestroyed(label) then
+                    if rescaled and not moving then
+                        label:ProjectToScreen()
+                    end
+                    label:OnFrame(delta)
+                end
+            end
         end
     else
         view.ReclaimGroup:Show()

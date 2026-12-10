@@ -2,6 +2,8 @@
 
 Every message the game sends to and accepts from the FAF client, ICE adapter and lobby server over GPGNet, as a [JSON Schema (draft 2020-12)](https://json-schema.org/draft/2020-12) per message.
 
+The retail game speaks these over GPGNet, a TCP socket to the FAF client. This engine has no GPGNet: the same messages pass in memory between the game's launcher link and its own FAF lobby connection, the lobby server's being unchanged, and FAF's lobby script still calls `GpgNetSend` ([LAUNCHER_HANDOFF.md](LAUNCHER_HANDOFF.md)). The messages and their arguments are the same either way.
+
 The machine-readable schema is [gpgnet/gpgnet-messages.schema.json](gpgnet/gpgnet-messages.schema.json). The schema blocks on this page are copied from it by `python docs/launcherlink/sync_doc.py`, which also checks the schema against the JSON Schema 2020-12 meta-schema and every `examples` entry against its message. Change the schema file, then run the script; `--check` only reports.
 
 Sources read:

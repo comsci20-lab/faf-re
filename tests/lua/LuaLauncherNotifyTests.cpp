@@ -1,0 +1,83 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// The launcher's notices (data/scfa/modules/lua/ui/launcher/notify.lua) without the launcher: a match found in FAF's
+// matchmaker plays its alert and shows its notice once, also when the game started before the next look (issue #556).
+
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <gtest/gtest.h>
+
+#include "LuaTestSupport.h"
+
+namespace
+{
+  class LuaLauncherNotify : public scfa_lua_tests::LuaFixture
+  {
+  protected:
+    void SetUp() override
+    {
+      const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/notify.lua";
+      std::ifstream in(path, std::ios::binary);
+      ASSERT_TRUE(in.good()) << path;
+      const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      Run(
+        R"(
+        function LOG() end
+        function WARN() end
+        function GetSystemTimeSeconds() return 0 end
+        function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+            return { Colors = {}, Scale = function(n) return n end }
+          end
+          return {}
+        end
+        sounds = {}
+        function Sound(spec) return spec end
+        function PlaySound(spec) table.insert(sounds, spec.Bank .. '/' .. spec.Cue) end
+        queues = { state = 'idle', foundCount = 0 }
+        function FafOnline_Queues() return queues end)"
+      );
+      Run(source);
+      Run("notifier = Create({}) notifier:PollMatch()");
+    }
+  };
+
+  TEST_F(
+    LuaLauncherNotify,
+    AMatchFoundPlaysTheAlertAndShowsTheNoticeOnce
+  )
+  {
+    Run(
+      "queues = { state = 'found', matched = 'ladder1v1', foundCount = 1 } notifier:PollMatch() notifier:PollMatch()"
+    );
+    EXPECT_EQ(Num("return table.getn(sounds)"), 1.0);
+    EXPECT_EQ(Str("return sounds[1]"), "Interface/UI_Announcement_Open");
+    EXPECT_EQ(Num("return table.getn(notifier.notices)"), 1.0);
+    EXPECT_EQ(Str("return notifier.notices[1].title"), "Match found");
+  }
+
+  // match_found and game_launch between two looks: the state is idle again, the count tells.
+  TEST_F(
+    LuaLauncherNotify,
+    AMatchWhoseGameStartedBeforeTheNextLookStillAlerts
+  )
+  {
+    Run("queues = { state = 'idle', matched = 'tmm2v2', foundCount = 1 } notifier:PollMatch()");
+    EXPECT_EQ(Num("return table.getn(sounds)"), 1.0);
+    EXPECT_EQ(Num("return table.getn(notifier.notices)"), 1.0);
+  }
+
+  // A launcher made again after a game sees the count of the matches before it: no alert for those.
+  TEST_F(
+    LuaLauncherNotify,
+    ANewLauncherDoesNotAlertForEarlierMatches
+  )
+  {
+    Run("queues = { state = 'idle', foundCount = 3 } fresh = Create({}) fresh:PollMatch() fresh:PollMatch()");
+    EXPECT_EQ(Num("return table.getn(sounds)"), 0.0);
+    EXPECT_EQ(Num("return table.getn(fresh.notices)"), 0.0);
+    Run("queues = { state = 'found', matched = 'ladder1v1', foundCount = 4 } fresh:PollMatch()");
+    EXPECT_EQ(Num("return table.getn(sounds)"), 1.0);
+  }
+} // namespace

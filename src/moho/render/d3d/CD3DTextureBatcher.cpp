@@ -10,6 +10,7 @@
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/textures/BatchTextureStats.h"
 #include "moho/render/textures/CD3DBatchTexture.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
 
@@ -150,6 +151,7 @@ namespace moho
     // One byte per texel, rows in blocks of four (GetCompositeTexture): 0x100000 bytes at 1024x1024.
     mPixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     Reset();
+    batch_texture_stats::OnAtlas(static_cast<std::int64_t>(width) * static_cast<std::int64_t>(height));
   }
 
   /**
@@ -163,6 +165,7 @@ namespace moho
     // FUN_00448B30: the explicit atlas-tree clear ahead of member teardown.
     std::memset(sAtlasCache, 0, sizeof(sAtlasCache));
     mMap.clear();
+    batch_texture_stats::OnAtlas(-static_cast<std::int64_t>(mWidth) * static_cast<std::int64_t>(mHeight));
   }
 
   /**

@@ -749,6 +749,13 @@ int moho::cfunc_GetArmiesTableL(
 
   for (std::size_t armyIndex = 0; armyIndex < armyCount; ++armyIndex) {
     UserArmy* const army = armies[armyIndex];
+    // Engine addition: a slot is empty until the session's first beat creates its army (CWldSession's constructor
+    // makes one empty slot per army). The game UI starts before that beat (0x0088C3F0, as in the binary), so a UI
+    // mod that reads the armies while its file loads met an empty slot, and the binary's read of its name crashed.
+    // Such an army has no entry yet.
+    if (army == nullptr) {
+      continue;
+    }
 
     LuaPlus::LuaObject armyEntry(state);
     armyEntry.AssignNewTable(state, 0, 0u);

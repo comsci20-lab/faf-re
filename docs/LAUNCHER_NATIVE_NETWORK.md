@@ -1,18 +1,17 @@
-# Launcher ↔ game without an ICE adapter (native mode)
+# The game's own network (native mode)
 
-Issue #274. With the switch `/nativenet` the game runs every peer link itself: ICE over libjuice, a link that FAF's Java ICE adapter accepts as one of its own, and WebRTC between two of our builds. The launcher starts no adapter. It talks to the game over GPGNet directly, as FAF clients did before ICE adapters existed. Without the switch nothing changes: the game talks to an adapter as described in [LAUNCHER_ADAPTER_CONTRACT.md](LAUNCHER_ADAPTER_CONTRACT.md).
+Issue #274. The game runs every peer link itself: ICE over libjuice, a link that FAF's Java ICE adapter accepts as one of its own, and WebRTC between two of our builds. No ICE adapter runs beside it.
 
-This page is what a launcher needs to support the mode: downlords-faf-client (open PR [FAForever/downlords-faf-client#3599](https://github.com/FAForever/downlords-faf-client/pull/3599), for games whose exe is ours, on any featured mod, unless the player turns its "Game's own network with the rebuilt engine" setting off; returning after a crash is [#3590](https://github.com/FAForever/downlords-faf-client/pull/3590), on top of it), FAForeverRustClient (not started), and `tools/seat` (mpemu) today. The lobby server needs no change.
+The engine has no GPGNet. A FAF client doesn't run the game's lobby or relay its messages: it hands the game the player's sign-in and the game to play, and the game signs in to FAF's lobby server and does the rest ([LAUNCHER_HANDOFF.md](LAUNCHER_HANDOFF.md), which also says who may start the game that way). The in-game launcher's own matches run the same way. The lobby server needs no change.
 
-## What the launcher does
+## The lobby server's messages for the game
 
-1. **Hosts GPGNet itself.** It listens on a local TCP port and starts the game with `/gpgnet 127.0.0.1:<port> /nativenet` and its usual arguments. No adapter process, no JSON-RPC.
-2. **On the game's `GameState Idle`**, it sends:
-   - `IceServers [json]`: the TURN/STUN list for this game, as a JSON text. The game accepts a list of `{urls, username, credential}` (the Java client's `IceServerMapper` shape; `urls` may be a list or a single string, `url` works too). It also accepts the API's ICE session object with the list under `servers` (the Rust client passes it on unmapped). URLs may be `turn:host:port` or `turn://host:port`, with `?transport=udp|tcp`.
-   - `CreateLobby [init mode, port, login, id, 1]`, as the adapter sends it today: init mode 1 for matchmaker games, else 0; the port may be 0.
+Inside the game, FAF's lobby connection and the game's launcher link pass these to each other in memory (`src/online/GameLink.h`, `moho::LAUNCHLINK_AttachInProcess`). The names are FAF's lobby server's.
 
-   It sends `IceServers` again if the list changes. Links started afterwards use the new list.
-3. **Forwards every lobby-server message for the game unchanged.** These are the messages the server sends with `"target": "game"`, with the arguments as the server sends them:
+1. **On the game's `GameState Idle`** the game's lobby connection gives its link:
+   - `IceServers [json]`: the TURN/STUN list for this game, as a JSON text: a list of `{urls, username, credential}` (`urls` may be a list or a single string, `url` works too), or the API's ICE session object with the list under `servers`. URLs may be `turn:host:port` or `turn://host:port`, with `?transport=udp|tcp`.
+   - `CreateLobby [init mode, port, login, id, 1]`: init mode 1 for matchmaker games, else 0; the port may be 0.
+2. **Every lobby-server message with `"target": "game"`**, with its arguments as the server sends them:
 
    | Message | Arguments | What the game does |
    |---|---|---|
@@ -22,25 +21,16 @@ This page is what a launcher needs to support the mode: downlords-faf-client (op
    | `DisconnectFromPeer` | id | closes the link |
    | `IceMsg` | sender id, text | that player's signalling, for its link |
 
-   GPGNet has no booleans: `offer` goes as an int (0 or 1).
-4. **Forwards every game message to the lobby server**, as the adapter's `onGpgNetMessageReceived` messages are forwarded today. That includes the game's signalling, `IceMsg [receiver id, text]`. The server already routes it: `GameConnection.handle_ice_message` sends it to the receiver's game as `IceMsg [sender id, text]` (scfa-server `server/gameconnection.py:465-485`). The launcher does nothing special with it.
+   The link has no booleans: `offer` goes as an int (0 or 1).
+3. **Every game message goes to the lobby server**, the game's signalling `IceMsg [receiver id, text]` included. The server routes it: `GameConnection.handle_ice_message` sends it to the receiver's game as `IceMsg [sender id, text]` (FAF's server `server/gameconnection.py:465-485`).
 
-That is the whole contract. The game never sends the adapter's callbacks: it has no `onIceConnectionStateChanged` or `onConnected` for the launcher. Link states are in the game log (`NETLINK: peer …`).
+Link states are in the game log (`NETLINK: peer …`).
 
 ## When the game crashes in a match
 
-The game can come back to its match (issue #275) when the launcher starts every game with `/rejoinoffer /rejoinkeyfile <file> /con net_PeerFeatures=1;net_RejoinAccept=1`. Each game writes a new seat key to that file as it begins (`CPeerFeatures::Announce`), and a game restarted with `/rejoin` reads it back to prove its seat; only the public half goes to the other players. The game offers a return (`RejoinOffer`) only when every player's engine announced it can take one. With these on, a player who drops and never comes back is ejected as in the original game. In a 3-player game on native links with `DisconnectionDelay02` 90, the other two waited 3 minutes and played on, both with these arguments and without them (2026-11-10).
+The game can come back to its match (issue #275), with `/rejoinoffer /rejoinkeyfile <file> /con net_PeerFeatures=1;net_RejoinAccept=1`. Each game writes a new seat key to that file as it begins (`CPeerFeatures::Announce`), and a game restarted with `/rejoin` reads it back to prove its seat; only the public half goes to the other players. The game offers a return (`RejoinOffer`) only when every player's engine announced it can take one. With these on, a player who drops and never comes back is ejected as in the original game.
 
-A launcher that lets a player fall back to the Java adapter passes `/con net_PeerFeatures=1;net_RejoinAccept=1` (without `/rejoinoffer`) when our exe runs on the adapter. That player can't come back after their own crash, but the game still announces that it takes returning players; otherwise nobody in the game is offered a return. A 3-player game with one such player passed on 2026-11-11: a native player crashed and came back, and the adapter player took it back.
-
-There's no adapter to keep the links, so they die with the game and the returning game builds new ones. The launcher stays connected to the lobby server, doesn't report the game as ended, and:
-
-1. **Remembers every `JoinGame` and `ConnectToPeer` for the game**, as the server sent them, and forgets a player when `DisconnectFromPeer` names them. The server sends these once and won't send them again.
-2. **Keeps its GPGNet listener open**, as the returning game connects to the same port. It drops `IceMsg` for the game while none is connected. Players' links retry, so nothing is lost by that.
-3. **Starts the game again** with its usual arguments plus `/rejoin <peers> <source> 0`. `<peers>` is `player id=source,...`, from the `RejoinOffer` the game sent, without the player's own entry. `<source>` is the first field of that message.
-4. **On the new connection, sends without waiting:** `IceServers`, `CreateLobby` as before, then the remembered messages in their original order. The returning game sends no `GameState`, and these messages start no lobby, so the launcher can't wait for `Idle`. Every other message goes on as usual, `IceMsg` in both directions included.
-
-The lobby server needs no change: it routes `IceMsg` by player, and the player's connection never closed.
+Returning needs whoever holds the player's lobby connection to remember the game's `JoinGame` and `ConnectToPeer` and replay them to the returning game, since the server sends them once. That was the FAF client's GPGNet listener; with the handoff the game holds the connection itself and dies with it. A handed-over game therefore can't come back after its own crash yet; the other players still wait for it as in the original game, and play on without it.
 
 ## Telling our exe from the original
 
@@ -115,23 +105,10 @@ With no adapter there is no adapter tray icon either, so the game shows one whil
 
 The icon has its own thread and window, so the menu works while the game window is minimised after alt-tab.
 
-## Change points in the launchers
+## Change points in the launcher
 
-From reading both clients (Java: downlords-faf-client `develop` 66e624f119; Rust: FAForeverRustClient `develop` 70c88a5f9b, both 2026-10-31):
-
-- **downlords-faf-client.** Implement a second `IceAdapter` (`fa/relay/ice/IceAdapter.java`), chosen per game (FAForever/downlords-faf-client#3599 picks it whenever the exe is ours, on any featured mod, with a setting, on by default, that falls back to the Java adapter). Offer such a fallback: our exe plays with the adapter too, and players on either side still connect to each other.
-  - Its `start` opens the GPGNet listener and returns its port. `LaunchCommandBuilder` already writes `/gpgnet` from that port; add `/nativenet` beside it.
-  - Move the lobby subscriptions in `IceAdapterImpl.java:81-111` behind the choice, so only one implementation forwards.
-  - The client has no GPGNet codec today, so one is needed. The adapter jar's `GPGNetServer` is the reference; `tools/gpgnet/codec.go` in this repository is another.
-  - `GameFull` stays handled in the client. Every other game message goes to the server, `IceMsg` included.
-- **FAForeverRustClient.** Add a fourth adapter kind (`connectivity.rs:14-28`, `ice_select.rs`, `infra/mod.rs:921-927`), built from the Go backend's pieces:
-  - the GPGNet codec;
-  - `CreateLobby` on `Idle` (`ice_pioneer.rs:257-273`);
-  - the lobby-to-GPGNet mapping (`:345-390`), which must keep `IceMsg` and `offer` instead of dropping them;
-  - the ICE session fetch in `ice_java.rs:1040`, sent to the game as `IceServers`.
-
-  Game messages already reach the server unchanged (`ice_pioneer.rs:249-286`).
+[LAUNCHER_HANDOFF.md](LAUNCHER_HANDOFF.md#what-the-client-does) is the whole contract. For downlords-faf-client (FAForever/downlords-faf-client#3599): when the exe is ours and its version resource says `handoff-signed`, check its signed `release.json` before the launch, sign out of the lobby server, serve the handoff on 127.0.0.1, start the exe with `/scfahandoff`, show the states, and sign in again when it quits. No ICE adapter, no GPGNet listener and no message relay for our exe; the original exe keeps the adapter.
 
 ## Testing
 
-mpemu plays this launcher with `contract: {adapter: native}`, or `adapter: native` on one player of a contract-mode game (`tools/seat/native.go`). It relays `IceMsg` between seats the way the server does, to native and adapter seats alike, so one game can mix the two. `contract.iceServers` hands out a TURN server running elsewhere instead of mpemu's own; its fields expand environment variables, so a scenario file holds no address.
+`tests/online/LauncherHandoffTests.cpp` plays a client's side of the handoff. Peer links are covered by `tests/net` and by the multiplayer rig (`tools/seat`, mpemu), which drives test builds.

@@ -14,6 +14,7 @@ add_library(scfa_online STATIC
   GameLink.cpp
   Json.cpp
   LaunchArgs.cpp
+  LauncherHandoff.cpp
   ReplayRelay.cpp
   "${PROJECT_SOURCE_DIR}/src/online/link/LinkWire.cpp"
   Url.cpp

@@ -12,6 +12,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <atomic>
 #include <cstring>
 #include <exception>
 #include <fstream>
@@ -2180,12 +2181,26 @@ namespace
   constexpr bool kExternalLaunchLink = false;
 #endif
 
-  /** The switch that links the game to a launcher process; answered only by the in-game launcher's match. */
-  bool IsLauncherLinkOption(
+  /// Set by the startup check (moho/app/OutsideLaunch.cpp): the command line's `/scfahandoff` may be used.
+  std::atomic<bool> gExternalLaunchLinkAllowed{false};
+
+  /**
+   * FAF's GPGNet switch: answered only from the in-game launcher's match switches, as FAF's lobby script's marker
+   * (online/LaunchArgs.cpp). The engine has no GPGNet, so the real command line's is never read.
+   */
+  bool IsGpgNetOption(
     const gpg::StrArg option
   )
   {
     return gpg::STR_CompareNoCase(option, "/gpgnet") == 0;
+  }
+
+  /** A launcher's handoff (online/LauncherHandoff.h): from the real command line only when the startup check allows. */
+  bool IsLauncherLinkOption(
+    const gpg::StrArg option
+  )
+  {
+    return gpg::STR_CompareNoCase(option, "/scfahandoff") == 0;
   }
 
   /** CFG_GetArgOption's search in the launcher match's switches: the same matching as on the command line. */
@@ -2242,6 +2257,13 @@ bool moho::CFG_AcceptsExternalLaunchLink()
   return kExternalLaunchLink;
 }
 
+void moho::CFG_SetExternalLaunchLinkAllowed(
+  const bool allowed
+)
+{
+  gExternalLaunchLinkAllowed.store(allowed, std::memory_order_relaxed);
+}
+
 bool moho::CFG_GetArgOption(
   const gpg::StrArg option,
   const std::uint32_t requiredArgCount,
@@ -2258,10 +2280,13 @@ bool moho::CFG_GetArgOption(
     return true;
   }
 
-  // Engine addition: the game is started only from inside itself. The link to a launcher process comes from the
-  // in-game launcher's match switches above, never from the real command line, so no outside program can start it
-  // and drive its lobby. Test builds (build.ps1 -Name) keep the command-line link for the multiplayer test rigs.
-  if (!kExternalLaunchLink && IsLauncherLinkOption(option)) {
+  // Engine change: no GPGNet. `/gpgnet` on the real command line is never answered (retail attached to the FAF
+  // client's socket with it). A launcher's handoff is answered only when the startup check allowed it
+  // (moho/app/OutsideLaunch.h): an official signed release, or a test build (build.ps1 -Name) for the test rigs.
+  if (IsGpgNetOption(option)) {
+    return false;
+  }
+  if (IsLauncherLinkOption(option) && !gExternalLaunchLinkAllowed.load(std::memory_order_relaxed)) {
     return false;
   }
 

@@ -39,6 +39,10 @@ BEGIN
       // (cmake/ScfaBuildInfo.cmake): a launcher can tell from the file whether this build was
       // tested on the game version FAF plays.
       VALUE "FafTestedGameVersions", SCFA_TESTED_GAME_VERSIONS
+      // How a FAF client may start this build (moho/app/OutsideLaunch.h, docs/LAUNCHER_HANDOFF.md): "handoff-signed"
+      // is /scfahandoff, an official signed release only, and no GPGNet. Builds before it say "native-signed" (GPGNet
+      // with /nativenet) or nothing, so a client that hands games over starts none of them.
+      VALUE "ScfaOutsideLaunch", "handoff-signed"
     END
   END
   BLOCK "VarFileInfo"

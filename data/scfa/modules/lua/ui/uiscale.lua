@@ -12,6 +12,11 @@
 -- uimain.lua's OnDisplayScaleChanged). It starts on for players whose `ui_scale` is unset or 100 %, and goes off when
 -- the player picks another scale by hand.
 --
+-- The window can be too small for the HUD at the chosen scale (1280x720 at UI Scale 2: the economy panel, the
+-- top-centre tabs and the score panel overlap, and the HUD fills the top third). The layout then uses the largest
+-- step the window fits (`FitScale`), and goes back to the chosen one when the window grows again; `ui_scale` keeps the
+-- player's choice.
+--
 -- Engine functions are looked up with rawget: FAF's Lua errors on reading a global that doesn't exist.
 
 local Prefs = import('/lua/user/prefs.lua')
@@ -48,6 +53,55 @@ end
 
 local function Options()
     return Prefs.GetFromCurrentProfile('options') or {}
+end
+
+--- The room FAF's stock HUD needs at UI Scale 1, in pixels. Width: the top-centre tabs (180 wide) sit in the middle,
+--- the economy panel ends 338 from the left edge and the score panel starts 338 from the right, so the row fits from
+--- 2 x (338 + 90) = 856, plus a margin. Height: the score panel (down to 263) above the construction panel (138 tall)
+--- on the right, plus a margin. Measured on FAF's HUD at 1920x1080 (issue #465); both grow with the scale.
+HudWidth = 860
+HudHeight = 410
+
+--- The size of the first head's root frame, or nil before the UI layer exists.
+local function WindowSize()
+    local getFrame = rawget(_G, 'GetFrame')
+    if not getFrame then
+        return nil
+    end
+    local ok, frame = pcall(getFrame, 0)
+    if not ok or not frame then
+        return nil
+    end
+    local okW, width = pcall(function() return frame.Width() end)
+    local okH, height = pcall(function() return frame.Height() end)
+    if okW and okH and type(width) == 'number' and type(height) == 'number' and width > 0 and height > 0 then
+        return width, height
+    end
+    return nil
+end
+
+--- The scale the layout uses for the `chosen` UI Scale in a window of `width` x `height`: the chosen one when the HUD
+--- fits, else the largest step that fits, else (a window smaller than the smallest step allows) the scale that fits.
+function FitScale(chosen, width, height)
+    if not width or not height then
+        return chosen
+    end
+    local fit = math.min(width / HudWidth, height / HudHeight)
+    if chosen <= fit then
+        return chosen
+    end
+    local best = nil
+    for _, step in Steps do
+        if step <= fit and step <= chosen and (best == nil or step > best) then
+            best = step
+        end
+    end
+    return best or fit
+end
+
+--- The layout scale for the `chosen` UI Scale in the current window.
+function Effective(chosen)
+    return FitScale(chosen, WindowSize())
 end
 
 -- Writes one option of the current profile. Nothing without a profile: FAF's SetToCurrentProfile errors then.
@@ -96,10 +150,10 @@ function StartupScale()
         if display then
             local scale = Nearest(display)
             SetOption('ui_scale', scale)
-            return scale
+            return Effective(scale)
         end
     end
-    return Options().ui_scale or 1
+    return Effective(Options().ui_scale or 1)
 end
 
 local layoutFields = { 'Left', 'Top', 'Right', 'Bottom', 'Width', 'Height' }
@@ -131,15 +185,80 @@ local function Refresh(control)
     end)
 end
 
+-- FAF's panels that slide out of the window when collapsed, with the control whose shown state says where it is and
+-- the function that collapses it. A layout pass anchors each one in the window again, also a collapsed one: an
+-- observer's economy panel in a replay (collapsed by gamemain.lua at the start) came back empty after a UI Scale
+-- change, and after FAF's layout key.
+local collapsiblePanels = {
+    { file = '/lua/ui/game/economy.lua', group = 'GUI', panel = 'bg', collapse = 'ToggleEconPanel' },
+    { file = '/lua/ui/game/score.lua', group = 'controls', panel = 'bg', collapse = 'ToggleScoreControl' },
+    { file = '/lua/ui/game/multifunction.lua', group = 'controls', panel = 'bg', collapse = 'ToggleMFDPanel' },
+    { file = '/lua/ui/game/objectives2.lua', group = 'controls', panel = 'bg', collapse = 'ToggleObjectives' },
+    { file = '/lua/ui/game/controlgroups.lua', group = 'controls', panel = 'container', collapse = 'ToggleControlGroups' },
+    { file = '/lua/ui/game/avatars.lua', group = 'controls', panel = 'avatarGroup', collapse = 'ToggleAvatars' },
+}
+
+--- The collapsible panels whose collapse arrow is checked, with their modules.
+local function CollapsedPanels()
+    local collapsed = {}
+    for _, entry in collapsiblePanels do
+        -- only a module the game interface has loaded: importing these in the menus' Lua state would build parts of
+        -- a game's interface there
+        local modules = rawget(_G, '__modules')
+        local module = modules and modules[entry.file]
+        local group = module and rawget(module, entry.group)
+        local arrow = group and rawget(group, 'collapseArrow')
+        if arrow and not IsDestroyed(arrow) and arrow:IsChecked() then
+            table.insert(collapsed, { entry = entry, module = module, group = group })
+        end
+    end
+    return collapsed
+end
+
+--- Collapses again each panel of `collapsed` that the layout pass left shown in the window.
+local function CollapseAgain(collapsed)
+    for _, item in collapsed do
+        local panel = rawget(item.group, item.entry.panel)
+        local collapse = rawget(item.module, item.entry.collapse)
+        if panel and not IsDestroyed(panel) and not panel:IsHidden() and collapse then
+            collapse(false)
+        end
+    end
+end
+
+--- Fades the unit view's ability frame with the unit view again. A layout pass makes that frame anew (SetBG in FAF's
+--- unitview_*.lua layouts) at full opacity, while the unit view stays faded out when nothing is selected or under the
+--- cursor, and its frame handler fades only when the opacity changes: an observer saw an empty frame at the bottom of
+--- the window after a UI Scale change.
+local function FadeUnitViewAgain()
+    local modules = rawget(_G, '__modules')
+    local module = modules and modules['/lua/ui/game/unitview.lua']
+    local controls = module and rawget(module, 'controls')
+    local bg = controls and rawget(controls, 'bg')
+    if bg and not IsDestroyed(bg) and bg:GetAlpha() < 1 then
+        bg:SetAlpha(bg:GetAlpha(), true)
+    end
+end
+
+--- Runs `work` (a layout pass) so that the panels that were collapsed stay collapsed and a faded unit view stays
+--- faded. FAF's layout key (SetCurrentLayout, hooked in /scfa/lua/ui/uiutil.lua) runs its pass through this too.
+function KeepHud(work)
+    local collapsed = CollapsedPanels()
+    work()
+    CollapseAgain(collapsed)
+    FadeUnitViewAgain()
+end
+
 --- Runs `work` (a layout pass, a resize) with the selection cleared, as FAF's layout key does, and selects the same
 --- units again a frame later. The construction panel rebuilds for a selection change seen on a later frame (clearing
 --- and selecting again in one frame is no change to it), so it is laid out anew for the window's size and scale.
+--- Panels that were collapsed stay collapsed, and a faded unit view stays faded.
 function KeepSelection(work)
     local selected = GetSelectedUnits()
     if selected and table.getn(selected) > 0 then
         SelectUnits(nil)
     end
-    work()
+    KeepHud(work)
     if selected and table.getn(selected) > 0 then
         ForkThread(function()
             WaitSeconds(0)
@@ -193,8 +312,10 @@ local function RebuildMainMenu()
     return true
 end
 
---- Sets the interface to `scale` now, without a restart.
+--- Sets the interface to the chosen UI Scale `scale` now, without a restart (to a smaller one when the window is too
+--- small for the HUD at `scale`).
 function Apply(scale)
+    scale = Effective(scale)
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
     if math.abs(LayoutHelpers.GetPixelScaleFactor() - scale) < 0.0001 then
         return
@@ -257,6 +378,19 @@ function OnFollowChosen(follow)
             end
         end
     end)
+end
+
+--- The window was resized: the layout scale follows the room the HUD has. Returns whether the scale changed (the
+--- interface was then laid out again for it).
+function OnWindowResized()
+    local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+    local before = LayoutHelpers.GetPixelScaleFactor()
+    local chosen = Options().ui_scale or 1
+    if math.abs(Effective(chosen) - before) < 0.0001 then
+        return false
+    end
+    Apply(chosen)
+    return true
 end
 
 --- The display scale changed (the window went to another display, or the system's scale changed).

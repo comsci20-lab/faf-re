@@ -7,7 +7,11 @@
 // sweeps, and the host sweeps until nothing changes (the fixed point is the CPU result: the flow graph has no cycles,
 // so sweep n is exact for every cell whose upstream paths cross at most n - 1 tile borders).
 // docs/projects/editor/GPU_COMPUTE.md, "More field ops (GP4)".
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include "editor/terrain/EdFieldUtil.h"
 #include "editor/terrain/gpu/EdGpuFieldCommon.h"

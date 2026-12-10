@@ -32,6 +32,7 @@ import (
 	"faf-main/tools/fakegame"
 	"faf-main/tools/journal"
 	"faf-main/tools/procs"
+	"faf-main/tools/seat"
 	"faf-main/tools/turnsrv"
 )
 
@@ -61,6 +62,14 @@ func main() {
 	logDir := flag.String("logs", "", "LOG_DIR root for the adapters (one subfolder per player)")
 	quiet := flag.Bool("q", false, "don't echo the trace")
 	flag.Parse()
+	if f := strings.Fields(*gameCmd); len(f) > 0 {
+		// The adapter contract is GPGNet's: a game of ours has none (docs/LAUNCHER_HANDOFF.md) and refuses /gpgnet.
+		if launch, err := seat.ExeLaunch(f[0]); err == nil && launch == seat.LaunchHandoff {
+			fmt.Fprintf(os.Stderr, "fafclient: %s is our engine, which has no GPGNet and refuses /gpgnet; "+
+				"run it with mpemu (mode contract, adapter native), which hands the game over\n", f[0])
+			os.Exit(2)
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

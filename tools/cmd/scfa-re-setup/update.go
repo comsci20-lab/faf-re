@@ -133,7 +133,11 @@ func applyManifest(p *pkgSource, path string) error {
 	if err != nil {
 		return err
 	}
-	return takeDigest(p, m)
+	if err := takeDigest(p, m); err != nil {
+		return err
+	}
+	p.manifest, p.manifestSig = data, sig
+	return nil
 }
 
 func takeDigest(p *pkgSource, m *releaseManifest) error {

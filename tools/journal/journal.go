@@ -14,7 +14,10 @@ import (
 )
 
 // Record kinds. GPGNet traffic is recorded from the launcher's point of view:
-// "gpgnet.in" came from the game, "gpgnet.out" was sent to it.
+// "gpgnet.in" came from the game, "gpgnet.out" was sent to it. A game of ours,
+// started by a handoff, has no GPGNet: its target-game messages on the stand-in
+// lobby are recorded under the same kinds (connect and close are its lobby
+// connection's), so scenarios read both alike.
 const (
 	GpgIn        = "gpgnet.in"
 	GpgOut       = "gpgnet.out"
@@ -35,6 +38,8 @@ const (
 	TurnAuthErr  = "turn.auth_failed"
 	RelayStats   = "relay.stats"
 	RelayLink    = "relay.link"
+	Handoff      = "handoff"     // the handoff channel: hello, the game's states, refusals, its end
+	LobbyEvent   = "lobby.event" // the stand-in lobby: sign-in, game_host, game_join, ICE sessions, replays
 	Step         = "step"
 	Note         = "note"
 	Warn         = "warn"

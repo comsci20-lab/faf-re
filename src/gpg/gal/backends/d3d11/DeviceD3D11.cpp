@@ -2984,6 +2984,11 @@ namespace gpg::gal
     if (mAdapterIndex < mFactory.Adapters().size()) {
       (void)FillDxgiAdapterInfo(mFactory.Adapters()[mAdapterIndex].adapter.Get(), out);
     }
+    // Direct3D 11.3 (Windows 10) answers this option; an older runtime fails the query and leaves it false.
+    D3D11_FEATURE_DATA_D3D11_OPTIONS2 options2{};
+    if (SUCCEEDED(mDevice->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS2, &options2, sizeof(options2)))) {
+      out.integratedGpu = options2.UnifiedMemoryArchitecture != FALSE;
+    }
 
     std::string chains;
     for (const std::unique_ptr<dxgi::SwapChain>& chain : mSwapChains) {

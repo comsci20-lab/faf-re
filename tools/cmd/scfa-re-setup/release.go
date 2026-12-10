@@ -39,6 +39,8 @@ type pkgSource struct {
 	file   string // local file, for --package
 	size   int64
 	sha256 string // expected hex digest; empty when none could be had (local package without sums)
+	// The release's signed release.json and its signature, when there are: install puts them next to the exe.
+	manifest, manifestSig []byte
 }
 
 // httpClient has no overall timeout, as a download takes as long as it takes; small requests set
@@ -101,6 +103,7 @@ func resolvePackage(s *system, o options) (*pkgSource, error) {
 		if err := takeDigest(p, manifest); err != nil {
 			return nil, err
 		}
+		p.manifest, p.manifestSig = data, signature
 	}
 	return p, nil
 }

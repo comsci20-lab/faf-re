@@ -233,6 +233,18 @@ func (l *Launcher) Isolate(uid int, blocked bool) error {
 	case l.relay != nil:
 		l.relay.Isolate(uid, blocked)
 		return nil
+	case l.shapingFile != "" && l.cfg.Mode == ModeRelay:
+		// Games of ours: every link of the player blocked in its own sends and its peers' (netlink's "only"). A
+		// restore clears the file, and with it any link step before.
+		imp := relay.Impairment{}
+		if blocked {
+			imp = relay.Impairment{Blocked: true, Only: uid}
+		}
+		if err := writeShaping(l.shapingFile, imp); err != nil {
+			return err
+		}
+		l.j.Note(journal.RelayLink, uid, "every link's sends", map[string]any{"impairment": imp})
+		return nil
 	case l.hub != nil && l.cfg.Mode == ModeRelay:
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

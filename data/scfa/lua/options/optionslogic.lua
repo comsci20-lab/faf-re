@@ -9,6 +9,46 @@
 --
 -- The Lua blocks of options.lua (and FAF's own file) keep working next to the registry: a feature whose key is already an option of the tab
 -- (a block of options.lua, or FAF's file) is left out here, so every option shows once and a profile that stores the key keeps working.
+-- Visual preset glue (issue #553). The engine decides the presets, their keys for each entry and every default
+-- (src/moho/render/VisualPreset.cpp); the screen only has to show them: picking a preset puts its keys on the entries
+-- (they wait for Apply like any change), and changing one of those entries by hand to a key the chosen preset doesn't
+-- give shows Custom. Lua can't do this part in the engine: the values on the screen live in the screen's Lua.
+local scfaPresetKey = nil      -- the Visual preset entry's key ('scfa_visual_preset'), once the engine listed it
+local scfaChosenPreset = nil   -- the preset last picked on the screen (nil: the one the profile holds)
+local scfaApplyingPreset = false
+
+function ScfaApplyVisualPreset(name)
+    scfaChosenPreset = name
+    if name == 'custom' then
+        return
+    end
+    scfaApplyingPreset = true
+    for key, item in optionItemMap or {} do
+        if item.presetKeys and item.presetKeys[name] ~= nil then
+            SetValue(key, item.presetKeys[name], true)
+        end
+    end
+    scfaApplyingPreset = false
+end
+
+local function ScfaPresetWatch(item, value)
+    if scfaApplyingPreset or not scfaPresetKey then
+        return
+    end
+    local chosen = scfaChosenPreset
+    if chosen == nil then
+        chosen = (Prefs.GetFromCurrentProfile('options') or {})[scfaPresetKey]
+        local presetItem = optionItemMap[scfaPresetKey]
+        if chosen == nil and presetItem then
+            chosen = presetItem.default
+        end
+    end
+    if chosen ~= 'custom' and item.presetKeys[chosen] ~= value then
+        scfaChosenPreset = 'custom'
+        SetValue(scfaPresetKey, 'custom', true)
+    end
+end
+
 do
     local baseGetOptionsData = GetOptionsData
     local syncedApi = nil
@@ -16,7 +56,8 @@ do
     function GetOptionsData()
         local data = baseGetOptionsData()
         if GetRenderFeatures then
-            local info = GetRenderFeatures()
+            -- The profile's options as stored (raw): the engine sets the Visual preset entry's default from them.
+            local info = GetRenderFeatures(Prefs.GetFromCurrentProfile('options'))
             -- The options of the ray-traced shadows (options.lua marks them requiresRayTracing) are listed wherever the engine has the
             -- commands; they do something only on a device that traces rays, so the others are left out once the device is known.
             if info.api ~= '' and not info.rayTracing then
@@ -130,6 +171,22 @@ do
                                 end,
                                 custom = { states = states },
                             }
+                            if feature.presets then
+                                item.presetKeys = {}
+                                for name, key in feature.presets do
+                                    item.presetKeys[name] = KeyOf(key)
+                                end
+                                item.update = function(control, value)
+                                    ScfaPresetWatch(item, value)
+                                end
+                            end
+                            if feature.visualPreset then
+                                scfaPresetKey = feature.key
+                                scfaChosenPreset = nil
+                                item.update = function(control, value)
+                                    ScfaApplyVisualPreset(value)
+                                end
+                            end
                             table.insert(video.items, position, item)
                             optionItemMap[feature.key] = item
                         end
@@ -191,3 +248,4 @@ do
         return data
     end
 end
+

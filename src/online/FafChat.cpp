@@ -588,20 +588,27 @@ namespace scfa::online
                                        "ACTION " +
                                        clean.substr(4) + "\x01")
                                     : clean;
-    if (const auto sent = SendLine("PRIVMSG " + channel + " :" + body); !sent) {
-      return sent;
-    }
     if (!channel.empty() && channel[0] != '#' && channel[0] != '&') {
       std::lock_guard<std::mutex> lock(mLock);
       OpenConversation(channel);
     }
-    // The server doesn't send one's own lines back (no echo-message): kept here as they were sent.
+    // The server doesn't send one's own lines back (no echo-message): kept here as they were sent. Kept before the
+    // send, so a reply the other side sends at once can't land above the line it answers.
     FafChatLine line;
     line.from = Nick();
     line.text = action ? clean.substr(4) : clean;
     line.self = true;
     line.action = action;
     Add(channel, std::move(line));
+    if (const auto sent = SendLine("PRIVMSG " + channel + " :" + body); !sent) {
+      // Not sent: the line goes again. The socket is down, so no line came in after it.
+      std::lock_guard<std::mutex> lock(mLock);
+      Channel& kept = mChannels[Lower(channel)];
+      if (!kept.lines.empty() && kept.lines.back().self) {
+        kept.lines.pop_back();
+      }
+      return sent;
+    }
     return {};
   }
 

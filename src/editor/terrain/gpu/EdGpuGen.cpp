@@ -5,7 +5,11 @@
 // transfer is the download of the result: they are the best case for the GPU. Each op reads its options exactly like
 // the CPU op (the same clamps; `fractal` through EdFieldFractal.h) and answers Unsupported for what it does not handle,
 // so the CPU op keeps working. docs/projects/editor/GPU_COMPUTE.md, "Generator and filter kernels".
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include "editor/terrain/gpu/EdGpuGen.h"
 

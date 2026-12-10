@@ -50,26 +50,6 @@ namespace scfa::editor
       return text;
     }
 
-    void AppendWord(
-      std::vector<char>& out,
-      const std::uint32_t value
-    )
-    {
-      char bytes[4];
-      std::memcpy(bytes, &value, 4);
-      out.insert(out.end(), bytes, bytes + 4);
-    }
-
-    void AppendFloat(
-      std::vector<char>& out,
-      const float value
-    )
-    {
-      char bytes[4];
-      std::memcpy(bytes, &value, 4);
-      out.insert(out.end(), bytes, bytes + 4);
-    }
-
     /** One army's entry in the save file, as the game's own maps write it. */
     void AppendArmy(
       std::string& text,

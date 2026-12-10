@@ -63,6 +63,10 @@ func (b *ContractBus) add(uid int, t iceTarget) {
 	b.seats[uid] = t
 }
 
+// Deliver relays one IceMsg to the receiver's seat, for the run's stand-in lobby (an IceMsg from a game of ours
+// for a seat behind an adapter).
+func (b *ContractBus) Deliver(from, to int, msg any) bool { return b.deliver(from, to, msg) }
+
 func (b *ContractBus) deliver(from, to int, msg any) bool {
 	b.mu.Lock()
 	t := b.seats[to]

@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -38,6 +39,7 @@
 #include "legacy/containers/HashMap.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "WinApp.h"
+#include "moho/app/OutsideLaunch.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
 #include "moho/misc/StartupHelpers.h"
@@ -583,6 +585,14 @@ int WINAPI WinMain(
   }
 
   gpg::SetDieHandler(&FatalErrorDieHandler);
+
+  // Engine addition: how the game was started (moho/app/OutsideLaunch.h). A launcher this engine refuses, or
+  // another program running the lobby of a copy that isn't an official release on the game's own network, gets a
+  // message and the game ends before it opens a window.
+  if (const std::optional<std::string> refusal = moho::APP_CheckOutsideLaunch(); refusal.has_value()) {
+    moho::WIN_OkBox("Supreme Commander: Forged Alliance", refusal->c_str());
+    return 1;
+  }
 
   if (moho::CFG_GetArgOption("/singleproc", 0, nullptr)) {
     DWORD_PTR processAffinityMask = 0;

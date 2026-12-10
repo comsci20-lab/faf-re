@@ -1618,6 +1618,7 @@ namespace gpg::gal
       VK_API_VERSION_PATCH(mProperties.apiVersion)
     );
     out.featureLevel = text;
+    out.integratedGpu = mProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
 
     // Device-local heaps count as video memory, the rest as shared system
     // memory; the budget extension adds what the driver allows and uses now.
@@ -2501,6 +2502,7 @@ namespace gpg::gal
     if (context.mSourceType != 2U) {
       ThrowError("DeviceVulkan.cpp", __LINE__, "invalid source defined for effect");
     }
+    SettlePipelines(); // ren_PipelineSettle: the effect's draws all need new pipelines
     EffectContext localContext(context);
     for (const MacroPair& macro : kInjectedMacros) {
       localContext.DefineMacro(macro.name, macro.value);
@@ -3535,6 +3537,7 @@ namespace gpg::gal
     // The next frame's command buffer first: whatever the acquire meets, the frame records into one that is begun.
     BeginCommandBuffer();
     AcquireNextImages();
+    EndPipelineSettleFrame();
     if (mSkippedDraws != 0U) {
       static int logged = 0;
       if (logged++ < 10) {
@@ -4340,15 +4343,16 @@ namespace gpg::gal
         mPipelineDeferred = true;
         return VK_NULL_HANDLE;
       }
+      const PipelineSettleTimer settleTimer; // ren_PipelineSettle: a wait for the worker counts
       const VkPipeline built = TakeBuiltPipeline(pending->second);
       mPendingPipelines.erase(pending);
       mPipelines.emplace(std::move(key.Key()), built);
       return built;
     }
-    if (defer && mPendingPipelines.size() >= kMaxPendingPipelines) {
+    if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
       CollectFinishedPipelines(mPendingPipelines, mPipelines); // finished builds free their slots
     }
-    if (defer && mPendingPipelines.size() >= kMaxPendingPipelines) {
+    if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
       mPipelineDeferred = true;
       return VK_NULL_HANDLE; // the workers are busy: asked again next frame
     }
@@ -4625,6 +4629,7 @@ namespace gpg::gal
       mPipelineDeferred = true;
       return VK_NULL_HANDLE;
     }
+    const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
     VkPipeline pipeline = VK_NULL_HANDLE;
     const VkResult result = Vk().vkCreateGraphicsPipelines(mDevice, mPipelineCache, 1U, &info, nullptr, &pipeline);
     if (result != VK_SUCCESS) {

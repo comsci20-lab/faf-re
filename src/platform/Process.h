@@ -55,6 +55,22 @@ namespace platform::process
    */
   [[nodiscard]] std::vector<std::string> CurrentArgs();
 
+  /** One program above the running one: the program that started it, or one further up. */
+  struct Ancestor
+  {
+    std::string program; ///< its file, a full path where the system gives one, else its name
+    std::string product; ///< Windows: the product name in its version resource; empty elsewhere or without one
+  };
+
+  /**
+   * The programs above the running one, its parent first, at most `depth` of them. The list ends early at a program
+   * that has ended or that the system doesn't let this one look at. Windows: the process list, each parent checked to
+   * have started before its child (a parent's id can belong to a newer process once the parent has ended); under Wine
+   * the Unix processes above Wine's follow, read from /proc through the Z: drive. Linux: /proc. macOS: the kernel's
+   * process table.
+   */
+  [[nodiscard]] std::vector<Ancestor> Ancestors(int depth);
+
   /**
    * Starts `program` with `args` (each one argument, quoted as needed) and doesn't wait for it: it runs on after this
    * program ends. Same working folder and environment; no handle or pipe is passed on.

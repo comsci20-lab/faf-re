@@ -5,7 +5,11 @@
 // Unsupported for what it does not handle (the CPU op then runs and reports bad input itself). Ops whose cost per
 // sample is small go to the GPU only when the window is big enough to pay for the transfer (fops::WorthIt).
 // docs/projects/editor/GPU_COMPUTE.md, "More field ops (GP4)".
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include "editor/terrain/EdFieldUtil.h"
 #include "editor/terrain/gpu/EdGpuFieldCommon.h"

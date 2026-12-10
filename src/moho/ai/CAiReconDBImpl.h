@@ -705,6 +705,8 @@ namespace moho
   /// Engine addition: a tick refreshes the armies' recon records blip by blip (CAiReconDBImpl::RefreshByBlip).
   extern bool sim_ReconRefreshByBlip;
   extern bool sim_ReconRefreshSkip;
+  /// Engine addition (64-bit): the by-blip refresh reads a record's pose handles only when ReconBlip::PoseMay says.
+  extern bool sim_BlipPoseHint;
   /// Engine addition (64-bit): the recon tick walks the units through EntityDB's flat list (CAiReconDBImpl.cpp).
   extern bool sim_ReconUnitFlatWalk;
   /// sim_ReconRefreshSkip: a blip's summary counts only if made in this generation (raised when the switch is

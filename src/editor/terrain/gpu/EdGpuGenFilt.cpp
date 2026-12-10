@@ -6,7 +6,11 @@
 // keeps working. A filter transfers its input and its result over the bus: ops whose arithmetic is a few operations per
 // sample (the slope family) only go to the GPU on big fields (kMinCheap samples). docs/projects/editor/GPU_COMPUTE.md,
 // "Generator and filter kernels".
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include "editor/terrain/gpu/EdGpuGen.h"
 

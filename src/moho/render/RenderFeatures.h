@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "gpg/gal/DeviceContext.hpp"
+#include "moho/render/VisualPreset.h"
 
 // FAF addition: the registry of renderer features (docs/RENDERER_BACKENDS.md, "Render features").
 //
@@ -72,6 +73,9 @@ namespace moho::render
     // The feature does something only on a device that traces rays (inline ray queries): the others do not list it
     // (it shows in `unsupported` with that reason), whatever the API.
     bool needsRayTracing = false;
+    // The Visual preset entry of Options > Video (VisualPresetFeatures.cpp): no console variable; its default is the
+    // preset the profile matches, and the options screen gives the other entries the preset's keys when it changes.
+    bool visualPreset = false;
     ApiSupport apis[static_cast<int>(Api::Count)];
     // Called once after the device exists, with the level the player chose, when the feature is supported on the active
     // API.
@@ -94,6 +98,10 @@ namespace moho::render
   // offers; -1 when the feature does not exist or the API does not support it. `fromOption` reads the profile; without
   // it only the default is returned (the profile is not available that early).
   [[nodiscard]] int FeatureLevel(const std::string& key, Api api, bool fromOption = true);
+
+  // The level the Visual preset `preset` gives the feature on `api` (VisualPreset.h): its entry in the presets' table,
+  // or the default the feature registers (Enhanced, and any feature the table doesn't list).
+  [[nodiscard]] int FeaturePresetLevel(const Feature& feature, Api api, VisualPreset preset);
 
   // Calls every supported feature's `apply` with its level. Called once after the device has been created.
   void ApplyStartupSettings();

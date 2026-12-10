@@ -1112,6 +1112,11 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       out.featureLevel = featureLevel;
     }
 
+    D3D12_FEATURE_DATA_ARCHITECTURE architecture{};
+    if (SUCCEEDED(mDevice->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &architecture, sizeof(architecture)))) {
+      out.integratedGpu = architecture.UMA != FALSE;
+    }
+
     ComPtr<IDXGIAdapter3> adapter3;
     if (SUCCEEDED(adapter.adapter.As(&adapter3))) {
       DXGI_QUERY_VIDEO_MEMORY_INFO memory{};
@@ -2099,6 +2104,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     if (context.mSourceType != 2U) {
       ThrowError("DeviceD3D12.cpp", __LINE__, "invalid source defined for effect");
     }
+    SettlePipelines(); // ren_PipelineSettle: the effect's draws all need new pipelines
     EffectContext localContext(context);
     for (const MacroPair& macro : kInjectedMacros) {
       localContext.DefineMacro(macro.name, macro.value);
@@ -3196,6 +3202,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     CheckHresult("DeviceD3D12.cpp", __LINE__, mFrames[mFrameIndex].allocator->Reset());
     mFrames[mFrameIndex].views.Reset();
     BeginRecording();
+    EndPipelineSettleFrame();
     if (mSkippedDraws != 0U) {
       static int logged = 0;
       if (logged++ < 10) {
@@ -3866,14 +3873,15 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         mPipelineDeferred = true;
         return nullptr;
       }
+      const PipelineSettleTimer settleTimer; // ren_PipelineSettle: a wait for the worker counts
       ComPtr<ID3D12PipelineState> built = TakeBuiltPipeline(pending->second);
       mPendingPipelines.erase(pending);
       return mPipelines.emplace(std::move(key.Key()), built).first->second.Get();
     }
-    if (defer && mPendingPipelines.size() >= kMaxPendingPipelines) {
+    if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
       CollectFinishedPipelines(mPendingPipelines, mPipelines); // finished builds free their slots
     }
-    if (defer && mPendingPipelines.size() >= kMaxPendingPipelines) {
+    if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
       mPipelineDeferred = true;
       return nullptr; // the workers are busy: asked again next frame
     }
@@ -4058,6 +4066,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       mPipelineDeferred = true;
       return nullptr;
     }
+    const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
     ComPtr<ID3D12PipelineState> pipeline = mPipelineCache.Load(cacheKey.Value(), desc);
     if (pipeline != nullptr) {
       return mPipelines.emplace(std::move(key.Key()), pipeline).first->second.Get();

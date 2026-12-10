@@ -4,7 +4,11 @@
 // other file includes it. See docs/projects/editor/GPU_COMPUTE.md
 // ("Generator and filter kernels").
 #pragma once
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include <algorithm>
 #include <cmath>

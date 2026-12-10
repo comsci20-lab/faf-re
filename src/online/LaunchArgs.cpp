@@ -251,8 +251,11 @@ namespace scfa::online
         "gpgnet://127.0.0.1:" + std::to_string(local.replayPort) + "/" + launch.uid + "/" + name + ".SCFAreplay"
       );
     }
+    // FAF's lobby script asks HasCommandLineArg("/gpgnet") to know it runs a FAF lobby (lua/ui/lobby/lobby.lua). The
+    // engine has no GPGNet: the in-game launcher is the link's other end in this process
+    // (moho::LAUNCHLINK_AttachInProcess), so the switch is only that script's marker.
     args.push_back("/gpgnet");
-    args.push_back("127.0.0.1:" + std::to_string(local.linkPort));
+    args.push_back("in-process");
     if (!local.logFile.empty()) {
       args.push_back("/log");
       args.push_back(local.logFile);

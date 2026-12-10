@@ -16,8 +16,13 @@
 
 namespace gpg::gal
 {
+  bool gCursorIconCache = true;
+
   namespace
   {
+    // FAF's cursors are a few dozen; more than this means textures come and go, and the oldest icons are dropped.
+    constexpr std::size_t kMaxCachedIcons = 128U;
+
     /**
      * A 32x32 colour cursor from the cursor texture, as the D3D10 backend's
      * `BuildCursorIcon` (0x008F8130) builds it: rows bottom-up, in the DIB's
@@ -105,27 +110,94 @@ namespace gpg::gal
   {
     if (mCursorIcon != nullptr) {
       ::SetCursor(mPreviousCursor);
-      ::DestroyIcon(mCursorIcon);
+      if (mCursorIconOwned) {
+        ::DestroyIcon(mCursorIcon);
+      }
     }
+    DropCachedIcons();
     mPreviousCursor = nullptr;
     mCursorIcon = nullptr;
+    mCursorIconOwned = false;
+  }
+
+  void WindowsCursor::DropCachedIcons() noexcept
+  {
+    for (const CachedIcon& cached : mIcons) {
+      if (cached.icon != nullptr) {
+        ::DestroyIcon(cached.icon);
+      }
+    }
+    mIcons.clear();
+  }
+
+  HICON WindowsCursor::CachedIconFor(
+    const CursorContext& context
+  )
+  {
+    const Texture* const key = context.texture_.get();
+    for (const CachedIcon& cached : mIcons) {
+      if (
+        cached.key == key && cached.hotspotX == context.hotspotX_ && cached.hotspotY == context.hotspotY_ &&
+        cached.texture.lock().get() == key
+      ) {
+        return cached.icon;
+      }
+    }
+
+    // Icons of textures that are gone first, then the oldest, but never the one on screen: that one passes to
+    // SetCursor's ownership and is freed when the cursor changes again.
+    const auto release = [this](const CachedIcon& cached) {
+      if (cached.icon == mCursorIcon) {
+        mCursorIconOwned = true;
+      } else if (cached.icon != nullptr) {
+        ::DestroyIcon(cached.icon);
+      }
+    };
+    std::erase_if(mIcons, [&release](const CachedIcon& cached) {
+      if (!cached.texture.expired()) {
+        return false;
+      }
+      release(cached);
+      return true;
+    });
+    if (mIcons.size() >= kMaxCachedIcons) {
+      release(mIcons.front());
+      mIcons.erase(mIcons.begin());
+    }
+
+    HICON const icon = BuildCursorIcon(
+      context.hotspotX_, context.hotspotY_, *context.texture_, mIsRgba != nullptr && mIsRgba(*context.texture_)
+    );
+    if (icon != nullptr) {
+      mIcons.push_back(CachedIcon{key, context.texture_, context.hotspotX_, context.hotspotY_, icon});
+    }
+    return icon;
   }
 
   HCURSOR WindowsCursor::SetCursor(
     const CursorContext& context
   )
   {
-    HICON const icon = (context.texture_ != nullptr)
-      ? BuildCursorIcon(
+    HICON icon = nullptr;
+    bool owned = false;
+    if (context.texture_ != nullptr) {
+      if (gCursorIconCache) {
+        icon = CachedIconFor(context);
+      } else {
+        icon = BuildCursorIcon(
           context.hotspotX_, context.hotspotY_, *context.texture_, mIsRgba != nullptr && mIsRgba(*context.texture_)
-        )
-      : nullptr;
+        );
+        owned = true;
+      }
+    }
     HICON const previousIcon = mCursorIcon;
+    const bool previousOwned = mCursorIconOwned;
     mCursorIcon = icon;
+    mCursorIconOwned = owned && icon != nullptr;
     HCURSOR const previous = ::SetCursor(mCursorIcon);
     if (previousIcon == nullptr) {
       mPreviousCursor = previous;
-    } else {
+    } else if (previousOwned && previousIcon != icon) {
       ::DestroyIcon(previousIcon);
     }
     return previous;

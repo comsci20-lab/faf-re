@@ -9,6 +9,8 @@
 
 #include <cstdio>
 #include <exception>
+#include <optional>
+#include <string>
 
 #include "gpg/core/diagnostics/CrashHooks.h"
 #include "gpg/core/diagnostics/CrashReport.h"
@@ -17,6 +19,7 @@
 #include "gpg/gal/Error.hpp"
 #include "headless/HeadlessMain.h"
 #include "moho/app/CScApp.h"
+#include "moho/app/OutsideLaunch.h"
 #include "moho/app/WinApp.h"
 #include "moho/misc/StartupHelpers.h"
 #include "platform/Window.h"
@@ -58,6 +61,13 @@ int main()
   // The window system (platform/Window.h, SDL3) before anything makes a window.
   if (!platform::window::Init()) {
     std::fprintf(stderr, "No window system (is DISPLAY or WAYLAND_DISPLAY set?); see the log for the reason.\n");
+    return 1;
+  }
+
+  // How the game was started (moho/app/OutsideLaunch.h), as WinMain checks it.
+  if (const std::optional<std::string> refusal = moho::APP_CheckOutsideLaunch(); refusal.has_value()) {
+    moho::WIN_OkBox("Supreme Commander: Forged Alliance", refusal->c_str());
+    platform::window::Shutdown();
     return 1;
   }
 

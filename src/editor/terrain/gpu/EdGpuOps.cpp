@@ -6,7 +6,11 @@
 // THE TEMPLATE FOR A NEW GPU OP is OpBlurGpu below (and gpu/blur_pass.hlsl, gpu/blur_params.hlsli): read the inputs,
 // refuse what the GPU version does not handle with Unsupported, upload, dispatch kernels, download into a LOCAL grid,
 // and only then move it into `out`.
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#else
 #pragma fp_contract(off)
+#endif
 
 #include "editor/terrain/gpu/EdGpuOps.h"
 

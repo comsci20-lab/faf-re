@@ -30,6 +30,9 @@ COPIES_DEFAULT_SINCE = 1796664188
 # The lab's build from COPIES_DEFAULT_SINCE also resets a channel's reordering allowance after 16 losses with none
 # spurious (ChannelConfig::reorderPersist, in its tree from 2026-12-07 10:40 UTC); the games before it ran without.
 REORDER_PERSIST_SINCE = COPIES_DEFAULT_SINCE
+# The server repeats each new range of a losing player's view stream twice by default (--view-repeats 2) since the
+# commit of this time (9 December); a run's own --view-repeats wins.
+VIEW_REPEATS_SINCE = 1796790211
 DESIGNS = {'sv': 'server', 'ls': 'channel', 'lx': 'retail', 'ja': 'retail', 'jo': 'tuned'}
 
 
@@ -207,6 +210,12 @@ def main():
             extra = (run.get('server_extra') or '').split(',')
             if '--timeout-copy-ms' in extra and extra.index('--timeout-copy-ms') + 1 < len(extra):
                 args['timeoutcopy'] = float(extra[extra.index('--timeout-copy-ms') + 1])
+            # The server's view repeats (the model's srepeats; it has no loss gate, so they act as always on).
+            repeats = 2 if run.get('started', 0) >= VIEW_REPEATS_SINCE else 0
+            if '--view-repeats' in extra and extra.index('--view-repeats') + 1 < len(extra):
+                repeats = int(float(extra[extra.index('--view-repeats') + 1]))
+            if repeats:
+                args['srepeats'] = repeats
             gc = server_gc(d) if a.server_gc else None
             if gc:
                 args['servergclist'] = ','.join(':'.join('%.0f' % v for v in g) for g in gc)

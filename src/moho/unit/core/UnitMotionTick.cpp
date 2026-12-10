@@ -95,6 +95,16 @@ moho::TConVar<bool> gTConVar_sim_PoseLoadEarly(
   &sim_PoseLoadEarly
 );
 
+#if SCFA_ARCH_64BIT
+bool sim_EconomyEventHint = true;
+moho::TConVar<bool> gTConVar_sim_EconomyEventHint(
+  "sim_EconomyEventHint",
+  "64-bit: a unit's motion tick reads its economy-event list only when a hint bit says an event was linked since the "
+  "list was last seen empty (same results).",
+  &sim_EconomyEventHint
+);
+#endif
+
 int Unit::MotionTick()
 {
   SimulationRef->Logf("0x%08x's motion tick.\n", id_);
@@ -141,9 +151,35 @@ int Unit::MotionTick()
 
   {
     SCFA_PROFILE_ZONE_NAMED("Unit::EconomyEvents");
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_EconomyEventHint): the list head (a line of its own) is read only when the hint byte, in a
+    // line this tick has read already, says an event may have been linked since the list was last seen empty.
+    const std::uint8_t eventHint = std::atomic_ref<std::uint8_t>(mQueueHint).load(std::memory_order_relaxed);
+    if (!sim_EconomyEventHint || (eventHint & 8u) != 0u) {
+      if (mEconomyEventListHead.empty()) {
+        if (sim_EconomyEventHint) {
+          std::atomic_ref<std::uint8_t>(mQueueHint)
+            .fetch_and(static_cast<std::uint8_t>(~8u), std::memory_order_relaxed);
+        }
+      } else {
+        for (CEconomyEvent* const economyEvent : mEconomyEventListHead) {
+          economyEvent->ProcessTick();
+        }
+      }
+    } else if (sim_SyncUnitDeltaCheck && !mEconomyEventListHead.empty()) {
+      static std::uint32_t sMismatches = 0u;
+      if (++sMismatches <= 50u) {
+        gpg::Warnf("ECONHINT mismatch: unit 0x%08x has economy events, hint says none", static_cast<unsigned>(id_));
+      }
+      for (CEconomyEvent* const economyEvent : mEconomyEventListHead) {
+        economyEvent->ProcessTick();
+      }
+    }
+#else
     for (CEconomyEvent* const economyEvent : mEconomyEventListHead) {
       economyEvent->ProcessTick();
     }
+#endif
   }
 
   {

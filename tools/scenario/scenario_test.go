@@ -1,12 +1,18 @@
 package scenario
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"faf-main/tools/journal"
+	"faf-main/tools/launcher"
+	"faf-main/tools/seat"
 )
 
 // Every shipped scenario must parse (unknown keys are errors) and normalise.
@@ -82,5 +88,89 @@ func TestLogMatches(t *testing.T) {
 	got, _ = logMatches(path, regexp.MustCompile(`tick \d+`))
 	if want := []string{"tick 1234", "tick 1300"}; !slices.Equal(got, want) {
 		t.Fatalf("whole match: got %q, want %q", got, want)
+	}
+}
+
+// A rejoin of a game of ours, started by a handoff, can't run: the scenario is refused before any game starts.
+func TestHandoffRejoinNotRunnable(t *testing.T) {
+	no := false
+	sc := &Scenario{Name: "rejoin-ours"}
+	sc.Mode = launcher.ModeDirect
+	sc.Game = launcher.GameConfig{Exe: "game.exe", Init: "init_mpemu_rejoin_orders.lua", Launch: seat.LaunchHandoff, Spawn: &no}
+	sc.Players = []launcher.PlayerConfig{{UID: 1}, {UID: 2}}
+	sc.Steps = []Step{{Start: &UIDs{All: true}}, {Host: 1}, {Kill: &UIDs{List: []int{2}}},
+		{Rejoin: &RejoinStep{UID: 2, Source: 1, Peers: []RejoinPeer{{UID: 1}}}}}
+	var out strings.Builder
+	res, err := Run(context.Background(), sc, Options{RunDir: t.TempDir(), Out: &out, Console: strings.NewReader("")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Pass || !res.NotRunnable || len(res.Failures) != 1 || !strings.Contains(res.Failures[0], "can't rejoin") {
+		t.Fatalf("result %+v", res)
+	}
+	if strings.Contains(out.String(), "start the game yourself") {
+		t.Fatalf("a game was started:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "NOT RUNNABLE") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+}
+
+// The host a scenario's first host step names is the one games of ours are told at their handoff.
+func TestPlannedHost(t *testing.T) {
+	if h := plannedHost([]Step{{Start: &UIDs{All: true}}, {Host: 3}, {Host: 1}}); h != 3 {
+		t.Fatalf("planned host %d", h)
+	}
+	if h := plannedHost([]Step{{Wait: time.Second}}); h != 0 {
+		t.Fatalf("planned host %d without a host step", h)
+	}
+}
+
+// Every shipped scenario with a rejoin step, its players all made games of ours, is refused before anything starts:
+// by its mode or init file when it can't hand them over at all, else as not runnable.
+func TestShippedRejoinScenariosRefusedForOurEngine(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("..", "scenarios", "*.yaml"))
+	t.Setenv("SCFA_TEST_SERVER", "192.0.2.1:27050")
+	t.Setenv("SCFA_TEST_TOKEN_1001", "test-token-one")
+	t.Setenv("SCFA_TEST_TOKEN_1002", "test-token-two")
+	t.Setenv("SCFA_NETLINK_TEST_SHAPING", "")
+	checked := 0
+	for _, f := range files {
+		sc, err := Load(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(sc.Steps, func(s Step) bool { return s.Rejoin != nil }) {
+			continue
+		}
+		cfg := sc.Config
+		cfg.Game.Launch = seat.LaunchHandoff
+		for i := range cfg.Players {
+			cfg.Players[i].Launch = ""
+			cfg.Players[i].Agent = ""
+		}
+		cfg.Hub = ""
+		cfg.Contract.NoTurn, cfg.ICE.NoTurn = true, true
+		cfg.ICE.Adapter = "faf-adapter.exe"
+		cfg.RunDir = t.TempDir()
+		cfg.HostUID = plannedHost(sc.Steps)
+		j, _ := journal.New("", nil)
+		l, err := launcher.New(cfg, j)
+		if err != nil {
+			t.Logf("%s: refused: %v", filepath.Base(f), err)
+			checked++
+			continue
+		}
+		refused := notRunnable(sc.Steps, l)
+		l.Close()
+		if len(refused) == 0 {
+			t.Errorf("%s: a rejoin of a game of ours would run", filepath.Base(f))
+			continue
+		}
+		t.Logf("%s: not runnable: %s", filepath.Base(f), refused[0])
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("no shipped rejoin scenario found")
 	}
 }

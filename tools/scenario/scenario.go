@@ -86,7 +86,8 @@ type RejoinStep struct {
 	Source int          `yaml:"source"`
 	Peers  []RejoinPeer `yaml:"peers"`
 	// Launcher starts the game with /gpgnet too, as a real launcher would: it reconnects to its
-	// seat's launcher connection.
+	// seat's launcher connection. A game of ours, started by a handoff, can't rejoin at all: such a
+	// scenario is refused before anything starts (seat.ErrHandoffRejoin).
 	Launcher bool `yaml:"launcher"`
 	// KeyOf starts the game with that player's rejoin key instead of UID's own.
 	KeyOf int `yaml:"keyOf"`

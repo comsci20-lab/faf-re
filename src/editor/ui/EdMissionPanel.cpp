@@ -711,7 +711,7 @@ namespace scfa::editor
       Mission before = m;
       MissionDialogue dialogue;
       dialogue.name = "Dialogue" + std::to_string(m.dialogues.size() + 1);
-      dialogue.lines.push_back({"", "", 5.0});
+      dialogue.lines.push_back(MissionDialogueLine{});
       m.dialogues.push_back(dialogue);
       mDialogue = static_cast<int>(m.dialogues.size()) - 1;
       Edited(std::move(before));
@@ -811,7 +811,7 @@ namespace scfa::editor
     }
     if (ImGui::SmallButton(ICON_PLUS " Line")) {
       Mission before = m;
-      dialogue.lines.push_back({"", "", 5.0});
+      dialogue.lines.push_back(MissionDialogueLine{});
       Edited(std::move(before));
     }
     ImGui::End();

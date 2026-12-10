@@ -19,7 +19,8 @@ namespace moho
     /**
      * The `IMMNotificationClient` Windows calls. It only counts: the engine is rebuilt later on the
      * main thread, never from inside a callback (Windows forbids waiting on its own audio calls
-     * there). It lives until the process ends, registered all that time.
+     * there). It lives until the process ends, registered all that time; so does the enumerator it
+     * is registered with, which Start never releases.
      */
     class OutputWatch final : public AudioOutputWatch, public IMMNotificationClient
     {
@@ -27,7 +28,6 @@ namespace moho
       explicit OutputWatch(
         IMMDeviceEnumerator* const enumerator
       )
-        : mEnumerator(enumerator)
       {
         mDefaultId = DefaultId(enumerator, eConsole);
         mMultimediaId = DefaultId(enumerator, eMultimedia);
@@ -161,7 +161,6 @@ namespace moho
         mChanges.fetch_add(1u, std::memory_order_acq_rel);
       }
 
-      IMMDeviceEnumerator* mEnumerator;
       std::atomic<std::uint32_t> mChanges{0u};
       std::mutex mLock;
       std::wstring mDefaultId;    // eConsole's default render endpoint

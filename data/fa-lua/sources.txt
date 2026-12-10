@@ -1,5 +1,5 @@
 # FAForever/fa pull requests whose UI Lua faf-re ships in scfa-lua.nx2 until FAF releases them.
-# One number per line. After changing this list, or when a pull request or FAF's branches move, run
+# One number per line, or patch:<name> for our own change in data/fa-lua/patches/<name>.patch (never sent to FAF). After changing this list, or when a pull request or FAF's branches move, run
 #   python tools/fa-lua/refresh.py --fa <clone of FAForever/fa>
 # and commit data/fa-lua. Remove a pull request once FAF has released it: its files then step aside
 # on their own anyway, because FAF's file no longer matches the hash in manifest.txt.
@@ -9,3 +9,6 @@
 7416 # off-screen marker arrow layout loop when it points east
 7417 # map ping markers, unit view and cursor depth thread stop redoing work every frame
 7418 # unit view sets textures, texts and shown states only when they change
+patch:ui-orders-keep # orders panel keeps its common order buttons across selection changes (#462)
+patch:ui-reclaim-labels # reclaim labels move from one frame update, in whole pixels (#463)
+patch:ui-construction-memo # a build button sets its unit textures, tooltip and sizes only when it shows another unit (#462)

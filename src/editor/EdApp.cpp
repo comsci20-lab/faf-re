@@ -3971,7 +3971,7 @@ namespace scfa::editor
         ) {
           return;
         }
-        const auto state = [this](const char* when) {
+        const auto state = [](const char* when) {
           moho::CWldSession* const session = moho::WLD_GetActiveSession();
           if (session == nullptr) {
             gpg::Logf("editor: pause test %s: no session", when);
@@ -9871,7 +9871,7 @@ namespace scfa::editor
         // Open Recent's placeholder: a menu entry only (not in the palette or Settings > Keys).
         EdCommand none{"file.recent.none", "(no maps opened yet)", "File", "", "", [] {}, [] {
           return std::string("no maps opened yet");
-        }};
+        }, {}};
         none.palette = false;
         c.Add(std::move(none));
       }
@@ -10123,7 +10123,7 @@ namespace scfa::editor
       add("view.palette", "Command palette", "View", "Ctrl+K, Ctrl+Shift+P", [] {
         OpenCommandPalette();
       }, {}, {}, "Find any command by a few of its letters");
-      add("view.perf", "Performance timing", "View", "", [this] {
+      add("view.perf", "Performance timing", "View", "", [] {
         EdPerf::Get().SetOn(!EdPerf::Get().On());
         PostStatusMessage(
           EdPerf::Get().On() ? "Performance timing on: each section of a frame, every 5 s in the log"
@@ -10197,7 +10197,7 @@ namespace scfa::editor
         }
         );
       }
-      add("play.pause", "Pause / resume", "Play", "Pause", [this] {
+      add("play.pause", "Pause / resume", "Play", "Pause", [] {
         moho::CWldSession* const session = moho::WLD_GetActiveSession();
         if (session == nullptr) {
           return;
@@ -10613,7 +10613,8 @@ namespace scfa::editor
               cmd("view.turnleft"),
               cmd("view.turnright"),
               cmd("view.zoomin"),
-              cmd("view.zoomout")}
+              cmd("view.zoomout")},
+             {}
            },
            world,
            sep(),
@@ -10662,7 +10663,8 @@ namespace scfa::editor
               cmd("view.problems"),
               cmd("view.log"),
               cmd("view.history"),
-              cmd("view.debugger")}
+              cmd("view.debugger")},
+             {}
            },
            EdMenuItem{
              "",
@@ -10672,7 +10674,8 @@ namespace scfa::editor
               cmd("window.strings"),
               cmd("window.bases"),
               cmd("window.platoons"),
-              cmd("window.run")}
+              cmd("window.run")},
+             {}
            },
            EdMenuItem{
              "",
@@ -10685,7 +10688,8 @@ namespace scfa::editor
               cmd("window.unitwizard"),
               cmd("window.unitviewer"),
               cmd("window.modproject"),
-              cmd("window.editormods")}
+              cmd("window.editormods")},
+             {}
            },
            modEntries,
            cmd("window.assets"),

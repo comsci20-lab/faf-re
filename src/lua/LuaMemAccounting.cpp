@@ -35,7 +35,8 @@ namespace
     {"weak_ptr<INetNATTraversalProvider>", 0x08u},
   };
 
-  [[nodiscard]] lu_mem LookupX86PayloadSize(
+  // Read by 64-bit builds only (sizeudata's payload).
+  [[nodiscard, maybe_unused]] lu_mem LookupX86PayloadSize(
     const gpg::RType* const type
   ) noexcept
   {

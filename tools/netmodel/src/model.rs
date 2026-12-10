@@ -367,7 +367,8 @@ pub struct Server {
     pub down_rate: Option<f64>,
     /// The channel's reliable repeats (ChannelConfig::reliableRepeats; native ICE: net_GameChannelRepeats) and the
     /// first gap (redundantRepeatUs; net_GameChannelRepeatMs): copy j of a new datagram at g (2^(j+1) - 1) while
-    /// it is unacked. 0 for the server's player links (srepeats in a row, the trial of server-side repeats).
+    /// it is unacked. For the server's player links the row's srepeats (0 unless the row sets it, as the bench's
+    /// client-server cells; the server itself repeats 2 times since 9 December, `--view-repeats`).
     pub repeats: u32,
     pub repeat_gap: f64,
     /// Issue #529: after each view the client doesn't read its socket for this long (it decodes the view on the
@@ -529,8 +530,8 @@ impl Setup {
                     synth: g("synth", 2.0) as i32,
                     apm: f("apm", 120.0),
                     down_rate: r.get("downrate").and_then(Value::as_f64),
-                    // B6 (issue #529): the server channel's reliable repeats, srepeats (0: none, the server today) and
-                    // srepeatgap, the first gap in ms.
+                    // B6 (issue #529): the server channel's reliable repeats, srepeats (0 when the row doesn't set it,
+                    // as the bench's own default) and srepeatgap, the first gap in ms.
                     repeats: f("srepeats", 0.0) as u32,
                     repeat_gap: f("srepeatgap", 30.0),
                     read_block: f("readblock", 0.0),

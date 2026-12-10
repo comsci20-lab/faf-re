@@ -1291,7 +1291,7 @@ namespace scfa::editor
             FillDragFloat("##pathdepth", &mPathDepth, 0.1f, 0.5f, 100.0f, "Depth %.1f");
           }
           ImGui::Checkbox("Loop (back to the first point)", &mPathClosed);
-          char text[200];
+          char text[320];
           (void)std::snprintf(
             text,
             sizeof(text),

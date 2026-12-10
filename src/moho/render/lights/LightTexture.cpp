@@ -10,8 +10,6 @@ namespace moho::lights
 {
   namespace
   {
-    constexpr float kTintWhiteReduction =
-      0.75f; // how much of the white of a texture average is taken out for the light colour
     constexpr std::uint32_t kDdsMagic = 0x20534444u; // "DDS "
     constexpr std::uint32_t kFourccDxt1 = 0x31545844u;
     constexpr std::uint32_t kFourccDxt3 = 0x33545844u;

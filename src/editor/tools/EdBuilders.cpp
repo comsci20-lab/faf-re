@@ -173,7 +173,7 @@ namespace scfa::editor
         ? s.substr(1, s.size() - 2)
         : std::string();
     };
-    if (items.size() < 2 || unquote(items[0]).empty() && items[0] != "''") {
+    if (items.size() < 2 || (unquote(items[0]).empty() && items[0] != "''")) {
       return false;
     }
     out.file = unquote(items[0]);

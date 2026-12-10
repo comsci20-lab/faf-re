@@ -288,35 +288,38 @@ namespace scfa::headless
         if ((fields & wire::kFieldUnitConstants) != 0u)
           into.unitParts[1] += 16;
         const wire::SUnitDetail& d = *unit.detail;
+        // Entities 16: each block sends its mask and the values that differ from the baseline's, or from the
+        // defaults in a creation.
+        static const wire::SUnitDetail kNoDetail{};
+        const wire::SUnitDetail& b = baseline != nullptr ? *baseline->unit.detail : kNoDetail;
         if ((fields & wire::kFieldUnitDetail) != 0u) {
-          into.unitParts[2] += varintBits(d.creator) + zz(d.creationTick) + zz(d.stunTicks) + zz(d.jobType) +
-            zz(d.fireState) + zz(d.siloMaxStorage[0]) + zz(d.siloMaxStorage[1]) + varintBits(d.selectionInheritor) +
-            varintBits(d.customName + 1u) + varintBits(d.focusUnit) + varintBits(d.guardedUnit) +
-            varintBits(d.targetBlip) + 8u + zz(d.reconFlags);
+          std::uint64_t bits = 14u;
+          bits += d.creator != b.creator ? varintBits(d.creator) : 0u;
+          bits += d.creationTick != b.creationTick ? zz(d.creationTick) : 0u;
+          bits += d.stunTicks != b.stunTicks ? zz(d.stunTicks) : 0u;
+          bits += d.jobType != b.jobType ? zz(d.jobType) : 0u;
+          bits += d.fireState != b.fireState ? zz(d.fireState) : 0u;
+          bits += d.siloMaxStorage[0] != b.siloMaxStorage[0] ? zz(d.siloMaxStorage[0]) : 0u;
+          bits += d.siloMaxStorage[1] != b.siloMaxStorage[1] ? zz(d.siloMaxStorage[1]) : 0u;
+          bits += d.selectionInheritor != b.selectionInheritor ? varintBits(d.selectionInheritor) : 0u;
+          bits += d.customName != b.customName ? varintBits(d.customName + 1u) : 0u;
+          bits += d.focusUnit != b.focusUnit ? varintBits(d.focusUnit) : 0u;
+          bits += d.guardedUnit != b.guardedUnit ? varintBits(d.guardedUnit) : 0u;
+          bits += d.targetBlip != b.targetBlip ? varintBits(d.targetBlip) : 0u;
+          bits += d.didRefresh != b.didRefresh ? 8u : 0u;
+          bits += d.reconFlags != b.reconFlags ? zz(d.reconFlags) : 0u;
+          into.unitParts[2] += bits;
         }
         if ((fields & wire::kFieldUnitEconomy) != 0u) {
-          into.unitParts[3] += 192;
-          // How many of the six floats changed (a mask inside the economy would send only those).
-          if (&into == &mFieldBits && mHavePrevious) {
-            const auto it = std::lower_bound(
-              mPrevious.entities.begin(),
-              mPrevious.entities.end(),
-              record.id,
-              [](const wire::SEntityRecord& r, const std::uint32_t id) {
-              return r.id < id;
-            }
-            );
-            if (it != mPrevious.entities.end() && it->id == record.id && it->isUnit) {
-              std::uint32_t changed = 0;
-              for (std::size_t i = 0; i < 6; ++i) {
-                changed += std::bit_cast<std::uint32_t>(record.unit.detail->economy[i]) !=
-                    std::bit_cast<std::uint32_t>(it->unit.detail->economy[i])
-                  ? 1u
-                  : 0u;
-              }
-              ++mEconomyChanges;
-              mEconomyFloatsChanged += changed;
-            }
+          std::uint32_t changed = 0;
+          for (std::size_t i = 0; i < d.economy.size(); ++i) {
+            changed +=
+              std::bit_cast<std::uint32_t>(d.economy[i]) != std::bit_cast<std::uint32_t>(b.economy[i]) ? 1u : 0u;
+          }
+          into.unitParts[3] += 6u + 32u * changed;
+          if (baseline != nullptr && baseline->isUnit) {
+            ++mEconomyChanges;
+            mEconomyFloatsChanged += changed;
           }
         }
         if ((fields & wire::kFieldUnitQueues) != 0u) {

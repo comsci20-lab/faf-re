@@ -486,6 +486,14 @@ namespace moho
   );
   std::uint32_t gReconSkipGeneration = 1u;
 
+  bool sim_BlipPoseHint = true;
+  TConVar<bool> gTConVar_sim_BlipPoseHint(
+    "sim_BlipPoseHint",
+    "64-bit: the by-blip recon refresh reads an army's record pose handles only when the blip's per-army bit says "
+    "a write may have filled them (same records).",
+    &sim_BlipPoseHint
+  );
+
   bool sim_ReconBlipHandleAssign = true;
   TConVar<bool> gTConVar_sim_ReconBlipHandleAssign(
     "sim_ReconBlipHandleAssign",
@@ -1274,6 +1282,7 @@ void CAiReconDBImpl::RefreshBlip(
     ) {
       // No client reads them (`POSE_SetKeepClientHandles`).
     } else if (actor != nullptr) {
+      blip->NotePoseMay(armyIndex); // sim_BlipPoseHint
       if (assignFromFields) {
         perArmy->mPriorPose = actor->mPriorPose;
         perArmy->mPose = actor->mPose;
@@ -1405,6 +1414,7 @@ void CAiReconDBImpl::RefreshDeferringHandles(
         (sourceActor == nullptr || BlipHoldsPoses(*perArmy, *sourceUnit)) && BlipHandlesDiffer(*perArmy, *sourceUnit)
       ) {
         if (fixups.mCount < SRefreshFixups::kCapacity) {
+          blip->NotePoseMay(armyIndex); // sim_BlipPoseHint
           ExchangeBlipHandles(*perArmy, *sourceUnit, fixups.mReleased[fixups.mCount++]);
         } else {
           fixups.mOverflow = true;
@@ -1446,6 +1456,34 @@ namespace
   ) noexcept
   {
     return pose != nullptr && pose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones;
+  }
+
+  /// Whether army `armyIndex`'s record holds a pose handle, for the by-blip refresh only (it is the one reader of
+  /// this blip's records while it runs). sim_BlipPoseHint: a clear bit answers without reading the handles, which
+  /// sit on the record's second line; read empty, the bit is cleared.
+  [[nodiscard]] bool RecordHoldsPose(
+    ReconBlip& blip,
+    const std::int32_t armyIndex,
+    const SPerArmyReconInfo& perArmy
+  ) noexcept
+  {
+    const bool hint = sim_BlipPoseHint;
+    if (hint && !blip.PoseMay(armyIndex)) {
+#if SCFA_ARCH_64BIT
+      if (sim_SyncUnitDeltaCheck && (perArmy.mPose.get() != nullptr || perArmy.mPriorPose.get() != nullptr)) {
+        static std::atomic<unsigned> sMismatches{0u};
+        if (sMismatches.fetch_add(1u, std::memory_order_relaxed) < 50u) {
+          gpg::Warnf("POSEHINT mismatch: army %d record holds a pose with its bit clear", static_cast<int>(armyIndex));
+        }
+      }
+#endif
+      return false;
+    }
+    const bool holds = perArmy.mPose.get() != nullptr || perArmy.mPriorPose.get() != nullptr;
+    if (hint && !holds) {
+      blip.ClearPoseMay(armyIndex);
+    }
+    return holds;
   }
 } // namespace
 
@@ -1540,9 +1578,14 @@ void CAiReconDBImpl::RefreshByBlip(
         if (perArmy->mMeshTypeClassId != sourceUnit->mVarDat.mMeshBlueprint) {
           perArmy->mMeshTypeClassId = sourceUnit->mVarDat.mMeshBlueprint;
         }
-        if ((holdPoses || BlipHoldsPoses(*perArmy, *sourceUnit)) && BlipHandlesDiffer(*perArmy, *sourceUnit)) {
+        // sim_BlipPoseHint: holdPoses already holds the unit's part of BlipHoldsPoses; the record's part comes from
+        // the hint when it can.
+        if (
+          (holdPoses || RecordHoldsPose(*blip, target.mArmyIndex, *perArmy)) && BlipHandlesDiffer(*perArmy, *sourceUnit)
+        ) {
           SRefreshFixups& fixups = *target.mFixups;
           SRefreshFixups::SReleasedHandles& released = fixups.mReleased[begin + fixups.mChunkCounts[chunk]++];
+          blip->NotePoseMay(target.mArmyIndex);
           ExchangeBlipHandles(*perArmy, *sourceUnit, released);
           released.mSourceEntityId = static_cast<std::uint32_t>(sourceUnit->id_);
           released.mBinaryLane = IsBinaryLanePose(released.mPriorPose) || IsBinaryLanePose(released.mPose);
@@ -1555,7 +1598,7 @@ void CAiReconDBImpl::RefreshByBlip(
         perArmy->mMaybeDead = maybeDead;
       }
 #if SCFA_ARCH_64BIT
-      if (skipOn && target.mArmyIndex < 32 && perArmy->mPose.get() == nullptr && perArmy->mPriorPose.get() == nullptr) {
+      if (skipOn && target.mArmyIndex < 32 && !RecordHoldsPose(*blip, target.mArmyIndex, *perArmy)) {
         nowSynced |= 1u << target.mArmyIndex;
       }
 #endif
@@ -2687,13 +2730,13 @@ std::size_t moho::RECON_StartQueryCache(
   const CEntityFlatList* const flat = nullptr;
 #endif
   if (flat != nullptr) { // sim_ReconUnitFlatWalk: the flat id-ordered list, stopping where the tree walk stops
-    flat->Walk([db, &cache](Entity* const entity) {
+    flat->Walk([db](Entity* const entity) {
       if (entity == nullptr) {
         return false;
       }
       Unit* const unit = static_cast<Unit*>(entity);
       if (IsReconTickQueryUnit(*db, unit)) {
-        cache.mEntries.push_back(SReconQueryCache::SEntry{unit, RECON_None});
+        sReconQueryCache.mEntries.push_back(SReconQueryCache::SEntry{unit, RECON_None});
       }
       return true;
     });

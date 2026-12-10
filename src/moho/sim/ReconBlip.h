@@ -322,6 +322,9 @@ namespace moho
   /// Engine addition (ReconBlip.cpp): Refresh rewrites the unit-data flag copies only when one changed.
   extern bool sim_BlipRefreshShadow;
   extern bool sim_BlipHotFlags;
+  /// Engine addition (64-bit): the blip refresh reads its unit's attachment only when the unit's hint says it may
+  /// be attached (ReconBlip::Refresh).
+  extern bool sim_BlipBusyHint;
 #endif
   /// Engine addition (ReconBlip.cpp): the refresh walk asks for the next blips' lines ahead.
   extern bool sim_BlipRefreshPrefetch;
@@ -601,6 +604,48 @@ namespace moho
     /// Engine addition: the mask from the records, after a load.
     void RebuildKnownByArmies() noexcept;
 
+    /// Engine addition (sim_BlipPoseHint): army `armyIndex`'s record may now hold a pose handle.
+    void NotePoseMay(
+      const std::int32_t armyIndex
+    ) noexcept
+    {
+#if SCFA_ARCH_64BIT
+      if (armyIndex >= 0 && armyIndex < 32) {
+        std::atomic_ref(mPoseMay).fetch_or(1u << armyIndex, std::memory_order_relaxed);
+      }
+#else
+      (void)armyIndex;
+#endif
+    }
+
+    /// Engine addition (sim_BlipPoseHint): false only when army `armyIndex`'s record holds no pose handle.
+    [[nodiscard]] bool PoseMay(
+      const std::int32_t armyIndex
+    ) noexcept
+    {
+#if SCFA_ARCH_64BIT
+      return armyIndex < 0 || armyIndex >= 32 ||
+        (std::atomic_ref(mPoseMay).load(std::memory_order_relaxed) >> armyIndex & 1u) != 0u;
+#else
+      (void)armyIndex;
+      return true;
+#endif
+    }
+
+    /// Engine addition (sim_BlipPoseHint): the by-blip refresh read both of the record's pose handles empty.
+    void ClearPoseMay(
+      const std::int32_t armyIndex
+    ) noexcept
+    {
+#if SCFA_ARCH_64BIT
+      if (armyIndex >= 0 && armyIndex < 32) {
+        std::atomic_ref(mPoseMay).fetch_and(~(1u << armyIndex), std::memory_order_relaxed);
+      }
+#else
+      (void)armyIndex;
+#endif
+    }
+
     /// Engine addition (sim_ReconRefreshSkip): army `armyIndex`'s record was written outside the by-blip refresh.
     void ClearReconSynced(
       const std::int32_t armyIndex
@@ -648,6 +693,13 @@ namespace moho
     SCFA_PACKED_PLACE(Wm3::Vec3f mJamOffset);
     SCFA_PACKED_PLACE(std::uint8_t mDeleteWhenStale);
     SCFA_PACKED_PLACE(std::uint8_t mPad279[0x03]);
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_BlipPoseHint), in what was padding before the records: bit a = army a's record may hold a
+    // pose handle. Every write of a record's pose handles sets its bit (the per-army refresh and both handle
+    // exchanges; a new blip and a load start with all bits set); only the by-blip refresh clears a bit, after reading
+    // both handles of that record empty. Workers of different armies set bits at once, so it is changed atomically.
+    std::uint32_t mPoseMay = ~0u;
+#endif
     // Engine change (64-bit): the per-army records' vector and the fake flag next to the source, as every army's
     // refresh reads the three (platform/FieldOrder.h). The destructor empties the members in between itself.
     SCFA_PACKED_PLACE(CReconRecords mReconDat);

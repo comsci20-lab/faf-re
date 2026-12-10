@@ -9,8 +9,17 @@ import (
 )
 
 // Native puts no adapter in front of the game (issue #274,
-// docs/LAUNCHER_NATIVE_NETWORK.md): the game runs every peer link itself and
-// the seat plays the changed FAF client's part. It hands the game the ICE
+// docs/LAUNCHER_NATIVE_NETWORK.md): the game runs every peer link itself.
+//
+// A game of ours today has no GPGNet: with Config.Handoff the seat hands it
+// over (handoff.go), the game's own launcher asks the run's stand-in lobby for
+// the ICE servers below (its ICE session) and sends itself IceServers and
+// CreateLobby, the lobby relays its IceMsg, and the seat passes the director's
+// JoinGame / ConnectToPeer in the server's form (nativeOutgoing).
+//
+// Without Handoff this is the GPGNet path of builds of ours from before the
+// handoff (`/gpgnet` with `/nativenet`, version resource "native-signed"): the
+// seat plays the changed FAF client's part. It hands the game the ICE
 // servers, passes the lobby server's JoinGame / ConnectToPeer in the server's
 // own form, and relays IceMsg between the seats of one run as the lobby
 // server does, to native and adapter seats alike.
@@ -21,6 +30,7 @@ type Native struct {
 	Bind       string `json:"bind,omitempty"`
 	ForceRelay bool   `json:"forceRelay,omitempty"`
 	// Bus is the run's IceMsg relay; set by the launcher (local seats only).
+	// A handed-over game needs it only beside seats behind an adapter.
 	Bus *ContractBus `json:"-"`
 }
 

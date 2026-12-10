@@ -11,7 +11,9 @@
 // draws open the scope (meshes, the terrain and its decals): a draw that happens once (a thumbnail, a map bake)
 // keeps building its pipeline in place, since skipping it would lose it.
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <future>
 #include <string>
 #include <unordered_map>
@@ -26,6 +28,79 @@ namespace gpg::gal
 
   /** How many PipelineDeferScope are open (render thread only). */
   inline int gPipelineDeferDepth = 0;
+
+  /**
+   * `ren_PipelineSettle`: 1 (the default) builds missing pipelines in place for a few frames after the world's
+   * pipelines were all replaced at once - an effect created or rebuilt (Dynamic Lights, Shadow Filtering, Detailed
+   * water and the other live options that patch the mesh, terrain or water effects), or the world frame changing
+   * format (HDR lighting on or off). Waiting then skipped nearly every world draw: one frame showed the ground and
+   * units black, and the next ~20 left out trees and units while four pipelines built at a time. In place (up to
+   * kPipelineSettleBudgetUs a frame), that is one longer frame instead. 0 lets those draws wait as any other.
+   */
+  inline bool gPipelineSettle = true;
+
+  /** Frames in which a world draw builds a missing pipeline in place: the frame of the change and the next. */
+  inline constexpr int kPipelineSettleFrames = 2;
+  inline std::atomic<int> gPipelineSettleFramesLeft{0};
+
+  /**
+   * Time a settling frame may spend building pipelines in place (or waiting for a worker's). Pipelines an earlier
+   * session made come from the disk cache in about a millisecond (HDR lighting on: no frame over 100 ms), but the
+   * first Dynamic Lights switch on a machine compiles about a hundred, 5.5 s in place. Past the budget the draws wait
+   * for workers again, so the terrain (drawn first) and most units are there and the rest come in a few frames later.
+   */
+  inline constexpr std::int64_t kPipelineSettleBudgetUs = 250000;
+  inline std::int64_t gPipelineSettleSpentUs = 0; // this frame (render thread)
+
+  /** Pipelines building at once while settling: the draws past the budget get theirs a few frames sooner. */
+  inline constexpr unsigned kMaxPendingPipelinesSettling = 16U;
+
+  /** The world's pipelines were all replaced (an effect created, the world frame's format changed). */
+  inline void SettlePipelines() noexcept
+  {
+    gPipelineSettleFramesLeft.store(kPipelineSettleFrames, std::memory_order_relaxed);
+  }
+
+  [[nodiscard]] inline bool PipelinesSettling() noexcept
+  {
+    return gPipelineSettle && gPipelineSettleFramesLeft.load(std::memory_order_relaxed) > 0;
+  }
+
+  /** At the end of each frame (render thread). */
+  inline void EndPipelineSettleFrame() noexcept
+  {
+    gPipelineSettleSpentUs = 0;
+    int left = gPipelineSettleFramesLeft.load(std::memory_order_relaxed);
+    while (left > 0 && !gPipelineSettleFramesLeft.compare_exchange_weak(left, left - 1, std::memory_order_relaxed)) {}
+  }
+
+  /** How many builds may run at once now. */
+  [[nodiscard]] inline unsigned MaxPendingPipelines() noexcept
+  {
+    return PipelinesSettling() ? kMaxPendingPipelinesSettling : kMaxPendingPipelines;
+  }
+
+  /** Counts a settling frame's time in an in-place build or a wait for a worker's (render thread). */
+  struct PipelineSettleTimer
+  {
+    PipelineSettleTimer() noexcept
+      : mActive(PipelinesSettling())
+      , mStart(mActive ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{})
+    {}
+    ~PipelineSettleTimer()
+    {
+      if (mActive) {
+        gPipelineSettleSpentUs +=
+          std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - mStart).count();
+      }
+    }
+    PipelineSettleTimer(const PipelineSettleTimer&) = delete;
+    PipelineSettleTimer& operator=(const PipelineSettleTimer&) = delete;
+
+  private:
+    bool mActive;
+    std::chrono::steady_clock::time_point mStart;
+  };
 
   /** While one is alive, draws on the render thread may wait for their pipeline. */
   struct PipelineDeferScope
@@ -44,7 +119,8 @@ namespace gpg::gal
 
   [[nodiscard]] inline bool PipelinesMayDefer() noexcept
   {
-    return gAsyncPipelines && gPipelineDeferDepth > 0;
+    return gAsyncPipelines && gPipelineDeferDepth > 0 &&
+      !(PipelinesSettling() && gPipelineSettleSpentUs < kPipelineSettleBudgetUs);
   }
 
   /** A finished build's pipeline; a null one when the build threw (it is then kept as a failure, like one the driver

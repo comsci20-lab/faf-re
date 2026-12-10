@@ -2,23 +2,20 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-// Engine addition (in-game launcher plan, WP4): the launcher's launcher link side of one FAF match, as
-// docs/LAUNCHER_NATIVE_NETWORK.md asks of a launcher with no ICE adapter. A listener on 127.0.0.1 the game connects
-// to (its /gpgnet); on the game's GameState Idle, IceServers then CreateLobby (tools/seat native.go, faf-netbridge
-// Bridge::HandleGame); the lobby's messages for the game held until the game's GameState Lobby, as FAF's adapter
-// holds them; every game message passed to the lobby as {"command", "target": "game", "args"}.
+// Engine addition (in-game launcher plan, WP4): the launcher's side of one FAF match's launcher link, in this process.
+// The game's link (moho::LAUNCHLINK_AttachInProcess) hands each command it sends to FromGame, and ToGame takes the
+// lobby's messages back into it: no socket, no port, no GPGNet. On the game's GameState Idle, IceServers then
+// CreateLobby; the lobby's messages for the game held until the game's GameState Lobby, as FAF's adapter holds them;
+// every game message passed to the lobby as {"command", "target": "game", "args"}.
 
 #include <atomic>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "online/link/LinkWire.h"
-#include "online/link/LinkSocket.h"
 #include "online/Json.h"
 
 namespace scfa::online
@@ -37,17 +34,19 @@ namespace scfa::online
   {
   public:
     using ToLobby = std::function<void(const JsonNode& message)>;
+    /** Into the game's link, queued for its pull task (moho::LAUNCHLINK_FromLauncher). */
+    using ToGame = std::function<void(const link::LinkMessage& message)>;
 
-    GameLink();
+    GameLink() = default;
     ~GameLink();
     GameLink(const GameLink&) = delete;
     GameLink& operator=(const GameLink&) = delete;
 
     void SetLog(std::function<void(const char*)> log);
-    /** Opens the listener on 127.0.0.1; its port, for the game's /gpgnet 127.0.0.1:<port>. */
-    [[nodiscard]] std::expected<std::uint16_t, std::string> Listen();
-    /** Waits for the game on a thread of its own; its messages go to `toLobby`. */
-    void Start(GameLinkSettings settings, ToLobby toLobby);
+    /** The game's messages go to `toLobby`, the lobby's to `toGame`. */
+    void Start(GameLinkSettings settings, ToLobby toLobby, ToGame toGame);
+    /** One command the game's link sends (its GameState, GpgNetSend's messages, ...). */
+    void FromGame(const link::LinkMessage& message);
     /** A lobby message for the game ("target": "game"): sent once the game's lobby is up, held until then. */
     void FromLobby(const JsonNode& message);
     void Stop();
@@ -59,20 +58,15 @@ namespace scfa::online
     [[nodiscard]] std::string GameState() const;
 
   private:
-    void Run();
-    void Handle(const link::LinkMessage& message);
     void Write(const link::LinkMessage& message);
     void Log(const std::string& line) const;
 
     GameLinkSettings mSettings;
     ToLobby mToLobby;
+    ToGame mToGame;
     std::function<void(const char*)> mLog;
-    link::SocketHandle mListener = link::kInvalidSocket;
-    link::SocketHandle mGame = link::kInvalidSocket;
-    std::thread mThread;
-    std::atomic<bool> mStop{false};
     std::atomic<bool> mConnected{false};
-    mutable std::mutex mLock; ///< mGame's sends, the state, the held messages
+    mutable std::mutex mLock; ///< the callbacks, the state, the held messages
     std::string mGameState;
     bool mInLobby = false;
     std::vector<link::LinkMessage> mHeld;

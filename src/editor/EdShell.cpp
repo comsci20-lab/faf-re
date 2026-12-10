@@ -47,9 +47,6 @@ namespace scfa::editor
     constexpr const char* kMarkersWindow = "Markers";
     constexpr const char* kCheckWindow = "Check";
     constexpr const char* kLogWindow = "Log";
-
-    const ImVec4 kPlayGreen(0.24f, 0.55f, 0.28f, 1.0f);
-    const ImVec4 kStopRed(0.62f, 0.22f, 0.20f, 1.0f);
   } // namespace
 
   EdShell::EdShell(

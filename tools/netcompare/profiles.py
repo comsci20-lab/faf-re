@@ -46,6 +46,11 @@ PROFILES = {
                 'down': {'kbit': 4000, 'queue_ms': 300}},
     'mobile': {'delay': 35.0, 'jitter': 15.0, 'loss': 0.005, 'up': {'kbit': 2000, 'queue_ms': 500},
                'down': {'kbit': 8000, 'queue_ms': 500}},
+    # Issue #529: a slow downlink (128 kbit/s, a 200 ms router queue) on a line that loses 1 %: the server's views of an
+    # early game fit, its repeats of them don't (the view repeats' loss limit, --view-repeat-max-loss-rise).
+    'down128': {'delay': 15.0, 'jitter': 3.0, 'loss': 0.01, 'down': {'kbit': 128, 'queue_ms': 200}},
+    # Issue #529: twice that: it carries the views of a game's first minutes, not three copies of them.
+    'down256': {'delay': 15.0, 'jitter': 3.0, 'loss': 0.01, 'down': {'kbit': 256, 'queue_ms': 200}},
     # Someone else on the same line downloads as fast as it goes: the router's queue fills (bufferbloat).
     'busyline': {'delay': 15.0, 'jitter': 3.0, 'competing': True, 'up': {'kbit': 2000, 'queue_ms': 300},
                  'down': {'kbit': 20000, 'queue_ms': 300}},

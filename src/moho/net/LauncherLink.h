@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
+#include <functional>
+#include <initializer_list>
 #include <memory>
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
@@ -193,6 +195,12 @@ namespace moho
      */
     [[nodiscard]] static std::shared_ptr<CLauncherLink> CreatePtr(CLauncherLink* inter);
 
+    /** Engine addition: where the game's commands go, the in-game launcher (LAUNCHLINK_AttachInProcess). */
+    using InProcessSink = std::function<void(const char* name, const fa::vector<SNetCommandArg>& args)>;
+
+    /** Engine addition: the in-game launcher is the link's other end; no socket (LAUNCHLINK_AttachInProcess). */
+    void AttachInProcess(InProcessSink toLauncher);
+
     /**
      * Address: 0x007B68C0 (FUN_007B68C0 deleting wrapper)
      * Address: 0x007B6900 (FUN_007B6900 non-deleting body)
@@ -259,23 +267,6 @@ namespace moho
     void EnqueueCommand0(const char* str, int val);
 
     /**
-     * Address: 0x007B6BA0 (FUN_007B6BA0, func_NET_connect)
-     *
-     * What it does:
-     * Starts async launcher link-launch connect worker from one command-line template
-     * (for example containing `%s` endpoint substitution).
-     */
-    void Connect(const fa::string& launchCommandTemplate);
-
-    /**
-     * Address: 0x007B6A30
-     *
-     * @param address
-     * @param port
-     */
-    void Connect(u_long address, u_short port);
-
-    /**
      * Address: 0x007B6DB0
      *
      * @param name
@@ -336,27 +327,6 @@ namespace moho
       const SNetCommandArg* arg3,
       const SNetCommandArg* arg4
     );
-
-    /**
-     * Address: 0x007B7420 (FUN_007B7420)
-     *
-     * @param name
-     */
-    void WriteCommandName(const char* name);
-
-    /**
-     * Address: 0x007B74A0 (FUN_007B74A0)
-     *
-     * @param str
-     */
-    void WriteString(const fa::string& str);
-
-    /**
-     * Address: 0x007B7520 (FUN_007B7520)
-     *
-     * @param arg
-     */
-    void WriteArg(const SNetCommandArg* arg);
 
     /**
      * Address: 0x007B7710 (FUN_007B7710, func_GPGNETProcess)
@@ -461,32 +431,6 @@ namespace moho
     void EjectPlayer(fa::vector<SNetCommandArg>& args);
 
     /**
-     * Address: 0x007BA640 (FUN_007BA640, func_NET_ConnectThread)
-     *
-     * What it does:
-     * Creates a local loopback TCP listener, launches external launcher link process
-     * using one command-line template, accepts the incoming socket, and starts
-     * command read loop.
-     */
-    void ConnectThread(const fa::string& launchCommandTemplate);
-
-    /**
-     * Address: 0x007BA5E0
-     *
-     * @param address
-     * @param port
-     */
-    void ConnectThread(u_long address, u_short port);
-
-    /**
-     * Address: 0x007BA880 (FUN_007BA880)
-     *
-     * What it does:
-     * Reads and decodes launcher link command frames from active TCP socket.
-     */
-    void ReadFromSocket();
-
-    /**
      * Address: 0x007BAE50 (FUN_007BAE50)
      *
      * @param name
@@ -495,19 +439,23 @@ namespace moho
      */
     void EnqueueCommand(const char* name, fa::vector<SNetCommandArg>& args, int val);
 
+    /** Engine addition: one command to the in-game launcher, called without the link's lock. */
+    static void Deliver(const InProcessSink& sink, const char* name, const fa::vector<SNetCommandArg>& args);
+    static void Deliver(const InProcessSink& sink, const char* name, std::initializer_list<const SNetCommandArg*> args);
+
   private:
     // boost::shared_ptr<CLauncherLink> mSelf;
     fa::mutex mLock;
     DWORD mConnectionState{0};
-    INetTCPServer* mTcpServer{nullptr};
-    INetTCPSocket* mTcpSocket{nullptr};
     fa::deque<SNetCommand> mCommands;
     HANDLE mQueueEvent{nullptr};
-    fa::thread* mConnectThreadWorker{nullptr};
+    /** Engine change: the in-game launcher in this process, where retail had the FAF client's socket. */
+    InProcessSink mToLauncher;
     LuaPlus::LuaObject mLobbyObject;
     std::weak_ptr<INetNATTraversalHandler> mNATHandler;
   };
-  SCFA_LAYOUT_ASSERT(sizeof(CLauncherLink) == 0x70, "CLauncherLink size must be 0x70");
+  // Retail's CLauncherLink was 0x70 bytes; ours holds the in-game launcher (mToLauncher) where retail held its two
+  // socket pointers and connect thread, and nothing outside this file reads its fields.
   SCFA_LAYOUT_ASSERT(sizeof(CPullTask<CLauncherLink>) == 0x18, "CPullTask<CLauncherLink> size must be 0x18");
 
   // FUN_007BB4E0 (boost::weak_ptr<INetNATTraversalHandler>(const shared_ptr&))
@@ -597,10 +545,13 @@ namespace moho
   /**
    * Address: 0x007B9360 (FUN_007B9360, ?GPGNET_Attach@Moho@@YAXIG@Z)
    *
-   * What it does:
-   * Creates and connects the process-global launcher link interface.
+   * Engine change: creates the process-global launcher link with the in-game launcher as its other end, in place of
+   * retail's TCP connection to the FAF client (GPGNet). The game has no GPGNet socket and no `/gpgnet` switch.
    */
-  void LAUNCHLINK_Attach(u_long addr, u_short port);
+  void LAUNCHLINK_AttachInProcess(CLauncherLink::InProcessSink toLauncher);
+
+  /** Engine addition: one message from the player's FAF lobby connection for the game, queued for the link. */
+  void LAUNCHLINK_FromLauncher(const char* name, fa::vector<SNetCommandArg>& args);
 
   /**
    * Address: 0x007B9DD0 (FUN_007B9DD0, ?GPGNET_Shutdown@Moho@@YAXXZ thunk)

@@ -28,6 +28,8 @@ namespace scfa::remote::net
     : mConfig(config)
     , mSender(config.maxReliableInFlight, config.maxMessageSize)
     , mRecentOutcomes(kRecentWindow, false)
+    , mRecentSpurious(kRecentWindow, false)
+    , mRecentResolvedUs(kRecentWindow, 0)
     , mReceiver(config.receiveWindow, config.maxMessageSize)
   {
     if (mConfig.congestionControl) { // plan WP10.7
@@ -278,6 +280,7 @@ namespace scfa::remote::net
     const std::uint64_t nowUs
   )
   {
+    mClockUs = nowUs;
     if (!mStarted) {
       mStarted = true;
       mStartUs = nowUs;
@@ -473,6 +476,14 @@ namespace scfa::remote::net
         LaneAcked(it->redundant);
         ++mStats.spuriousLosses;
         mLossesSinceSpurious = 0;
+        // Issue #529: still in the window, it leaves lossRecentConfirmed (lossRecent keeps it).
+        if (mResolutions - it->lostAt <= mRecentCount) {
+          const std::size_t slot = static_cast<std::size_t>(it->lostAt % kRecentWindow);
+          if (mRecentOutcomes[slot] && !mRecentSpurious[slot]) {
+            mRecentSpurious[slot] = true;
+            ++mRecentSpuriousCount;
+          }
+        }
         --mStats.datagramsLost;
         ++mStats.datagramsAcked;
         if (it->lostByTime) {
@@ -529,6 +540,102 @@ namespace scfa::remote::net
         writer.Byte(static_cast<std::uint8_t>(block.bits >> shift));
       }
     }
+  }
+
+  void NetChannel::UpdateRepeatLossLimit(
+    const std::uint64_t nowUs
+  )
+  {
+    // Issue #529 (reliableRepeatMaxLossRise): repeats whose own bytes overflow a queue on the way (a slow downlink's
+    // router) raise the loss they answer. The base is the recent loss when they came on; it follows the loss down
+    // quickly (3 s: a first reading from a few datagrams fades) and up slowly (30 s), so a link that loses more over
+    // minutes moves it and a queue filling in seconds doesn't. Not at once down: loss in runs swings the share of 256
+    // datagrams by some 5 points each way, and a base at its lows takes an ordinary high for a rise.
+    constexpr std::size_t kTestDatagrams = 32;
+    constexpr double kBaseDownUs = 3'000'000.0;
+    constexpr double kBaseFollowUs = 30'000'000.0;
+    const std::uint64_t sinceLastUs =
+      mLossLimitPolledUs != 0 && nowUs > mLossLimitPolledUs ? nowUs - mLossLimitPolledUs : 0;
+    mLossLimitPolledUs = nowUs;
+    if (mConfig.reliableRepeatMaxLossRise <= 0.0) {
+      return;
+    }
+    // The window's datagrams resolved at least two minimum round trips ago (250 ms at least), and of them the losses no
+    // late acknowledgement cleared: a burst shuffled on the way (a game's first state, 130 KB at once) is counted half
+    // lost within a round trip, before the late acknowledgements show it was not (in the tests they come within 100 ms
+    // of the loss, all within 200). The minimum round trip, as a queue the repeats fill lengthens the smoothed one, and
+    // a slow line's window of 256 datagrams spans only about a second.
+    const std::uint64_t confirmUs = std::max<std::uint64_t>(250'000, 2 * mStats.rttMinUs);
+    std::size_t aged = 0;
+    std::size_t confirmed = 0;
+    for (std::size_t i = 0; i < mRecentCount; ++i) {
+      if (nowUs - std::min(nowUs, mRecentResolvedUs[i]) < confirmUs) {
+        continue;
+      }
+      ++aged;
+      if (mRecentOutcomes[i] && !mRecentSpurious[i]) {
+        ++confirmed;
+      }
+    }
+    mStats.lossRecentConfirmed = static_cast<double>(confirmed) / static_cast<double>(std::max<std::size_t>(aged, 1));
+    const std::uint64_t resolved = mStats.datagramsAcked + mStats.datagramsLost;
+    if (!mStats.reliableRepeatsActive) {
+      // Stopped: 5 s on (a queue they filled has drained), once a window's worth of datagrams sent since is resolved,
+      // see whether the loss came down without them. Still well above the base and not a whole margin below the loss
+      // at the stop: it is the link's own (loss in runs, a link that got worse), so the repeats come back now, the
+      // stop not counted towards the doubling, and take their base from that loss. A queue they overflowed drops
+      // from tens of points back to what the views alone lose.
+      constexpr std::uint64_t kSettleUs = 5'000'000;
+      if (mStopChecked || nowUs >= mRepeatsStoppedUntilUs) {
+        return;
+      }
+      if (mResolvedAtSettle == 0) {
+        if (nowUs - mStoppedAtUs >= kSettleUs) {
+          mResolvedAtSettle = resolved;
+        }
+        return;
+      }
+      if (resolved - mResolvedAtSettle < kRecentWindow) {
+        return;
+      }
+      mStopChecked = true;
+      const double rise = mConfig.reliableRepeatMaxLossRise;
+      if (mStats.lossRecentConfirmed > mLossBase + rise / 2.0 && mStats.lossRecentConfirmed > mLossAtStop - rise) {
+        mRepeatsStoppedUntilUs = nowUs;
+        mRepeatsStopUs = mStopUsBefore;
+        ++mStats.reliableRepeatLossResumes;
+      }
+      return;
+    }
+    if (!mLossBaseSet) {
+      // Taken when they come on, over the whole window as it stands (late-shown losses left out): the loss without
+      // them. Taken from the waited part alone it came too late on a slow line, its queue already full.
+      mLossBase = static_cast<double>(mRecentLost - mRecentSpuriousCount) /
+        static_cast<double>(std::max<std::size_t>(mRecentCount, 1));
+      mLossBaseSet = true;
+      return;
+    }
+    if (aged < kTestDatagrams) {
+      return;
+    }
+    const double followUs = mStats.lossRecentConfirmed < mLossBase ? kBaseDownUs : kBaseFollowUs;
+    mLossBase += std::min(1.0, static_cast<double>(sinceLastUs) / followUs) * (mStats.lossRecentConfirmed - mLossBase);
+    if (mStats.lossRecentConfirmed <= mLossBase + mConfig.reliableRepeatMaxLossRise) {
+      return;
+    }
+    // Off for reliableRepeatStopUs, twice as long after each stop that came within reliableRepeatStopMaxUs of the
+    // repeats coming back (a queue they fill again), up to reliableRepeatStopMaxUs; a stop after a long clean run
+    // (an outage, a burst) starts over at the shortest.
+    const bool again = mRepeatsStopUs != 0 && nowUs - mRepeatsOnSinceUs < mConfig.reliableRepeatStopMaxUs;
+    mStopUsBefore = mRepeatsStopUs;
+    mRepeatsStopUs =
+      again ? std::min(mRepeatsStopUs * 2, mConfig.reliableRepeatStopMaxUs) : mConfig.reliableRepeatStopUs;
+    mRepeatsStoppedUntilUs = nowUs + mRepeatsStopUs;
+    mStoppedAtUs = nowUs;
+    mResolvedAtSettle = 0;
+    mLossAtStop = mStats.lossRecentConfirmed;
+    mStopChecked = false;
+    ++mStats.reliableRepeatLossStops;
   }
 
   void NetChannel::SampleRtt(
@@ -609,6 +716,7 @@ namespace scfa::remote::net
     std::vector<std::vector<std::uint8_t>>& out
   )
   {
+    mClockUs = nowUs;
     if (!mStarted) {
       mStarted = true;
       mStartUs = nowUs;
@@ -629,9 +737,15 @@ namespace scfa::remote::net
         mRepeatsUntilUs = nowUs + mConfig.reliableRepeatHoldUs;
         mLostSeen = mStats.datagramsLost;
       }
-      const bool active = nowUs < mRepeatsUntilUs && mStats.lossRecent >= mConfig.reliableRepeatMinLoss;
+      UpdateRepeatLossLimit(nowUs);
+      const bool active = nowUs < mRepeatsUntilUs && mStats.lossRecent >= mConfig.reliableRepeatMinLoss &&
+        nowUs >= mRepeatsStoppedUntilUs;
       if (active != mStats.reliableRepeatsActive) {
         mSender.SetRepeatsActive(active);
+        if (active) {
+          mRepeatsOnSinceUs = nowUs;
+          mLossBaseSet = false; // reliableRepeatMaxLossRise takes its base again (lossRecentConfirmed)
+        }
       }
       mStats.reliableRepeatsActive = active;
     } else {
@@ -837,14 +951,21 @@ namespace scfa::remote::net
       if (mRecentOutcomes[mRecentNext]) {
         --mRecentLost;
       }
+      if (mRecentSpurious[mRecentNext]) {
+        mRecentSpurious[mRecentNext] = false;
+        --mRecentSpuriousCount;
+      }
     } else {
       ++mRecentCount;
     }
     mRecentOutcomes[mRecentNext] = !acked;
+    mRecentResolvedUs[mRecentNext] = mClockUs;
     if (!acked) {
       ++mRecentLost;
+      sent.lostAt = mResolutions; // its slot is mResolutions % kRecentWindow == mRecentNext
     }
     mRecentNext = (mRecentNext + 1) % kRecentWindow;
+    ++mResolutions;
     mStats.lossRecent = static_cast<double>(mRecentLost) / static_cast<double>(mRecentCount);
     mStats.reliableBytesResent = mSender.BytesResent();
     mStats.reliableBytesRepeated = mSender.BytesRepeated();

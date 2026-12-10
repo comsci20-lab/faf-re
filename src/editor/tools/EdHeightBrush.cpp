@@ -610,6 +610,9 @@ namespace scfa::editor
       case HeightBrushMode::Rain:
       case HeightBrushMode::Deposit:
         return current; // simulated over the whole area at once (ApplyErosion), not sample by sample
+      case HeightBrushMode::Ramp:
+      case HeightBrushMode::Path:
+        return current; // shaped in one go along the drag or the clicked curve, not sample by sample
       }
       return current;
     }
@@ -964,12 +967,9 @@ namespace scfa::editor
 
     namespace erosion = scfa::editor::field::erosion;
 
-    // The erosion brushes' settings (FAF Studio's erosionbrush.lua Values). Studio puts down a dab every so often
-    // along a stroke; here a step lasts a frame, so a dab's rounds of droplets and its deposit follow the step's time
-    // as if 15 dabs a second were put down.
+    // Studio puts down an erosion dab every so often along a stroke; here a step lasts a frame, so a dab's rounds of
+    // droplets and its deposit (the brush's ero settings) follow the step's time as if 15 dabs a second were put down.
     constexpr double kErosionDabsPerSecond = 15.0;
-    constexpr double kErosionRoundsPerDab = 4.0;
-    constexpr double kDepositPerDab = 0.5; // game units at the centre
 
     [[nodiscard]] int ErosionModeOf(
       const HeightBrushMode mode

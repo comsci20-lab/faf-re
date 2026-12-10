@@ -27,6 +27,9 @@
 // Usage: scfa_netbench key=value ...
 //   seconds=60 players=2 seed=1 carrier=plain|lane redundancy=2
 //   latency=25 jitter=0 loss=0 burst=1 (mean lost run length) bandwidth=0 (kbit/s uplink, 0 = unlimited) reorder=0
+//   downbandwidth=0 (carrier=server: kbit/s of the player's downlink, 0 = unlimited; lockstep carriers: player 0's
+//   downlink, shared by what every peer sends it) downqueue=0 (ms of that link's
+//   queue; a datagram that would wait longer is dropped, as a full router queue drops it; 0 = never)
 //   partition=<start s>:<length s> (may repeat)
 //   apm=120 burstat=-1 burstbytes=0
 //   view=1000 viewspread=0.5 (carrier=server: a view's bytes on the wire on average, as the server's zstd stream
@@ -40,6 +43,10 @@
 //   stream, --view-repeats, their in-flight cap in KB, how long after a loss they run in ms, the first gap in ms)
 //   srepeatminloss=0 (carrier=server: repeats only while the share of recent datagrams lost is at least this, in %,
 //   --view-repeat-min-loss)
+//   srepeatmaxlossrise=0 srepeatstop=60000 srepeatstopmax=960000 (carrier=server: the repeats stop when the share of
+//   recent datagrams lost rose this many points above its level while they were on, and stay off this many ms, twice
+//   as long after each stop soon after they came back, up to the longest: --view-repeat-max-loss-rise,
+//   --view-repeat-stop-ms, --view-repeat-stop-max-ms)
 //   beatmsg=after|before|none (carrier=server: the server's unreliable beat message each tick, in a datagram of its own
 //   after the view as the server sends it; it is acknowledged, so a view lost at a tick's end is found sooner)
 //   table=<file> (netem's delay table, e.g. tc/paretonormal.dist: jitter as netem draws it, reordering on)
@@ -124,6 +131,8 @@ namespace
     double loss = 0;
     double burst = 1;
     double bandwidthKbps = 0;
+    double downBandwidthKbps = 0; // carrier=server: the player's downlink (the server's view stream)
+    double downQueueMs = 0;       // its queue's length in ms; past it, drop-tail
     bool reorder = false;
     // `table=<file>`: netem's delay table (iproute2's tc/*.dist, values in eighths of a thousand of a standard
     // deviation): jitter is drawn as netem draws it, latency + jitter * t never below 0, and datagrams may pass each
@@ -145,6 +154,9 @@ namespace
     double serverRepeatHoldMs = 10000;      // srepeathold: repeats only this long after a loss (--view-repeat-hold-ms)
     double serverRepeatGapMs = 30;          // srepeatgap: the first repeat's gap (ChannelConfig::redundantRepeatUs)
     double serverRepeatMinLossPercent = 0;  // srepeatminloss: repeats only while recent loss is at least this (%)
+    double serverRepeatMaxLossRise = 0;     // srepeatmaxlossrise: stop when the recent loss rose this much (% points)
+    double serverRepeatStopMs = 60000;      // srepeatstop: and stay off this long at first (ms)
+    double serverRepeatStopMaxMs = 960000;  // srepeatstopmax: and at most (ms)
     double timeoutCopyMs = 20; // the server's default (--timeout-copy-ms)
     double ackDelayMs = 10;
     double minRtoMs = 50;
@@ -203,6 +215,22 @@ namespace
 
     // False: no uplink limit on this direction (the server's side of a client-server link).
     bool limited = true;
+    // Issue #529: a rate of this direction's own instead (the player's downlink; 0 none) and its queue in ms (a
+    // datagram that would wait longer is dropped: drop-tail; 0 never).
+    double ownKbps = 0;
+    double ownQueueMs = 0;
+    std::atomic<std::uint64_t> queueDropped{0};
+    // Issue #529: a downlink several wires share after their own uplinks (lockstep: player 0's, from every peer);
+    // null when none. A datagram that would wait in its queue longer than queueMs is dropped (drop-tail).
+    struct SDownlink
+    {
+      std::mutex mutex;
+      double freeAt = 0;
+      double kbps = 0;
+      double queueMs = 0;
+      std::atomic<std::uint64_t> dropped{0};
+    };
+    std::shared_ptr<SDownlink> downlink;
     std::atomic<std::uint64_t> datagrams{0};
     std::atomic<std::uint64_t> bytes{0}; // with IP and UDP headers
     std::atomic<std::uint64_t> dropped{0};
@@ -245,11 +273,27 @@ namespace
       }
       // Uplink: one datagram at a time at the given rate (a queue that never overflows: the game sends little).
       double departure = now;
-      if (mOpt.bandwidthKbps > 0 && limited) {
-        departure = std::max(now, mUplinkFreeAt) + static_cast<double>(wireSize) * 8.0 / mOpt.bandwidthKbps;
-        mUplinkFreeAt = departure;
+      const double rateKbps = limited ? mOpt.bandwidthKbps : ownKbps;
+      bool queueFull = false;
+      if (rateKbps > 0) {
+        if (ownQueueMs > 0 && mUplinkFreeAt - now > ownQueueMs) {
+          queueFull = true;
+        } else {
+          departure = std::max(now, mUplinkFreeAt) + static_cast<double>(wireSize) * 8.0 / rateKbps;
+          mUplinkFreeAt = departure;
+        }
       }
-      const bool lost = Lost(now);
+      if (!queueFull && downlink && downlink->kbps > 0) {
+        std::lock_guard downLock(downlink->mutex);
+        if (downlink->queueMs > 0 && downlink->freeAt - departure > downlink->queueMs) {
+          queueFull = true;
+          downlink->dropped.fetch_add(1);
+        } else {
+          departure = std::max(departure, downlink->freeAt) + static_cast<double>(wireSize) * 8.0 / downlink->kbps;
+          downlink->freeAt = departure;
+        }
+      }
+      const bool lost = queueFull || Lost(now);
       if (logging && workloadStartMs > 0 && now >= workloadStartMs) {
         const auto* h = static_cast<const std::uint8_t*>(data);
         const std::uint16_t sequence = size >= 11 ? static_cast<std::uint16_t>(h[9] | (h[10] << 8)) : 0;
@@ -263,6 +307,9 @@ namespace
       }
       if (lost) {
         dropped.fetch_add(1);
+        if (queueFull) {
+          queueDropped.fetch_add(1);
+        }
         return;
       }
       double delay = mOpt.latencyMs;
@@ -632,6 +679,10 @@ namespace
         o.burst = std::stod(v);
       else if (k == "bandwidth")
         o.bandwidthKbps = std::stod(v);
+      else if (k == "downbandwidth")
+        o.downBandwidthKbps = std::stod(v);
+      else if (k == "downqueue")
+        o.downQueueMs = std::stod(v);
       else if (k == "table") {
         std::ifstream f(v);
         if (!f) {
@@ -681,6 +732,12 @@ namespace
         o.serverRepeatHoldMs = std::stod(v);
       else if (k == "srepeatminloss")
         o.serverRepeatMinLossPercent = std::stod(v);
+      else if (k == "srepeatstop" || k == "srepeatqueueoff") // srepeatqueueoff: the name the first runs used
+        o.serverRepeatStopMs = std::stod(v);
+      else if (k == "srepeatstopmax")
+        o.serverRepeatStopMaxMs = std::stod(v);
+      else if (k == "srepeatmaxlossrise")
+        o.serverRepeatMaxLossRise = std::stod(v);
       else if (k == "srepeatgap")
         o.serverRepeatGapMs = std::stod(v);
       else if (k == "tcopy")
@@ -794,6 +851,8 @@ namespace
     Wire down(o, o.seed * 7919u + 1u); // server to player
     Wire up(o, o.seed * 7919u + 31u);  // player to server
     down.limited = false;
+    down.ownKbps = o.downBandwidthKbps;
+    down.ownQueueMs = o.downQueueMs;
     rn::ChannelConfig config; // CClientLink's: the defaults
     config.ackDelayUs = static_cast<std::uint64_t>(o.ackDelayMs * 1000.0);
     config.minRtoUs = static_cast<std::uint64_t>(o.minRtoMs * 1000.0);
@@ -808,6 +867,10 @@ namespace
     serverConfig.reliableRepeatHoldUs = static_cast<std::uint64_t>(o.serverRepeatHoldMs * 1000.0);
     serverConfig.redundantRepeatUs = static_cast<std::uint64_t>(o.serverRepeatGapMs * 1000.0);
     serverConfig.reliableRepeatMinLoss = o.serverRepeatMinLossPercent / 100.0;
+    serverConfig.reliableRepeatMaxLossRise = o.serverRepeatMaxLossRise / 100.0;
+    serverConfig.reliableRepeatStopUs = static_cast<std::uint64_t>(o.serverRepeatStopMs * 1000.0);
+    serverConfig.reliableRepeatStopMaxUs =
+      static_cast<std::uint64_t>(std::max(o.serverRepeatStopMs, o.serverRepeatStopMaxMs) * 1000.0);
     rn::NetChannel server(serverConfig);
     rn::NetChannel client(config);
     rn::ChannelKeys serverKeys;
@@ -1078,7 +1141,8 @@ namespace
     js.precision(2);
     js << "{\"carrier\":\"server\",\"players\":1,\"seconds\":" << o.seconds << ",\"seed\":" << o.seed
        << ",\"latency\":" << o.latencyMs << ",\"jitter\":" << o.jitterMs << ",\"loss\":" << o.loss
-       << ",\"burst\":" << o.burst << ",\"bandwidth\":" << o.bandwidthKbps << ",\"apm\":" << o.apm
+       << ",\"burst\":" << o.burst << ",\"bandwidth\":" << o.bandwidthKbps
+       << ",\"downbandwidth\":" << o.downBandwidthKbps << ",\"downqueue\":" << o.downQueueMs << ",\"apm\":" << o.apm
        << ",\"burstat\":" << o.burstAtS << ",\"burstbytes\":" << o.burstBytes << ",\"view\":" << o.viewBytes
        << ",\"viewspread\":" << o.viewSpread << ",\"cc\":" << (o.congestionControl ? 1 : 0)
        << ",\"clientcc\":" << (o.clientCongestionControl ? 1 : 0)
@@ -1086,17 +1150,20 @@ namespace
        << ",\"serverrto\":" << (o.serverTimeoutFromProgress ? 1 : 0) << ",\"srepeats\":" << o.serverRepeats
        << ",\"srepeatmax\":" << o.serverRepeatMaxKb << ",\"srepeathold\":" << o.serverRepeatHoldMs
        << ",\"srepeatgap\":" << o.serverRepeatGapMs << ",\"srepeatminloss\":" << o.serverRepeatMinLossPercent
-       << ",\"tcopy\":" << o.timeoutCopyMs << ",\"beatmsg\":" << o.beatMessage << ",\"ackdelay\":" << o.ackDelayMs
-       << ",\"minrto\":" << o.minRtoMs << ",\"interp\":{\"enabled\":" << (o.interp.enabled ? 1 : 0)
-       << ",\"adaptive\":" << (o.interp.adaptive ? 1 : 0) << ",\"floor\":" << o.interp.floorBeats
-       << ",\"max\":" << o.interp.maxBeats << ",\"synth\":" << o.interp.synthBeats << "},\"partitions\":[";
+       << ",\"srepeatmaxlossrise\":" << o.serverRepeatMaxLossRise << ",\"srepeatstop\":" << o.serverRepeatStopMs
+       << ",\"srepeatstopmax\":" << o.serverRepeatStopMaxMs << ",\"tcopy\":" << o.timeoutCopyMs
+       << ",\"beatmsg\":" << o.beatMessage << ",\"ackdelay\":" << o.ackDelayMs << ",\"minrto\":" << o.minRtoMs
+       << ",\"interp\":{\"enabled\":" << (o.interp.enabled ? 1 : 0) << ",\"adaptive\":" << (o.interp.adaptive ? 1 : 0)
+       << ",\"floor\":" << o.interp.floorBeats << ",\"max\":" << o.interp.maxBeats
+       << ",\"synth\":" << o.interp.synthBeats << "},\"partitions\":[";
     for (std::size_t p = 0; p < o.partitions.size(); ++p) {
       js << (p ? "," : "") << "[" << o.partitions[p].first << "," << o.partitions[p].second << "]";
     }
     js << "],\"beats\":" << beats << ",\"payloadUp\":" << upPayload << ",\"payloadDown\":" << downPayload
        << ",\"up\":{\"datagrams\":" << up.datagrams.load() << ",\"bytes\":" << up.bytes.load()
        << ",\"dropped\":" << up.dropped.load() << "},\"down\":{\"datagrams\":" << down.datagrams.load()
-       << ",\"bytes\":" << down.bytes.load() << ",\"dropped\":" << down.dropped.load() << "}"
+       << ",\"bytes\":" << down.bytes.load() << ",\"dropped\":" << down.dropped.load()
+       << ",\"queuedropped\":" << down.queueDropped.load() << "}"
        << ",\"display\":{\"stallSeconds\":" << run.stallSeconds << ",\"stallEvents\":" << run.stallEvents
        << ",\"longestStall\":" << run.longestStall << ",\"synthesized\":" << run.synthesized
        << ",\"catchUps\":" << run.catchUps << ",\"jumpBeats\":" << run.jumpBeats
@@ -1118,7 +1185,10 @@ namespace
          << ",\"datagramsLost\":" << st.datagramsLost << ",\"spuriousLosses\":" << st.spuriousLosses
          << ",\"reorderThreshold\":" << st.reorderThreshold << ",\"reorderTimeEighths\":" << st.reorderTimeEighths
          << ",\"reliableBytesResent\":" << st.reliableBytesResent
-         << ",\"reliableBytesCopied\":" << st.reliableBytesCopied << ",\"rtoTimeouts\":" << st.rtoTimeouts
+         << ",\"reliableBytesCopied\":" << st.reliableBytesCopied
+         << ",\"reliableBytesRepeated\":" << st.reliableBytesRepeated
+         << ",\"repeatLossStops\":" << st.reliableRepeatLossStops
+         << ",\"repeatLossResumes\":" << st.reliableRepeatLossResumes << ",\"rtoTimeouts\":" << st.rtoTimeouts
          << ",\"inboundMissing\":" << st.inboundMissing << ",\"inboundReordered\":" << st.inboundReordered
          << ",\"rttSmoothedUs\":" << st.rttSmoothedUs << ",\"rttVarUs\":" << st.rttVarUs << ",\"rtoUs\":" << st.rtoUs
          << ",\"ackOnlySent\":" << st.ackOnlySent << ",\"keepalivesSent\":" << st.keepalivesSent
@@ -1230,6 +1300,15 @@ int main(
         wires[i][j] = std::make_unique<Wire>(o, o.seed * 7919u + static_cast<std::uint32_t>(i * 31 + j));
         wires[i][j]->logging = !o.wireLog.empty();
       }
+    }
+  }
+  // Issue #529: player 0's downlink (downbandwidth=, downqueue=), shared by every peer's wire into it.
+  auto downlink0 = std::make_shared<Wire::SDownlink>();
+  downlink0->kbps = o.downBandwidthKbps;
+  downlink0->queueMs = o.downQueueMs;
+  if (o.downBandwidthKbps > 0) {
+    for (int i = 1; i < n; ++i) {
+      wires[i][0]->downlink = downlink0;
     }
   }
   for (int i = 0; i < n; ++i) {
@@ -1444,7 +1523,8 @@ int main(
      << ",\"jitter\":" << o.jitterMs << ",\"loss\":" << o.loss << ",\"burst\":" << o.burst
      << ",\"bandwidth\":" << o.bandwidthKbps << ",\"reorder\":" << (o.reorder ? 1 : 0) << ",\"apm\":" << o.apm
      << ",\"burstat\":" << o.burstAtS << ",\"burstbytes\":" << o.burstBytes << ",\"flush\":" << (o.flush ? 1 : 0)
-     << ",\"partitions\":[";
+     << ",\"downbandwidth\":" << o.downBandwidthKbps << ",\"downqueue\":" << o.downQueueMs
+     << ",\"downdropped\":" << downlink0->dropped.load() << ",\"partitions\":[";
   for (std::size_t p = 0; p < o.partitions.size(); ++p) {
     js << (p ? "," : "") << "[" << o.partitions[p].first << "," << o.partitions[p].second << "]";
   }

@@ -17,6 +17,7 @@ import (
 	"faf-main/tools/gpgnet"
 	"faf-main/tools/journal"
 	"faf-main/tools/launcher"
+	"faf-main/tools/seat"
 )
 
 // Options configure one run.
@@ -47,6 +48,9 @@ type Result struct {
 	Duration time.Duration `json:"duration"`
 	RunDir   string        `json:"runDir"`
 	Final    any           `json:"final,omitempty"`
+	// NotRunnable: the scenario asks for something its players' games can't do, and nothing was started
+	// (Failures says what and why).
+	NotRunnable bool `json:"notRunnable,omitempty"`
 }
 
 type runner struct {
@@ -93,9 +97,13 @@ func Run(ctx context.Context, sc *Scenario, opts Options) (Result, error) {
 	}
 	cfg.HubSecret, cfg.Advertise = opts.HubSecret, opts.Advertise
 	cfg.RunID = filepath.Base(opts.RunDir)
+	cfg.HostUID = plannedHost(sc.Steps)
 	r.l, err = launcher.New(cfg, r.j)
 	if err != nil {
 		return Result{}, err
+	}
+	if refused := notRunnable(sc.Steps, r.l); len(refused) > 0 {
+		return r.refuse(sc, refused, start), nil
 	}
 
 	timeout := sc.Timeout
@@ -175,6 +183,46 @@ func Run(ctx context.Context, sc *Scenario, opts Options) (Result, error) {
 	}
 	fmt.Fprintf(r.out, "== journal: %s\n", filepath.Join(opts.RunDir, "journal.jsonl"))
 	return res, nil
+}
+
+// plannedHost is the player the first host step names: games of ours are told at their handoff, before any step
+// runs, whether they host or join.
+func plannedHost(steps []Step) int {
+	for _, s := range steps {
+		if s.Host != 0 {
+			return s.Host
+		}
+	}
+	return 0
+}
+
+// notRunnable lists the steps the run's games can't do: a rejoin of a game of ours, started by a handoff
+// (seat.ErrHandoffRejoin).
+func notRunnable(steps []Step, l *launcher.Launcher) []string {
+	var out []string
+	for i, s := range steps {
+		if s.Rejoin != nil && l.TakesHandoff(s.Rejoin.UID) {
+			out = append(out, fmt.Sprintf("step #%d (%s): not runnable: player %d runs our engine, started by a handoff: %v",
+				i+1, s, s.Rejoin.UID, seat.ErrHandoffRejoin))
+		}
+	}
+	return out
+}
+
+// refuse ends a run that can't do what it asks before anything starts.
+func (r *runner) refuse(sc *Scenario, refused []string, start time.Time) Result {
+	r.l.Close()
+	res := Result{Scenario: sc.Name, Failures: refused, Duration: time.Since(start).Round(time.Millisecond),
+		RunDir: r.opts.RunDir, NotRunnable: true}
+	r.j.Add(journal.Record{Kind: journal.Verdict, Text: "NOT RUNNABLE", Data: res})
+	if raw, err := json.MarshalIndent(res, "", "  "); err == nil {
+		_ = os.WriteFile(filepath.Join(r.opts.RunDir, "result.json"), raw, 0o644)
+	}
+	fmt.Fprintf(r.out, "\n== %s: NOT RUNNABLE, nothing was started\n", sc.Name)
+	for _, f := range refused {
+		fmt.Fprintf(r.out, "   %s\n", f)
+	}
+	return res
 }
 
 func verdictText(pass bool) string {

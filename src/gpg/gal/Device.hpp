@@ -67,6 +67,9 @@ namespace gpg::gal
     fa::string swapChain;                     // e.g. "1280x720 flip-discard 3 buffers, tearing"
     bool vsync = false;
     std::uint32_t gpuDrivenFeatures = 0;
+    // The GPU shares the system's memory (an integrated or APU graphics chip): D3D12's UMA architecture, D3D11.3's
+    // unified memory option, Vulkan's integrated device type. False where the API can't say (Direct3D 9).
+    bool integratedGpu = false;
   };
 
   /**

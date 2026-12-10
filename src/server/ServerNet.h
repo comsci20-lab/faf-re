@@ -97,6 +97,18 @@ namespace scfa::server
     double viewRepeatMaxKb = 64.0;
     double viewRepeatHoldMs = 10000.0;
     double viewRepeatMinLossPercent = 1.0;
+    /**
+     * Issue #529 (`--view-repeat-max-loss-rise <percent>`, `--view-repeat-stop-ms <ms>`, `--view-repeat-stop-max-ms
+     * <ms>`): each player's `ChannelConfig::reliableRepeatMaxLossRise`, `reliableRepeatStopUs` and
+     * `reliableRepeatStopMaxUs`. The repeats stop when the share of that player's recent datagrams lost rose by more
+     * than the given points above its level while they were on: their bytes overflow the player's downlink (a slow
+     * line's router queue), so they make the loss they answer. They stay off for the shortest time, twice as long
+     * after each stop soon after they came back, up to the longest. Defaults 20 points, 1 minute and 16 minutes; the
+     * bench's numbers are in docs/SWITCHES.md. 0 points: no such limit.
+     */
+    double viewRepeatMaxLossRisePercent = 20.0;
+    double viewRepeatStopMs = 60000.0;
+    double viewRepeatStopMaxMs = 960000.0;
     /** Plan WP17.1: the match file's `MatchLobbyControl`: organised (WPR.49's rules) or player-hosted. */
     ERoomControl lobbyControl = ERoomControl::Organiser;
     /**

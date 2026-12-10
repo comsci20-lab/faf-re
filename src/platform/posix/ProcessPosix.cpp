@@ -26,7 +26,9 @@
 
 #if SCFA_PLATFORM_MACOS
 #include <crt_externs.h> // _NSGetArgc, _NSGetArgv: macOS only
+#include <libproc.h>     // proc_pidpath: macOS only
 #include <mach-o/dyld.h> // _NSGetExecutablePath: macOS only
+#include <sys/sysctl.h>  // KERN_PROC_PID: macOS only
 #endif
 
 extern char** environ;
@@ -101,6 +103,63 @@ namespace platform::process
     }
 #endif
     return args;
+  }
+
+  std::vector<Ancestor> Ancestors(
+    const int depth
+  )
+  {
+    std::vector<Ancestor> list;
+    pid_t pid = ::getpid();
+    while (static_cast<int>(list.size()) < depth) {
+#if SCFA_PLATFORM_MACOS
+      // The kernel's process table: kinfo_proc and proc_pidpath are macOS only.
+      kinfo_proc info{};
+      std::size_t size = sizeof(info);
+      int query[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, static_cast<int>(pid)};
+      if (::sysctl(query, 4, &info, &size, nullptr, 0) != 0 || size == 0) {
+        break;
+      }
+      const pid_t parent = info.kp_eproc.e_ppid;
+      if (parent <= 1) {
+        break; // launchd: nothing above it is a launcher
+      }
+      char path[PROC_PIDPATHINFO_MAXSIZE];
+      if (::proc_pidpath(parent, path, sizeof(path)) <= 0) {
+        break;
+      }
+      list.push_back(Ancestor{path, {}});
+#else
+      // /proc/<pid>/stat: the parent is the fourth field, after the name in parentheses (which can hold spaces and
+      // parentheses itself, so the last ')' ends it).
+      std::ifstream statFile("/proc/" + std::to_string(pid) + "/stat");
+      const std::string stat((std::istreambuf_iterator<char>(statFile)), std::istreambuf_iterator<char>());
+      const std::size_t close = stat.rfind(')');
+      if (close == std::string::npos || close + 4 > stat.size()) {
+        break;
+      }
+      const pid_t parent = static_cast<pid_t>(std::strtol(stat.c_str() + close + 4, nullptr, 10));
+      if (parent <= 1) {
+        break; // init: nothing above it is a launcher
+      }
+      char path[PATH_MAX];
+      const ssize_t length = ::readlink(("/proc/" + std::to_string(parent) + "/exe").c_str(), path, sizeof(path) - 1);
+      if (length > 0) {
+        list.push_back(Ancestor{std::string(path, static_cast<std::size_t>(length)), {}});
+      } else {
+        // Another user's process: its exe link can't be read, its command line can.
+        std::ifstream cmdFile("/proc/" + std::to_string(parent) + "/cmdline", std::ios::binary);
+        const std::string cmdline((std::istreambuf_iterator<char>(cmdFile)), std::istreambuf_iterator<char>());
+        const std::string program = cmdline.substr(0, cmdline.find('\0'));
+        if (program.empty()) {
+          break;
+        }
+        list.push_back(Ancestor{program, {}});
+      }
+#endif
+      pid = parent;
+    }
+    return list;
   }
 
   std::expected<void, std::string> Start(

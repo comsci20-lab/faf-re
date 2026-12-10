@@ -288,6 +288,57 @@ namespace scfa::remote::wire
         a.reconFlags == b.reconFlags;
     }
 
+    /** The economy's six floats and the detail block's 14 scalars each have a bit in their block's mask (Entities 16).
+     */
+    inline constexpr unsigned kEconomyMaskBits = 6;
+    inline constexpr unsigned kDetailMaskBits = 14;
+
+    /** Which of `a`'s economy floats differ from `base`'s, bit `i` for `economy[i]`. */
+    [[nodiscard]] std::uint32_t EconomyChanges(
+      const SUnitDetail& a,
+      const SUnitDetail& base
+    ) noexcept
+    {
+      std::uint32_t mask = 0;
+      for (std::size_t i = 0; i < a.economy.size(); ++i) {
+        if (Bits(a.economy[i]) != Bits(base.economy[i])) {
+          mask |= 1u << i;
+        }
+      }
+      return mask;
+    }
+
+    /** Which of `a`'s detail scalars differ from `base`'s, in the order the unit block writes them. */
+    [[nodiscard]] std::uint32_t DetailChanges(
+      const SUnitDetail& a,
+      const SUnitDetail& base
+    ) noexcept
+    {
+      const std::array<bool, kDetailMaskBits> differs{
+        a.creator != base.creator,
+        a.creationTick != base.creationTick,
+        a.stunTicks != base.stunTicks,
+        a.jobType != base.jobType,
+        a.fireState != base.fireState,
+        a.siloMaxStorage[0] != base.siloMaxStorage[0],
+        a.siloMaxStorage[1] != base.siloMaxStorage[1],
+        a.selectionInheritor != base.selectionInheritor,
+        a.customName != base.customName,
+        a.focusUnit != base.focusUnit,
+        a.guardedUnit != base.guardedUnit,
+        a.targetBlip != base.targetBlip,
+        a.didRefresh != base.didRefresh,
+        a.reconFlags != base.reconFlags,
+      };
+      std::uint32_t mask = 0;
+      for (std::size_t i = 0; i < differs.size(); ++i) {
+        if (differs[i]) {
+          mask |= 1u << i;
+        }
+      }
+      return mask;
+    }
+
     /** The appearance fields in which two blocks differ. */
     [[nodiscard]] std::uint32_t AppearanceChanges(
       const SAppearance& b,
@@ -474,25 +525,66 @@ namespace scfa::remote::wire
         writer.WriteBits(unit.fake, 8);
       }
       const SUnitDetail& detail = *unit.detail;
+      // Entities 16: only the scalars and economy floats that differ from what the decoder holds, the baseline's
+      // record (a change) or the defaults (a creation), each block led by its mask.
+      static const SUnitDetail kNoDetail{};
+      const SUnitDetail& baseDetail = before != nullptr ? *before->unit.detail : kNoDetail;
       if ((fields & kFieldUnitDetail) != 0u) {
-        writer.WriteVarUint(detail.creator);
-        WriteInt(writer, detail.creationTick);
-        WriteInt(writer, detail.stunTicks);
-        WriteInt(writer, detail.jobType);
-        WriteInt(writer, detail.fireState);
-        WriteInt(writer, detail.siloMaxStorage[0]);
-        WriteInt(writer, detail.siloMaxStorage[1]);
-        writer.WriteVarUint(detail.selectionInheritor);
-        writer.WriteVarUint(detail.customName + 1u);
-        writer.WriteVarUint(detail.focusUnit);
-        writer.WriteVarUint(detail.guardedUnit);
-        writer.WriteVarUint(detail.targetBlip);
-        writer.WriteBits(detail.didRefresh, 8);
-        WriteInt(writer, detail.reconFlags);
+        const std::uint32_t mask = DetailChanges(detail, baseDetail);
+        writer.WriteBits(mask, kDetailMaskBits);
+        const auto has = [mask](const unsigned bit) {
+          return (mask & (1u << bit)) != 0u;
+        };
+        if (has(0)) {
+          writer.WriteVarUint(detail.creator);
+        }
+        if (has(1)) {
+          WriteInt(writer, detail.creationTick);
+        }
+        if (has(2)) {
+          WriteInt(writer, detail.stunTicks);
+        }
+        if (has(3)) {
+          WriteInt(writer, detail.jobType);
+        }
+        if (has(4)) {
+          WriteInt(writer, detail.fireState);
+        }
+        if (has(5)) {
+          WriteInt(writer, detail.siloMaxStorage[0]);
+        }
+        if (has(6)) {
+          WriteInt(writer, detail.siloMaxStorage[1]);
+        }
+        if (has(7)) {
+          writer.WriteVarUint(detail.selectionInheritor);
+        }
+        if (has(8)) {
+          writer.WriteVarUint(detail.customName + 1u);
+        }
+        if (has(9)) {
+          writer.WriteVarUint(detail.focusUnit);
+        }
+        if (has(10)) {
+          writer.WriteVarUint(detail.guardedUnit);
+        }
+        if (has(11)) {
+          writer.WriteVarUint(detail.targetBlip);
+        }
+        if (has(12)) {
+          writer.WriteBits(detail.didRefresh, 8);
+        }
+        if (has(13)) {
+          WriteInt(writer, detail.reconFlags);
+        }
       }
       if ((fields & kFieldUnitEconomy) != 0u) {
-        for (const float value : detail.economy) {
-          writer.WriteFloatExact(value);
+        const std::uint32_t mask = EconomyChanges(detail, baseDetail);
+        writer.WriteBits(mask, kEconomyMaskBits);
+        for (std::size_t i = 0; i < detail.economy.size(); ++i) {
+          if ((mask & (1u << i)) != 0u) {
+            writer.WriteFloatExact(detail.economy[i]);
+          }
         }
       }
       if ((fields & kFieldUnitQueues) != 0u) {
@@ -781,25 +873,61 @@ namespace scfa::remote::wire
         kFieldUnitDetail | kFieldUnitEconomy | kFieldUnitQueues | kFieldUnitWeapons | kFieldUnitAttributes;
       if ((fields & kDetailFields) != 0u) {
         SUnitDetail& detail = unit.detail.Edit();
+        // `detail` holds the baseline's values (a change) or the defaults (a creation); the masks name what differs.
         if ((fields & kFieldUnitDetail) != 0u) {
-          detail.creator = reader.ReadVarUint();
-          detail.creationTick = ReadInt(reader);
-          detail.stunTicks = ReadInt(reader);
-          detail.jobType = ReadInt(reader);
-          detail.fireState = ReadInt(reader);
-          detail.siloMaxStorage[0] = ReadInt(reader);
-          detail.siloMaxStorage[1] = ReadInt(reader);
-          detail.selectionInheritor = reader.ReadVarUint();
-          detail.customName = reader.ReadVarUint() - 1u;
-          detail.focusUnit = reader.ReadVarUint();
-          detail.guardedUnit = reader.ReadVarUint();
-          detail.targetBlip = reader.ReadVarUint();
-          detail.didRefresh = static_cast<std::uint8_t>(reader.ReadBits(8));
-          detail.reconFlags = ReadInt(reader);
+          const std::uint32_t mask = reader.ReadBits(kDetailMaskBits);
+          const auto has = [mask](const unsigned bit) {
+            return (mask & (1u << bit)) != 0u;
+          };
+          if (has(0)) {
+            detail.creator = reader.ReadVarUint();
+          }
+          if (has(1)) {
+            detail.creationTick = ReadInt(reader);
+          }
+          if (has(2)) {
+            detail.stunTicks = ReadInt(reader);
+          }
+          if (has(3)) {
+            detail.jobType = ReadInt(reader);
+          }
+          if (has(4)) {
+            detail.fireState = ReadInt(reader);
+          }
+          if (has(5)) {
+            detail.siloMaxStorage[0] = ReadInt(reader);
+          }
+          if (has(6)) {
+            detail.siloMaxStorage[1] = ReadInt(reader);
+          }
+          if (has(7)) {
+            detail.selectionInheritor = reader.ReadVarUint();
+          }
+          if (has(8)) {
+            detail.customName = reader.ReadVarUint() - 1u;
+          }
+          if (has(9)) {
+            detail.focusUnit = reader.ReadVarUint();
+          }
+          if (has(10)) {
+            detail.guardedUnit = reader.ReadVarUint();
+          }
+          if (has(11)) {
+            detail.targetBlip = reader.ReadVarUint();
+          }
+          if (has(12)) {
+            detail.didRefresh = static_cast<std::uint8_t>(reader.ReadBits(8));
+          }
+          if (has(13)) {
+            detail.reconFlags = ReadInt(reader);
+          }
         }
         if ((fields & kFieldUnitEconomy) != 0u) {
-          for (float& value : detail.economy) {
-            value = reader.ReadFloatExact();
+          const std::uint32_t mask = reader.ReadBits(kEconomyMaskBits);
+          for (std::size_t i = 0; i < detail.economy.size(); ++i) {
+            if ((mask & (1u << i)) != 0u) {
+              detail.economy[i] = reader.ReadFloatExact();
+            }
           }
         }
         if ((fields & kFieldUnitQueues) != 0u) {

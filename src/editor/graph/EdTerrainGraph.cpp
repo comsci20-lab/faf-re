@@ -41,19 +41,6 @@ namespace scfa::editor
       return text;
     }
 
-    const ParamDef* FindParam(
-      const NodeType& type,
-      const std::string& name
-    )
-    {
-      for (const ParamDef& p : type.params) {
-        if (p.name == name) {
-          return &p;
-        }
-      }
-      return nullptr;
-    }
-
     int PinIndex(
       const std::vector<PinDef>& pins,
       const std::string& name

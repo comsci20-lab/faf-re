@@ -4,7 +4,11 @@
 
 #include "platform/Process.h"
 
+#include <cstdint>
+#include <cstdlib>
+#include <cwchar>
 #include <thread>
+#include <unordered_map>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -12,6 +16,10 @@
 #include <Windows.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <TlHelp32.h>
+#include <winver.h>
+
+#pragma comment(lib, "version.lib") // GetFileVersionInfoW, VerQueryValueW
 
 namespace platform::process
 {
@@ -75,6 +83,121 @@ namespace platform::process
         line += argument[i];
       }
       line += L'"';
+    }
+
+    /** The product name in a program's version resource (its first language), or empty. */
+    std::string ProductName(
+      const std::wstring& path
+    )
+    {
+      DWORD handle = 0;
+      const DWORD size = ::GetFileVersionInfoSizeW(path.c_str(), &handle);
+      if (size == 0) {
+        return {};
+      }
+      std::vector<std::uint8_t> data(size);
+      if (!::GetFileVersionInfoW(path.c_str(), 0, size, data.data())) {
+        return {};
+      }
+      struct Translation
+      {
+        WORD language;
+        WORD codePage;
+      };
+      Translation* translations = nullptr;
+      UINT bytes = 0;
+      if (
+        !::VerQueryValueW(
+          data.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void**>(&translations), &bytes
+        ) ||
+        translations == nullptr || bytes < sizeof(Translation)
+      ) {
+        return {};
+      }
+      wchar_t key[64] = {};
+      (void)::swprintf_s(
+        key, L"\\StringFileInfo\\%04x%04x\\ProductName", translations[0].language, translations[0].codePage
+      );
+      wchar_t* value = nullptr;
+      UINT length = 0;
+      if (!::VerQueryValueW(data.data(), key, reinterpret_cast<void**>(&value), &length) || value == nullptr) {
+        return {};
+      }
+      return Narrow(std::wstring(value, ::wcsnlen(value, length)));
+    }
+
+    /** A process's file as a full path, or empty. */
+    std::wstring ImagePath(
+      const HANDLE process
+    )
+    {
+      std::wstring path(1024, L'\0');
+      DWORD length = static_cast<DWORD>(path.size());
+      if (!::QueryFullProcessImageNameW(process, 0, path.data(), &length)) {
+        return {};
+      }
+      path.resize(length);
+      return path;
+    }
+
+    /** Whether this program runs under Wine: Wine's ntdll has an export Windows' hasn't. */
+    bool UnderWine()
+    {
+      const HMODULE ntdll = ::GetModuleHandleW(L"ntdll.dll");
+      return ntdll != nullptr && ::GetProcAddress(ntdll, "wine_get_version") != nullptr;
+    }
+
+    /** A whole small file, read through the Windows file functions; empty when it can't be read. */
+    std::string ReadSmallFile(
+      const std::wstring& path
+    )
+    {
+      const HANDLE file = ::CreateFileW(
+        path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr
+      );
+      if (file == INVALID_HANDLE_VALUE) {
+        return {};
+      }
+      std::string text;
+      char buffer[4096];
+      DWORD read = 0;
+      while (text.size() < 65536 && ::ReadFile(file, buffer, sizeof(buffer), &read, nullptr) && read != 0) {
+        text.append(buffer, read);
+      }
+      (void)::CloseHandle(file);
+      return text;
+    }
+
+    /**
+     * Under Wine: the Unix processes above Wine's own, from /proc through the Z: drive (Wine's map of the Unix root).
+     * /proc/self is this program's Unix process; each one's parent is the fourth field of its stat file, after the
+     * name in parentheses (which can hold spaces and parentheses itself, so the last ')' ends it). A program is the
+     * first argument in its cmdline file.
+     */
+    void AddUnixAncestors(
+      std::vector<Ancestor>& list,
+      const int depth
+    )
+    {
+      std::wstring pid = L"self";
+      for (int level = 0; level < depth; ++level) {
+        const std::string stat = ReadSmallFile(L"Z:\\proc\\" + pid + L"\\stat");
+        const std::size_t close = stat.rfind(')');
+        if (close == std::string::npos || close + 4 > stat.size()) {
+          return;
+        }
+        const unsigned long parent = std::strtoul(stat.c_str() + close + 4, nullptr, 10);
+        if (parent <= 1) {
+          return; // init: nothing above it is a launcher
+        }
+        pid = std::to_wstring(parent);
+        const std::string cmdline = ReadSmallFile(L"Z:\\proc\\" + pid + L"\\cmdline");
+        const std::string program = cmdline.substr(0, cmdline.find('\0'));
+        if (program.empty()) {
+          return;
+        }
+        list.push_back(Ancestor{program, {}});
+      }
     }
 
     void Drain(
@@ -203,6 +326,55 @@ namespace platform::process
     }
     ::LocalFree(list);
     return args;
+  }
+
+  std::vector<Ancestor> Ancestors(
+    const int depth
+  )
+  {
+    std::vector<Ancestor> list;
+    const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot != INVALID_HANDLE_VALUE) {
+      std::unordered_map<DWORD, DWORD> parents;
+      PROCESSENTRY32W entry{};
+      entry.dwSize = sizeof(entry);
+      for (BOOL more = ::Process32FirstW(snapshot, &entry); more; more = ::Process32NextW(snapshot, &entry)) {
+        parents[entry.th32ProcessID] = entry.th32ParentProcessID;
+      }
+      (void)::CloseHandle(snapshot);
+
+      FILETIME childCreated{};
+      FILETIME unused[3] = {};
+      if (::GetProcessTimes(::GetCurrentProcess(), &childCreated, &unused[0], &unused[1], &unused[2])) {
+        DWORD pid = ::GetCurrentProcessId();
+        while (static_cast<int>(list.size()) < depth) {
+          const auto found = parents.find(pid);
+          if (found == parents.end() || found->second == 0 || found->second == pid) {
+            break;
+          }
+          const DWORD parent = found->second;
+          const HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent);
+          if (process == nullptr) {
+            break;
+          }
+          FILETIME created{};
+          const bool older = ::GetProcessTimes(process, &created, &unused[0], &unused[1], &unused[2]) &&
+            ::CompareFileTime(&created, &childCreated) <= 0;
+          const std::wstring path = older ? ImagePath(process) : std::wstring();
+          (void)::CloseHandle(process);
+          if (path.empty()) {
+            break;
+          }
+          list.push_back(Ancestor{Narrow(path), ProductName(path)});
+          pid = parent;
+          childCreated = created;
+        }
+      }
+    }
+    if (UnderWine()) {
+      AddUnixAncestors(list, depth);
+    }
+    return list;
   }
 
   std::expected<void, std::string> Start(

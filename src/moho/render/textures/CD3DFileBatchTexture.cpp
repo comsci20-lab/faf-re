@@ -10,6 +10,8 @@
 #include <memory>
 #include "gpg/core/reflection/Reflection.h"
 #include "gpg/core/utils/Logging.h"
+#include "gpg/gal/RenderProfiler.h"
+#include "moho/render/textures/BatchTextureStats.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/render/textures/SBatchTextureData.h"
 #include "moho/render/textures/SBatchTextureDataFactory.h"
@@ -371,6 +373,7 @@ namespace moho
       if (mapIt != sTextureMap.end()) {
         (void)sTextureMap.erase(mapIt);
       }
+      batch_texture_stats::OnDeleted(texture);
       delete texture;
       return;
     }
@@ -420,7 +423,10 @@ namespace moho
       }
     }
 
+    const bool keepStats = batch_texture_stats::Enabled();
+    const std::int64_t loadStart = keepStats ? gpg::gal::RenderProfiler::NowTicks() : 0;
     std::shared_ptr<SBatchTextureData> textureData = GetD3DTextureData(normalizedPath);
+    const std::int64_t loadTicks = keepStats ? gpg::gal::RenderProfiler::NowTicks() - loadStart : 0;
     if (!textureData) {
       gpg::Logf("Unable to load texture from file: %s", normalizedPath);
       return outTexture;
@@ -429,6 +435,9 @@ namespace moho
     FileTextureHandle fileTexture(
       new CD3DFileBatchTexture(textureData, border, lookup.mFileName), &CD3DFileBatchTexture::OnClose
     );
+    if (keepStats) {
+      batch_texture_stats::OnLoaded(fileTexture.get(), normalizedPath, *textureData, loadTicks);
+    }
     if (cachedIt != sTextureMap.end()) {
       cachedIt->second = fileTexture;
     } else {
