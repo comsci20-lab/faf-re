@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -61,11 +62,18 @@ internal static class Setup
         if (!settings.TryGetValue("forgedAlliance", out game) || !(game is Dictionary<string, object>)) throw new IOException("The FAF client settings format is unsupported.");
         return (Dictionary<string, object>)game;
     }
+    internal static string HookFolder(string path)
+    {
+        if (!Directory.Exists(Path.Combine(path, "fafengine"))) return "scfa";
+        if (!Directory.Exists(Path.Combine(path, "scfa"))) return "fafengine";
+        // Upgrades can leave both folders. The product name changed with the mount.
+        return FileVersionInfo.GetVersionInfo(Path.Combine(path, "main_x64.exe")).ProductName == "faf-re" ? "fafengine" : "scfa";
+    }
     internal static bool IsEngine(string path)
     {
         try
         {
-            if (!Directory.Exists(Path.Combine(path, "scfa"))) return false;
+            if (!Directory.Exists(Path.Combine(path, HookFolder(path)))) return false;
             using (var reader = new BinaryReader(File.OpenRead(Path.Combine(path, "main_x64.exe"))))
             {
                 if (reader.ReadUInt16() != 0x5a4d) return false;
@@ -157,6 +165,7 @@ internal static class Setup
     internal static string SetThreading(string target, bool enabled, int workers, bool allCores = false)
     {
         if (!IsEngine(target)) throw new IOException("Install faf-re first.");
+        if (HookFolder(target) != "scfa") throw new IOException("Update this legacy engine before applying current lobby hooks.");
         if (workers < 1 || workers > MaximumWorkers) throw new ArgumentOutOfRangeException("workers");
         var files = new Dictionary<string, byte[]>(); AddHooks(files, target);
         string lobby = Path.Combine(target, "scfa", "lua", "ui", "lobby", "lobby.lua");
@@ -168,7 +177,8 @@ internal static class Setup
     internal static void AddAffinity(Dictionary<string, byte[]> files, string target, bool allCores)
     {
         string path = Path.Combine(target, "init_faf.lua");
-        string original = files.ContainsKey(path) ? Encoding.UTF8.GetString(files[path]) : File.ReadAllText(path);
+        if (!allCores && !files.ContainsKey(path) && !File.Exists(path)) return;
+        string original = files.ContainsKey(path) ? Encoding.UTF8.GetString(files[path]) : File.ReadAllText(InitScript(target));
         // Restore our own marked guards before applying the selected state.
         string restored = Regex.Replace(original, @"(?m)^(\s*)(if|elseif) false then -- Microchip all cores: (.+?)\r?$", "$1$3");
         string adjusted = restored;
@@ -194,17 +204,17 @@ internal static class Setup
     }
     internal static bool LagTestInstalled(string target)
     {
-        return target != null && Hooks.All(name => File.Exists(Path.Combine(target, "scfa", "lua", "ui", "lobby", name)));
+        return target != null && IsEngine(target) && Hooks.All(name => File.Exists(Path.Combine(target, HookFolder(target), "lua", "ui", "lobby", name)));
     }
     internal static bool LagTestCurrent(string target)
     {
-        if (!LagTestInstalled(target)) return false;
+        if (!LagTestInstalled(target) || HookFolder(target) != "scfa") return false;
         var files = new Dictionary<string, byte[]>(); AddHooks(files, target);
         return files.All(file => File.ReadAllBytes(file.Key).SequenceEqual(file.Value));
     }
     internal static string InstallHooks(string target)
     {
-        if (!IsEngine(target)) throw new IOException("Choose the folder containing the existing faf-re main_x64.exe and scfa directory.");
+        if (!IsEngine(target) || HookFolder(target) != "scfa") throw new IOException("Choose an engine with the current scfa hook layout.");
         var files = new Dictionary<string, byte[]>(); AddHooks(files, target);
         if (File.Exists(Path.Combine(target, "microchip-threading.json"))) AddAffinity(files, target, Threading(target)[2] != 0);
         return WriteFiles(target, files);
@@ -216,17 +226,19 @@ internal static class Setup
         if (!File.Exists(Path.Combine(root, "fa_path.lua")) || !File.Exists(Path.Combine(original, "init_faf.lua"))) throw new IOException("Choose the FAF data folder containing fa_path.lua and bin. Launch a normal FAF game once first.");
         if (!IsEngine(output)) throw new IOException("The build did not produce a valid x64 engine and its scfa folder.");
         var files = new Dictionary<string, byte[]>();
-        foreach (string name in new[] { "main_x64.exe", "dxcompiler.dll", "dxil.dll" }) files.Add(Path.Combine(target, name), File.ReadAllBytes(Path.Combine(output, name)));
-        string engineHooks = Path.Combine(output, "scfa");
+        string hooks = HookFolder(output);
+        string archive = hooks == "scfa" ? "scfa-lua.nx2" : "faf-re-lua.nx2";
+        foreach (string name in new[] { "main_x64.exe", "dxcompiler.dll", "dxil.dll", archive }) files.Add(Path.Combine(target, name), File.ReadAllBytes(Path.Combine(output, name)));
+        string engineHooks = Path.Combine(output, hooks);
         if (Directory.Exists(engineHooks))
             foreach (string source in Directory.GetFiles(engineHooks, "*", SearchOption.AllDirectories))
-                files.Add(Path.Combine(target, "scfa", source.Substring(engineHooks.Length + 1)), File.ReadAllBytes(source));
+                files.Add(Path.Combine(target, hooks, source.Substring(engineHooks.Length + 1)), File.ReadAllBytes(source));
         // The build's own scfa Lua (lobby, lag scores, options) matches its engine; only the
         // saved sim-worker choice is written into its lobby.lua.
         if (File.Exists(Path.Combine(target, "microchip-threading.json")))
         {
             int[] saved = Threading(target);
-            string lobby = Path.Combine(target, "scfa", "lua", "ui", "lobby", "lobby.lua");
+            string lobby = Path.Combine(target, hooks, "lua", "ui", "lobby", "lobby.lua");
             if (files.ContainsKey(lobby))
                 files[lobby] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(files[lobby]).Replace("local microchipSimWorkers = nil", "local microchipSimWorkers = " + (saved[0] != 0 ? saved[1] : 0)));
         }
@@ -252,9 +264,46 @@ internal static class Setup
         }
         return WriteFiles(root, files);
     }
+    static string InitScript(string target)
+    {
+        string local = Path.Combine(target, "init_faf.lua");
+        return File.Exists(local) ? local : Path.GetFullPath(Path.Combine(target, "..", "bin", "init_faf.lua"));
+    }
+    [DllImport("version.dll", CharSet = CharSet.Unicode)]
+    static extern int GetFileVersionInfoSize(string file, out int handle);
+    [DllImport("version.dll", CharSet = CharSet.Unicode)]
+    static extern bool GetFileVersionInfo(string file, int handle, int length, byte[] data);
+    [DllImport("version.dll", CharSet = CharSet.Unicode)]
+    static extern bool VerQueryValue(IntPtr data, string name, out IntPtr value, out uint length);
+
+    internal static bool SupportsLegacyClient(string target)
+    {
+        if (target == null || !IsEngine(target)) return false;
+        string exe = Path.Combine(target, "main_x64.exe");
+        // MohoVersion.rc uses the English Unicode block. Pre-handoff builds have a
+        // product name but no outside-launch policy; newer builds enforce that policy.
+        int handle;
+        int size = GetFileVersionInfoSize(exe, out handle);
+        if (size <= 0) return false;
+        var data = new byte[size];
+        if (!GetFileVersionInfo(exe, 0, size, data)) return false;
+        const string block = @"\StringFileInfo\040904b0\";
+        var pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
+        try
+        {
+            IntPtr value; uint length;
+            IntPtr info = pinned.AddrOfPinnedObject();
+            if (!VerQueryValue(info, block + "ProductName", out value, out length)) return false;
+            string product = Marshal.PtrToStringUni(value);
+            return (product == "scfa-re" || product == "faf-re")
+                && !VerQueryValue(info, block + "ScfaOutsideLaunch", out value, out length);
+        }
+        finally { pinned.Free(); }
+    }
     internal static string Connect(string target, string prefs)
     {
-        if (!IsEngine(target) || !File.Exists(Path.Combine(target, "init_faf.lua"))) throw new IOException("Install a ready-to-run faf-re engine first.");
+        if (!SupportsLegacyClient(target)) throw new IOException("This build does not support the legacy FAF client command. Start the game directly.");
+        if (!File.Exists(InitScript(target))) throw new IOException("Install a ready-to-run faf-re engine first.");
         var settings = ReadSettings(prefs); var game = GameSettings(settings);
         game["executionDirectory"] = target;
         game["executableDecorator"] = "\"" + Path.Combine(target, "main_x64.exe") + "\" /con lua_AllowPrecompiledChunks=1;ren_GpuSelectBrackets=0";
@@ -519,10 +568,11 @@ internal sealed class BuilderForm : Form
     {
         install.Text = Engine == null ? "Install faf-re" : "Update / install version";
         install.Enabled = !busy && versions.SelectedItem != null;
-        lag.Enabled = applyThreading.Enabled = !busy && Engine != null;
+        lag.Enabled = applyThreading.Enabled = !busy && Engine != null && Setup.HookFolder(Engine) == "scfa";
         bool x64 = Setup.UsesX64(Setup.Prefs, Engine);
-        connect.Text = x64 ? "Switch to classic FAF" : "Switch to x64 faf-re";
-        connect.Enabled = !busy && (Engine != null || x64);
+        bool legacyClient = Setup.SupportsLegacyClient(Engine);
+        connect.Text = x64 ? "Switch to classic FAF" : legacyClient ? "Switch to x64 faf-re" : "Launch x64 directly";
+        connect.Enabled = !busy && (legacyClient || x64);
         modeInfo.Text = x64 ? "FAF currently launches: x64 faf-re" : "FAF currently launches: classic";
         try { lag.Text = Setup.LagTestCurrent(Engine) ? "Already installed" : Setup.LagTestInstalled(Engine) ? "Update Lag Test" : "Install Lag Test"; }
         catch { lag.Text = "Update Lag Test"; }

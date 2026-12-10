@@ -33,7 +33,13 @@ internal static class BuilderTests
             Assert(Setup.Detect(prefs, new[] { engine }).Count == 0, "Unexpected engine detection");
             FakeEngine(custom);
             Assert(!Setup.LagTestInstalled(custom) && !Setup.LagTestCurrent(custom), "Detected missing Lag Test as installed");
-            Setup.Connect(custom, prefs);
+            try { Setup.Connect(custom, prefs); throw new Exception("Unknown client capability was accepted"); }
+            catch (IOException) { }
+            Assert(File.ReadAllText(prefs) == original, "Failed connect rewrote client preferences");
+            var previous = Setup.ReadSettings(prefs);
+            Setup.GameSettings(previous)["executionDirectory"] = custom;
+            Setup.GameSettings(previous)["executableDecorator"] = "\"" + Path.Combine(custom, "main_x64.exe") + "\" /con test";
+            File.WriteAllText(prefs, Setup.Json.Serialize(previous));
             Assert(Setup.Detect(prefs, new[] { engine }).Single() == custom, "Configured engine detection");
             var configured = Setup.ReadSettings(prefs);
             Setup.GameSettings(configured)["executionDirectory"] = "";
@@ -47,9 +53,11 @@ internal static class BuilderTests
             foreach (string name in Setup.Hooks) File.WriteAllBytes(Path.Combine(builtLobby, name), Setup.Resource(name));
             File.WriteAllBytes(Path.Combine(output, "dxcompiler.dll"), new byte[] { 1, 2, 3 });
             File.WriteAllBytes(Path.Combine(output, "dxil.dll"), new byte[] { 4, 5, 6 });
+            File.WriteAllText(Path.Combine(output, "scfa-lua.nx2"), "selected revision archive");
             string backup = Setup.InstallBuild(data, output, new string('a', 40), false);
             Assert(File.ReadAllText(prefs) == original, "Build modified FAF settings");
             Assert(Setup.IsEngine(engine), "Build did not install engine");
+            Assert(File.ReadAllText(Path.Combine(engine, "scfa-lua.nx2")) == "selected revision archive", "Missing build archive");
             Assert(File.ReadAllText(Path.Combine(engine, "init_faf.lua")) == "-- local init", "Initialization scripts");
             foreach (string name in Setup.Hooks)
                 Assert(File.ReadAllBytes(Path.Combine(engine, "scfa", "lua", "ui", "lobby", name)).SequenceEqual(Setup.Resource(name)), "Lag Test payload");
@@ -88,17 +96,15 @@ internal static class BuilderTests
             try { Setup.InstallBuild(data, output, new string('c', 40), false); throw new Exception("Accepted incomplete build"); }
             catch (FileNotFoundException) { }
             Assert(File.ReadAllBytes(Path.Combine(engine, "main_x64.exe")).SequenceEqual(before), "Failed build changed installed engine");
-            Setup.Connect(engine, prefs);
             var settings = Setup.ReadSettings(prefs); var game = Setup.GameSettings(settings);
+            game["executionDirectory"] = engine;
+            File.WriteAllText(prefs, Setup.Json.Serialize(settings));
             Assert((int)settings["keep"] == 123 && (string)game["executionDirectory"] == engine, "Client preferences");
-            Assert(((string)game["executableDecorator"]).Contains("ren_GpuSelectBrackets=0"), "Selection fix missing");
             Assert(Setup.UsesX64(prefs, engine), "x64 mode not detected");
             Setup.UseClassic(data, prefs);
             game = Setup.GameSettings(Setup.ReadSettings(prefs));
             Assert(!Setup.UsesX64(prefs, engine) && !game.ContainsKey("executionDirectory") && (string)game["executableDecorator"] == "\"%s\"", "Classic mode not restored");
             Assert((int)Setup.ReadSettings(prefs)["keep"] == 123, "Classic mode lost other settings");
-            Setup.Connect(engine, prefs);
-            Assert(Setup.UsesX64(prefs, engine), "Swap back to x64 failed");
             string oldPrefs = File.ReadAllText(prefs);
             string enginePath = Path.Combine(engine, "main_x64.exe");
             File.WriteAllText(enginePath, "rollback sentinel");
@@ -114,6 +120,15 @@ internal static class BuilderTests
             string coreEngine = Path.Combine(root, "All cores engine"); FakeEngine(coreEngine);
             string coreInit = Path.Combine(coreEngine, "init_faf.lua");
             string affinityInit = "local success, processAffinityMask, systemAffinityMask = GetProcessAffinityMask()\nif success then\n    if systemAffinityMask >= 16777215 then\n        processAffinityMask = 16777212\n    elseif (systemAffinityMask >= 63) then\n        processAffinityMask = systemAffinityMask - 3\n    end\n    if processAffinityMask ~= systemAffinityMask then SetProcessAffinityMask(processAffinityMask) end\nend\n";
+            string sharedInit = Path.Combine(data, "bin", "init_faf.lua");
+            File.WriteAllBytes(enginePath, before);
+            File.Delete(Path.Combine(engine, "init_faf.lua"));
+            File.WriteAllText(sharedInit, affinityInit);
+            Setup.SetThreading(engine, true, chosenWorkers, false);
+            Assert(!File.Exists(Path.Combine(engine, "init_faf.lua")), "Worker settings shadowed the shared init");
+            Setup.SetThreading(engine, true, chosenWorkers, true);
+            Assert(File.ReadAllText(Path.Combine(engine, "init_faf.lua")).Contains("Microchip all cores:"), "No local affinity override");
+            Assert(File.ReadAllText(sharedInit) == affinityInit, "Shared init changed");
             File.WriteAllText(coreInit, affinityInit);
             Setup.SetThreading(coreEngine, true, chosenWorkers, true);
             Assert(Setup.Threading(coreEngine)[2] == 1 && File.ReadAllText(coreInit).Contains("elseif false then -- Microchip all cores:"), "All-core startup guard missing");
@@ -124,6 +139,12 @@ internal static class BuilderTests
             File.WriteAllBytes(Path.Combine(output, "dxil.dll"), new byte[] { 4, 5, 6 });
             Setup.InstallBuild(data, output, new string('d', 40), false, coreEngine);
             Assert(File.ReadAllText(coreInit) == appliedInit, "Engine update lost all-core setting");
+            string legacyTarget = Path.Combine(root, "legacy target");
+            Directory.Move(Path.Combine(output, "scfa"), Path.Combine(output, "fafengine"));
+            File.Move(Path.Combine(output, "scfa-lua.nx2"), Path.Combine(output, "faf-re-lua.nx2"));
+            Setup.InstallBuild(data, output, new string('e', 40), false, legacyTarget);
+            Assert(Setup.IsEngine(legacyTarget) && Setup.HookFolder(legacyTarget) == "fafengine"
+                && File.Exists(Path.Combine(legacyTarget, "faf-re-lua.nx2")), "Legacy build asset selection");
             Setup.SetThreading(coreEngine, true, chosenWorkers, false);
             Assert(File.ReadAllText(coreInit) == affinityInit && Setup.Threading(coreEngine)[2] == 0, "Disabling all-core option did not restore original startup rule");
             File.WriteAllText(coreInit, "-- unfamiliar startup");

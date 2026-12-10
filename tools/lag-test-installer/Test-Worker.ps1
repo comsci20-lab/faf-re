@@ -11,6 +11,11 @@ function Invoke-WebRequest {
     [IO.File]::WriteAllText($OutFile, $text, (New-Object Text.UTF8Encoding($false)))
 }
 try {
+    $cmakeDir = New-Item -ItemType Directory -Path (Join-Path $Workspace 'cmake') -Force
+    [IO.File]::WriteAllText((Join-Path $cmakeDir 'FafDependencies.cmake'), 'legacy')
+    if ((Read-DependencyManifest $Workspace) -ne 'legacy') { throw 'Legacy dependency manifest was not selected.' }
+    [IO.File]::WriteAllText((Join-Path $cmakeDir 'ScfaDependencies.cmake'), 'current')
+    if ((Read-DependencyManifest $Workspace) -ne 'current') { throw 'Current dependency manifest was not selected.' }
     $sha = [Security.Cryptography.SHA256]::Create()
     try { $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes('valid payload'))).Replace('-', '') }
     finally { $sha.Dispose() }

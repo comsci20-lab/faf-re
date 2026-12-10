@@ -148,6 +148,13 @@ function Ensure-DirectX {
     Install-Elevated $setup '/silent'
     if (-not (Test-Path -LiteralPath "$system/d3dx9_43.dll") -or -not (Test-Path -LiteralPath "$system/X3DAudio1_7.dll")) { throw 'DirectX runtime verification failed.' }
 }
+function Read-DependencyManifest([string]$Source) {
+    foreach ($name in 'ScfaDependencies.cmake','FafDependencies.cmake') {
+        $path = Join-Path $Source "cmake/$name"
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return Get-Content -LiteralPath $path -Raw }
+    }
+    throw "Dependency manifest missing in $Source/cmake."
+}
 function Build-Source([string]$Git, [string]$VS) {
     $source = Join-Path $Workspace "source-$($SourceRevision.Substring(0,12))"
     if (-not (Test-Path -LiteralPath $source)) {
@@ -163,8 +170,8 @@ function Build-Source([string]$Git, [string]$VS) {
     Invoke-Native $Git @('-C', $source, 'submodule', 'update', '--init', '--recursive')
     # Prefetch the checksum-pinned archives with retries before CMake's single-attempt
     # downloader runs. Read the selected version's manifest rather than hardcoding deps.
-    $manifest = Get-Content (Join-Path $source 'cmake/FafDependencies.cmake') -Raw
-    foreach ($match in [regex]::Matches($manifest, '(?s)set\(_faf_download_[^\s]+\s+(.*?)\)')) {
+    $manifest = Read-DependencyManifest $source
+    foreach ($match in [regex]::Matches($manifest, '(?s)set\(_(?:scfa|faf)_download_[^\s]+\s+(.*?)\)')) {
         $values = @([regex]::Matches($match.Groups[1].Value, '"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
         if ($values.Count -lt 2 -or $values[0] -notmatch '^https://' -or $values[1] -notmatch '^[a-fA-F0-9]{64}$') { continue }
         $name = if ($values.Count -ge 4) { $values[3] } else { [IO.Path]::GetFileName(([uri]$values[0]).AbsolutePath) }
@@ -181,8 +188,8 @@ function Build-Source([string]$Git, [string]$VS) {
             (Test-Path -LiteralPath (Join-Path $candidate 'Lib/x64/d3dx9.lib'))) { $hasLegacySdk = $true }
     }
     if (-not $hasLegacySdk) {
-        $sdkUrl = [regex]::Match($manifest, 'set\(_faf_dxsdk_url\s+"([^"]+)"')
-        $sdkHash = [regex]::Match($manifest, 'set\(_faf_dxsdk_sha256\s+"([a-fA-F0-9]{64})"')
+        $sdkUrl = [regex]::Match($manifest, 'set\(_(?:scfa|faf)_dxsdk_url\s+"([^"]+)"')
+        $sdkHash = [regex]::Match($manifest, 'set\(_(?:scfa|faf)_dxsdk_sha256\s+"([a-fA-F0-9]{64})"')
         if ($sdkUrl.Success -and $sdkHash.Success) {
             $download = Get-Download $sdkUrl.Groups[1].Value 'DXSDK_Jun10.exe' $sdkHash.Groups[1].Value ''
             $cache = Join-Path $source 'dependencies/.downloads'
