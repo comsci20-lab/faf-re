@@ -14,11 +14,9 @@
 -- (they wait for Apply like any change), and changing one of those entries by hand to a key the chosen preset doesn't
 -- give shows Custom. Lua can't do this part in the engine: the values on the screen live in the screen's Lua.
 local scfaPresetKey = nil      -- the Visual preset entry's key ('scfa_visual_preset'), once the engine listed it
-local scfaChosenPreset = nil   -- the preset last picked on the screen (nil: the one the profile holds)
 local scfaApplyingPreset = false
 
 function ScfaApplyVisualPreset(name)
-    scfaChosenPreset = name
     if name == 'custom' then
         return
     end
@@ -31,20 +29,26 @@ function ScfaApplyVisualPreset(name)
     scfaApplyingPreset = false
 end
 
-local function ScfaPresetWatch(item, value)
+local function ScfaPresetWatch(item, value, pending)
     if scfaApplyingPreset or not scfaPresetKey then
         return
     end
-    local chosen = scfaChosenPreset
+    local presetItem = optionItemMap[scfaPresetKey]
+    -- The launcher edits its pending table. FAF's dialog keeps the pending choice on the combo.
+    local chosen = pending and pending[scfaPresetKey]
+    if chosen == nil and presetItem and type(presetItem.control) == 'table' then
+        local combo = presetItem.control
+        if combo.keyMap and combo.GetItem then
+            chosen = combo.keyMap[combo:GetItem()]
+        end
+    end
     if chosen == nil then
         chosen = (Prefs.GetFromCurrentProfile('options') or {})[scfaPresetKey]
-        local presetItem = optionItemMap[scfaPresetKey]
         if chosen == nil and presetItem then
             chosen = presetItem.default
         end
     end
     if chosen ~= 'custom' and item.presetKeys[chosen] ~= value then
-        scfaChosenPreset = 'custom'
         SetValue(scfaPresetKey, 'custom', true)
     end
 end
@@ -176,13 +180,12 @@ do
                                 for name, key in feature.presets do
                                     item.presetKeys[name] = KeyOf(key)
                                 end
-                                item.update = function(control, value)
-                                    ScfaPresetWatch(item, value)
+                                item.update = function(control, value, pending)
+                                    ScfaPresetWatch(item, value, pending)
                                 end
                             end
                             if feature.visualPreset then
                                 scfaPresetKey = feature.key
-                                scfaChosenPreset = nil
                                 item.update = function(control, value)
                                     ScfaApplyVisualPreset(value)
                                 end

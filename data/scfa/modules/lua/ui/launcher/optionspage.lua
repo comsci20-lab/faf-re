@@ -248,7 +248,9 @@ function Build(launcher, page)
 
     function view:Set(item, value)
         self.pending[item.key] = value
-        if item.update then
+        if item.presetKeys then
+            pcall(item.update, nil, value, self.pending)
+        elseif item.update then
             pcall(item.update, nil, value) -- a live preview (volumes)
         end
         self:Paint()

@@ -28,6 +28,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLauncherNotifyTests.cpp
   LuaPrefsMoveTests.cpp
   LuaBuildModeHookTests.cpp
+  LuaVisualPresetHookTests.cpp
   ScrImportTests.cpp
   ScrFromLuaTests.cpp
 )
