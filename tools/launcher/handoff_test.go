@@ -337,3 +337,14 @@ func TestHandoffInitLuaHandsOverFilesFaf(t *testing.T) {
 		t.Fatalf("files %q for an init file that names its mod, want none", l2.handoffFiles)
 	}
 }
+
+// A retail host in a mixed run is advertised by the stand-in lobby when it opens.
+func TestHandoffRetailHostWithUnnamedInit(t *testing.T) {
+	c := ours(ModeContract, PlayerConfig{UID: 1, Launch: seat.LaunchGpgNet}, PlayerConfig{UID: 2, Adapter: "native"})
+	c.Game.Init = "init.lua"
+	c.Contract.NoTurn = true
+	l := newTestLauncher(t, c)
+	if l.lobby == nil || l.handoffFiles != "faf" || l.PlannedHost() != 1 {
+		t.Fatal("expected a mixed lobby with a retail host and FAF game files")
+	}
+}

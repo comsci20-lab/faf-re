@@ -133,7 +133,10 @@ func (l *Launcher) openLobby() error {
 	host := l.players[l.plannedHost]
 	if !host.handoff {
 		// A host behind FAF's ICE adapter isn't in the stand-in lobby: its game is listed there for ours to join.
-		mod := initMod.FindStringSubmatch(filepath.Base(l.cfg.Game.Init))[1]
+		mod := l.handoffFiles
+		if named := initMod.FindStringSubmatch(filepath.Base(l.cfg.Game.Init)); named != nil {
+			mod = named[1]
+		}
 		lobby.OpenGame(int(l.cfg.GameID), l.gameTitle(), mod, l.cfg.Map, host.Cfg.Name)
 	}
 	l.j.Note(journal.Note, 0, "stand-in FAF lobby for games of ours at "+lobby.WebSocketURL()+

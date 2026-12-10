@@ -57,6 +57,7 @@
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
 #include "platform/SecretStore.h"
+#include "platform/shell/app.h"
 
 namespace
 {
@@ -659,30 +660,31 @@ namespace
         LogLine(("autotest: join the first open game, leave the lobby after " + std::to_string(autotestSeconds) + " s")
                   .c_str());
       }
-      StartHandoff();
-      if (fixedToken.empty() && !handoff) {
+      if (moho::CFG_GetArgOption("/scfahandoff", 0, nullptr)) {
+        if (const auto started = StartHandoff(); !started) {
+          LogLine(("handoff: " + started.error() + "; quitting").c_str());
+          gShellApp->ExitMainLoop();
+        }
+      } else if (fixedToken.empty()) {
         auth.Resume(); // a kept sign-in signs in again; without one, nothing goes out
       }
     }
 
     /** A launcher's handoff from the command line (allowed by the startup check), once. */
-    void StartHandoff()
+    std::expected<void, std::string> StartHandoff()
     {
       fa::vector<fa::string> args;
       if (!moho::CFG_GetArgOption("/scfahandoff", 2, &args) || args.size() < 2) {
-        return;
+        return std::unexpected("the handoff needs the launcher's address and nonce");
       }
       const auto port = ParseHandoffAddress(args[0].c_str());
       if (!port) {
-        LogLine(("handoff: " + port.error()).c_str());
-        return;
+        return std::unexpected(port.error());
       }
       auto taken = std::make_unique<LauncherHandoff>();
       const auto intent = taken->Start(*port, args[1].c_str(), gpg::diag::BuildVersion(), std::chrono::seconds(15));
       if (!intent) {
-        LogLine(("handoff: " + intent.error()).c_str());
-        handoffStep = 5;
-        return;
+        return std::unexpected(intent.error());
       }
       handoffIntent = *intent;
       handoffTokenAt = NowSeconds();
@@ -691,6 +693,7 @@ namespace
       LogLine((std::string("handoff: the launcher handed over its sign-in, to ") +
                kinds[static_cast<int>(handoffIntent.kind)] + " a game")
                 .c_str());
+      return {};
     }
 
     [[nodiscard]] static std::int64_t NowSeconds()
@@ -3729,6 +3732,11 @@ namespace
       } else if (s.match == MatchState::Failed) {
         EndHandoff(s, "failed", s.matchMessage);
       } else if (
+        intent.kind == HandoffIntent::Kind::Queue && s.match == MatchState::Idle &&
+        s.lobby.GetState() != FafServerSession::State::SignedIn
+      ) {
+        EndHandoff(s, "failed", "the lobby disconnected during the matchmaker search");
+      } else if (
         intent.kind != HandoffIntent::Kind::Queue && s.match == MatchState::Idle &&
         now - s.handoffSince > std::chrono::seconds(60)
       ) {
@@ -3780,7 +3788,7 @@ void moho::ONLINE_Frame()
       TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("join:") ||
       TestSetting(SCFA_ENV("ONLINE_AUTOTEST")).starts_with("server:");
     // A launcher's handoff (`/scfahandoff`, answered only when the startup check allowed it) starts it too.
-    static const bool handoff = moho::CFG_GetArgOption("/scfahandoff", 2, nullptr);
+    static const bool handoff = moho::CFG_GetArgOption("/scfahandoff", 0, nullptr);
     if ((!autotest && !handoff) || moho::USER_GetLuaState() == nullptr) {
       return;
     }
@@ -3948,6 +3956,10 @@ void moho::ONLINE_Frame()
       LogLine("matchmaker: the match was cancelled");
       s.matchmaking = "cancelled";
       s.searching.clear();
+      if (s.handoff && s.handoffStep == 2 && s.handoffIntent.kind == HandoffIntent::Kind::Queue &&
+          s.match == MatchState::Idle) {
+        EndHandoff(s, "failed", "the matchmaker cancelled the search");
+      }
     } else if (command == "update_party") {
       // The whole party each time: its owner and members with their factions; one member or none when it broke up.
       s.partyMembers.clear();
