@@ -421,7 +421,7 @@ bool moho::CUIManager::Init()
     return false;
   }
 
-  mLuaState = USER_GetLuaState();
+  SetFrameLuaState(USER_GetLuaState());
   if (!UI_InitKeyHandler()) {
     gpg::Die("CUIManager::Init - unable to initialize key handler.");
   }
@@ -447,6 +447,20 @@ int moho::CUIManager::AddFrame(
 
   inputWindow->PushEventHandler(new CUIKeyHandler());
   return head;
+}
+
+void moho::CUIManager::SetFrameLuaState(
+  LuaPlus::LuaState* const state
+)
+{
+  if (mLuaState != state && mLuaState != nullptr && mLuaState->m_state != nullptr) {
+    // Only the displayed VM gets idle GC slices. The front end still serves option
+    // lookups during a match, so let its next allocation continue the current cycle.
+    if (auto* const collector = lua_incremental::Find(mLuaState->m_state->l_G)) {
+      collector->frameDriven = false;
+    }
+  }
+  mLuaState = state;
 }
 
 /**
@@ -480,7 +494,7 @@ bool moho::CUIManager::SetNewLuaState(
   // 0x0084CD5D-0x0084CD72: the old state's cursor is deleted (`[mCursor - 4]`, vtable +0x08, the
   // deleting destructor, with 1); the new state's `SetupUI` makes its own. Its weak link clears itself.
   delete GetCursor();
-  mLuaState = state;
+  SetFrameLuaState(state);
 
   // FAF instrumentation (SCFA_GPU_PROFILE): the profiler counts this state's Lua allocations.
   if (gpg::gal::RenderProfiler::Enabled()) {
@@ -581,7 +595,7 @@ void moho::CUIManager::ClearFrames()
 
   mInputWindows.ResetStorageToInline();
   mHostWindows.ResetStorageToInline();
-  mLuaState = nullptr;
+  SetFrameLuaState(nullptr);
 }
 
 /**

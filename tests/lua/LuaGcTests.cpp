@@ -14,6 +14,10 @@
 
 #include "LuaTestSupport.h"
 #include "lua/LuaIncrementalGc.h"
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_WINDOWS // The POSIX Lua suite links the headless engine.
+#include "moho/ui/CUIManager.h"
+#endif
 
 namespace
 {
@@ -303,6 +307,47 @@ namespace
     EXPECT_LT(after, before + 4096) << before << " KB -> " << after << " KB"; // 200000 tables would be ~8 MB
     EXPECT_TRUE(Bool("local t = {} for i = 1, 1000 do t[i] = i end return t[1000] == 1000"));
   }
+
+#if SCFA_PLATFORM_WINDOWS
+  TEST_F(
+    LuaIncrementalGc,
+    FrontendKeepsCollectingAfterSessionTakesOver
+  )
+  {
+    LuaState session(LuaState::LIB_BASE, std::to_underlying(moho::lua_incremental::ELuaVmRole::SessionUi));
+    lua_State* const sessionState = session.GetCState();
+    // SetNewLuaState starts uimain.SetupUI. The empty UI needs no files or window.
+    constexpr char setup[] = "function import(path) return {SetupUI = function() end} end";
+    ASSERT_EQ(luaL_loadbuffer(sessionState, setup, sizeof(setup) - 1, "=setup"), 0);
+    ASSERT_EQ(LuaCallProtected(sessionState, 0, 0), 0);
+
+    Run("weak = setmetatable({}, {__mode = 'v'})");
+    (void)FinishCycle(1 << 20);
+    ASSERT_FALSE(scfa_lua51_gc_slice(L(), 1, true)); // hand over in the middle of a cycle
+    Run("weak[1] = {}");
+
+    moho::CUIManager manager;
+    manager.mLuaState = mState.get();
+    auto* const previous = std::exchange(moho::g_UIManager, &manager);
+    const bool switched = manager.SetNewLuaState(&session);
+    moho::UI_ProcessIdleGC();
+    moho::g_UIManager = previous;
+    ASSERT_TRUE(switched);
+    ASSERT_EQ(manager.mLuaState, &session);
+    const auto* const sessionCollector = moho::lua_incremental::Find(sessionState->l_G);
+    ASSERT_NE(sessionCollector, nullptr);
+    EXPECT_TRUE(sessionCollector->frameDriven);
+
+    // The frontend still serves preference reads. With no frames, allocation alone must
+    // finish the interrupted cycle and reclaim the temporary tables.
+    Run("for i = 1, 50000 do local t = {i, i + 1} end");
+    EXPECT_TRUE(Bool("return weak[1] == nil"));
+
+    manager.ClearFrames();
+    EXPECT_EQ(manager.mLuaState, nullptr);
+    EXPECT_FALSE(sessionCollector->frameDriven);
+  }
+#endif
 
   // In a frame-driven state, collectgarbage() runs the incremental collector's full cycle
   // (luaB_collectgarbage's engine addition).
