@@ -226,6 +226,46 @@ do
         return slot <= numOpenSlots and not gameInfo.PlayerOptions[slot] and not gameInfo.ClosedSlots[slot]
     end
 
+    -- Manual seat choices use FAF's targeted request. The stock observer button
+    -- sends no destination, leaving the host to choose the first available slot.
+    local occupy = DoSlotBehavior
+    DoSlotBehavior = function(slot, key, name)
+        if key == 'occupy' and GUI and IsObserver(localPlayerID) then
+            GUI.microchipRequestedSlot = slot
+        end
+        return occupy(slot, key, name)
+    end
+
+    local create = CreateUI
+    CreateUI = function(maxPlayers)
+        create(maxPlayers)
+        local screen = GUI
+        local button = screen.becomeObserver
+        if not button then return end
+        local click = button.OnClick
+        button.OnClick = function(self, ...)
+            if not IsObserver(localPlayerID) then return click(self, unpack(arg)) end
+            local items = {}
+            for slot = 1, numOpenSlots do
+                if IsOpenPlayerSlot(slot) then
+                    table.insert(items, { 'Slot ' .. slot, slot = slot })
+                end
+            end
+            if table.getn(items) == 0 then
+                AddChatText('No open player slots.')
+                return
+            end
+            local view = import('/scfa/modules/lua/ui/room/roomview.lua').Current()
+            local widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+            screen.microchipSeatPicker = widgets
+            widgets.Dropdown(view and not view.classic and view.observe or button, items, function(item)
+                if GUI == screen and IsOpenPlayerSlot(item.slot) then
+                    DoSlotBehavior(item.slot, 'occupy')
+                end
+            end)
+        end
+    end
+
     local function NextObserverSeat(screen)
         if singlePlayer or not screen.uiCreated or not lobbyComm or not localPlayerID or not hostID
             or rawget(_G, 'ServerLobbyControl') == 'organiser'
@@ -237,11 +277,14 @@ do
             return
         end
 
-        local view = import('/scfa/modules/lua/ui/lobby/lobbyview.lua').Current()
+        local view = import('/scfa/modules/lua/ui/room/roomview.lua').Current()
         if view and not view.classic then
             screen.microchipRequestedSlot = nil
             return
         end
+
+        if screen.microchipSeatPicker and screen.microchipSeatPicker.OpenDropdowns() > 0 then return end
+        screen.microchipSeatPicker = nil
 
         -- Keep one request outstanding while its target still appears free.
         if screen.microchipRequestedSlot and IsOpenPlayerSlot(screen.microchipRequestedSlot) then return end

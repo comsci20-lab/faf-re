@@ -75,7 +75,7 @@ end
 -- The rest of the append-only overlay installs its unrelated hooks when loaded.
 local function TryLaunch() end
 function import(path)
-    if path == '/scfa/modules/lua/ui/lobby/lobbyview.lua' then
+    if path == '/scfa/modules/lua/ui/room/roomview.lua' then
         return {Current = function() return view end}
     end
     return {}
