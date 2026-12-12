@@ -1158,12 +1158,12 @@ do
         local room = lobbyComm
         if room and not inSinglePlayer then
             ForkThread(function()
-                local views = import('/scfa/modules/lua/ui/lobby/lobbyview.lua')
+                local views = import('/scfa/modules/lua/ui/room/roomview.lua')
                 local base, advertised, index = nil, nil, 1
                 while lobbyComm == room and room:IsHost() do
                     WaitSeconds(3)
                     if lobbyComm ~= room or not room:IsHost() then return end
-                    if GUI and GUI.uiCreated and GUI.titleText and not GUI.titleText:IsDestroyed() then
+                    if GUI and GUI.uiCreated and GUI.titleText and not IsDestroyed(GUI.titleText) then
                         local view = views.Current()
                         local title = gameInfo.GameOptions.Title or ''
                         if title ~= advertised then base = title end
