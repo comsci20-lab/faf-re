@@ -1147,3 +1147,47 @@ do
         WARN('scfa-re lobby: not installed: ' .. tostring(problem))
     end
 end
+
+
+-- Unlike retail, advertise a rotating invitation while hosting in classic view.
+do
+    local hostGame = HostGame
+    local invitations = { 'Come join now', 'You really want to join', 'What you waiting for ?' }
+    HostGame = function(desiredGameName, scenarioFileName, inSinglePlayer)
+        local result = hostGame(desiredGameName, scenarioFileName, inSinglePlayer)
+        local room = lobbyComm
+        if room and not inSinglePlayer then
+            ForkThread(function()
+                local views = import('/scfa/modules/lua/ui/lobby/lobbyview.lua')
+                local base, advertised, index = nil, nil, 1
+                while lobbyComm == room and room:IsHost() do
+                    WaitSeconds(3)
+                    if lobbyComm ~= room or not room:IsHost() then return end
+                    if GUI and GUI.uiCreated and GUI.titleText and not GUI.titleText:IsDestroyed() then
+                        local view = views.Current()
+                        local title = gameInfo.GameOptions.Title or ''
+                        if title ~= advertised then base = title end
+                        local nextTitle
+                        if not view or view.classic then
+                            local prefix = base ~= '' and base or gameName
+                            nextTitle = prefix .. ' - ' .. invitations[index]
+                            index = index + 1
+                            if index > table.getn(invitations) then index = 1 end
+                        elseif advertised and title == advertised then
+                            nextTitle = base
+                        end
+                        if nextTitle and nextTitle ~= title then
+                            -- Publish through the normal lobby channels without saving a suffix to the profile.
+                            gameInfo.GameOptions.Title = nextTitle
+                            GpgNetSend('GameOption', 'Title', nextTitle)
+                            room:BroadcastData { Type = 'GameOptions', Options = { Title = nextTitle } }
+                            SetGameTitleText(nextTitle)
+                            advertised = nextTitle
+                        end
+                    end
+                end
+            end)
+        end
+        return result
+    end
+end
