@@ -149,6 +149,9 @@ namespace moho
      */
     void DebugMouseOverControl(CD3DPrimBatcher* primBatcher) override;
 
+  private:
+    void SetFrameLuaState(LuaPlus::LuaState* state);
+
   public:
     std::uint32_t mUnknown04 = 0;                                // +0x04
     gpg::fastvector_n<std::shared_ptr<CMauiFrame>, 2> mFrames;   // +0x08
