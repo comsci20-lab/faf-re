@@ -1169,10 +1169,16 @@ do
                         if title ~= advertised then base = title end
                         local nextTitle
                         if not view or view.classic then
-                            local prefix = base ~= '' and base or gameName
-                            nextTitle = prefix .. ' - ' .. invitations[index]
-                            index = index + 1
-                            if index > table.getn(invitations) then index = 1 end
+                            local prefix = base
+                            if not prefix or prefix == '' then
+                                if gameName ~= 'GPGNetGame' then prefix = gameName end
+                                if view and view.match then prefix = view.match.title or prefix end
+                            end
+                            if prefix and prefix ~= '' and prefix ~= 'GPGNetGame' then
+                                nextTitle = prefix .. ' - ' .. invitations[index]
+                                index = index + 1
+                                if index > table.getn(invitations) then index = 1 end
+                            end
                         elseif advertised and title == advertised then
                             nextTitle = base
                         end
