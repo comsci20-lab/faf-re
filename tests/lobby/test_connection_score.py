@@ -149,10 +149,15 @@ class ConnectionTests(unittest.TestCase):
                 function WARN(text) error(text) end
                 function UpdateGame() end
                 function TryLaunch() end
+                function CreateLobby() end
+                function HasCommandLineArg() return false end
                 function ReallyCreateLobby() created = true end
                 function CreateUI() end
                 Prefs = {GetFromCurrentProfile=function() end}
                 function import(path)
+                    if path == '/scfa/modules/lua/ui/lobby/restore.lua' then
+                        return {Available = function() return false end}
+                    end
                     return {CreateLobbyComm=function() end, CreateButtonStd=function() end,
                         CreateScreenGroup=function() end, Reset=function() end}
                 end
