@@ -498,7 +498,7 @@ function Build(launcher, page)
         -- What is going on: a game starting, why a join or a host didn't go.
         local line, color = self.statusText or '', self.statusColor or C.muted
         if launcher.hosted then
-            line, color = 'Your lobby stays open. Switching games requires confirmation.', C.accent
+            line, color = 'You stay connected to the lobby. Switching games requires confirmation.', C.accent
         elseif status.match == 'preparing' or status.match == 'running' then
             line, color = status.matchMessage ~= '' and status.matchMessage or 'Starting the game', C.accent
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then

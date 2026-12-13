@@ -31,7 +31,9 @@ end
 
 function Open(view)
     local api = view.api
-    if not api.IsHost() or view.browser then return end
+    if api.IsSinglePlayer() or view.browser then return end
+    local hosting = api.IsHost()
+    local leaveLabel = hosting and 'Close lobby' or 'Leave lobby'
     Theme.ReleaseTextFields()
     local cover = Theme.Rect(view.root, C.rail)
     L.FillParent(cover, view.root)
@@ -76,21 +78,23 @@ function Open(view)
         local width = Widgets.FrameUnits()
         confirmation = Widgets.Modal(cover, math.min(540, width - 24), 186)
         local box = confirmation.panel
-        Theme.SetText(Line(box, 20, 17, C.text), game and 'Close your lobby and switch games?' or 'Close your lobby?')
-        Theme.SetText(Line(box, 54, 13, C.warn), 'Everyone in your room will be disconnected.')
+        local action = hosting and 'Close your lobby' or 'Leave this lobby'
+        Theme.SetText(Line(box, 20, 17, C.text), action .. (game and ' and switch games?' or '?'))
+        Theme.SetText(Line(box, 54, 13, C.warn), hosting and 'Everyone in your room will be disconnected.' or
+            'Only you will leave. The host and other players will stay.')
         Theme.SetText(Line(box, 78, 13, C.text), game and ('Join ' .. game.title .. ' hosted by ' .. game.host) or
             'You will return to the main menu.')
         local cancel = Theme.Button(box, 'Cancel', Cancel, 'ghost', { width = 110 })
         L.AtLeftIn(cancel, box, 24)
         L.AtBottomIn(cancel, box, 20)
-        local yes = Theme.Button(box, game and 'Close and join' or 'Close lobby', function()
-            if not api.IsHost() then return end
+        local yes = Theme.Button(box, game and (hosting and 'Close and join' or 'Leave and join') or leaveLabel, function()
+            if view.browser ~= cover or api.IsHost() ~= hosting then return end
             if game then
                 local target = { uid = game.uid, server = game.source == 'server' }
                 local why = CheckSwitch(target)
                 if why then
                     Cancel()
-                    Widgets.Message(cover, 'Still hosting', why)
+                    Widgets.Message(cover, hosting and 'Still hosting' or 'Still in the lobby', why)
                     return
                 end
                 SetFrontEndData('scfaHostedRoomJoin', target)
@@ -105,7 +109,7 @@ function Open(view)
     end
     local back = Theme.Button(cover, 'Return to Lobby', Back, 'primary', { width = 232, icon = 'arrowLeft' })
     L.AtRightTopIn(back, cover, 24, 12)
-    local close = Theme.Button(cover, 'Close lobby', function() Confirm(nil) end, 'danger', { width = 128 })
+    local close = Theme.Button(cover, leaveLabel, function() Confirm(nil) end, 'danger', { width = 128 })
     L.AtRightTopIn(close, cover, 268, 12)
 
     local previous, lastCount
@@ -131,7 +135,9 @@ function Open(view)
             end
         end
         if not previous or changes[1] then
-            Theme.SetText(notice, changes[1] and table.concat(changes, '  /  ') or 'Your lobby stays open while you browse.')
+            local hint = hosting and 'Your lobby stays open while you browse.' or
+                'You stay connected. The host can start the game while you browse.'
+            Theme.SetText(notice, changes[1] and table.concat(changes, '  /  ') or hint)
         end
         previous = names
         local count = humans .. '/' .. api.NumSlots()
@@ -142,7 +148,8 @@ function Open(view)
         local connected = FafOnline_Status().lobby == 'signedin'
         local listed = view.match and view.match.state == 'open'
         Theme.SetColor(heading, connected and listed and C.accent or C.warn)
-        Theme.SetText(heading, (not connected and 'Disconnected from FAF' or listed and 'Hosting' or 'Not listed on FAF')
+        local role = hosting and 'Hosting' or 'In lobby'
+        Theme.SetText(heading, (not connected and 'Disconnected from FAF' or listed and role or 'Not listed on FAF')
             .. '   ' .. (view.title.shown or ''))
     end
     cover.RefreshGames = Refresh

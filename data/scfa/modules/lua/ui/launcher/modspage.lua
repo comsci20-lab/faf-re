@@ -571,7 +571,7 @@ function Build(launcher, page)
         end
         if launcher.hosted then
             self.action:SetEnabled(false)
-            note = 'Close your lobby before changing mods.'
+            note = 'Leave the lobby before changing mods.'
         end
         Theme.SetVisible(self.remove, not launcher.hosted and installed ~= nil and FolderOf(installed) ~= nil)
         Theme.SetVisible(self.uploadButton, self.tab == 'local' and installed ~= nil and FolderOf(installed) ~= nil and

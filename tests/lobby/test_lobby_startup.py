@@ -11,6 +11,58 @@ UI = SCFA / "modules/lua/ui"
 
 
 class LobbyStartupTests(unittest.TestCase):
+    def test_joined_menu_returns_without_leaving_and_confirms_guest_exit(self):
+        lua = LuaRuntime()
+        lua.execute("""
+            local function noop() end
+            local function control()
+                return {Depth={Set=noop}, Destroy=function(self) if self.OnDestroy then self.OnDestroy() end end,
+                    SetLabel=function(_, s) returnLabel=s end}
+            end
+            buttons, escapes, exits = {}, 1, 0
+            local ui = setmetatable({
+                Group=control, Rect=control, Colors={}, Cell=control, FrameUnits=function() return 1280,720 end,
+                Button=function(_, label, click) buttons[label]=click; return control() end,
+                Modal=function() return {panel={},Destroy=noop} end,
+                PushEscapeHandler=function() escapes=escapes+1 end,
+                PopEscapeHandler=function() escapes=escapes-1 end,
+                OpenHostedMenu=function(_, back, confirm) switch=confirm end,
+                ReturnToMenu=function() exits=exits+1 end,
+                FindListedGame=function(uid) return {uid=uid} end,
+            }, {__index=function() return noop end})
+            function import() return ui end
+            function FafOnline_Status() return {lobby='signedin',match='running',matchGame='1'} end
+            function SetFrontEndData(_, target) pending=target end
+            local players = {{Human=true,PlayerName='Host'}, {Human=true,PlayerName='Guest'}, {Human=false}}
+            local info = {PlayerOptions={pairs=function() return ipairs(players) end},
+                          Observers={pairs=function() return ipairs({{PlayerName='Observer'}}) end}}
+            view = {root=control(),title={shown='Game'},match={state='open'},api={
+                IsHost=function() return host end, IsSinglePlayer=function() return false end,
+                GameInfo=function() return info end, NumSlots=function() return 12 end}}
+            host=false
+        """)
+        lua.execute((UI / 'room/hostbrowser.lua').read_text(encoding='utf-8') + """
+            Open(view)
+            assert(returnLabel == 'Return to Lobby (2/12)' and not buttons['Close lobby'])
+            buttons['Leave lobby']()
+            buttons.Cancel()
+            buttons['Return to Lobby']()
+            assert(not view.browser and exits == 0 and escapes == 1 and not pending)
+            Open(view)
+            view.browser:Destroy() -- the host launches while we are browsing
+            assert(not view.browser and exits == 0 and escapes == 1)
+            Open(view)
+            switch({uid='2',source='faf',title='Next',host='Other'})
+            buttons['Leave and join']()
+            assert(exits == 1 and escapes == 0 and pending.uid == '2')
+            host, escapes, pending, buttons = true, 1, nil, {}
+            Open(view)
+            assert(buttons['Close lobby'] and not buttons['Leave lobby'])
+            buttons['Close lobby']()
+            buttons['Close lobby']()
+            assert(exits == 2 and escapes == 0 and not pending)
+        """)
+
     def test_hosted_launcher_keeps_room_and_routes_switches_through_confirmation(self):
         lua = LuaRuntime()
         lua.execute("""
@@ -83,6 +135,8 @@ class LobbyStartupTests(unittest.TestCase):
         lua = LuaRuntime()
         lua.execute("""
             function LOG() end
+            function FafOnline_Status() return {match='running',matchGame='1'} end
+            function FafOnline_Games() return {} end
             local prop = setmetatable({Set = function() end}, {__call = function() return 100 end})
             function GetFrame()
                 return setmetatable({SetNeedsFrameUpdate = function(self) ticker = self end},
@@ -91,6 +145,10 @@ class LobbyStartupTests(unittest.TestCase):
             function import()
                 return setmetatable({
                     Colors = {}, GetFromCurrentProfile = function() return classic end,
+                    Button = function(_, label, click)
+                        if label == 'Main menu' then mainMenu = click end
+                        return GetFrame()
+                    end,
                     FrameUnits = function() return 1600, 900 end,
                     InvScaleNumber = function(n) return n end,
                 }, {__index = function() return GetFrame end})
@@ -104,6 +162,7 @@ class LobbyStartupTests(unittest.TestCase):
                 IsSinglePlayer = function() return false end}
             paints, classic = 0, false
             Create(api)
+            assert(mainMenu, 'joined players can open the main menu')
             assert(paints == 1)
             ticker:OnFrame(0.016)
             assert(paints == 1)
@@ -114,6 +173,12 @@ class LobbyStartupTests(unittest.TestCase):
             assert(paints == 0)
             room:SetClassic(false)
             assert(paints == 1)
+            -- A host disconnect puts FAF's popup above the guest menu on the Escape stack.
+            room.root.IsHidden = function() return false end
+            local dismissed, returned = false, false
+            room.browser = {Back = function() assert(dismissed); returned = true end}
+            assert(OnClosed('Host left', function() end, {Close = function() dismissed = true end}))
+            assert(returned)
         """)
 
     def test_deferred_ping_labels_follow_their_own_group(self):

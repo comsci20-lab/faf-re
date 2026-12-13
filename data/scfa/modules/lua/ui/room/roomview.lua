@@ -1283,8 +1283,8 @@ function LobbyView:Build()
         LayoutHelpers.AtTopIn(self.fillAI, root, 16)
         firstButton = self.fillAI
     end
-    -- Only the in-process FAF host has a live list and a launcher to return to.
-    local status = withPresets and rawget(_G, 'FafOnline_Status') and FafOnline_Status()
+    -- Both sides of a FAF lobby have the live game list. Presets and AI controls stay host-only.
+    local status = not api.IsSinglePlayer() and rawget(_G, 'FafOnline_Status') and FafOnline_Status()
     if status and status.match == 'running' and status.matchGame and status.matchGame ~= ''
         and not status.serverGame and rawget(_G, 'FafOnline_Games') then
         local nextButton = firstButton
@@ -1992,15 +1992,12 @@ end
 
 --- FAF's lobby lost its game (text: the host left, the connection failed, a kick): said over this screen in its
 --- own look; its button leaves the lobby with `leave` (FAF's ReturnToMenu). False when FAF's screen shows instead.
-function OnClosed(text, leave)
+function OnClosed(text, leave, dialog)
     local view = current
     if not view or not view.root or view.classic or view.root:IsHidden() then
         return false
     end
     LOG('scfa-re lobby: closed: ' .. tostring(text))
-    if view.browser then
-        view.browser.Back()
-    end
     local cover = Widgets.Modal(view.root, 540, 210)
     local panel = cover.panel
     local head = Theme.Title(panel, 'Lobby closed', 16, C.text)
@@ -2021,6 +2018,9 @@ function OnClosed(text, leave)
     LayoutHelpers.AtBottomIn(back, panel, 22)
     view.closedText = text
     view.closedLeave = Leave -- tests press it with this
+    -- FAF pushed its disconnect popup above the menu. Unwind the Escape handlers in that order.
+    if dialog then dialog:Close() end
+    if view.browser then view.browser.Back() end
     return true
 end
 

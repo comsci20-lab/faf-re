@@ -449,7 +449,7 @@ function Build(launcher, page)
         end
         local text, color, busy = 'Pick a queue to search for a match.', C.subtle, false
         if launcher.hosted then
-            text, color = 'Close your lobby before searching for a match.', C.warn
+            text, color = 'Leave the lobby before searching for a match.', C.warn
         elseif status.lobby ~= 'signedin' then
             text, color = 'Connect to FAF on Custom games first; the matchmaker is part of FAF\'s lobby.', C.warn
         elseif info.state == 'found' then

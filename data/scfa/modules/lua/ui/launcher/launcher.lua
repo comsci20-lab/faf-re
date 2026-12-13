@@ -1080,7 +1080,7 @@ local function RefreshOnline(launcher)
         footer = request.text
         footerColor = request.color
     elseif launcher.hosted then
-        footer = 'Your lobby stays open. Switching games requires confirmation.'
+        footer = 'You stay connected to the lobby. Switching games requires confirmation.'
     elseif status.match == 'preparing' or status.match == 'running' then
         footer = status.matchMessage ~= '' and status.matchMessage or 'Starting the game'
         footerColor = C.accent
@@ -4418,8 +4418,8 @@ end
 function OpenHostedMenu(root, back, switch)
     local menu = setmetatable({ root = root, hosted = true, page = 'online' }, Launcher)
     local function Stay()
-        local reason = 'Close your hosted lobby before starting another session or changing accounts.'
-        Message(root, 'Hosting a game', reason)
+        local reason = 'Leave the lobby before starting another session or changing accounts.'
+        Message(root, 'In a lobby', reason)
         return false, reason
     end
     menu.Exit = back
