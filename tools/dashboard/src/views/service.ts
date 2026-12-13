@@ -11,6 +11,7 @@ import { ageSeconds, duration, on, plural, RUNNING, store } from "../plane/store
 import { hostError, runningOn, service } from "../service.ts";
 import { card, kpi, pageHead, type View } from "./common.ts";
 import { lobbyTable } from "./lobbies.ts";
+import { mapCacheCard } from "./mapcache.ts";
 
 /** Chips to show every host or one; the choice is shared by the overview and the lobby list. */
 export function hostChips(onChange: () => void): HTMLElement {
@@ -111,17 +112,41 @@ export function serviceView(): View {
   const changesBox = h("div", {});
   const lobbiesBox = h("div", {});
   const lobbiesMeta = h("span", {});
+  // Admins: each host's maps from FAF's vault (the cache's list, limits, download ahead, remove), one card per host.
+  const cacheBox = h("div", { class: "stack" });
+  const caches = new Map<string, ReturnType<typeof mapCacheCard>>();
+  let shown = false;
   const createLink = h("a", { class: "btn primary", href: "#/create" }, icon("plus", "icon"), "Create lobby");
   const gamesLink = h("a", { class: "btn", href: "#/games" }, icon("crown", "icon"), "My games");
   root.replaceChildren(
     pageHead("Overview", sub, gamesLink, createLink),
     kpis,
     h("section", { class: "card" }, h("div", { class: "card-head wrap" }, h("h2", {}, "Hosts"), chipsBox), hostsBox),
+    cacheBox,
     h("div", { class: "grid-main-side" }, h("section", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Running lobbies"), h("span", { class: "card-meta" }, lobbiesMeta, " ", h("a", { href: "#/lobbies" }, "All lobbies"))), lobbiesBox), h("div", { class: "stack" }, card("Needs attention", null, alertsBox), card("Recent changes", h("span", {}, "while this page is open"), changesBox))),
   );
   let offs: (() => void)[] = [];
 
+  /** One map cache card per host for admins (none for others), each refreshing while the page is shown. */
+  function renderCaches(): void {
+    const names = topRole(service.me) === "admin" && service.api !== null ? service.hosts.map((host) => host.name) : [];
+    for (const [name, c] of caches) {
+      if (!names.includes(name)) {
+        c.hide();
+        caches.delete(name);
+      }
+    }
+    for (const name of names) {
+      if (caches.has(name)) continue;
+      const c = mapCacheCard(() => service.api?.hostApi(name) ?? null, name, "service");
+      caches.set(name, c);
+      if (shown) c.show();
+    }
+    cacheBox.replaceChildren(...names.map((name) => caches.get(name)!.root));
+  }
+
   function render(): void {
+    renderCaches();
     const me = service.me;
     const organiser = topRole(me) !== "player";
     const hosts = service.hosts;
@@ -183,9 +208,13 @@ export function serviceView(): View {
   return {
     show(): void {
       if (offs.length === 0) offs = [on("service", render), on("host", render), on("lists", render), on("alerts", renderAlerts)];
+      shown = true;
       render();
+      for (const c of caches.values()) c.show();
     },
     hide(): void {
+      shown = false;
+      for (const c of caches.values()) c.hide();
       for (const off of offs) off();
       offs = [];
     },

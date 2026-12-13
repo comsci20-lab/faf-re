@@ -11,6 +11,7 @@
 #include "legacy/containers/Map.h"
 #include "legacy/containers/String.h"
 #include "moho/ai/EFormationdStatusTypeInfo.h"
+#include "moho/ai/FormationIndex.h"
 #include "moho/ai/IFormationInstance.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/misc/WeakPtr.h"
@@ -38,6 +39,13 @@ namespace moho
   class Sim;
   struct SOCellPos;
   class Unit;
+
+#if SCFA_ARCH_64BIT
+  /// Engine addition (sim_FormationIndex): formations of 16 or more units answer membership from indexes.
+  extern bool sim_FormationIndex;
+  /// With sim_FormationIndex: every indexed answer is also walked and compared (FORMATIONINDEX mismatch lines).
+  extern bool sim_FormationIndexCheck;
+#endif
 
   /// `Moho::EntId` is the 32-bit entity id `Entity.h` defines; restated here so
   /// the map keys below do not drag the whole entity header into every
@@ -617,6 +625,51 @@ namespace moho
     /// Never written by any constructor or method in the binary; no formation
     /// code reads it either.
     std::uint32_t mUnknown_0x324; // +0x324
+
+#if SCFA_ARCH_64BIT
+    /**
+     * Engine addition (sim_FormationIndex). For a formation of at least `kFormationIndexMinUnits` units: which
+     * group of each layer holds an entity id first (the group the walks `Contains`, `GetOffsetInfo` and
+     * `RemoveUnit` stop at) and that group's slot for it, and where each unit `mUnits` links sits in `mUnits`.
+     * Both are rebuilt on first use after the groups or the links change; a smaller formation keeps the walks.
+     */
+    struct SMemberSlot
+    {
+      SOffsetInfo* mGroup[2]{};
+      SUnitOffsetInfo* mInfo[2]{};
+    };
+
+    /// The member slot of `id` (both layers empty when no group holds it), or null when the index is not used
+    /// (switch off, small formation): the caller walks the groups.
+    [[nodiscard]] const SMemberSlot* FindMemberSlot(EntId id) const;
+    /// `info`'s slot for `id`: the index's when `info` is the first group holding it, else `info`'s own map.
+    [[nodiscard]] SUnitOffsetInfo* FindUnitInfo(SOffsetInfo* info, EntId id) const;
+    /// Whether `mUnits` links `unit`: 1 yes, 0 no, -1 the index is not used (the caller scans `mUnits`).
+    [[nodiscard]] int FindLink(const IUnit* unit) const;
+    /// The groups changed: the member index is rebuilt on next use.
+    void InvalidateMemberIndex() const noexcept
+    {
+      mMemberIndexState = 0u;
+    }
+    /// `mUnits` changed: the link index is rebuilt on next use.
+    void InvalidateLinkIndex() const noexcept
+    {
+      mLinkIndexState = 0u;
+    }
+    /// `id` left a group of `layer`: its member slot for that layer moves to the next group holding it, if any.
+    void ForgetMember(EntId id, std::int32_t layer);
+
+  private:
+    void RebuildMemberIndex() const;
+    void RebuildLinkIndex() const;
+
+    mutable FormationFlatIndex<EntId, SMemberSlot> mMemberIndex;
+    mutable FormationFlatIndex<const IUnit*, std::uint32_t> mLinkIndex;
+    mutable std::uint8_t mMemberIndexState = 0u; // 0 stale, 1 built, 2 not used
+    mutable std::uint8_t mLinkIndexState = 0u;   // 0 stale, 1 built, 2 not used
+
+  public:
+#endif
 
   public:
     /**

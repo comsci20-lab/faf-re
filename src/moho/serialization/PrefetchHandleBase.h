@@ -5,6 +5,7 @@
 #include <cstddef>
 
 #include <memory>
+#include <typeinfo>
 #include "gpg/core/containers/String.h"
 #include "gpg/core/reflection/Reflection.h"
 
@@ -65,6 +66,12 @@ namespace moho
    * Registers one textual prefetch key to resolved reflected type metadata.
    */
   void RES_RegisterPrefetchType(gpg::StrArg key, gpg::RType* type);
+
+  /**
+   * Engine addition: the same key, for a registration that runs at static init, where the type's RType may not be
+   * registered yet (the linker decides the order; ThinLTO changes it). The RType is looked up at first use.
+   */
+  void RES_RegisterPrefetchType(gpg::StrArg key, const std::type_info& type);
 
   /**
    * Address: helper around FUN_004A5AA0/FUN_004A5BB0 map lanes.

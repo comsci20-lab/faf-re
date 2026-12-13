@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include <functional>
+
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -10,6 +12,7 @@
 
 #include "lua/LuaObject.h"
 #include "remote/ContentCheck.h"
+#include "remote/client/OwnUnitPredictor.h"
 
 // Plan WP11 step 1 (research/WP11-network-client-map.md): the probe as a client that keeps no sim. With
 // `--rebuild <match.lua>` it starts the engine as the server does, loads the match's rules, and rebuilds each beat's
@@ -66,6 +69,16 @@ namespace scfa::probe
     [[nodiscard]] bool HasRules() const noexcept;
     /** Plan WP2.6: the content report for the loaded rules, as the game client sends it. False without rules. */
     [[nodiscard]] bool Content(remote::SContentReport& out) const;
+
+    /**
+     * docs/CLIENT_SERVER.md (`--predict`): each of `army`'s units as rebuilt from the last view, with its transform and
+     * how it moves (remote/client/PredictMotion.h).
+     */
+    void ForEachUnitOf(
+      std::int32_t army,
+      const std::function<
+        void(std::uint32_t, const remote::client::SSynthTransform&, const remote::client::SPredictMotion&)>& visit
+    ) const;
 
     /** The rebuild's counts, one line each. */
     void Report(int uid) const;

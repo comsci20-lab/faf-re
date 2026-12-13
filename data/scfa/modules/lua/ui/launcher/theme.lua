@@ -796,6 +796,19 @@ function Tag(parent, text, color, solid)
     return tag
 end
 
+local textEdits = setmetatable({}, { __mode = 'k' }) -- every TextField's edit, for ReleaseTextFields
+
+--- No text field keeps the keyboard or its caret. Another control taking the keyboard leaves an edit's caret drawn
+--- (the engine tells the edit only OnKeyboardFocusChange, which it also gets when it takes the keyboard again), and
+--- the caret is drawn at its own alpha, so it showed over the battle after the launcher faded away.
+function ReleaseTextFields()
+    for edit in textEdits do
+        if pcall(edit.IsHidden, edit) then
+            edit:AbandonFocus()
+        end
+    end
+end
+
 --- A one-line text field with a hint and an optional icon at its start. :OnChange(fn) is told each new text.
 function TextField(parent, width, hint, iconName, maxChars)
     local field = Panel(parent, Colors.field, Colors.line)
@@ -814,6 +827,7 @@ function TextField(parent, width, hint, iconName, maxChars)
     LayoutHelpers.AtVerticalCenterIn(edit, field)
     edit.Height:Set(function() return edit:GetFontHeight() end)
     UIUtil.SetupEditStd(edit, Colors.text, '00000000', Colors.text, 'ff1d4a60', Fonts.body, 14, maxChars or 60)
+    textEdits[edit] = true
     local hintText = Text(field, hint or '', 13, Colors.subtle)
     LayoutHelpers.AtLeftIn(hintText, field, start)
     LayoutHelpers.AtVerticalCenterIn(hintText, field)

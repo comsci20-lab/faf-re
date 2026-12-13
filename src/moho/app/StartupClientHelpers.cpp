@@ -10,8 +10,10 @@
 
 #include "moho/lua/CScrLuaInitForm.h"
 #include "platform/EnvNames.h"
+#include "platform/Window.h"
 #include "moho/movie/sfd/IndependentSfdBackend.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/app/CScApp.h"
 #include "legacy/containers/AutoPtr.h"
 #include "legacy/containers/Set.h"
 #include <algorithm>
@@ -267,7 +269,35 @@ namespace
   )
   {
     fa::vector<gpg::gal::HeadAdapterMode> adapterModes;
-    gpg::gal::Device::GetInstance()->GetModesForAdapter(adapterModes, adapterIndex);
+    // Engine change (issue #566): the first head's modes are the window system's for the display the game goes
+    // full screen on (the Display option, else the one the window is on), on every renderer. Vulkan lists no
+    // modes of its own, so its Primary Adapter list held only Windowed and full screen could not be chosen again;
+    // DXGI's list joined every output of the card. The device's own list stays for the second head, for Direct3D 9
+    // and 10, whose exclusive full screen takes only a mode (refresh rate included) its adapter lists, and for the
+    // first head when the window system knows no modes.
+    gpg::gal::Device* const device = gpg::gal::Device::GetInstance();
+    const gpg::gal::DeviceContext* const context = device != nullptr ? device->GetDeviceContext() : nullptr;
+    const bool exclusiveFullscreen = context != nullptr &&
+      (context->mDeviceType == gpg::gal::DeviceApi::Direct3D9 ||
+       context->mDeviceType == gpg::gal::DeviceApi::Direct3D10);
+    if (adapterIndex == 0 && !exclusiveFullscreen) {
+      int display = moho::APP_ChosenDisplay();
+      if (display == 0 && moho::sMainWindow != nullptr) {
+        display = platform::window::DisplayOfWindow(moho::sMainWindow->GetPlatformWindow());
+      }
+      for (const platform::window::DisplayMode& mode : platform::window::ListDisplayModes(display)) {
+        adapterModes.push_back(
+          gpg::gal::HeadAdapterMode{
+            static_cast<std::uint32_t>(mode.width),
+            static_cast<std::uint32_t>(mode.height),
+            static_cast<std::uint32_t>(std::max(0, mode.refreshHz))
+          }
+        );
+      }
+    }
+    if (adapterModes.empty() && device != nullptr) {
+      device->GetModesForAdapter(adapterModes, adapterIndex);
+    }
 
     fa::vector<gpg::gal::HeadAdapterMode> modes;
     AdapterModeDedup published;
@@ -364,6 +394,7 @@ namespace
   constexpr char kSetPreferenceHelpText[] = "SetPreference(string, obj)";
   constexpr char kShadowQualityKey[] = "shadow_quality";
   constexpr char kWindowedModeKey[] = "windowed";
+  constexpr char kBorderlessModeKey[] = "borderless";
   void RefreshFidelitySupportLanes(
     const gpg::gal::DeviceContext* const context
   )
@@ -866,8 +897,9 @@ int moho::cfunc_GetAntiAliasingOptionsL(
     if (begin != nullptr && end != nullptr) {
       std::int32_t tableIndex = 2;
       for (const gpg::gal::HeadSampleOption* it = begin; it != end; ++it) {
+        // Sample count above the quality (0x008C97DB-0x008C97E3: [+0] << 5 | [+4]), the order CScApp unpacks.
         const std::uint32_t packedMode =
-          static_cast<std::uint32_t>(it->sampleType) | (static_cast<std::uint32_t>(it->sampleQuality) << 5u);
+          (static_cast<std::uint32_t>(it->sampleType) << 5u) | static_cast<std::uint32_t>(it->sampleQuality);
         optionsTable.SetInteger(tableIndex++, static_cast<std::int32_t>(packedMode));
       }
     }
@@ -1361,9 +1393,11 @@ void moho::SetupPrimaryAdapterSettings()
 
   if (sAdapterNotCLOverridden != 0) {
     AddOptionStateString(state, &statesTable, 1, "<LOC OPTIONS_0070>Windowed", kWindowedModeKey);
+    // Engine addition (issue #566): full screen at the display's own mode, without a mode change.
+    AddOptionStateString(state, &statesTable, 2, "Borderless window (desktop resolution)", kBorderlessModeKey);
 
     fa::vector<gpg::gal::HeadAdapterMode> modes = CollectAdapterModes(0);
-    std::int32_t nextStateIndex = 2;
+    std::int32_t nextStateIndex = 3;
     const gpg::gal::HeadAdapterMode* const begin = modes.begin();
     const gpg::gal::HeadAdapterMode* const end = modes.end();
     if (begin != nullptr && end != nullptr) {
@@ -1375,8 +1409,10 @@ void moho::SetupPrimaryAdapterSettings()
       }
     }
 
+    // Engine change (issue #566): a new profile starts borderless at the display's own resolution; retail's
+    // default, 1024x768 full screen, changes the display's mode.
     LuaPlus::LuaObject defaultValue(state);
-    defaultValue.AssignString(state, "1024,768,60");
+    defaultValue.AssignString(state, kBorderlessModeKey);
     OPTIONS_SetCustomData(kPrimaryAdapterKey, optionRoot, defaultValue);
     return;
   }
@@ -1386,6 +1422,77 @@ void moho::SetupPrimaryAdapterSettings()
   LuaPlus::LuaObject defaultValue(state);
   defaultValue.AssignString(state, kCommandLineOverrideModeKey);
   OPTIONS_SetCustomData(kPrimaryAdapterKey, optionRoot, defaultValue);
+}
+
+/**
+ * Engine addition (issue #566): the Display option's states (key `display_monitor`): Automatic (0, the display
+ * the window is on) and each display by its number, name and size; and the Graphics card option's (key
+ * `graphics_adapter`): Automatic and each card the running renderer can draw on, by name.
+ */
+void moho::SetupDisplayAndCardSettings()
+{
+  LuaPlus::LuaState* const state = ResolveStartupLuaState();
+  if (state == nullptr) {
+    return;
+  }
+
+  {
+    LuaPlus::LuaObject optionRoot = BuildOptionRoot(state);
+    LuaPlus::LuaObject statesTable = optionRoot.GetByName("states");
+    AddOptionStateInteger(state, &statesTable, 1, "Automatic (where the window is)", 0);
+    const std::vector<platform::window::DisplayInfo> displays = platform::window::ListDisplays();
+    for (std::size_t index = 0; index < displays.size(); ++index) {
+      const platform::window::DisplayInfo& display = displays[index];
+      // What a bug report needs: the displays the game sees, and how many full-screen modes each lists.
+      gpg::Logf(
+        "display %u: %s, %dx%d at %d Hz, %u full-screen modes%s",
+        static_cast<unsigned>(index + 1U),
+        display.name.c_str(),
+        display.pixelWidth,
+        display.pixelHeight,
+        display.refreshHz,
+        static_cast<unsigned>(platform::window::ListDisplayModes(static_cast<int>(index + 1U)).size()),
+        display.primary ? ", primary" : ""
+      );
+      const fa::string text = gpg::STR_Printf(
+        "%u: %s (%dx%d)%s",
+        static_cast<unsigned>(index + 1U),
+        display.name.empty() ? "Display" : display.name.c_str(),
+        display.pixelWidth,
+        display.pixelHeight,
+        display.primary ? ", primary" : ""
+      );
+      AddOptionStateInteger(
+        state, &statesTable, static_cast<std::int32_t>(index + 2U), text.c_str(), static_cast<std::int32_t>(index + 1U)
+      );
+    }
+    LuaPlus::LuaObject defaultValue(state);
+    defaultValue.AssignNumber(state, 0.0);
+    OPTIONS_SetCustomData("display_monitor", optionRoot, defaultValue);
+  }
+
+  {
+    LuaPlus::LuaObject optionRoot = BuildOptionRoot(state);
+    LuaPlus::LuaObject statesTable = optionRoot.GetByName("states");
+    AddOptionStateString(state, &statesTable, 1, "Automatic (the fastest)", "auto");
+    std::vector<std::string> cards;
+    if (gpg::gal::Device* const device = gpg::gal::Device::GetInstance()) {
+      device->GetAdapterNames(cards);
+    }
+    std::vector<std::string> listed; // two cards of one model are one choice: the first of them
+    for (const std::string& card : cards) {
+      if (std::find(listed.begin(), listed.end(), card) != listed.end()) {
+        continue;
+      }
+      listed.push_back(card);
+      AddOptionStateString(
+        state, &statesTable, static_cast<std::int32_t>(listed.size() + 1U), card.c_str(), card.c_str()
+      );
+    }
+    LuaPlus::LuaObject defaultValue(state);
+    defaultValue.AssignString(state, "auto");
+    OPTIONS_SetCustomData("graphics_adapter", optionRoot, defaultValue);
+  }
 }
 
 /**
@@ -1529,7 +1636,9 @@ void moho::SetupAntiAliasingSettings()
     if (begin != nullptr && end != nullptr) {
       std::int32_t nextStateIndex = 2;
       for (const gpg::gal::HeadSampleOption* it = begin; it != end; ++it) {
-        const std::uint32_t packedMode = it->sampleType | (it->sampleQuality << 5);
+        // Sample count above the quality (0x008D33F5-0x008D33FB: [+0] << 5 | [+4]): 2 samples are 64, as retail
+        // saved them and as ApplyPackedAntiAliasing reads them back.
+        const std::uint32_t packedMode = (it->sampleType << 5) | it->sampleQuality;
         AddOptionStateInteger(
           state, &statesTable, nextStateIndex, it->label.c_str(), static_cast<std::int32_t>(packedMode)
         );

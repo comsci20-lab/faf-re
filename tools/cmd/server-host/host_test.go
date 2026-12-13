@@ -116,6 +116,17 @@ func TestValidateAndMatchFile(t *testing.T) {
 	if f := req.Seats[2].Faction; f < 1 || f > 4 {
 		t.Fatalf("random faction not resolved: %d", f)
 	}
+	if !req.Seats[0].Open || !req.Seats[2].Open || req.Seats[1].Open {
+		t.Fatalf("seats asked for without a player are open, the AI isn't: %+v", req.Seats)
+	}
+	// A player's seat isn't open, and a request can't mark one open itself.
+	named := CreateRequest{Map: "SCMP_009", Seats: []Seat{{Kind: "human", UID: 77, Open: true}, {Kind: "human"}}}
+	if _, err := m.validate(&named); err != nil {
+		t.Fatal(err)
+	}
+	if named.Seats[0].Open || !named.Seats[1].Open || named.Seats[1].UID == 77 {
+		t.Fatalf("a player's seat marked open, or the open one took their id: %+v", named.Seats)
+	}
 	l := &Lobby{ID: "l1", Name: "test", Control: req.Control, Seats: req.Seats, Options: map[string]any{"Victory": "sandbox"}}
 	text := matchFile(l, mp.File)
 	for _, want := range []string{"MatchLobbyControl = 'player'", "['1001'] = '" + req.Seats[0].token + "'", "ScenarioFile = '/maps/SCMP_009/SCMP_009_scenario.lua'",

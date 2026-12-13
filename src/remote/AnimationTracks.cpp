@@ -57,6 +57,89 @@ namespace scfa::remote
         resource.mEnd + sizeof(moho::SScaAnimDataHeader) + static_cast<std::size_t>(index) * stride;
       return reinterpret_cast<const moho::SScaAnimKey*>(frame + 8);
     }
+    // The two frames around `time` and the blend between them, as `ManipulatorUpdate` (0x00640006..0x00640265)
+    // picks them.
+    struct SFramePick
+    {
+      const moho::SScaAnimKey* keys0 = nullptr;
+      const moho::SScaAnimKey* keys1 = nullptr;
+      float frac = 0.0f;
+    };
+
+    [[nodiscard]] SFramePick PickFrames(
+      const SAnimBinding& binding,
+      const bool looping,
+      const float time
+    ) noexcept
+    {
+      const std::uint32_t frameCount = binding.frames;
+      const float duration = binding.duration;
+      const float framePosition = (static_cast<float>(frameCount - 1u) / duration) * time;
+      std::int32_t frameIndex = 0;
+      if (duration != 0.0f) {
+        const float rounded = std::nearbyint(framePosition);
+        frameIndex = static_cast<std::int32_t>(rounded) + (framePosition < rounded ? -1 : 0);
+      }
+      std::int32_t nextFrameIndex = frameIndex + 1;
+      if (looping) {
+        nextFrameIndex = nextFrameIndex % static_cast<std::int32_t>(frameCount);
+      } else if (nextFrameIndex >= static_cast<std::int32_t>(frameCount) - 1) {
+        nextFrameIndex = static_cast<std::int32_t>(frameCount) - 1;
+      }
+      const auto trackCount = static_cast<std::uint32_t>(binding.trackBones.size());
+      SFramePick pick;
+      pick.keys0 = FrameKeys(*binding.resource, trackCount, frameIndex);
+      pick.keys1 = FrameKeys(*binding.resource, trackCount, nextFrameIndex);
+      pick.frac = framePosition - static_cast<float>(frameIndex);
+      return pick;
+    }
+
+    // One track's key between the picked frames: either frame within 0.001 of it, else the blend
+    // (0x00640265 / 0x00640291).
+    [[nodiscard]] moho::VTransform KeyAt(
+      const SFramePick& pick,
+      const std::uint32_t t
+    ) noexcept
+    {
+      const moho::SScaAnimKey& key0 = pick.keys0[t];
+      const moho::SScaAnimKey& key1 = pick.keys1[t];
+      const float frac = pick.frac;
+      const float invFrac = 1.0f - frac;
+      moho::VTransform key{};
+      if (!(0.001f > frac)) {
+        if (!(0.001f > invFrac)) {
+          key.pos_.x = key0.position[0] + (key1.position[0] - key0.position[0]) * frac;
+          key.pos_.y = key0.position[1] + (key1.position[1] - key0.position[1]) * frac;
+          key.pos_.z = key0.position[2] + (key1.position[2] - key0.position[2]) * frac;
+          Wm3::Quatf blended{};
+          (void)moho::QuatLERP(&key1.rotation, &key0.rotation, &blended, frac);
+          key.orient_ = blended;
+        } else {
+          std::memcpy(static_cast<void*>(&key.pos_), key1.position, sizeof(key.pos_));
+          std::memcpy(static_cast<void*>(&key.orient_), key1.rotation, sizeof(key.orient_));
+        }
+      } else {
+        std::memcpy(static_cast<void*>(&key.pos_), key0.position, sizeof(key.pos_));
+        std::memcpy(static_cast<void*>(&key.orient_), key0.rotation, sizeof(key.orient_));
+      }
+      return key;
+    }
+
+    // A relative track's key against the bone's rest transform, its offset at the pose's scale.
+    [[nodiscard]] moho::VTransform RelativeKey(
+      const moho::SAniSkelBone& skeletonBone,
+      const moho::VTransform& key,
+      const float scale
+    ) noexcept
+    {
+      const moho::VTransform restInverse = skeletonBone.mLocalTransform.Inverse();
+      moho::VTransform relative = moho::VTransform::Compose(key, restInverse);
+      relative.pos_.x *= scale;
+      relative.pos_.y *= scale;
+      relative.pos_.z *= scale;
+      return relative;
+    }
+
     bool sPoseTracks = true;                 // `srv_PoseTracks`
     std::atomic<bool> sPoseStillFirst{true}; // `srv_PoseStillFirst`
   } // namespace
@@ -167,50 +250,14 @@ namespace scfa::remote
       if (track.binding == nullptr || !track.binding->Plays()) {
         continue;
       }
-      const moho::RScaResource& resource = *track.binding->resource;
-      const std::uint32_t frameCount = track.binding->frames;
-      const float duration = track.binding->duration;
-      const float framePosition = (static_cast<float>(frameCount - 1u) / duration) * track.time;
-      std::int32_t frameIndex = 0;
-      if (duration != 0.0f) {
-        const float rounded = std::nearbyint(framePosition);
-        frameIndex = static_cast<std::int32_t>(rounded) + (framePosition < rounded ? -1 : 0);
-      }
-      std::int32_t nextFrameIndex = frameIndex + 1;
-      if (track.looping) {
-        nextFrameIndex = nextFrameIndex % static_cast<std::int32_t>(frameCount);
-      } else if (nextFrameIndex >= static_cast<std::int32_t>(frameCount) - 1) {
-        nextFrameIndex = static_cast<std::int32_t>(frameCount) - 1;
-      }
+      const SFramePick pick = PickFrames(*track.binding, track.looping, track.time);
       const std::uint32_t trackCount = static_cast<std::uint32_t>(track.binding->trackBones.size());
-      const moho::SScaAnimKey* const keys0 = FrameKeys(resource, trackCount, frameIndex);
-      const moho::SScaAnimKey* const keys1 = FrameKeys(resource, trackCount, nextFrameIndex);
-      const float frac = framePosition - static_cast<float>(frameIndex);
-      const float invFrac = 1.0f - frac;
       for (std::uint32_t t = 0; t < trackCount; ++t) {
         const std::int32_t boneIndex = track.binding->trackBones[t];
         if (boneIndex < 0 || static_cast<std::size_t>(boneIndex) >= bones.size()) {
           continue;
         }
-        const moho::SScaAnimKey& key0 = keys0[t];
-        const moho::SScaAnimKey& key1 = keys1[t];
-        moho::VTransform key{};
-        if (!(0.001f > frac)) {
-          if (!(0.001f > invFrac)) {
-            key.pos_.x = key0.position[0] + (key1.position[0] - key0.position[0]) * frac;
-            key.pos_.y = key0.position[1] + (key1.position[1] - key0.position[1]) * frac;
-            key.pos_.z = key0.position[2] + (key1.position[2] - key0.position[2]) * frac;
-            Wm3::Quatf blended{};
-            (void)moho::QuatLERP(&key1.rotation, &key0.rotation, &blended, frac);
-            key.orient_ = blended;
-          } else {
-            std::memcpy(static_cast<void*>(&key.pos_), key1.position, sizeof(key.pos_));
-            std::memcpy(static_cast<void*>(&key.orient_), key1.rotation, sizeof(key.orient_));
-          }
-        } else {
-          std::memcpy(static_cast<void*>(&key.pos_), key0.position, sizeof(key.pos_));
-          std::memcpy(static_cast<void*>(&key.orient_), key0.rotation, sizeof(key.orient_));
-        }
+        moho::VTransform key = KeyAt(pick, t);
         moho::VTransform& bone = bones[static_cast<std::size_t>(boneIndex)];
         if (!track.overwrite) {
           // Relative: the key against the skeleton's rest transform, layered over the bone as it stands.
@@ -218,12 +265,7 @@ namespace scfa::remote
           if (skeletonBone == nullptr) {
             continue;
           }
-          const moho::VTransform restInverse = skeletonBone->mLocalTransform.Inverse();
-          moho::VTransform relative = moho::VTransform::Compose(key, restInverse);
-          relative.pos_.x *= scale;
-          relative.pos_.y *= scale;
-          relative.pos_.z *= scale;
-          bone = moho::VTransform::Compose(relative, bone);
+          bone = moho::VTransform::Compose(RelativeKey(*skeletonBone, key, scale), bone);
         } else {
           key.pos_.x *= scale;
           key.pos_.y *= scale;
@@ -233,6 +275,46 @@ namespace scfa::remote
         if (static_cast<std::size_t>(boneIndex) < written.size()) {
           written[static_cast<std::size_t>(boneIndex)] = 1u;
         }
+      }
+    }
+  }
+
+  void ShiftLoopingTrack(
+    const moho::CAniSkel& skeleton,
+    const float scale,
+    const SAnimBinding& binding,
+    const float fromTime,
+    const float toTime,
+    const std::span<moho::VTransform> bones,
+    const std::span<std::uint8_t> written
+  )
+  {
+    if (!binding.Plays()) {
+      return;
+    }
+    const auto wrap = [&binding](const float time) {
+      return binding.duration != 0.0f ? moho::WrapPositiveModulo(time, binding.duration) : 0.0f;
+    };
+    const bool strip = fromTime >= 0.0f;
+    const SFramePick from = strip ? PickFrames(binding, true, wrap(fromTime)) : SFramePick{};
+    const SFramePick to = PickFrames(binding, true, wrap(toTime));
+    const auto trackCount = static_cast<std::uint32_t>(binding.trackBones.size());
+    for (std::uint32_t t = 0; t < trackCount; ++t) {
+      const std::int32_t boneIndex = binding.trackBones[t];
+      if (boneIndex < 0 || static_cast<std::size_t>(boneIndex) >= bones.size()) {
+        continue;
+      }
+      const moho::SAniSkelBone* const skeletonBone = skeleton.GetBone(static_cast<std::uint32_t>(boneIndex));
+      if (skeletonBone == nullptr) {
+        continue;
+      }
+      moho::VTransform& bone = bones[static_cast<std::size_t>(boneIndex)];
+      if (strip) {
+        bone = moho::VTransform::Compose(RelativeKey(*skeletonBone, KeyAt(from, t), scale).Inverse(), bone);
+      }
+      bone = moho::VTransform::Compose(RelativeKey(*skeletonBone, KeyAt(to, t), scale), bone);
+      if (static_cast<std::size_t>(boneIndex) < written.size()) {
+        written[static_cast<std::size_t>(boneIndex)] = 1u;
       }
     }
   }

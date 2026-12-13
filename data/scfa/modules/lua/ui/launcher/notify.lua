@@ -31,7 +31,8 @@ local function Enabled(key)
     return not Prefs.GetOption or Prefs.GetOption(key) ~= false
 end
 
--- Filter after polling so turning a category back on does not replay old events.
+--- Filter after polling so turning a category back on does not replay old events.
+--- Other notices such as match and Discord alerts follow the shared display settings.
 function Notifier:Add(kind, title, text, action)
     local setting = noticeSettings[kind]
     if setting and not Enabled(setting) then
@@ -80,7 +81,7 @@ function Notifier:Toast(notice)
     toast.Depth:Set(function() return root.Depth() + 300 end)
     LayoutHelpers.SetDimensions(toast, 360, 74)
     toast.Right:Set(function() return root.Right() - Scale(24) end)
-    local icon = Theme.Icon(toast, ({ friend = 'users', message = 'chat', mention = 'chat', match = 'play' })[notice.kind] or
+    local icon = Theme.Icon(toast, ({ friend = 'users', message = 'chat', mention = 'chat', match = 'play', discord = 'chat' })[notice.kind] or
         'bell', 20, C.accent)
     LayoutHelpers.AtLeftTopIn(icon, toast, 14, 14)
     local title = Theme.Cell(toast, 14, C.text, true)

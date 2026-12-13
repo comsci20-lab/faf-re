@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Master server · scfa-re</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233563e9'/%3E%3Cpath d='M9 23V9h12M9 16h9' stroke='white' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body class="request-page master-page">
+    <header class="topbar">
+      <span class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M9 23V9h12M9 16h9" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Master server</span>
+          <span class="brand-sub" id="master-line">Connecting…</span>
+        </span>
+      </span>
+      <div class="topbar-right">
+        <a class="btn ghost" href="/">Game host dashboard</a>
+        <span id="state-pill" class="pill pill-idle"><span class="pill-dot" aria-hidden="true"></span><span id="state-text">Connecting…</span></span>
+        <button id="theme" class="icon-btn" type="button" aria-label="Theme: automatic" title="Theme: automatic"></button>
+      </div>
+    </header>
+    <main id="main" class="request-main" tabindex="-1"></main>
+    <script type="module" src="/src/master.ts"></script>
+  </body>
+</html>

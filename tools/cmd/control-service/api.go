@@ -23,6 +23,8 @@ type server struct {
 	oidc    atomic.Pointer[oidcClient]
 	store   Store
 	reg     *registry
+	regs    *registrations // self-registered hosts and players' games (registration.go)
+	stats   *overviewStats // counts and sampled totals for the control panel (overview.go)
 	hub     *hub
 	ctx     context.Context // the service's lifetime
 	// httpClient is used for the OpenID provider (tests swap it).
@@ -67,11 +69,13 @@ func (s *server) accessName(ctx context.Context, uid int, token string) string {
 }
 
 func newServer(ctx context.Context, cfg *Config, cfgPath string, store Store) *server {
-	s := &server{cfgPath: cfgPath, store: store, reg: newRegistry(store), ctx: ctx,
+	s := &server{cfgPath: cfgPath, store: store, reg: newRegistry(store), regs: newRegistrations(), stats: newOverviewStats(), ctx: ctx,
 		httpClient: &http.Client{Timeout: 15 * time.Second}}
 	s.hub = newHub(s)
 	s.hub.start() // subscribed before the pollers publish anything
 	s.apply(cfg)
+	go s.expireRegistrations(ctx)
+	go s.sampleOverviews()
 	return s
 }
 
@@ -85,7 +89,7 @@ func (s *server) apply(cfg *Config) {
 		s.oidc.Store(&oidcClient{issuer: strings.TrimRight(cfg.OIDC.Issuer, "/"), clientID: cfg.OIDC.ClientID,
 			secret: cfg.clientSecret, redirect: cfg.OIDC.RedirectURL, scopes: cfg.OIDC.Scopes, http: s.httpClient})
 	}
-	s.reg.apply(s.ctx, cfg.Hosts, cfg.pollInterval())
+	s.applyHosts()
 }
 
 // reload reads the configuration file again.
@@ -189,7 +193,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				up++
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "store": s.store.Kind(), "hosts": len(cfg.Hosts), "hosts_reachable": up})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "store": s.store.Kind(), "hosts": s.hostCount(cfg),
+			"hosts_reachable": up, "games": len(s.playerGames())})
+		return
+	case p == "/api/v1/overview" && r.Method == http.MethodGet:
+		s.overviewRoute(w, r, cfg)
+		return
+	case strings.HasPrefix(p, "/api/v1/register/"):
+		s.registerRoute(w, r, cfg, strings.TrimPrefix(p, "/api/v1/register/"))
 		return
 	case p == "/auth/login" && r.Method == http.MethodGet:
 		s.login(w, r)
@@ -237,6 +248,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.previewPlacement(w, r, cfg, who)
 	case strings.HasPrefix(rest, "hosts/"):
 		s.hostRead(w, r, cfg, who, strings.TrimPrefix(rest, "hosts/"))
+	case rest == "games" || strings.HasPrefix(rest, "games/"):
+		s.gamesRoute(w, r, cfg, who, strings.TrimPrefix(strings.TrimPrefix(rest, "games"), "/"))
 	case rest == "tournaments" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tournaments": tournamentsFor(cfg, who)})
 	case rest == "lobbies" && r.Method == http.MethodGet:

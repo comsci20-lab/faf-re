@@ -41,6 +41,11 @@ namespace moho
   // Read as peers' messages arrive (issue #275). Off: a lost link and a
   // restarted peer behave as in the binary.
   int32_t net_RejoinAccept = 0;
+  // Read when a save vote starts and when peers announce (issue #575). Needs net_PeerFeatures.
+  int32_t net_SessionSave = 1;
+  int32_t net_SessionSaveTestAsk = 0;
+  int32_t net_SessionSaveTestAnswer = -1;
+  int32_t net_SessionSaveTestRehost = 0;
   // net_MaxSendRate while a peer's history goes out: 2048 bytes a second would
   // keep every player waiting for minutes after a long game.
   int32_t net_RejoinSendRate = 1048576;
@@ -433,6 +438,30 @@ namespace moho
       "1: a peer whose link is lost keeps its seat until ejected, and may take it back by restarting with /rejoin; "
       "0 (default) as the original game.",
       &net_RejoinAccept
+    );
+
+    TConVar<int32_t> gTConVar_net_SessionSave(
+      "net_SessionSave",
+      "1 (default): players of a multiplayer game can save it together, by a vote every active player must agree to, "
+      "when every player's engine supports it (net_PeerFeatures); 0: no multiplayer saves.",
+      &net_SessionSave
+    );
+
+    TConVar<int32_t> gTConVar_net_SessionSaveTestAsk(
+      "net_SessionSaveTestAsk",
+      "Test switch: this player asks for a multiplayer save once the game has run this many beats; 0 (default) never.",
+      &net_SessionSaveTestAsk
+    );
+
+    TConVar<int32_t> gTConVar_net_SessionSaveTestAnswer(
+      "net_SessionSaveTestAnswer",
+      "Test switch: this player answers every save vote by itself, 1 yes or 0 no; -1 (default) asks the player.",
+      &net_SessionSaveTestAnswer
+    );
+    TConVar<int32_t> gTConVar_net_SessionSaveTestRehost(
+      "net_SessionSaveTestRehost",
+      "Test switch: 1 makes this player ask to save and rehost once another player drops out; 0 (default) never.",
+      &net_SessionSaveTestRehost
     );
 
     TConVar<int32_t> gTConVar_net_RejoinSendRate(

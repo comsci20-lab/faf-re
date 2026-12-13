@@ -445,6 +445,38 @@ export interface PoolView {
   warnings: PlacementWarning[];
 }
 
+/** The map cache's limits: its size, and the days a map no game used stays (0: no age limit). */
+export interface MapCacheSettings {
+  max_bytes: number;
+  max_days: number;
+}
+
+/** One map in the cache: downloaded from FAF's vault for a player's game. */
+export interface CachedMap {
+  folder: string;
+  bytes: number;
+  downloaded: string;
+  last_used: string;
+  /** A running lobby, a queued game or a downloading request uses it: it isn't removed. */
+  in_use: boolean;
+}
+
+/** A download from FAF's vault in progress; `total` 0 while unknown. */
+export interface MapDownload {
+  folder: string;
+  done: number;
+  total: number;
+}
+
+/** `GET /api/v1/maps/cache`: the host's maps from FAF's vault. */
+export interface MapCacheView {
+  dir: string;
+  settings: MapCacheSettings;
+  used_bytes: number;
+  maps: CachedMap[];
+  downloads: MapDownload[];
+}
+
 /** `PUT /api/v1/pool`: any subset; turning it off with `drop_queue` also refuses what waits. */
 export type PoolUpdate = Partial<Pool> & { drop_queue?: boolean };
 
@@ -622,6 +654,17 @@ function metricsFrom(answer: Answer): Metrics {
 
 function queueFrom(raw: unknown): QueueItem[] {
   return Array.isArray(raw) ? (raw as QueueItem[]) : [];
+}
+
+export function mapCacheFrom(answer: Answer): MapCacheView {
+  const cache = (answer.cache ?? {}) as Partial<MapCacheView>;
+  return {
+    dir: cache.dir ?? "",
+    settings: { max_bytes: cache.settings?.max_bytes ?? 0, max_days: cache.settings?.max_days ?? 0 },
+    used_bytes: cache.used_bytes ?? 0,
+    maps: Array.isArray(cache.maps) ? cache.maps : [],
+    downloads: Array.isArray(cache.downloads) ? cache.downloads : [],
+  };
 }
 
 function poolFrom(answer: Answer): PoolView {
@@ -829,6 +872,26 @@ export class HostApi {
     return poolFrom(await this.request("PUT", "/api/v1/pool", update));
   }
 
+  /** `GET /api/v1/maps/cache`: the maps downloaded from FAF's vault, the downloads and the limits (404: no cache). */
+  async mapCache(signal?: AbortSignal): Promise<MapCacheView> {
+    return mapCacheFrom(await this.request("GET", "/api/v1/maps/cache", undefined, signal));
+  }
+
+  /** `PUT /api/v1/maps/cache`: the cache's limits, applied at once. */
+  async setMapCache(settings: MapCacheSettings): Promise<MapCacheView> {
+    return mapCacheFrom(await this.request("PUT", "/api/v1/maps/cache", settings));
+  }
+
+  /** `POST /api/v1/maps/cache/<folder>`: downloads a vault map ahead of a game. */
+  async fetchVaultMap(folder: string): Promise<MapCacheView> {
+    return mapCacheFrom(await this.request("POST", `/api/v1/maps/cache/${encodeURIComponent(folder)}`));
+  }
+
+  /** `DELETE /api/v1/maps/cache/<folder>`: removes a cached map no game uses. */
+  async removeCachedMap(folder: string): Promise<MapCacheView> {
+    return mapCacheFrom(await this.request("DELETE", `/api/v1/maps/cache/${encodeURIComponent(folder)}`));
+  }
+
   /** `GET /api/v1/queue`: both sides' queued items, each with its position on its side. */
   async queue(signal?: AbortSignal): Promise<QueueItem[]> {
     return queueFrom((await this.request("GET", "/api/v1/queue", undefined, signal)).queue);
@@ -954,7 +1017,7 @@ export interface NewRequest {
   code?: string;
 }
 
-export type RequestState = "queued" | "starting" | "lobby" | "game" | "ended" | "refused" | "cancelled";
+export type RequestState = "downloading" | "queued" | "starting" | "lobby" | "game" | "ended" | "refused" | "cancelled";
 
 export interface GameRequest {
   id: string;
@@ -968,6 +1031,8 @@ export interface GameRequest {
   /** Why it was refused or cancelled. */
   reason?: string | null;
   lobby?: PublicLobby | null;
+  /** While downloading: the host fetches the map from FAF's vault (bytes; total 0 while unknown). */
+  download?: MapDownload | null;
   [key: string]: unknown;
 }
 

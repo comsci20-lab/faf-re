@@ -1166,11 +1166,15 @@ extern "C" void scfa_lua51_gc_link_upval(lua_State* const L, UpVal* const upvalu
 
 extern "C" void scfa_lua51_gc_barrier_f(lua_State* const L, GCObject* const object, GCObject* const value)
 {
+	if (object->gch.tt == LUA_TTABLE) {
+		LuaTableWritten(&object->h); // engine addition: lua_GcCleanLists
+	}
 	IncrBarrierF(L, object, value);
 }
 
 extern "C" void scfa_lua51_gc_barrier_back(lua_State* const L, Table* const table)
 {
+	LuaTableWritten(table); // engine addition: lua_GcCleanLists
 	IncrBarrierBack(L, table);
 }
 
@@ -1179,6 +1183,9 @@ extern "C" void scfa_lua51_gc_barrier_value(
 	GCObject* const object,
 	const TObject* const value)
 {
+	if (object->gch.tt == LUA_TTABLE) {
+		LuaTableWritten(&object->h); // engine addition: lua_GcCleanLists
+	}
 	IncrBarrierValue(L, object, value);
 }
 

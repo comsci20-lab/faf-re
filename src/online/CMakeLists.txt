@@ -1,10 +1,11 @@
 # scfa_online: talking to FAF and to our servers, shared by the map editor and the game's launcher
 # (.plans/ingame-launcher, WP1-WP2): JSON, URL encoding, FAF's sign-in and lobby, and the platform:: parts they stand
-# on (HTTP and WebSocket requests, the sealed token store, running a helper program). Engine addition, not recovered
-# code.
+# on (HTTP and WebSocket requests, the sealed token store, running a helper program), and the Discord status (a
+# local pipe or socket to the Discord app, issue #561). Engine addition, not recovered code.
 
 add_library(scfa_online STATIC
   ControlService.cpp
+  DiscordPresence.cpp
   FafAuth.cpp
   FafChat.cpp
   FafServerSession.cpp
@@ -12,6 +13,7 @@ add_library(scfa_online STATIC
   FafReplay.cpp
   FafVault.cpp
   GameLink.cpp
+  HostedGame.cpp
   Json.cpp
   LaunchArgs.cpp
   LauncherHandoff.cpp
@@ -27,6 +29,7 @@ target_include_directories(scfa_online PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gene
 if(SCFA_PLATFORM_WINDOWS)
   target_sources(scfa_online PRIVATE
     "${PROJECT_SOURCE_DIR}/src/platform/windows/HttpWindows.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/windows/LocalSocketWindows.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/windows/ProcessWindows.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/windows/SecretStoreWindows.cpp"
     FafUidMachineWindows.cpp)
@@ -37,6 +40,7 @@ else()
   # Linux and macOS: BSD sockets with Mbed TLS (the build's scfa_mbedtls, cmake/deps/libdatachannel).
   target_sources(scfa_online PRIVATE
     "${PROJECT_SOURCE_DIR}/src/platform/posix/HttpPosix.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/posix/LocalSocketPosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/ProcessPosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/SecretStorePosix.cpp"
     FafUidMachinePosix.cpp)

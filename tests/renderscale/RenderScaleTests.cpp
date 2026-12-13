@@ -22,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include "gpg/gal/backends/common/RenderScale.h"
+#include "moho/render/Backdrop.h"
 
 using Microsoft::WRL::ComPtr;
 using namespace gpg::gal;
@@ -651,6 +652,31 @@ TEST(
 )
 {
   TestArithmetic();
+}
+
+// Backdrop mode (src/moho/render/Backdrop.h): the launcher's battle behind its pages is drawn at fewer frames and a
+// smaller scale, never at more than the player's own settings, and unchanged when the mode is off.
+TEST(
+  RenderScale,
+  BackdropModeOnlyLowersTheCost
+)
+{
+  using moho::REN_BackdropFrameLimitFor;
+  using moho::REN_BackdropScaleFor;
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(false, 0.0f, 30.0f), 0.0f);     // off: no limit stays none
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(false, 144.0f, 30.0f), 144.0f); // off: the player's limit
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 0.0f, 30.0f), 30.0f);     // on, no limit of the player's: 30
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 144.0f, 30.0f), 30.0f);
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 20.0f, 30.0f), 20.0f); // a lower limit of the player's stays
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 60.0f, 0.0f), 60.0f);  // ren_BackdropFps 0: no backdrop limit
+  EXPECT_FLOAT_EQ(REN_BackdropFrameLimitFor(true, 60.0f, std::numeric_limits<float>::quiet_NaN()), 60.0f);
+
+  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(false, 1.0f, 0.5f), 1.0f);
+  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 0.5f), 0.5f);
+  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 0.5f, 0.75f), 0.5f); // the player's smaller scale stays
+  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 1.0f), 1.0f);  // ren_BackdropScale 1: the player's own
+  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 0.1f), 0.5f);  // never under the render scale's own floor
+  EXPECT_FLOAT_EQ(RenderScaleFactorFor(REN_BackdropScaleFor(true, 1.0f, 0.5f)), 0.5f);
 }
 
 class RenderScaleShaders : public ::testing::Test

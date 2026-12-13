@@ -352,6 +352,9 @@ namespace moho
      */
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
+    /// Engine addition (sim_PoseKindFast): `EvaluatePoseStep`'s result without its steady test (no tracking step).
+    [[nodiscard]] std::uint8_t PoseWriteKind() const;
+
   private:
     /// The angle `CheckTracking` computes: the wanted angle, the slew-limited step, and the angle it stores.
     struct STrackedAngle

@@ -1,0 +1,48 @@
+name: 2p-mpsave-coop-vote
+description: >
+  Multiplayer save of a co-op operation (issue #578). Two players in FAF's co-op lobby (init_mpemu_coop.lua, a copy of
+  FAF's init_coop.lua whose vault holds the operation X1CA_Coop_001 from FAForever/faf-coop-maps). They tick Ready and
+  the host presses Launch through the co-op mod's own button (/scfatestlaunch). Player 1 asks for a save after 600
+  beats, player 2 agrees by itself. Both have to save the same beat with the same checksum, and the operation plays on
+  without a desync. Run 2p-mpsave-coop-restore afterwards. Exe and data from the test folder in GAME_EXE. Do not
+  click into the game windows.
+timeout: 15m
+
+mode: direct
+lobby: normal
+map: X1CA_Coop_001
+
+game:
+  exe: '${GAME_EXE}'
+  init: init_mpemu_coop.lua
+  nosound: true
+  tile: true
+  saveReplays: true
+
+players:
+  - { uid: 1, name: Asker, faction: uef, args: ['/title', 'coop-asker', '/scfatestlaunch', '2', '/con', 'net_PeerFeatures=1;net_SessionSaveTestAsk=600'] }
+  - { uid: 2, name: Agrees, faction: uef, args: ['/title', 'coop-agrees', '/scfatestlaunch', '2', '/con', 'net_PeerFeatures=1;net_SessionSaveTestAnswer=1'] }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - wait: 3m
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsContain:
+    - { uids: [1], pattern: 'LOBBY TEST: 2 players ready, pressing Launch' }
+    - { uids: [1], pattern: 'SAVE: asked to save the game \(vote \d+, 2 voters,' }
+    - { uids: [2], pattern: 'SAVE: client \d+:Asker asks to save the game' }
+    - { uids: [2], pattern: 'SAVE: answered yes' }
+  logsAgree:
+    - { uids: [1, 2], pattern: 'SAVE: multiplayer save ([0-9a-f]+) at beat (\d+), checksum ([0-9a-f]+)' }
+  logsAbsent:
+    - { uids: [1, 2], pattern: 'SAVE: multiplayer save vote \d+ ended' }
+    - { uids: [1, 2], pattern: 'The save failed' }
+    - { uids: [1, 2], pattern: 'mismatched' }
+    - { uids: [1, 2], pattern: 'Error running .*savevote|Evaluating LazyVar failed|LOBBY TEST: .*attempt' }

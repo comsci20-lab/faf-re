@@ -558,4 +558,27 @@ namespace gpg::gal
   {
     return false;
   }
+  void Device::GetAdapterNames(
+    std::vector<std::string>& outNames
+  ) const
+  {
+    outNames.clear();
+  }
+
+  namespace
+  {
+    AdapterChoice sAdapterChoice;
+  } // namespace
+
+  void SetAdapterChoice(
+    const AdapterChoice& choice
+  )
+  {
+    sAdapterChoice = choice;
+  }
+
+  const AdapterChoice& GetAdapterChoice()
+  {
+    return sAdapterChoice;
+  }
 } // namespace gpg::gal

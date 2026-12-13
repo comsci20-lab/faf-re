@@ -181,6 +181,18 @@ namespace moho
     /// when the skeleton has more than 64 bones or a bone whose parent does not come before it, because a pose then
     /// takes the binary's whole-pose steps.
     fa::vector<std::uint64_t> mSubtreeMasks;
+
+    /// Engine addition (sim_AnimRestCache): per bone, `mLocalTransform.Inverse()`, made with the subtree masks. The
+    /// rest transforms never change after the bones are set, so each entry is the value the update would compute.
+    fa::vector<VTransform> mRestInverses;
+
+    /// Engine addition (sim_AnimRestCache): bone `boneIndex`'s rest inverse, or null when out of range.
+    [[nodiscard]] const VTransform* RestInverse(
+      const std::uint32_t boneIndex
+    ) const noexcept
+    {
+      return boneIndex < mRestInverses.size() ? &mRestInverses[boneIndex] : nullptr;
+    }
 #endif
 
   public:

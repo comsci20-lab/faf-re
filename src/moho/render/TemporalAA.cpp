@@ -13,6 +13,7 @@
 #include "gpg/gal/GpuDriven.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
+#include "moho/render/Backdrop.h"
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/TemporalAAShader.h"
 
@@ -191,7 +192,7 @@ namespace moho
     }
     // ren_RenderScale: the world is drawn into the top-left share of the view; the resolve rebuilds the rest (only
     // with the history for the full view, so a resolve that couldn't run never leaves the world in a corner).
-    mScale = std::clamp(ren_RenderScale, 0.5f, 1.0f);
+    mScale = std::clamp(REN_RequestedRenderScale(), 0.5f, 1.0f); // ren_RenderScale, or ren_BackdropScale
     const float width = std::max(std::floor(fullWidth * mScale), 1.0f);
     const float height = std::max(std::floor(fullHeight * mScale), 1.0f);
     // 8 offsets of the Halton (2, 3) sequence, within the pixel; in clip space x grows right and y up.

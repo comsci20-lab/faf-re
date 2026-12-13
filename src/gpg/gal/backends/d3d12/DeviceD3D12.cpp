@@ -1018,9 +1018,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     if (mFactory.Adapters().empty()) {
       ThrowError("DeviceD3D12.cpp", __LINE__, "unable to enumerate adapters");
     }
-    const auto adapterCount = static_cast<std::int32_t>(mFactory.Adapters().size());
-    mAdapterIndex =
-      (context->mAdapter >= 0 && context->mAdapter < adapterCount) ? static_cast<std::uint32_t>(context->mAdapter) : 0U;
+    mAdapterIndex = mFactory.ChooseAdapter(context->mAdapter);
 
     CreateDevice();
     CreateQueueAndFrames();
@@ -2054,6 +2052,13 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   }
 
   void DeviceD3D12::Func1() const {}
+
+  void DeviceD3D12::GetAdapterNames(
+    std::vector<std::string>& outNames
+  ) const
+  {
+    mFactory.GetAdapterNames(outNames);
+  }
 
   void DeviceD3D12::GetModesForAdapter(
     fa::vector<HeadAdapterMode>& outModes,

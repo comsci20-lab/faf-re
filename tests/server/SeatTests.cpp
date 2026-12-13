@@ -2060,6 +2060,11 @@ TEST(
     CheckLaunch(SLaunchFacts{match.scenario, {1001, 1002, 1003}, 0}, match).find("slots"), std::string::npos
   ); // a stranger
   EXPECT_NE(CheckLaunch(SLaunchFacts{match.scenario, {1001, 1002}, 1}, match).find("sim mods"), std::string::npos);
+  // A server started with --allow-sim-mods takes them; the other checks still hold.
+  SLaunchFacts withMods = match;
+  withMods.allowSimMods = true;
+  EXPECT_EQ(CheckLaunch(SLaunchFacts{match.scenario, {1001, 1002}, 1}, withMods), "");
+  EXPECT_NE(CheckLaunch(SLaunchFacts{match.scenario, {1001}, 1}, withMods).find("slots"), std::string::npos);
 }
 
 TEST(

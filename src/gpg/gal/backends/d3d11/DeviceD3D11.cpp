@@ -870,9 +870,7 @@ namespace gpg::gal
     if (mFactory.Adapters().empty()) {
       ThrowError("DeviceD3D11.cpp", __LINE__, "unable to enumerate adapters");
     }
-    const auto adapterCount = static_cast<std::int32_t>(mFactory.Adapters().size());
-    mAdapterIndex =
-      (context->mAdapter >= 0 && context->mAdapter < adapterCount) ? static_cast<std::uint32_t>(context->mAdapter) : 0U;
+    mAdapterIndex = mFactory.ChooseAdapter(context->mAdapter);
 
     CreateDevice();
     mD3DX11 = std::make_unique<D3DX11Library>();
@@ -916,6 +914,13 @@ namespace gpg::gal
   }
 
   void DeviceD3D11::Func1() const {}
+
+  void DeviceD3D11::GetAdapterNames(
+    std::vector<std::string>& outNames
+  ) const
+  {
+    mFactory.GetAdapterNames(outNames);
+  }
 
   void DeviceD3D11::GetModesForAdapter(
     fa::vector<HeadAdapterMode>& outModes,

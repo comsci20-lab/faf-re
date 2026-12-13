@@ -1770,6 +1770,7 @@ namespace
   {
     if (object->tt == LUA_TTABLE) {
       static_cast<Table*>(object->value.p)->metatable = &metatableObject->h;
+      LuaTableWritten(static_cast<Table*>(object->value.p)); // engine addition: lua_GcCleanLists
       scfa_lua51_gc_barrier_f(
         state, static_cast<GCObject*>(object->value.p), metatableObject
       ); // Lua 5.1.5 lapi.c: setmetatable barrier

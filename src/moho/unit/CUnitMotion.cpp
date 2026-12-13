@@ -47,9 +47,25 @@
 #include "moho/math/Wm3Segment3ScfaExtras.h"
 #include "Wm3Box3.h"
 #include "moho/misc/DiagnosticBudget.h"
+#include "moho/console/CConCommand.h"
 
 namespace moho
 {
+  bool sim_MoveFitLazy = true;
+  TConVar<bool> gTConVar_sim_MoveFitLazy(
+    "sim_MoveFitLazy",
+    "A land or water unit's motion tests whether it fits where it stands only when its move reaches the collision "
+    "test, not on every tick it stands still (same sim).",
+    &sim_MoveFitLazy
+  );
+  bool sim_MoveFitLazyCheck = false;
+  TConVar<bool> gTConVar_sim_MoveFitLazyCheck(
+    "sim_MoveFitLazyCheck",
+    "With sim_MoveFitLazy: also make the fit test at the start of the move and log MOVEFITLAZY mismatch lines when "
+    "the two differ.",
+    &sim_MoveFitLazyCheck
+  );
+
   namespace
   {
     constexpr float kStopLookAheadDistance = 100.0f;
@@ -2693,7 +2709,11 @@ namespace moho
     }
 
     const Wm3::Vector3f originalPosition = transform.pos_;
-    const bool initiallyFits = !UnitWontFitAt(originalPosition, unit);
+    // Engine addition (sim_MoveFitLazy): whether the unit fits where it stands is read only by the
+    // collision test at the end, which a unit that neither turns nor moves never reaches. The test
+    // reads the map and the occupancy grid, which nothing below writes before it, so it is made there.
+    const bool lazyFit = sim_MoveFitLazy;
+    bool initiallyFits = (!lazyFit || sim_MoveFitLazyCheck) && !UnitWontFitAt(originalPosition, unit);
 
     if (mNextWaypoint == nullptr || mIsBeingPushed) {
       bool rotated = false;
@@ -2804,6 +2824,21 @@ namespace moho
       mPos = waypoint->mPosition;
     }
 
+    if (lazyFit) {
+      const bool fits = !UnitWontFitAt(originalPosition, unit);
+      if (sim_MoveFitLazyCheck && fits != initiallyFits) {
+        static std::uint32_t sMismatches = 0u;
+        if (++sMismatches <= 50u) {
+          gpg::Warnf(
+            "MOVEFITLAZY mismatch: unit 0x%08x fits %d at the start, %d at the end",
+            static_cast<unsigned>(unit->id_),
+            initiallyFits ? 1 : 0,
+            fits ? 1 : 0
+          );
+        }
+      }
+      initiallyFits = fits;
+    }
     if (initiallyFits && UnitWontFitAt(transform.pos_, unit)) {
       mVector44 = {};
       mVelocity = {};

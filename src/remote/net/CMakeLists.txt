@@ -17,6 +17,7 @@ add_library(scfa_netchannel STATIC
   ReliableStream.cpp
   StreamCompression.cpp
   StyleProof.cpp
+  TcpSocket.cpp
   UdpSocket.cpp
 )
 target_include_directories(scfa_netchannel PUBLIC "${PROJECT_SOURCE_DIR}/src")

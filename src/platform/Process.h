@@ -15,6 +15,7 @@
 
 #include <chrono>
 #include <expected>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -77,4 +78,40 @@ namespace platform::process
    */
   [[nodiscard]] std::expected<void, std::string>
   Start(const std::string& program, const std::vector<std::string>& args);
+
+  /**
+   * Engine addition (docs/CLIENT_SERVER.md "The master server"): a program this one runs beside itself and ends with
+   * itself: the server of a game the player hosts. Its output goes to `logFile`; it ends when `Stop` is called or the
+   * `Child` goes, and when this program ends at all (Windows: a job object that closes with the process; POSIX: the
+   * child asks the kernel for SIGTERM when its parent dies, Linux only, and `Stop` sends it).
+   */
+  class Child
+  {
+  public:
+    /** Starts `program` with `args` in `workingFolder`, its output (both streams) to `logFile`. */
+    [[nodiscard]] static std::expected<std::unique_ptr<Child>, std::string> Spawn(
+      const std::string& program,
+      const std::vector<std::string>& args,
+      const std::string& workingFolder,
+      const std::string& logFile
+    );
+    ~Child();
+    Child(const Child&) = delete;
+    Child& operator=(const Child&) = delete;
+
+    /** Still running; false once it ended (then `ExitCode` holds its code). */
+    [[nodiscard]] bool Running();
+    [[nodiscard]] int ExitCode() const noexcept
+    {
+      return mExitCode;
+    }
+    /** Asks it to end (Windows: ends it; POSIX: SIGTERM) and waits up to `wait` for it, then ends it outright. */
+    void Stop(std::chrono::milliseconds wait);
+
+  private:
+    Child() = default;
+    struct SNative;
+    std::unique_ptr<SNative> mNative;
+    int mExitCode = -1;
+  };
 } // namespace platform::process

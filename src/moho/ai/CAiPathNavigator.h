@@ -333,6 +333,16 @@ namespace moho
   class CScrLuaInitForm;
 
   /**
+   * Address: 0x01292AB4 (FAF patch data, 50.0f at start)
+   *
+   * The farthest a path node may lie from the unit's cell and still become its
+   * next target point. FAF's sim scripts set it to 9999 when a game starts and
+   * after a load (`SetupPathfinding` in simInit.lua). It is sim state that lives
+   * outside the sim, so an exact save carries it (`Sim::SerializeSaveBody`).
+   */
+  extern float gNavigatorPersonalPosMaxDistance;
+
+  /**
    * Address: 0x0128CDA7 (FAF patch, cfunc_SetNavigatorPersonalPosMaxDistance)
    *
    * What it does:

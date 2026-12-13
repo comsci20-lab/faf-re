@@ -14,6 +14,7 @@
 
 #include "remote/net/UdpSocket.h"
 #include "server/ControlChannel.h"
+#include "remote/net/TcpSocket.h"
 
 // Engine addition, dedicated server (plan WP17.2, research/WP17.2-control-api.md): the control API's TCP listener,
 // Linux only (as the server). Up to `kMaxControlConnections` at once (a service's event stream beside its requests;
@@ -94,7 +95,7 @@ namespace scfa::server
     void Flush(SConnection& connection);
 
     ControlKey mKey{};
-    int mListenSocket = -1;
+    remote::net::tcp::Socket mListenSocket = remote::net::tcp::kNoSocket;
     std::vector<std::unique_ptr<SConnection>> mConnections;
     std::uint64_t mNextSerial = 1;
     std::vector<std::pair<std::int64_t, std::uint64_t>>

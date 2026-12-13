@@ -1,0 +1,257 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+
+// A server game the player's own game hosts (src/online/HostedGame.h): its seats, match file, join lines and the
+// server's arguments, and the child program it runs (platform::process::Child).
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "online/HostedGame.h"
+#include "platform/PlatformDefines.h"
+#include "platform/Process.h"
+
+namespace
+{
+  using scfa::online::HostedGameSpec;
+
+  HostedGameSpec Spec()
+  {
+    HostedGameSpec spec;
+    spec.name = "Evening 2v2";
+    spec.mapId = "scmp_009";
+    spec.scenarioFile = "/maps/scmp_009/scmp_009_scenario.lua";
+    spec.seats = 4;
+    spec.port = 27311;
+    spec.publicHost = "203.0.113.7";
+    spec.hostUid = 4242;
+    spec.hostName = "Host'Name";
+    spec.folder = (std::filesystem::temp_directory_path() / "scfa-hosted-test").string();
+    spec.engineArgs = {"/init", "init_faf.lua"};
+    spec.lobbyMinutes = 20;
+    return spec;
+  }
+} // namespace
+
+TEST(
+  HostedGame,
+  SeatsPutTheHostFirstAndNumberOpenSeatsFrom1001
+)
+{
+  HostedGameSpec spec = Spec();
+  const auto seats = scfa::online::MakeHostedSeats(spec);
+  ASSERT_EQ(seats.size(), 4u);
+  EXPECT_EQ(seats[0].seat, 1);
+  EXPECT_EQ(seats[0].uid, 4242);
+  EXPECT_EQ(seats[1].uid, 1001);
+  EXPECT_EQ(seats[3].uid, 1003);
+  std::set<std::string> tokens;
+  for (const auto& seat : seats) {
+    EXPECT_EQ(seat.token.size(), 48u);
+    tokens.insert(seat.token);
+  }
+  EXPECT_EQ(tokens.size(), seats.size()) << "every seat gets its own token";
+
+  spec.hostUid = 1002; // a host whose FAF id is one of the open seats' numbers
+  const auto skipped = scfa::online::MakeHostedSeats(spec);
+  EXPECT_EQ(skipped[1].uid, 1001);
+  EXPECT_EQ(skipped[2].uid, 1003);
+  EXPECT_EQ(skipped[3].uid, 1004);
+
+  spec.seats = 40;
+  EXPECT_EQ(scfa::online::MakeHostedSeats(spec).size(), 16u);
+  spec.seats = 1;
+  EXPECT_EQ(scfa::online::MakeHostedSeats(spec).size(), 2u);
+}
+
+TEST(
+  HostedGame,
+  MatchFileHoldsEverySeatsTokenAndAPlayerRunLobby
+)
+{
+  const HostedGameSpec spec = Spec();
+  const auto seats = scfa::online::MakeHostedSeats(spec);
+  const std::string match = scfa::online::HostedMatchFile(spec, seats, 77u);
+  EXPECT_NE(match.find("MatchLobbyControl = 'player'"), std::string::npos);
+  EXPECT_NE(match.find("MatchSeed = 78"), std::string::npos);
+  EXPECT_NE(match.find("ScenarioFile = '/maps/scmp_009/scmp_009_scenario.lua'"), std::string::npos);
+  for (const auto& seat : seats) {
+    EXPECT_NE(match.find("['" + std::to_string(seat.uid) + "'] = '" + seat.token + "'"), std::string::npos);
+    EXPECT_NE(match.find("OwnerID = '" + std::to_string(seat.uid) + "'"), std::string::npos);
+  }
+  EXPECT_NE(match.find("PlayerName = 'Host\\'Name'"), std::string::npos) << "a quote in a name can't end the string";
+  // FAF's lobby.lua ejects a joining player whose name is shorter than 2 characters: an open seat has a name.
+  EXPECT_EQ(match.find("PlayerName = ''"), std::string::npos);
+  EXPECT_NE(match.find("PlayerName = 'Player 2'"), std::string::npos);
+  // The seats keep their faction through a player-hosted launch, and the sim has no commander for 5 ("random").
+  EXPECT_EQ(match.find("Faction = 5"), std::string::npos);
+  for (std::uint32_t seed = 0; seed < 64; ++seed) {
+    const std::string drawn = scfa::online::HostedMatchFile(spec, seats, seed);
+    for (std::size_t at = drawn.find("Faction = "); at != std::string::npos; at = drawn.find("Faction = ", at + 1)) {
+      const char faction = drawn[at + std::strlen("Faction = ")];
+      EXPECT_TRUE(faction >= '1' && faction <= '4') << "seed " << seed << ": Faction = " << faction;
+    }
+  }
+}
+
+TEST(
+  HostedGame,
+  JoinLinesAndServerArgs
+)
+{
+  const HostedGameSpec spec = Spec();
+  scfa::online::HostedSeat seat;
+  seat.uid = 1001;
+  seat.token = "abc";
+  EXPECT_EQ(
+    scfa::online::HostedJoinLine("203.0.113.7:27311", seat),
+    "/connectserver 203.0.113.7:27311 /servertoken abc /serveruid 1001"
+  );
+  EXPECT_EQ(scfa::online::PublicAddress(spec), "203.0.113.7:27311");
+  HostedGameSpec behindRouter = spec;
+  behindRouter.publicHost.clear();
+  EXPECT_EQ(scfa::online::PublicAddress(behindRouter), ":27311") << "the master fills in the address";
+  const auto args = scfa::online::HostedServerArgs(spec, "m.lua");
+  ASSERT_GE(args.size(), 10u);
+  EXPECT_EQ(args[0], "--match");
+  EXPECT_EQ(args[1], "m.lua");
+  EXPECT_EQ(args[4], "--listen");
+  EXPECT_EQ(args[5], "0.0.0.0:27311");
+  EXPECT_EQ(args[6], "--lobby-seconds");
+  EXPECT_EQ(args[7], "1200");
+  EXPECT_EQ(args[8], "/init");
+  EXPECT_EQ(args[9], "init_faf.lua");
+  // Issue #577: the host's save folder, for a lobby that restores one of the host's saves.
+  HostedGameSpec withSaves = spec;
+  withSaves.saveFolder = "C:/saves";
+  const auto saveArgs = scfa::online::HostedServerArgs(withSaves, "m.lua");
+  ASSERT_GE(saveArgs.size(), 12u);
+  EXPECT_EQ(saveArgs[8], "--restore-folder");
+  EXPECT_EQ(saveArgs[9], "C:/saves");
+  EXPECT_EQ(saveArgs[10], "/init");
+}
+
+TEST(
+  HostedGame,
+  StartRefusesWithoutAServerProgram
+)
+{
+  HostedGameSpec spec = Spec();
+  spec.serverProgram = (std::filesystem::path(spec.folder) / "no-such-server.exe").string();
+  const auto started = scfa::online::HostedGame::Start(spec, nullptr);
+  ASSERT_FALSE(started.has_value());
+  EXPECT_NE(started.error().find("no server program"), std::string::npos);
+}
+
+TEST(
+  ChildProcess,
+  RunsLogsAndReportsItsExitCode
+)
+{
+  const auto folder = std::filesystem::temp_directory_path() / "scfa-child-test";
+  std::filesystem::create_directories(folder);
+  const std::string log = (folder / "child.out").string();
+#if SCFA_PLATFORM_WINDOWS
+  const std::string shell = "C:\\Windows\\System32\\cmd.exe";
+  const std::vector<std::string> args{"/c", "echo hosted&& exit 7"};
+#else
+  const std::string shell = "/bin/sh";
+  const std::vector<std::string> args{"-c", "echo hosted; exit 7"};
+#endif
+  auto child = platform::process::Child::Spawn(shell, args, folder.string(), log);
+  ASSERT_TRUE(child.has_value()) << child.error();
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while ((*child)->Running() && std::chrono::steady_clock::now() < until) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_FALSE((*child)->Running());
+  EXPECT_EQ((*child)->ExitCode(), 7);
+  std::ifstream in(log);
+  std::string first;
+  std::getline(in, first);
+  EXPECT_EQ(first.substr(0, 6), "hosted");
+}
+
+TEST(
+  ChildProcess,
+  StopEndsALongRunningChild
+)
+{
+  const auto folder = std::filesystem::temp_directory_path() / "scfa-child-test";
+  std::filesystem::create_directories(folder);
+#if SCFA_PLATFORM_WINDOWS
+  const std::string shell = "C:\\Windows\\System32\\cmd.exe";
+  const std::vector<std::string> args{"/c", "ping -n 60 127.0.0.1 > nul"};
+#else
+  const std::string shell = "/bin/sh";
+  const std::vector<std::string> args{"-c", "sleep 60"};
+#endif
+  auto child = platform::process::Child::Spawn(shell, args, folder.string(), (folder / "long.out").string());
+  ASSERT_TRUE(child.has_value()) << child.error();
+  EXPECT_TRUE((*child)->Running());
+  const auto before = std::chrono::steady_clock::now();
+  (*child)->Stop(std::chrono::milliseconds(2000));
+  EXPECT_FALSE((*child)->Running());
+  EXPECT_LT(std::chrono::steady_clock::now() - before, std::chrono::seconds(8));
+}
+
+// The real server program through HostedGame, for a run that has one (the CI's test run doesn't): SCFA_HOSTED_SERVER
+// (the program), SCFA_HOSTED_INIT (the game's init file), SCFA_HOSTED_SCENARIO, SCFA_HOSTED_FOLDER, SCFA_HOSTED_PORT,
+// SCFA_HOSTED_SECONDS (how long the server may run). It waits for the lobby, writes the host's and the open seat's join
+// lines to <folder>/joins.txt for players to take (tools/server-probe), then waits for the server's end.
+TEST(
+  HostedGame,
+  RealServerOpensItsLobbyAndEnds
+)
+{
+  const char* const program = std::getenv("SCFA_HOSTED_SERVER");
+  if (program == nullptr || *program == 0) {
+    GTEST_SKIP() << "SCFA_HOSTED_SERVER isn't set";
+  }
+  const auto setting = [](const char* name, const char* fallback) {
+    const char* const value = std::getenv(name);
+    return std::string(value != nullptr && *value != 0 ? value : fallback);
+  };
+  HostedGameSpec spec = Spec();
+  spec.seats = 2;
+  spec.serverProgram = program;
+  spec.engineArgs = {"/init", setting("SCFA_HOSTED_INIT", ""), "/nosound", "/nobugreport"};
+  spec.scenarioFile = setting("SCFA_HOSTED_SCENARIO", "/maps/scmp_012/scmp_012_scenario.lua");
+  spec.folder = setting("SCFA_HOSTED_FOLDER", spec.folder.c_str());
+  spec.port = static_cast<std::uint16_t>(std::atoi(setting("SCFA_HOSTED_PORT", "27311").c_str()));
+  spec.publicHost = "127.0.0.1";
+  spec.lobbyMinutes = 2;
+  const int seconds = std::atoi(setting("SCFA_HOSTED_SECONDS", "120").c_str());
+  auto started = scfa::online::HostedGame::Start(spec, nullptr);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  auto& game = **started;
+  const auto opened = std::chrono::steady_clock::now();
+  while (!game.LobbyOpen() && game.Running() && std::chrono::steady_clock::now() - opened < std::chrono::seconds(120)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  ASSERT_TRUE(game.LobbyOpen()) << "the lobby didn't open; " << game.LogFile();
+  {
+    std::ofstream joins(std::filesystem::path(spec.folder) / "joins.txt", std::ios::trunc);
+    joins << game.HostJoinLine() << '\n';
+    for (const std::string& line : game.OpenJoinLines()) {
+      joins << line << '\n';
+    }
+  }
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+  while (game.Running() && std::chrono::steady_clock::now() < until) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  }
+  const bool ended = !game.Running();
+  game.Stop();
+  EXPECT_TRUE(ended) << "the server still ran after " << seconds << " s";
+}

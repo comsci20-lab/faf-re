@@ -34,7 +34,7 @@ namespace scfa::server
     if (asked != seats) {
       return "the players in the slots aren't the match's";
     }
-    if (requested.gameMods > 0) {
+    if (requested.gameMods > 0 && !match.allowSimMods) {
       return "a dedicated server runs no sim mods";
     }
     return {};

@@ -648,7 +648,7 @@ local function OpenAiFillMenu(api, anchor)
     end
     if table.getn(items) == 0 then return end
     Widgets.Dropdown(anchor, items, function(item)
-        if not api.IsHost() then return end
+        if not api.IsHost() or (api.Restore and api.Restore.Active()) then return end
         -- Recheck seats at selection time: someone may have joined while the menu was open.
         local info = api.GameInfo()
         for slot = 1, api.NumSlots() do
@@ -963,6 +963,72 @@ function LobbyView:OpenMapPicker()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------
+-- Multiplayer saves (issue #576): the host picks a save to continue; the newest first.
+
+function LobbyView:OpenSaves()
+    local restore = self.api and self.api.Restore
+    if not restore then
+        return
+    end
+    local saves = {}
+    for _, save in restore.List() or {} do
+        table.insert(saves, 1, save)
+    end
+    local shown = math.min(table.getn(saves), 7)
+    local cover = Widgets.Modal(self.root, 640, 150 + math.max(shown, 1) * 46 + (restore.Active() and 46 or 0))
+    local panel = cover.panel
+    local title = Theme.Title(panel, 'Continue a saved game', 18, C.text)
+    LayoutHelpers.AtLeftTopIn(title, panel, 24, 20)
+    local note = Theme.Text(panel, 'Every player of the save takes their seat again; the game goes on where it was saved.',
+        12, C.muted)
+    LayoutHelpers.AtLeftIn(note, panel, 24)
+    note.Top:Set(function() return title.Bottom() + Scale(6) end)
+    local above = note
+    local view = self
+    if shown == 0 then
+        local none = Theme.Text(panel, 'No multiplayer saves yet.', 14, C.text)
+        LayoutHelpers.AtLeftIn(none, panel, 24)
+        none.Top:Set(function() return note.Bottom() + Scale(16) end)
+        above = none
+    end
+    for i = 1, shown do
+        local save = saves[i]
+        local names = {}
+        for _, player in save.players or {} do
+            table.insert(names, player.name)
+        end
+        local label = string.format('%s  -  %d:%02d  -  %s', tostring(save.map), math.floor((save.gameSeconds or 0) / 60),
+            math.mod(math.floor(save.gameSeconds or 0), 60), table.concat(names, ', '))
+        if not save.sameBuild then
+            label = label .. '  (another version)'
+        end
+        local button = Theme.Button(panel, label, function()
+            local ok, why = restore.Start(save.path)
+            if not ok then
+                view:AddChat(nil, "The save can't be restored: " .. tostring(why))
+            end
+            cover:Destroy()
+        end, 'secondary', { width = 592, height = 38 })
+        button:SetEnabled(save.sameBuild and true or false)
+        LayoutHelpers.AtLeftIn(button, panel, 24)
+        local prev = above
+        button.Top:Set(function() return prev.Bottom() + Scale(10) end)
+        above = button
+    end
+    if restore.Active() then
+        local fresh = Theme.Button(panel, 'Back to a new game', function()
+            restore.Stop()
+            cover:Destroy()
+        end, 'ghost', { width = 220 })
+        LayoutHelpers.AtLeftIn(fresh, panel, 24)
+        LayoutHelpers.AtBottomIn(fresh, panel, 20)
+    end
+    local cancel = Theme.Button(panel, 'Cancel', function() cover:Destroy() end, 'secondary', { width = 120 })
+    LayoutHelpers.AtRightIn(cancel, panel, 24)
+    LayoutHelpers.AtBottomIn(cancel, panel, 20)
+end
+
+-- ---------------------------------------------------------------------------------------------------------------
 -- The game options: FAF's option definitions and the lobby's values; the host changes them with SetGameOption.
 
 function LobbyView:OptionRows()
@@ -1165,7 +1231,16 @@ function LobbyView:Build()
     local withPresets = hostsGame and not api.IsSinglePlayer()
     Theme.SetVisible(self.presets, withPresets)
     self.withPresets = withPresets
-    local firstButton = withPresets and self.presets or classic
+    -- Multiplayer saves (issue #576): the host can continue a saved game; the engine's lobby hook does the rest.
+    local restore = api.Restore
+    local withRestore = withPresets and restore and true or false
+    self.loadSave = Theme.Button(root, 'Load save', function()
+        view:OpenSaves()
+    end, 'ghost', { icon = 'upload', width = 130 })
+    self.loadSave.Right:Set(function() return view.presets.Left() - Scale(10) end)
+    LayoutHelpers.AtTopIn(self.loadSave, root, 16)
+    Theme.SetVisible(self.loadSave, withRestore)
+    local firstButton = withRestore and self.loadSave or (withPresets and self.presets or classic)
     if hostsGame then
         local nextButton = firstButton
         self.fillAI = Theme.Button(root, 'Fill with AI', function()
@@ -1713,7 +1788,8 @@ function LobbyView:Refresh()
                     break
                 end
             end
-            self.fillAI:SetEnabled(open)
+            -- A restored game reserves empty seats for the saved players.
+            self.fillAI:SetEnabled(open and not (api.Restore and api.Restore.Active()))
         end
 
         self.links = rawget(_G, 'ScfaNet_Links') and ScfaNet_Links() or nil

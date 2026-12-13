@@ -33,12 +33,15 @@ type PlayerRequest struct {
 	ip      string
 	created time.Time
 	ended   time.Time
-	state   string // queued, started, ended, refused, cancelled
+	state   string // downloading, queued, started, ended, refused, cancelled
 	reason  string
 	queueID string
 	lobbyID string
 	// The lobby as it was when it ended, for a lobby the operator has since forgotten.
 	last *ClaimLobby
+	// While downloading: the map's download from FAF's vault; the request is placed when it ends.
+	download *MapDownload
+	mapID    string
 }
 
 // RequestView is a request as its player sees it.
@@ -46,8 +49,10 @@ type RequestView struct {
 	ID       string `json:"id"`
 	Key      string `json:"key"`
 	Player   string `json:"player"`
-	State    string `json:"state"` // queued, starting, lobby, game, ended, refused, cancelled
+	State    string `json:"state"` // downloading, queued, starting, lobby, game, ended, refused, cancelled
 	Position *int   `json:"position"`
+	// While downloading: the map's download from FAF's vault (bytes done and in all; total 0 while unknown).
+	Download *DownloadView `json:"download,omitempty"`
 	// While queued: what it waits for now (games, cores, memory, network or ports; "" when it fits and starts next).
 	WaitingFor *string     `json:"waiting_for"`
 	Reason     *string     `json:"reason"`
@@ -112,6 +117,10 @@ func (m *manager) requestView(r *PlayerRequest) *RequestView {
 	if r.reason != "" {
 		reason := r.reason
 		v.Reason = &reason
+	}
+	if r.state == "downloading" && r.download != nil {
+		d := r.download.view()
+		v.Download = &d
 	}
 	if r.state == "queued" {
 		for _, q := range m.queue {
@@ -235,16 +244,22 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 		LobbyMinutes: pool.LobbyMinutes}
 	check := req.clone()
 	mp, err := m.validate(&check)
+	// A map this host doesn't have may come from FAF's vault: the request waits for its download, then is placed.
+	var fetch *MapDownload
+	if errors.Is(err, errNoMap) && m.vault != nil {
+		if ferr := m.vault.fetchable(body.Map); ferr == nil {
+			err = nil
+		} else if reVaultFolder.MatchString(strings.ToLower(strings.TrimSpace(body.Map))) {
+			err = fmt.Errorf("no map %q on this host, and FAF's vault didn't give it: %v", body.Map, ferr)
+		}
+	}
 	if err != nil {
 		return nil, http.StatusBadRequest, err
 	}
-	// A game larger than the whole pool would wait forever.
-	cores := pool.Cores
-	if cores == 0 {
-		cores = estimateFor(len(seats), mp.KM).SuggestedCores
-	}
-	if cores > len(pool.CPUs) {
-		return nil, http.StatusBadRequest, fmt.Errorf("this game takes %d cores and the player pool has %d CPUs", cores, len(pool.CPUs))
+	if mp.ID != "" {
+		if err := poolFits(pool, len(seats), mp); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
 	}
 
 	m.pumpMu.Lock()
@@ -256,16 +271,118 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 			return nil, http.StatusConflict, fmt.Errorf("%s already has a request here (%s); cancel it or wait for its game to end", player, r.ID)
 		}
 	}
-	r := &PlayerRequest{ID: "r" + strconv.Itoa(m.nextRequest), Player: player, key: randomHex(16), ip: ip, created: now, state: "queued"}
+	r := &PlayerRequest{ID: "r" + strconv.Itoa(m.nextRequest), Player: player, key: randomHex(16), ip: ip, created: now, state: "queued",
+		mapID: strings.ToLower(strings.TrimSpace(body.Map))}
 	m.nextRequest++
 	m.requests[r.ID] = r
 	m.mu.Unlock()
-	q, code, err := m.enqueueLocked(req, "pool", r.ID, player)
-	if err != nil {
+	if mp.ID == "" {
+		fetch, err = m.vault.fetch(body.Map)
+		if err != nil {
+			m.mu.Lock()
+			delete(m.requests, r.ID)
+			m.mu.Unlock()
+			m.pumpMu.Unlock()
+			return nil, http.StatusBadRequest, err
+		}
 		m.mu.Lock()
-		delete(m.requests, r.ID)
+		r.state, r.download = "downloading", fetch
+		v := m.requestView(r)
 		m.mu.Unlock()
 		m.pumpMu.Unlock()
+		log.Printf("request %s from %s (%s): %s isn't here: downloading it from FAF's vault", r.ID, player, ip, r.mapID)
+		go m.placeAfterDownload(r, req, fetch)
+		return v, http.StatusOK, nil
+	}
+	v, status, err := m.placeRequestLocked(r, req, pool, true)
+	m.pumpMu.Unlock()
+	if err != nil {
+		return nil, status, err
+	}
+	switch {
+	case v.State == "refused":
+		log.Printf("request %s from %s (%s): refused: %s", r.ID, player, ip, r.reason)
+	case v.State == "queued" && v.Position != nil:
+		log.Printf("request %s from %s (%s): %s queued at %d", r.ID, player, ip, mp.Name, *v.Position)
+	default:
+		log.Printf("request %s from %s (%s): %s started as lobby %s", r.ID, player, ip, mp.Name, r.lobbyID)
+	}
+	return v, status, nil
+}
+
+// poolFits refuses a game larger than the whole pool, which would wait forever.
+func poolFits(pool Pool, seats int, mp Map) error {
+	cores := pool.Cores
+	if cores == 0 {
+		cores = estimateFor(seats, mp.KM).SuggestedCores
+	}
+	if cores > len(pool.CPUs) {
+		return fmt.Errorf("this game takes %d cores and the player pool has %d CPUs", cores, len(pool.CPUs))
+	}
+	return nil
+}
+
+// placeAfterDownload places a request once its map's download ends: refused when the map didn't come or doesn't fit
+// the game, nothing when the player cancelled meanwhile.
+func (m *manager) placeAfterDownload(r *PlayerRequest, req CreateRequest, d *MapDownload) {
+	<-d.finished
+	if m.mapsChanged != nil {
+		m.mapsChanged()
+	}
+	m.pumpMu.Lock()
+	defer m.pumpMu.Unlock()
+	m.mu.Lock()
+	pool := m.pool.clone()
+	if r.state != "downloading" { // cancelled meanwhile
+		r.download = nil
+		m.mu.Unlock()
+		return
+	}
+	// It stays "downloading" (the download's view at its end) until the queue takes it, so a poll never sees it queued
+	// without its place.
+	if d.err != nil {
+		r.setEnded("refused", "the map didn't come from FAF's vault: "+d.err.Error())
+		m.mu.Unlock()
+		log.Printf("request %s from %s: refused: %s", r.ID, r.Player, r.reason)
+		return
+	}
+	m.mu.Unlock()
+	check := req.clone()
+	mp, err := m.validate(&check)
+	if err == nil {
+		err = poolFits(pool, len(req.Seats), mp)
+	}
+	if err == nil && !pool.Enabled {
+		err = errors.New("player hosting is off on this host")
+	}
+	if err != nil {
+		m.mu.Lock()
+		r.setEnded("refused", err.Error())
+		m.mu.Unlock()
+		log.Printf("request %s from %s: refused after the map's download: %v", r.ID, r.Player, err)
+		return
+	}
+	v, _, err := m.placeRequestLocked(r, req, pool, false)
+	if err != nil {
+		m.mu.Lock()
+		r.setEnded("refused", err.Error())
+		m.mu.Unlock()
+		log.Printf("request %s from %s: refused: %v", r.ID, r.Player, err)
+		return
+	}
+	log.Printf("request %s from %s: %s downloaded: %s", r.ID, r.Player, mp.Name, v.State)
+}
+
+// placeRequestLocked puts a request on the pool's queue and starts what fits; the caller holds pumpMu (not mu). A
+// fresh request the queue can't take is forgotten (the error is the answer); one past the queue's limit ends refused.
+func (m *manager) placeRequestLocked(r *PlayerRequest, req CreateRequest, pool Pool, fresh bool) (*RequestView, int, error) {
+	q, code, err := m.enqueueLocked(req, "pool", r.ID, r.Player)
+	if err != nil {
+		if fresh {
+			m.mu.Lock()
+			delete(m.requests, r.ID)
+			m.mu.Unlock()
+		}
 		return nil, code, err
 	}
 	r.queueID = q.ID
@@ -282,17 +399,8 @@ func (m *manager) submitRequest(body RequestBody, ip string) (*RequestView, int,
 	}
 	v := m.requestView(r)
 	m.mu.Unlock()
-	m.pumpMu.Unlock()
-	switch {
-	case v.State == "refused":
-		log.Printf("request %s from %s (%s): refused: %s", r.ID, player, ip, r.reason)
-		if status == http.StatusOK {
-			status = http.StatusConflict
-		}
-	case v.State == "queued" && v.Position != nil:
-		log.Printf("request %s from %s (%s): %s queued at %d", r.ID, player, ip, mp.Name, *v.Position)
-	default:
-		log.Printf("request %s from %s (%s): %s started as lobby %s", r.ID, player, ip, mp.Name, r.lobbyID)
+	if v.State == "refused" && status == http.StatusOK {
+		status = http.StatusConflict
 	}
 	return v, status, nil
 }
@@ -338,6 +446,13 @@ func (m *manager) cancelRequest(id, key string) (*RequestView, int, error) {
 	}
 	view := m.requestView(r)
 	switch view.State {
+	case "downloading": // the download goes on (the map stays cached); the request ends
+		r.setEnded("cancelled", "cancelled by the player")
+		v := m.requestView(r)
+		m.mu.Unlock()
+		m.pumpMu.Unlock()
+		log.Printf("request %s cancelled by its player while its map downloaded", r.ID)
+		return v, http.StatusOK, nil
 	case "queued":
 		m.removeLocked(r.queueID)
 		r.setEnded("cancelled", "cancelled by the player")
@@ -396,4 +511,26 @@ func clientIP(r *http.Request) string {
 		}
 	}
 	return host
+}
+
+// mapsInUse is every map id a running lobby, a queued game or a request waiting for its download names: the map cache
+// never removes those.
+func (m *manager) mapsInUse() map[string]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]bool{}
+	for _, l := range m.lobbies {
+		if running(l.State) {
+			out[strings.ToLower(l.Map.ID)] = true
+		}
+	}
+	for _, q := range m.queue {
+		out[strings.ToLower(q.req.Map)] = true
+	}
+	for _, r := range m.requests {
+		if r.state == "downloading" {
+			out[r.mapID] = true
+		}
+	}
+	return out
 }

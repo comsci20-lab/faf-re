@@ -36,6 +36,7 @@ listen: 127.0.0.1:27190
 public_url: https://control.example.org   # where browsers reach the service
 cors_origin: http://localhost:5173        # a web UI on another origin (e.g. Vite's dev server); optional
 admin_token_file: control-admin.token     # a bearer token with the admin role, for scripts; optional
+monitor_token_file: monitor.token         # a bearer token that reads GET /api/v1/overview only (the control panel); optional
 session_hours: 12
 poll_seconds: 2                           # how often each host is read
 player_hosting: true                      # signed-in players may ask for a game they host
@@ -71,6 +72,48 @@ hosts:
 ```
 
 Relative file names are read from the configuration file's folder. Token files hold at least 16 characters; spaces and line ends at their end are dropped. Unknown keys are refused.
+
+## Registration
+
+Hosts don't have to be in the configuration. An operator the `registration` section names runs `server-host` with `--control <service URL>` and the operator key, and the host registers itself; the service then follows it exactly as a configured host (polls, lobbies, requests, placement). The host registers again every heartbeat, and the service drops a host it hasn't heard from for three heartbeats. A stopping host takes itself off. Players list the games their own game hosts (player-hosted server games, [CLIENT_SERVER.md](CLIENT_SERVER.md)) the same way, with their FAF sign-in instead of a key.
+
+```yaml
+registration:
+  heartbeat_seconds: 15      # default 15
+  player_games: true         # signed-in players may list games their own game hosts
+  max_player_games: 1        # per player, default 1
+  operators:
+    - name: alice            # lowercase letters, digits and dashes
+      key_file: alice.key    # at least 16 characters; give it to the operator
+      max_hosts: 4           # default 4
+      regions: [eu]          # leave out for any region
+```
+
+`server-host` registers with `--control <service URL> --control-key-file <operator key file> --control-name <name> --control-url <where the service reaches its REST API> --control-region <region>`. It sends its admin token with the registration: the service needs it to read the host, as for a configured host's `token_file`. A configured host's name can't be registered, and a name stays its operator's until that host is dropped. Registrations are kept in memory: after a restart of the service the hosts are back within a heartbeat, and players' games likewise.
+
+| Request | Does |
+|---|---|
+| `POST /api/v1/register/host` | with `Authorization: Bearer <operator key>`: `{"name": "ext-1", "url": "https://ext-1.example.org", "token": "<host admin token>", "region": "eu", "rtt_echo": "203.0.113.5:27180"}` registers or renews; answers `name` and `heartbeat_seconds`. `400` for a bad field or a region the operator may not use, `401` without a known key, `409` for a configured host's name, another operator's or the operator's `max_hosts` reached |
+| `DELETE /api/v1/register/host/<name>` | the operator takes its host off |
+| `GET /api/v1/games` | every listed player-hosted game: `id`, `name`, `map`, `address` (host:port to join), `region`, `version`, `players`, `max_players`, `password`, `open_seats` (join lines left to claim), `state` (`lobby`, `playing`), `host_uid`, `host_name`, `created`, `seen`; every signed-in user. Join lines and codes are never listed |
+| `POST /api/v1/games` | a signed-in player lists a game their own game hosts: `{"name": "...", "map": "scmp_009", "address": "203.0.113.7:27240", "region": "eu", "version": "3841", "players": 1, "max_players": 4, "state": "lobby", "seats": ["/connectserver 203.0.113.7:27240 /servertoken ... /serveruid 2", ...], "code": ""}`; `seats` are the free seats' join lines, at most 15, handed out one per claiming player; `code`, when set, is the join code a claim must carry (and `password` is then true). An `address` of `:<port>` gets the address the listing came from (`CF-Connecting-IP` behind Cloudflare, else the first `X-Forwarded-For` entry, else the connection's), in the join lines' `/connectserver :<port>` as well. Answers `game`, `heartbeat_seconds` and `claims` (FAF id to the join line that player took). `403` with `player_games` off or for the admin token, `409` past `max_player_games` |
+| `PUT /api/v1/games/<id>` | the same body: renews the listing (its heartbeat) and updates it; the host only, `404` for a game already dropped |
+| `POST /api/v1/games/<id>/claim` | `{"code": "..."}` (only when the game has a code): one free seat's join line for the signed-in player, `join`; the same line again when that player asks twice. `403` for a wrong code, `409` for the host itself or when no seat is free |
+| `DELETE /api/v1/games/<id>` | takes it off; the host or an admin |
+
+## Control panel
+
+`tools/dashboard/master.html` is the master server's control panel: the servers the service follows (configured and registered, with their machine, load, running lobbies and players), the lobbies running on them, the games players host on their own PCs, the counts since the service started and the last day of totals. It reads `GET /api/v1/overview` every 5 seconds and changes nothing.
+
+`GET /api/v1/overview` answers admins and the monitor token (`monitor_token_file`), which opens this one request and nothing else; it may not be the admin token or an operator key. The page sends no token: the web server it is served from passes `/master-api/overview` to the service with the monitor token added, so put that page where only operators reach it. For a dev build, `VITE_MASTER_OVERVIEW_URL` names another address.
+
+The answer: `now`, `started`, `uptime_seconds`, `public_url`, `heartbeat_seconds`, `player_games_on`, `history_every_seconds` (30), and
+
+- `totals`: `hosts`, `hosts_reachable`, `hosts_registered`, `server_lobbies` (running on the hosts), `server_games` (of those, in game), `server_players` (their human seats), `server_connected` (of those, joined and neither lost nor gone), `pool_games`, `pool_queued`, `cpus`, `player_games`, `player_games_playing`, `player_players`, `player_open_seats`;
+- `hosts`: each host as `GET /api/v1/hosts` gives it to an admin, with `kind` (`configured`, `registered`), `url`, `seen_seconds` (a registered host's last heartbeat), `players`, `connected`, `ais`, `lobby_states` (running lobbies by state), `stale`, and `lobby_list`: each running lobby's `id`, `name`, `state`, `phase`, `beat`, `kind`, `origin`, `map`, `players`, `ais`, `connected`, `observers`, `created`, `started_at`, `stale` (no join lines);
+- `player_games`: each listed game as `GET /api/v1/games` gives it, with `claimed` (seats players took), `age_seconds` and `seen_seconds`;
+- `counts` since the service started: `hosts_registered`, `hosts_left`, `hosts_expired`, `games_listed`, `games_ended`, `games_expired`, `seats_claimed`, `claims_refused`;
+- `peaks` of the sampled totals, and `history`: a sample every 30 s for the last day (`t`, `hosts`, `hosts_reachable`, `server_lobbies`, `server_players`, `server_connected`, `player_games`, `player_players`). Counts, peaks and history are kept in memory and start again with the service.
 
 ## Sign-in
 
@@ -134,19 +177,20 @@ The server dashboard (`tools/dashboard`, [SERVER_DASHBOARD.md](SERVER_DASHBOARD.
 
 ## API
 
-Every request under `/api/v1/` needs a session cookie or a bearer token (above), except `GET /api/v1/health`; otherwise the answer is `401`. Answers are `200 {"ok": true, ...}`, or `{"ok": false, "error": "..."}` with `400` (refused, with the reason), `401` (not signed in), `403` (the roles don't allow it, or a cookie change from another origin), `404` (no such path, host, lobby or request), `409` (no host can take it now), `502` (a host didn't answer) or `503` (the cache didn't answer). A host's own refusal is passed on with its status and reason.
+Every request under `/api/v1/` needs a session cookie or a bearer token (above), except `GET /api/v1/health` (and `GET /api/v1/overview`, which takes the monitor token as well); otherwise the answer is `401`. Answers are `200 {"ok": true, ...}`, or `{"ok": false, "error": "..."}` with `400` (refused, with the reason), `401` (not signed in), `403` (the roles don't allow it, or a cookie change from another origin), `404` (no such path, host, lobby or request), `409` (no host can take it now), `502` (a host didn't answer) or `503` (the cache didn't answer). A host's own refusal is passed on with its status and reason.
 
 Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
 
 | Request | Does |
 |---|---|
-| `GET /api/v1/health` | `store` (`redis` or `memory`), `hosts`, `hosts_reachable`; no sign-in |
+| `GET /api/v1/health` | `store` (`redis` or `memory`), `hosts` (configured and registered), `hosts_reachable`, `games` (player-hosted); no sign-in |
+| `GET /api/v1/overview` | the control panel's document ("Control panel" above); admins and the monitor token |
 | `GET /auth/login?return=<where>` | starts the sign-in (above) |
 | `GET /auth/callback` | the provider's redirect back |
 | `POST /auth/logout` | ends the session |
 | `GET /api/v1/me` | `user` (`uid`, `name`, `via`: `session`, `access_token` or `admin_token`), `roles`, `tournaments` (as below), `player_hosting` |
 | `GET /api/v1/tournaments` | admins and global organisers: every tournament with its lists; others: the ones they are in, with `you` (`organiser`, `player`, `observer`), and the lists where they organise |
-| `GET /api/v1/hosts` | each host. Organisers and admins: `name`, `region`, `reachable`, `error`, `machine`, `cpu_model`, `cpus`, `nodes`, `load` (mean CPU % over 10 s), `memory_total_mb`, `memory_available_mb`, `lobbies` (running), `player_hosting`, `pool_games`, `pool_queued`, `pool_max_games`, `rtt_echo`, `checked`. Players: `name`, `region`, `reachable`, `lobbies`, `player_hosting`, `rtt_echo` |
+| `GET /api/v1/hosts` | each host. Organisers and admins: `name`, `region`, `reachable`, `error`, `machine`, `cpu_model`, `cpus`, `nodes`, `load` (mean CPU % over 10 s), `memory_total_mb`, `memory_available_mb`, `lobbies` (running), `player_hosting`, `pool_games`, `pool_queued`, `pool_max_games`, `rtt_echo`, `operator` (a registered host's), `checked`. Players: `name`, `region`, `reachable`, `lobbies`, `player_hosting`, `rtt_echo`, `operator` |
 | `GET /api/v1/hosts/<name>` | one host (organisers, admins) |
 | `GET /api/v1/hosts/<name>/maps`, `/settings[?map=<id>]`, `/hint?players=<n>&km=<km>`, `POST /api/v1/hosts/<name>/plan`, `GET /api/v1/hosts/<name>/maps/<id>/preview.png` | the host's own answers ([SERVER_DASHBOARD.md](SERVER_DASHBOARD.md)), for a lobby form (organisers, admins) |
 | `GET /api/v1/lobbies[?host=<name>&tournament=<id>&running=1]` | every lobby, as its viewer may see it (below) |
@@ -157,9 +201,10 @@ Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
 | `GET /api/v1/rtt` | the signed-in player's report: `rtt` with `uid`, `name`, `updated` and `hosts` (each `ms`, `loss_pct`, `at`) |
 | `GET /api/v1/lobbies/<host>/<id>` | one lobby |
 | `DELETE /api/v1/lobbies/<host>/<id>` | stops it (its server gets SIGTERM): those who run it, and the player whose request made it |
+| `POST /api/v1/lobbies/<host>/<id>/claim` | an open seat of a player's hosted lobby (`origin` `hosted`) for the signed-in player: answers that seat's `join` line; the same seat again when that player asks twice, their own seat's line when they have one. The lobby then shows the player in that seat (`uid`, `name`) and gives them the line as `you`. A claim lapses, and the seat is open again, when its player hasn't joined the lobby 90 s after claiming or has left it; claims belong to that lobby (its key and creation time), so a host's new lobby with the same id starts with none. `403` for a lobby no player asked for (its seats are given by those who run it), `409` for the requesting player, after the lobby (`game`, ended) or when no seat is free |
 | `POST /api/v1/lobbies/<host>/<id>/ops/<op>` | a control op with its fields as a JSON object, passed to the lobby server: `force_start`, `pause`, `resume`, `eject`, `set_options`, `set_player`, `allow`, `disallow`, `substitute`, `extend_timeouts`, `end`, `approve_observer`, `refuse_observer` (fields in [SWITCHES.md](SWITCHES.md) under `--control` and `--rest`). Those who run the lobby |
 | `GET /api/v1/lobbies/<host>/<id>/armies` | during the game, each army's economy and units (the lobby server's `/api/v1/armies`). Those who run the lobby only: a player would see the enemy's |
-| `POST /api/v1/requests` | a game the signed-in player hosts: `{"map": "scmp_007", "seats": [{"kind": "human"}, {"kind": "human", "name": "Bo"}, {"kind": "ai", "ai": "rush"}], "options": {"UnitCap": "500"}, "host": "", "region": "", "placement": "load"}`; seat 1 is the player, and at least 2 seats are human (named or open; AI seats may fill the rest), else `400`; no seats means the player and one open seat; `"placement": "ping"` picks the host by the requesting player's own ping report and answers `placement` too. Answers `request` as the host keeps it (`id`, `state`, `position`, `waiting_for`, `reason`, `lobby` with its join lines once it runs), with `ref` (`<host>/<id>`) and without its key. `403` with `player_hosting` off, `409` when no host takes players' games now |
+| `POST /api/v1/requests` | a game the signed-in player hosts: `{"map": "scmp_007", "seats": [{"kind": "human"}, {"kind": "human", "name": "Bo"}, {"kind": "ai", "ai": "rush"}], "options": {"UnitCap": "500"}, "host": "", "region": "", "placement": "load"}`; seat 1 is the player, and at least 2 seats are human (named or open; AI seats may fill the rest), else `400`; no seats means the player and one open seat; `"placement": "ping"` picks the host by the requesting player's own ping report and answers `placement` too. Answers `request` as the host keeps it (`id`, `state`, `position`, `waiting_for`, `download` while the host downloads a map it doesn't have from FAF's vault ([SERVER_DASHBOARD.md](SERVER_DASHBOARD.md), "Maps from FAF's vault"), `reason`, `lobby` with its join lines once it runs), with `ref` (`<host>/<id>`) and without its key. `403` with `player_hosting` off, `409` when no host takes players' games now |
 | `GET /api/v1/requests` | the signed-in player's requests, each as the host has it now |
 | `GET /api/v1/players/<uid>` | admins and organisers: a player's FAF profile (`login`, `since`: when the account was made, `ratings`: each leaderboard's `rating`, `games`, `won`, and `fetched`). FAF's API answers only a signed-in caller and FAF has no public page per player, so the service reads the profile with the player's own access token when they use it (a game's launcher sends one with each call), at most once an hour, and keeps it in memory; `404` for a player who hasn't used the service since it started |
 | `GET /api/v1/requests/<host>/<id>` | one of them |
@@ -192,7 +237,7 @@ Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
 
 ### A lobby as its viewer sees it
 
-`key`, `host`, `id`, `name`, `state` (`starting`, `lobby`, `game`, `ended`, `failed`, `stopped`), `phase`, `beat`, `kind`, `control`, `origin` (`organised` made through the service, `hosted` a player's request, `host` made on the host itself), `tournament`, `created_by` (`uid`, `name`), `map`, `options`, `seats` (`seat`, `kind`, `name`, `uid`, `ai`, `faction`, `team`), `observers` (`name`, `uid`, `referee`), `observer_delay_seconds`, `created`, `started_at`, `exit`, `status` (from the lobby server while it runs: `phase`, `host`, `beat`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`), `stale`, `updated`, `you` (the viewer's `seat` and `join` line, or `watch` line), `can_operate`, `can_stop`.
+`key`, `host`, `id`, `name`, `state` (`starting`, `lobby`, `game`, `ended`, `failed`, `stopped`), `phase`, `beat`, `kind`, `control`, `origin` (`organised` made through the service, `hosted` a player's request, `host` made on the host itself), `tournament`, `created_by` (`uid`, `name`), `map`, `options`, `seats` (`seat`, `kind`, `name`, `uid`, `open`, `ai`, `faction`, `team`; `open` marks a human seat asked for without a player, which has no `uid`: the host's stand-in uid for it is no FAF id and never makes a viewer that seat's player), `observers` (`name`, `uid`, `referee`), `observer_delay_seconds`, `created`, `started_at`, `exit`, `status` (from the lobby server while it runs: `phase`, `host`, `beat`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`), `stale`, `updated`, `you` (the viewer's `seat` and `join` line, or `watch` line), `can_operate`, `can_stop`.
 
 Those who run the lobby, and the player whose request made it, also get every seat's `join` and observer's `watch` line, the whole `status` (with each seat's mods, load and network figures) and `host_record`: the host's record as it came (CPUs, port, warnings, live use).
 
@@ -202,9 +247,11 @@ Those who run the lobby, and the player whose request made it, also get every se
 
 | Event | Data |
 |---|---|
-| `snapshot` | first, once: `hosts` and `lobbies` now, as the GETs give them |
+| `snapshot` | first, once: `hosts`, `lobbies` and `games` now, as the GETs give them |
 | `host` | a host whose state changed (reachability, lobbies, player hosting, load by 5 points or more) |
-| `host_removed` | `name`: a host taken out of the configuration |
+| `host_removed` | `name`: a host taken out of the configuration, or a registered one that left or missed its heartbeats |
+| `game` | a player-hosted game listed or renewed, whole |
+| `game_removed` | `id`: a player-hosted game taken off or dropped |
 | `lobby` | a lobby that changed, whole, as its viewer may see it |
 | `lobby_removed` | `key`: a lobby the host no longer lists |
 | `lobby_event` | to those who run the lobby (and the requesting player of a hosted one): `key`, `event` (the lobby server's: `joined`, `left`, `ready`, `countdown`, `launched`, `game_started`, `result`, `game_ended`, `observer_request`, `log`, ...) and its `data` |
@@ -227,4 +274,4 @@ The channel `events` carries the changes. Roles, tournaments and hosts aren't in
 
 ## Tests
 
-`go test ./cmd/control-service` runs the sign-in against the mock provider (`tools/oidcmock`: public and confidential clients, a reused state, a wrong PKCE verifier, a wrong nonce, access tokens with a missing scope, another key, another issuer, expired), roles and allowlists, the host registry against fake hosts (polling, least loaded placement, a host that doesn't fit, a host that stops answering, views per viewer, ops, stopping, players' requests), ping reports and placement by ping (validation, the order with ties, unreachable and unmeasured hosts, open seats, the preview, a request) and the event stream. With `CONTROL_TEST_REDIS=<host:port>` the same tests run on that Redis (each under its own key prefix, removed afterwards).
+`go test ./cmd/control-service` runs the sign-in against the mock provider (`tools/oidcmock`: public and confidential clients, a reused state, a wrong PKCE verifier, a wrong nonce, access tokens with a missing scope, another key, another issuer, expired), roles and allowlists, the host registry against fake hosts (polling, least loaded placement, a host that doesn't fit, a host that stops answering, views per viewer, ops, stopping, players' requests), ping reports and placement by ping (validation, the order with ties, unreachable and unmeasured hosts, open seats, the preview, a request), registration (a registered host followed and taken off, every refusal, a host dropped after its heartbeats; players' games listed, renewed only by their host, dropped; seats claimed once per player, never listed, refused without the code) and the event stream. `go test ./cmd/server-host -run Registration` checks the host's side: it renews every heartbeat, leaves on stop and never sends its key in the body. With `CONTROL_TEST_REDIS=<host:port>` the same tests run on that Redis (each under its own key prefix, removed afterwards).

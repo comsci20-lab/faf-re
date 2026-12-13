@@ -123,6 +123,7 @@ int currentline(
     return -1;
   }
 
+  LuaLeanCheckFrame(ci, "currentline");
   const auto* const closure = static_cast<const Closure*>(ci->base[-1].value.p);
   const Proto* const proto = closure->l.p;
   const int instructionIndex = static_cast<int>(ci->savedpc - proto->code);
@@ -180,6 +181,7 @@ const char* getfuncname(
 
   int instructionIndex = -1;
   if (callerFrame->state < kCiSavedPc) {
+    LuaLeanCheckFrame(callerFrame, "getfuncname");
     instructionIndex = static_cast<int>(callerFrame->savedpc - callerProto->code);
   }
 
@@ -265,6 +267,7 @@ extern "C" const char* lua_getlocal(
     return nullptr;
   }
 
+  LuaLeanCheckFrame(frame, "getlocal");
   const int currentPc = static_cast<int>(frame->savedpc - prototype->code);
   const char* const localName = luaF_getlocalname(prototype, localIndex, currentPc);
   if (localName == nullptr) {
@@ -312,6 +315,7 @@ extern "C" const char* lua_setlocal(
     return nullptr;
   }
 
+  LuaLeanCheckFrame(frame, "setlocal");
   const int currentPc = (frame->state >= 3) ? -1 : static_cast<int>(frame->savedpc - prototype->code);
   const char* const localName = luaF_getlocalname(prototype, localIndex, currentPc);
   if (localName == nullptr || localName[0] == '(') {
@@ -582,6 +586,7 @@ extern "C" const char* getobjname(
   for (;;) {
     const auto* const closure = static_cast<const Closure*>(callInfo->base[-1].value.p);
     const Proto* const proto = closure->l.p;
+    LuaLeanCheckFrame(callInfo, "getobjname");
     const int instructionIndex = static_cast<int>(callInfo->savedpc - proto->code);
 
     // Prefer an active local-variable name. Compiler-internal locals begin

@@ -1619,6 +1619,67 @@ namespace moho
   );
 
   /**
+   * Engine addition: `lua_LeanInterpreter`. On, luaV_execute runs LuaExecuteLean: the same handlers
+   * as `lua_ThreadedDispatch`, with the program counter, stack base and constants kept in registers,
+   * each handler fetching and dispatching the next instruction itself, and the frame's `savedpc`
+   * written only before something that can read it (a call out of the interpreter, an allocation, a
+   * collection check, an error, a hook) instead of after every instruction. What any reader sees is
+   * the same: the address of the instruction being run.
+   */
+  bool lua_LeanInterpreter = true;
+
+  TConVar<bool> gTConVar_lua_LeanInterpreter(
+    "lua_LeanInterpreter",
+    "Run Lua through the lean interpreter: registers for the program counter and stack base, a dispatch "
+    "at the end of each handler, and the saved program counter written only where something can read it. "
+    "The same results either way.",
+    &lua_LeanInterpreter
+  );
+
+  /**
+   * Engine addition: `lua_LeanIndex`, with `lua_LeanInterpreter`. A string-key read that misses
+   * its table (GETTABLE, SELF, GETGLOBAL) takes luaV_index's first step itself when the metatable's
+   * `__index` is a table: the same flag, the same lookups and the same value, without the calls to
+   * luaV_index, luaT_gettm and luaV_gettable for that step.
+   */
+  bool lua_LeanIndex = true;
+
+  TConVar<bool> gTConVar_lua_LeanIndex(
+    "lua_LeanIndex",
+    "With lua_LeanInterpreter, a string-key read that misses its table looks in the metatable's __index table "
+    "itself (the same lookups and value, fewer calls).",
+    &lua_LeanIndex
+  );
+
+  /**
+   * Engine addition: `lua_LeanCCall`, with `lua_LeanInterpreter`. A call of a C function that needs
+   * no larger call-info array or stack opens its frame in the interpreter (luaD_precall's steps: the
+   * frame, the call hook, the invocation count, the call gate and the C-function hook) and calls it.
+   */
+  bool lua_LeanCCall = true;
+
+  TConVar<bool> gTConVar_lua_LeanCCall(
+    "lua_LeanCCall",
+    "With lua_LeanInterpreter, open a C function's call frame in the interpreter instead of luaD_precall "
+    "(the same frame and steps).",
+    &lua_LeanCCall
+  );
+
+  /**
+   * Test mode for `lua_LeanInterpreter`: the lean interpreter also notes each instruction's index in
+   * its frame, and every call, hook and debug read of a running Lua frame's `savedpc` checks it
+   * against the note, logging `LEANPC mismatch` when they differ (set it before the first Lua call).
+   */
+  bool lua_LeanInterpreterCheck = false;
+
+  TConVar<bool> gTConVar_lua_LeanInterpreterCheck(
+    "lua_LeanInterpreterCheck",
+    "With lua_LeanInterpreter, check every read of a running Lua frame's saved program counter against "
+    "the instruction being run and log LEANPC mismatch lines (slow; for tests).",
+    &lua_LeanInterpreterCheck
+  );
+
+  /**
    * Engine addition: `lua_ParallelMark`, a user-side switch. When set, the mark phase of a sim
    * Lua collection runs on the sim worker pool: propagation (`PropagateMarksForCollection`), the
    * LuaPlus root objects (`MarkRootForCollection`), weak-table clearing (`parallel_weak`) and the
@@ -1663,6 +1724,18 @@ namespace moho
     &lua_GcPrefetch
   );
 
+  /**
+   * Engine addition: `lua_GcSweepShadow`, see LuaIncrementalGc.h. Live (next serial sweep).
+   */
+  bool lua_GcSweepShadow = true;
+
+  TConVar<bool> gTConVar_lua_GcSweepShadow(
+    "lua_GcSweepShadow",
+    "A serial Lua sweep asks for objects 16 places ahead from the list of the last sweep's survivors "
+    "(same frees, same order).",
+    &lua_GcSweepShadow
+  );
+
   TConVar<bool> gTConVar_lua_ArenaPrefetch(
     "lua_ArenaPrefetch",
     "Ask for the next free Lua block of a size whenever one is taken (x64; same blocks, same order).",
@@ -1688,12 +1761,152 @@ namespace moho
    */
   bool lua_GcVerify = false;
 
+  /**
+   * Engine addition, debugging aid: `lua_GcCheck`, see LuaIncrementalGc.h and LuaGcReference.inl.
+   * Live (next collection).
+   */
+  bool lua_GcCheck = false;
+
+  TConVar<bool> gTConVar_lua_GcCheck(
+    "lua_GcCheck",
+    "Debug: compare what each sim Lua collection keeps with a separate reference walk, logging [GCCHECK] lines.",
+    &lua_GcCheck
+  );
+
+  /**
+   * Engine addition: `lua_GcSideMarks`, see LuaIncrementalGc.h and LuaGcSideMarks.inl. Live (next
+   * collection).
+   */
+  bool lua_GcSideMarks = true;
+
+  TConVar<bool> gTConVar_lua_GcSideMarks(
+    "lua_GcSideMarks",
+    "x64: a serial sim Lua collection keeps its mark bits in a bitmap beside the heap instead of in each object "
+    "(same marks, frees and order).",
+    &lua_GcSideMarks
+  );
+
+  /**
+   * Engine addition: `lua_GcCleanLists` and its check, see LuaIncrementalGc.h. Live (next collection).
+   */
+  bool lua_GcCleanLists = true;
+  bool lua_GcCleanListsCheck = false;
+
+  TConVar<bool> gTConVar_lua_GcCleanLists(
+    "lua_GcCleanLists",
+    "x64, with lua_GcSideMarks: a sim Lua table not written since the last collection is traversed from a list of "
+    "what that traversal did, not from its slots (same marks, same order).",
+    &lua_GcCleanLists
+  );
+
+  bool lua_GcCleanListsPrefetch = true;
+
+  TConVar<bool> gTConVar_lua_GcCleanListsPrefetch(
+    "lua_GcCleanListsPrefetch",
+    "With lua_GcCleanLists: a list replay asks eight entries ahead for the header of each child it will gray.",
+    &lua_GcCleanListsPrefetch
+  );
+
+  TConVar<bool> gTConVar_lua_GcCleanListsCheck(
+    "lua_GcCleanListsCheck",
+    "Debug: compare every list lua_GcCleanLists replays with the table's slots, logging [GCLISTS] lines.",
+    &lua_GcCleanListsCheck
+  );
+
+  /**
+   * Engine addition: `lua_GcSweepSkipLive`, see LuaIncrementalGc.h. Live (next collection).
+   */
+  bool lua_GcSweepSkipLive = true;
+
+  TConVar<bool> gTConVar_lua_GcSweepSkipLive(
+    "lua_GcSweepSkipLive",
+    "x64, with lua_GcSideMarks and lua_GcSweepShadow: the sweep walks the last sweep's survivor list and never "
+    "reads a survivor the mark bitmap keeps (same frees, same order).",
+    &lua_GcSweepSkipLive
+  );
+
+  /**
+   * Engine addition: `lua_GcLeafSkip`, see LuaIncrementalGc.h. Live (next collection).
+   */
+  bool lua_GcLeafSkip = true;
+
+  TConVar<bool> gTConVar_lua_GcLeafSkip(
+    "lua_GcLeafSkip",
+    "With lua_GcCleanLists: a replay marks a clean child table whose traversal has nothing to do (no list, the "
+    "common leaf metatable already marked) without graying or reading it (same marks, same order).",
+    &lua_GcLeafSkip
+  );
+
+  /**
+   * Engine addition: `lua_GcGrayPrefetch`, see LuaIncrementalGc.h. Live (next collection).
+   */
+  bool lua_GcGrayPrefetch = true;
+
+  TConVar<bool> gTConVar_lua_GcGrayPrefetch(
+    "lua_GcGrayPrefetch",
+    "With lua_GcSideMarks: popping a table from the collector's gray stack asks for the header of the object below "
+    "it (same marks, same order).",
+    &lua_GcGrayPrefetch
+  );
+
   TConVar<bool> gTConVar_lua_GcVerify(
     "lua_GcVerify",
     "Debug: check each parallel sim Lua collection against a serial mark and sweep, logging [GCVERIFY] lines.",
     &lua_GcVerify
   );
 } // namespace moho
+
+extern "C++" {
+/**
+ * Engine addition, test mode of `lua_LeanInterpreter` (`lua_LeanInterpreterCheck`): the lean
+ * interpreter notes in each Lua frame (CallInfo::reserved3, otherwise unused) one more than the index
+ * of the instruction it is running, and 0 where it has not run one yet. Every place that can read a
+ * running frame's `savedpc` (a call, a hook, the debug library's line, local and name readers) calls
+ * this first; a frame whose `savedpc` is not the noted instruction is a place the lean interpreter
+ * failed to write it, logged as `LEANPC mismatch` (at most 50 lines), with a count every 2^20 checks.
+ */
+void LuaLeanCheckFrame(
+  const CallInfo* const ci,
+  const char* const where
+)
+{
+  if (!moho::lua_LeanInterpreterCheck || !moho::lua_LeanInterpreter || ci == nullptr) {
+    return;
+  }
+  constexpr int kFirstNonLuaFrameState = 3;
+  if (ci->state >= kFirstNonLuaFrameState || ci->reserved3 == 0) {
+    return;
+  }
+  static std::atomic<std::uint64_t> sChecks{0};
+  static std::atomic<std::uint64_t> sMismatches{0};
+  const Proto* const proto = static_cast<const GCObject*>(ci->base[-1].value.p)->cl.l.p;
+  const std::ptrdiff_t saved = ci->savedpc - proto->code;
+  const std::uint64_t checks = sChecks.fetch_add(1, std::memory_order_relaxed) + 1;
+  if (saved + 1 != static_cast<std::ptrdiff_t>(ci->reserved3)) {
+    const std::uint64_t mismatches = sMismatches.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (mismatches <= 50) {
+      const int expected = ci->reserved3 - 1;
+      gpg::Logf(
+        "LEANPC mismatch: %s %s:%d instruction %d (op %d) savedpc %d",
+        where,
+        (proto->source != nullptr) ? proto->source->str : "?",
+        (proto->lineinfo != nullptr && expected >= 0 && expected < proto->sizelineinfo) ? proto->lineinfo[expected]
+                                                                                        : -1,
+        expected,
+        (expected >= 0 && expected < proto->sizecode) ? static_cast<int>(proto->code[expected] & 0x3Fu) : -1,
+        static_cast<int>(saved)
+      );
+    }
+  }
+  if ((checks & ((1u << 20) - 1u)) == 0u) {
+    gpg::Logf(
+      "LEANPC checks=%llu mismatches=%llu",
+      static_cast<unsigned long long>(checks),
+      static_cast<unsigned long long>(sMismatches.load(std::memory_order_relaxed))
+    );
+  }
+}
+} // extern "C++"
 
 /**
  * Engine addition, debugging aid: `lua_GcVerify` (default off). At every sim collection that runs

@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_HOST_TOKEN?: string;
   /** The control service's address, e.g. http://localhost:27190 (it signs in with FAF: no token here). */
   readonly VITE_SERVICE_URL?: string;
+  /** Where the master server page (master.html) reads the overview; default /master-api/overview (the panel's proxy). */
+  readonly VITE_MASTER_OVERVIEW_URL?: string;
 }

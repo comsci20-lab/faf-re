@@ -866,6 +866,13 @@ namespace scfa::remote
       client::ClearServerLaunch();
       return;
     }
+    // The player leaves for good (the lobby's Leave, or back to the launcher after the game, where the game's driver
+    // said it already): the server frees the seat at once instead of holding it for the reconnect window, so a lobby
+    // the last player left ends at once (ServerNet.cpp: a seat gone after `Leaving`; a seat already gone ignores it).
+    if (sSession->channel.Up()) {
+      const std::uint8_t leaving = static_cast<std::uint8_t>(net::ESeatMessage::Leaving);
+      sSession->channel.SendGameMessage(std::span<const std::uint8_t>(&leaving, 1u));
+    }
     const auto start = std::chrono::steady_clock::now();
     while (sSession->channel.Up() &&
            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() < flushMs) {

@@ -110,6 +110,9 @@ namespace moho
      */
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
+    /// Engine addition (sim_PoseKindFast): `EvaluatePoseStep`'s result without its steady test (no tracking step).
+    [[nodiscard]] std::uint8_t PoseWriteKind() const;
+
     /**
      * Address: 0x00637510 (FUN_00637510)
      *

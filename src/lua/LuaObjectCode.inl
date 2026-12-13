@@ -585,6 +585,7 @@ Table* luaH_new(
 )
 {
   Table* const table = luaM_new<Table>(state);
+  LuaTableInitGcList(table); // engine addition: lua_GcCleanLists
   luaC_link(state, valtogco(table), LUA_TTABLE);
 
   global_State* const globalState = state->l_G;

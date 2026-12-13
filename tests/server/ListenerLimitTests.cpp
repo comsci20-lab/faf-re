@@ -4,11 +4,6 @@
 // observer requests that wait for the organiser (server/ObserverListener.h, plan WP17.9).
 #include <gtest/gtest.h>
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -18,6 +13,7 @@
 #include <thread>
 #include <vector>
 
+#include "remote/net/TcpSocket.h"
 #include "remote/net/UdpSocket.h"
 #include "server/ControlListener.h"
 #include "server/ObserverListener.h"
@@ -51,34 +47,32 @@ namespace
     return -1;
   }
 
-  int Connect(
+  namespace tcp = scfa::remote::net::tcp;
+
+  /** A loopback connection to `port`; reads never wait (the tests poll the listener between them). */
+  tcp::Socket Connect(
     const int port
   )
   {
-    const int s = ::socket(AF_INET, SOCK_STREAM, 0);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(static_cast<std::uint16_t>(port));
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (s < 0 || ::connect(s, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
-      if (s >= 0) {
-        ::close(s);
-      }
-      return -1;
+    const tcp::Socket s = tcp::Connect("127.0.0.1", static_cast<std::uint16_t>(port));
+    if (s != tcp::kNoSocket) {
+      tcp::SetNonBlocking(s);
     }
-    timeval wait{0, 50'000};
-    (void)::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
     return s;
   }
 
   void SendAll(
-    const int s,
+    const tcp::Socket s,
     const std::string& text
   )
   {
     std::size_t sent = 0;
     while (sent < text.size()) {
-      const ssize_t n = ::send(s, text.data() + sent, text.size() - sent, MSG_NOSIGNAL);
+      const std::ptrdiff_t n = tcp::Send(s, text.data() + sent, text.size() - sent);
+      if (n < 0 && tcp::WouldBlock()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        continue;
+      }
       if (n <= 0) {
         return;
       }
@@ -89,7 +83,7 @@ namespace
   /** Polls the REST listener until the client has an answer (or 3 s pass); the answer and the requests handed out. */
   std::string Exchange(
     scfa::server::CRestListener& rest,
-    const int client,
+    const tcp::Socket client,
     std::vector<scfa::server::SControlRequest>& requests
   )
   {
@@ -101,11 +95,13 @@ namespace
         break;
       }
       char buffer[4096];
-      const ssize_t got = ::recv(client, buffer, sizeof(buffer), 0);
+      const std::ptrdiff_t got = tcp::Recv(client, buffer, sizeof(buffer));
       if (got > 0) {
         answer.append(buffer, static_cast<std::size_t>(got));
       } else if (got == 0) {
         break;
+      } else {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
       }
     }
     return answer;
@@ -140,23 +136,23 @@ TEST(
   const std::string auth = std::string("Authorization: Bearer ") + kToken + "\r\n";
 
   // 9 KB of headers with their blank line, sent at once: refused, not handed out as a request.
-  const int big = Connect(port);
+  const tcp::Socket big = Connect(port);
   ASSERT_GE(big, 0);
   SendAll(big, "GET /api/v1/status HTTP/1.1\r\nHost: x\r\n" + auth + "X-Pad: " + std::string(9000, 'a') + "\r\n\r\n");
   std::vector<scfa::server::SControlRequest> requests;
   const std::string answer = Exchange(rest, big, requests);
-  ::close(big);
+  tcp::Close(big);
   EXPECT_TRUE(requests.empty());
   EXPECT_NE(answer.find(" 413 "), std::string::npos) << answer;
   EXPECT_NE(answer.find("headers too large"), std::string::npos) << answer;
 
   // A request under the limit still becomes the status op.
-  const int small = Connect(port);
+  const tcp::Socket small = Connect(port);
   ASSERT_GE(small, 0);
   SendAll(small, "GET /api/v1/status HTTP/1.1\r\nHost: x\r\n" + auth + "X-Pad: " + std::string(6000, 'a') + "\r\n\r\n");
   requests.clear();
   (void)Exchange(rest, small, requests);
-  ::close(small);
+  tcp::Close(small);
   ASSERT_EQ(requests.size(), 1u);
   EXPECT_EQ(requests[0].op, "status");
 }
@@ -181,9 +177,9 @@ TEST(
     return tokens;
   };
 
-  const int first = Connect(port);
-  const int second = Connect(port);
-  const int third = Connect(port);
+  const tcp::Socket first = Connect(port);
+  const tcp::Socket second = Connect(port);
+  const tcp::Socket third = Connect(port);
   ASSERT_GE(first, 0);
   ASSERT_GE(second, 0);
   ASSERT_GE(third, 0);
@@ -208,11 +204,11 @@ TEST(
   EXPECT_TRUE(Within3s([&] {
     return waitingTokens() == std::vector<std::string>{"asks-3"};
   }));
-  ::close(third); // left while waiting
+  tcp::Close(third); // left while waiting
   EXPECT_TRUE(Within3s([&] {
     return observers.Waiting().empty();
   }));
-  ::close(first);
-  ::close(second);
+  tcp::Close(first);
+  tcp::Close(second);
   observers.Stop();
 }

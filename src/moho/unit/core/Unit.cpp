@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include <algorithm>
 #include <atomic>
+#include <vector>
 
 #include "moho/core/PartSlab.h"
 #include "moho/sim/Sim.h"

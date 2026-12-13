@@ -11,6 +11,14 @@ do
             title = "<LOC OPTIONS_GRAPHICS_API_TITLE>Graphics API",
             description = "<LOC OPTIONS_GRAPHICS_API_DESCRIPTION>The renderer the game draws with. Automatic uses the newest one this PC can start. Takes effect after a restart; if the chosen renderer cannot start, the game uses Direct3D 9.",
         },
+        options_display_monitor = {
+            title = "Display",
+            description = "The display the game goes full screen on, with Primary Adapter set to a resolution or to Borderless window. Automatic keeps the display the window is on. Alt+Enter switches between a window and full screen. The command line can choose too: /monitor <number>, /borderless, /position <x> <y>.",
+        },
+        options_graphics_adapter = {
+            title = "Graphics card",
+            description = "The graphics card the game draws with, for a PC with more than one (a laptop's integrated and discrete card). Automatic takes the fastest. Takes effect after a restart. The game's log names the card in use.",
+        },
         options_replay_keyframe_budget = {
             title = "<LOC OPTIONS_REPLAY_KEYFRAME_BUDGET_TITLE>Replay keyframe cache (MB)",
             description = "<LOC OPTIONS_REPLAY_KEYFRAME_BUDGET_DESCRIPTION>Disk space a replay may use for its saved positions, in the replay_keyframes folder next to the game, or in scfa_replay_keyframes in the system's temporary folder when the game's folder can't be written. Over this, the oldest are thinned out, and moving far back takes longer. Cleared when the next replay starts.",

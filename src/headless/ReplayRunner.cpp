@@ -27,6 +27,7 @@
 #include <string_view>
 #include <type_traits>
 #include <memory>
+#include <vector>
 
 #include "gpg/core/algorithms/MD5.h"
 #include "gpg/core/containers/ReadArchive.h"
@@ -34,6 +35,8 @@
 #include "gpg/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
+#include "moho/net/SessionSave.h"
+#include "moho/serialization/SSavedGameHeader.h"
 #include "moho/entity/REntityBlueprint.h"
 #include "moho/misc/CSaveGameRequestImpl.h"
 #include "moho/misc/LaunchInfoBase.h"
@@ -54,6 +57,7 @@
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimDebugCommandRegistrations.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/sim/SimBeatTimes.h"
 #include "moho/sim/SimKeyframe.h"
 #include "moho/sim/WldSessionInfo.h"
 #include "moho/unit/core/Unit.h"
@@ -185,6 +189,49 @@ namespace scfa::headless
     ) noexcept
     {
       return (digest.vals[0] | digest.vals[1] | digest.vals[2] | digest.vals[3]) == 0u;
+    }
+
+    /**
+     * `--tick-times`: each beat's time on the sim thread, in microseconds, one per line, and one summary line on stdout
+     * (mean, p50, p95, p99, max in milliseconds; total in seconds).
+     */
+    void WriteTickTimes(
+      const std::string& path,
+      const char* const label,
+      std::vector<std::uint64_t> times
+    )
+    {
+      if (std::FILE* const file = std::fopen(path.c_str(), "w"); file != nullptr) {
+        for (const std::uint64_t ns : times) {
+          std::println(file, "{:.1f}", static_cast<double>(ns) / 1000.0);
+        }
+        std::fclose(file);
+      }
+      if (times.empty()) {
+        std::println("[{}] tick times: no beats", label);
+        return;
+      }
+      std::uint64_t total = 0;
+      for (const std::uint64_t ns : times) {
+        total += ns;
+      }
+      std::sort(times.begin(), times.end());
+      const auto at = [&times](const double q) {
+        return static_cast<double>(times[static_cast<std::size_t>(q * static_cast<double>(times.size() - 1u))]) / 1e6;
+      };
+      std::println(
+        "[{}] tick times: {} beats, mean {:.3f} ms, p50 {:.3f} ms, p95 {:.3f} ms, p99 {:.3f} ms, max {:.3f} ms, total "
+        "{:.2f} s",
+        label,
+        times.size(),
+        static_cast<double>(total) / 1e6 / static_cast<double>(times.size()),
+        at(0.50),
+        at(0.95),
+        at(0.99),
+        static_cast<double>(times.back()) / 1e6,
+        static_cast<double>(total) / 1e9
+      );
+      std::fflush(stdout);
     }
 
     /** When and how often one top-level `Sync` key was present. */
@@ -332,7 +379,14 @@ namespace scfa::headless
     // `--resume-from`: the keyframe's header says how far into the stream the session starts.
     std::shared_ptr<std::FILE> keyframeFile;
     moho::SSimKeyframeHeader keyframeHeader{};
-    if (!options.resumeFrom.empty()) {
+    if (!options.resumeFrom.empty() && options.resumeFrom.ends_with(moho::kMultiplayerSaveExtension)) {
+      // A multiplayer save (issue #575): its game part is a keyframe.
+      std::string why;
+      if (!moho::SESSIONSAVE_OpenGame(options.resumeFrom, keyframeFile, keyframeHeader, why)) {
+        result.error = options.resumeFrom + ": " + why;
+        return result;
+      }
+    } else if (!options.resumeFrom.empty()) {
       std::FILE* rawFile = nullptr;
       if (fopen_s(&rawFile, options.resumeFrom.c_str(), "rb") != 0 || rawFile == nullptr) {
         result.error = "cannot read " + options.resumeFrom;
@@ -537,6 +591,8 @@ namespace scfa::headless
     // viewer to -1.
     if (liveLockstep) {
       // LIVE_Setup set it to this player's army, as `CMatchLobby::LaunchGame` does.
+      // Issue #576: `/restoresave` starts the live game from a multiplayer save, as a client's launch does.
+      moho::SESSIONSAVE_PrepareRestore(*sessionInfo);
     } else if (!liveRejoin) {
       launchInfo->mCommandSources.mOriginalSource = options.focusArmy;
     } else {
@@ -889,6 +945,43 @@ namespace scfa::headless
       )
     );
     auto* const simDriver = static_cast<moho::CSimDriver*>(driver.get());
+    // Issue #575: a live lockstep player takes part in multiplayer save votes (net_SessionSaveTestAsk/Answer). Headless
+    // has no user world: every connected client with a command source votes, and the launch the save keeps is this
+    // session's own.
+    struct SLiveSaveWorld
+    {
+      moho::CSimDriver* driver{nullptr};
+      std::shared_ptr<moho::LaunchInfoBase> launch;
+      std::string map;
+    };
+    static SLiveSaveWorld sLiveSaveWorld;
+    struct SForgetLiveSaveWorld
+    {
+      ~SForgetLiveSaveWorld()
+      {
+        moho::gSessionSaveWorld = nullptr;
+        sLiveSaveWorld = {};
+      }
+    } forgetLiveSaveWorld;
+    if (liveLockstep) {
+      sLiveSaveWorld.driver = simDriver;
+      sLiveSaveWorld.launch = moho::SESSIONSAVE_LaunchToKeep(sessionInfo->mLaunchInfo);
+      sLiveSaveWorld.map = sessionInfo->mMapName.c_str();
+      moho::gSessionSaveWorld = [](moho::SSessionSaveWorld& out) {
+        if (sLiveSaveWorld.driver == nullptr) {
+          return false;
+        }
+        out.driver = sLiveSaveWorld.driver;
+        out.manager = sLiveSaveWorld.driver->GetClientManager();
+        out.launch = sLiveSaveWorld.launch.get();
+        out.map = sLiveSaveWorld.map;
+        out.header = [](moho::SSavedGameHeader& header) {
+          header = moho::SESSIONSAVE_LaunchHeader(sLiveSaveWorld.launch, sLiveSaveWorld.map);
+          return true;
+        };
+        return out.manager != nullptr;
+      };
+    }
 #if SCFA_SERVER_MODE
     if (viewBench && !options.effectDumpPath.empty()) {
       // Plan WP9.5: the lockstep sim draws for the camera its client gets (cameras decide nothing in the comparison).
@@ -936,6 +1029,9 @@ namespace scfa::headless
     if (!options.digestPath.empty() && (digestFile = std::fopen(options.digestPath.c_str(), "w")) == nullptr) {
       result.error = "cannot write " + options.digestPath;
       return result;
+    }
+    if (!options.tickTimesPath.empty()) {
+      moho::SIM_BeatTimesStart();
     }
 
     // `--keyframe-every`: the sim saved between beats, as a saved game is.
@@ -1032,6 +1128,7 @@ namespace scfa::headless
       }
       if (liveLockstep) {
         LIVE_OnFrame(*driver);
+        moho::SESSIONSAVE_MainFrame(*driver); // issue #575
       }
       driver->Dispatch();
       // `--pace`: the issue thread tops up only past the last beat taken from the queue, so holding
@@ -1339,6 +1436,9 @@ namespace scfa::headless
       std::fflush(stdout);
     }
     effectOps.Finish(label);
+    if (!options.tickTimesPath.empty()) {
+      WriteTickTimes(options.tickTimesPath, label, moho::SIM_BeatTimesTake());
+    }
     if (digestFile != nullptr) {
       std::fclose(digestFile);
     }

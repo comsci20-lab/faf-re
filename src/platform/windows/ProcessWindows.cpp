@@ -402,6 +402,118 @@ namespace platform::process
     return {};
   }
 
+  struct Child::SNative
+  {
+    HANDLE process = nullptr;
+    HANDLE job = nullptr;
+  };
+
+  std::expected<std::unique_ptr<Child>, std::string> Child::Spawn(
+    const std::string& program,
+    const std::vector<std::string>& args,
+    const std::string& workingFolder,
+    const std::string& logFile
+  )
+  {
+    SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE log = ::CreateFileW(
+      Widen(logFile).c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr
+    );
+    if (log == INVALID_HANDLE_VALUE) {
+      return std::unexpected("couldn't write " + logFile + " (error " + std::to_string(::GetLastError()) + ")");
+    }
+    const std::wstring wideProgram = Widen(program);
+    std::wstring line;
+    AppendQuoted(line, wideProgram);
+    for (const std::string& argument : args) {
+      line += L' ';
+      AppendQuoted(line, Widen(argument));
+    }
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = nullptr;
+    startup.hStdOutput = log;
+    startup.hStdError = log;
+    // The job ends the server with this program, however this one ends (closing its last handle ends what's in it).
+    HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
+    if (job != nullptr) {
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+      limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+      (void)::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+    }
+    PROCESS_INFORMATION info{};
+    const std::wstring wideFolder = Widen(workingFolder);
+    const BOOL started = ::CreateProcessW(
+      wideProgram.c_str(),
+      line.data(),
+      nullptr,
+      nullptr,
+      TRUE,
+      CREATE_NO_WINDOW | CREATE_SUSPENDED,
+      nullptr,
+      workingFolder.empty() ? nullptr : wideFolder.c_str(),
+      &startup,
+      &info
+    );
+    const DWORD error = ::GetLastError();
+    ::CloseHandle(log);
+    if (!started) {
+      if (job != nullptr) {
+        ::CloseHandle(job);
+      }
+      return std::unexpected("couldn't start " + program + " (error " + std::to_string(error) + ")");
+    }
+    if (job != nullptr) {
+      (void)::AssignProcessToJobObject(job, info.hProcess);
+    }
+    ::ResumeThread(info.hThread);
+    ::CloseHandle(info.hThread);
+    std::unique_ptr<Child> child(new Child());
+    child->mNative = std::make_unique<SNative>();
+    child->mNative->process = info.hProcess;
+    child->mNative->job = job;
+    return child;
+  }
+
+  Child::~Child()
+  {
+    if (mNative) {
+      Stop(std::chrono::milliseconds(0));
+      if (mNative->job != nullptr) {
+        ::CloseHandle(mNative->job);
+      }
+      ::CloseHandle(mNative->process);
+    }
+  }
+
+  bool Child::Running()
+  {
+    if (!mNative || mExitCode >= 0) {
+      return false;
+    }
+    DWORD code = 0;
+    if (::WaitForSingleObject(mNative->process, 0) == WAIT_OBJECT_0 && ::GetExitCodeProcess(mNative->process, &code)) {
+      mExitCode = static_cast<int>(code);
+      return false;
+    }
+    return true;
+  }
+
+  void Child::Stop(
+    const std::chrono::milliseconds wait
+  )
+  {
+    if (!Running()) {
+      return;
+    }
+    // A console program in a job of its own gets no Ctrl+Break from here: it is ended, with the server's exit code
+    // for a stop (the server writes its replay as it goes).
+    (void)::TerminateProcess(mNative->process, 3);
+    (void)::WaitForSingleObject(mNative->process, static_cast<DWORD>(wait.count()));
+    (void)Running();
+  }
+
   std::expected<Output, std::string> Run(
     const std::string& program,
     const std::vector<std::string>& args,

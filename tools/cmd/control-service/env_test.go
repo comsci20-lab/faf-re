@@ -124,6 +124,9 @@ func (f *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"access": f.poolAccess, "code": "c0de"}, "usage": map[string]any{"games": 0, "queued": len(f.requests)}})
 	case p == "/api/v1/maps":
 		f.write(w, 200, map[string]any{"ok": true, "maps": f.maps})
+	case p == "/api/v1/maps/cache" || strings.HasPrefix(p, "/api/v1/maps/cache/"):
+		body, _ := io.ReadAll(r.Body)
+		f.write(w, 200, map[string]any{"ok": true, "seen": r.Method + " " + r.URL.EscapedPath() + " " + string(body)})
 	case p == "/api/v1/plan" && r.Method == http.MethodPost:
 		warnings := []any{}
 		if !f.fits {
@@ -289,6 +292,7 @@ type envOpts struct {
 	nameInIDToken bool
 	secret        string
 	extraYAML     string
+	files         map[string]string // more files in the configuration's folder (keys the extra YAML names)
 }
 
 func newEnv(t *testing.T, hosts map[string]*fakeHost, o envOpts) *env {
@@ -319,6 +323,9 @@ func newEnv(t *testing.T, hosts map[string]*fakeHost, o envOpts) *env {
 		}
 	}
 	must(os.WriteFile(filepath.Join(dir, "admin.token"), []byte(e.admin+"\n"), 0o600))
+	for name, text := range o.files {
+		must(os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
+	}
 	secretLine := ""
 	if o.secret != "" {
 		must(os.WriteFile(filepath.Join(dir, "oidc.secret"), []byte(o.secret), 0o600))

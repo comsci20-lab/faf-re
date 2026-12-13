@@ -1065,6 +1065,56 @@ std::uint8_t moho::CAimManipulator::EvaluatePoseStep(
 }
 
 /**
+ * Engine addition (sim_PoseKindFast): the branches of `EvaluatePoseStep` that decide its result, without the
+ * tests that only decide `outSteady` (the tracking step of `TrackWouldHold`, the rotation rebuilds). The shared-bone
+ * test is `TrackWouldHold`'s own; its weapon test always passes here (the weapon was tested above).
+ */
+std::uint8_t moho::CAimManipulator::PoseWriteKind() const
+{
+  const Unit* const unit = this->mUnit.GetObjectPtr();
+  if (unit == nullptr) {
+    return kPoseWriteNone;
+  }
+
+  const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
+  if (jobInputs != nullptr ? jobInputs->mBeingBuilt : unit->IsBeingBuilt()) {
+    return kPoseWriteNone;
+  }
+
+  const bool aimsStraightOnDisable =
+    this->mUnitWepBlueprint != nullptr && this->mUnitWepBlueprint->AimsStraightOnDisable != 0u;
+  if (!this->mEnabled && !aimsStraightOnDisable) {
+    return kPoseWriteNone;
+  }
+
+  const UnitWeapon* const weapon = this->mWeapon.GetObjectPtr();
+  const bool dead = jobInputs != nullptr ? jobInputs->mDead : unit->IsDead();
+  const bool stunned = jobInputs != nullptr ? jobInputs->mStunned : unit->mUnitVarDat.mStunTicks != 0;
+  if (weapon == nullptr || dead || stunned) {
+    return kPoseWriteHeadingPitch;
+  }
+
+  const bool shouldTrackTarget = this->mEnabled || !aimsStraightOnDisable;
+  const SPoseJobAim* const jobAim = jobInputs != nullptr ? POSE_JobAimFor(this) : nullptr;
+  const bool targetSet =
+    jobAim != nullptr ? jobAim->mTargetSet : weapon->mTarget.targetType != EAiTargetType::AITARGET_None;
+  if (targetSet && shouldTrackTarget) {
+    if (jobAim != nullptr || !weapon->mTarget.HasTarget()) {
+      return kPoseWriteHeadingPitch;
+    }
+    return kPoseWriteUnknown;
+  }
+
+  if (this->mResetTime > 0) {
+    return kPoseWriteHeadingPitch;
+  }
+
+  const bool shared = this->mWatchBones.begin() != nullptr &&
+    this->mWatchBones[1].mBoneIndex == this->mWatchBones[0].mBoneIndex && this->mUnknownBoolE1;
+  return shared ? kPoseWritePitchHeading : kPoseWriteHeadingPitch;
+}
+
+/**
  * Engine addition (sim_PoseSteadySkip): `RotateHeadingBone(true)` and `RotatePitchBone(true)` would store the
  * quaternions they hold now (each only when its watch bone resolves, as there).
  */

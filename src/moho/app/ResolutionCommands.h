@@ -80,4 +80,10 @@ namespace moho
    */
   void SC_SecondaryAdapter(const fa::vector<fa::string>& args);
 
+  /**
+   * Engine addition (issue #566): `SC_Display <n>`, the Display option: full screen on display n, numbered
+   * from 1 (0: the display the window is on).
+   */
+  void SC_Display(const fa::vector<fa::string>& args);
+
 } // namespace moho

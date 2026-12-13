@@ -42,6 +42,8 @@ namespace moho
     /// Experimental flow-field pathing (`path_FlowField`): this client plays its games with it. A game is played
     /// only by players who all announce it or all don't (CMatchLobby checks), since it changes what the sim computes.
     FlowFieldPathing = 6,
+    /// net_SessionSave: this client takes part in a multiplayer save vote and saves at the agreed beat (issue #575).
+    SessionSave = 7,
   };
 
   /// The first payload byte of a peer features message; other values are feature traffic.
@@ -88,6 +90,14 @@ namespace moho
     RejoinProof = 7,
     /// To a client that can't have its seat, just before its link closes, so it can say why: an `ERejoinRefusal`.
     RejoinRefused = 8,
+    /// A save vote starts (issue #575): `SessionSave.h` has the four save kinds' fields.
+    SaveVoteAsk = 9,
+    /// A voter's answer, to every peer.
+    SaveVoteAnswer = 10,
+    /// Every voter agreed: the beat to save at and the save's id, from the player who asked.
+    SaveCommit = 11,
+    /// The vote ended without a save, from the player who asked: an `ESaveVoteEnd`.
+    SaveVoteEnd = 12,
   };
 
   /// Why a client can't have its seat back. Sent as a byte, so values never change.

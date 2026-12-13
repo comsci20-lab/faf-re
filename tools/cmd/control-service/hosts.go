@@ -96,6 +96,7 @@ type HostState struct {
 	PoolGames     int     `json:"pool_games"`
 	PoolMaxGames  int     `json:"pool_max_games"`
 	RTTEcho       string  `json:"rtt_echo,omitempty"` // where players probe its ping (plan WPR.16)
+	Operator      string  `json:"operator,omitempty"` // who registered it; empty for a configured host
 	Checked       string  `json:"checked"`
 }
 
@@ -107,6 +108,67 @@ type lobbyMeta struct {
 	CreatedByName string         `json:"created_by_name"`
 	Created       string         `json:"created"`
 	Observers     []observerMeta `json:"observers,omitempty"` // in the host's observer order
+	Claims        []seatClaim    `json:"claims,omitempty"`    // a hosted lobby's open seats players took
+}
+
+// seatClaim is an open seat of a player's hosted lobby that another signed-in player took (POST .../claim).
+type seatClaim struct {
+	Seat int    `json:"seat"`
+	UID  int    `json:"uid"`
+	Name string `json:"name"`
+	At   string `json:"at"` // RFC 3339: a claim whose player hasn't joined the lobby after claimHold lapses
+}
+
+// claimHold is how long a claimed seat waits for its player to join the lobby; after it, or once they left, the seat
+// is open again (a player who clicked Join and then cancelled or crashed doesn't keep it).
+var claimHold = 90 * time.Second // a variable for the tests
+
+// claimsKey is the store key of a hosted lobby's claims: its key and its creation time, as a host numbers its lobbies
+// from l1 again after a restart and a new lobby must not take an old one's claims.
+func claimsKey(key, created string) string {
+	return "claims:" + key + "@" + created
+}
+
+// pruneClaims drops the claims of a hosted lobby, still in its lobby, whose player left it or didn't join within
+// claimHold, as the lobby server's status says; true when it dropped one (st.Meta is then a new copy).
+func pruneClaims(st *LobbyState, l hostLobby, now time.Time) bool {
+	if st.Meta == nil || st.Meta.Kind != "hosted" || len(st.Meta.Claims) == 0 || l.State != "lobby" || len(st.Status) == 0 {
+		return false
+	}
+	var status struct {
+		Seats []struct {
+			UID    int  `json:"uid"`
+			Joined bool `json:"joined"`
+			Gone   bool `json:"gone"`
+		} `json:"seats"`
+	}
+	if json.Unmarshal(st.Status, &status) != nil {
+		return false
+	}
+	uidOf := map[int]int{} // seat -> the uid the lobby server knows it by
+	for _, seat := range l.Seats {
+		uidOf[seat.Seat] = seat.UID
+	}
+	keep := []seatClaim{}
+	for _, c := range st.Meta.Claims {
+		joined, gone := false, false
+		for _, ss := range status.Seats {
+			if ss.UID == uidOf[c.Seat] {
+				joined, gone = ss.Joined, ss.Gone
+			}
+		}
+		at, err := time.Parse(time.RFC3339, c.At)
+		if (joined && !gone) || (!joined && !gone && err == nil && now.Sub(at) < claimHold) {
+			keep = append(keep, c)
+		}
+	}
+	if len(keep) == len(st.Meta.Claims) {
+		return false
+	}
+	m := *st.Meta
+	m.Claims = keep
+	st.Meta = &m
+	return true
 }
 
 type observerMeta struct {
@@ -146,6 +208,7 @@ type hostLobby struct {
 		Kind    string `json:"kind"`
 		Name    string `json:"name"`
 		UID     int    `json:"uid"`
+		Open    bool   `json:"open"` // asked for without a player: UID is the host's stand-in, no FAF id
 		AI      string `json:"ai"`
 		Faction int    `json:"faction"`
 		Team    int    `json:"team"`
@@ -177,13 +240,14 @@ func runningState(state string) bool {
 
 // event is one message on the store's channel, and (redacted per viewer) one SSE event to web clients.
 type event struct {
-	Type  string          `json:"type"` // host, lobby, lobby_removed, lobby_event, host_removed
+	Type  string          `json:"type"` // host, lobby, lobby_removed, lobby_event, host_removed, game, game_removed
 	Key   string          `json:"key,omitempty"`
 	Host  *HostState      `json:"host,omitempty"`
 	Lobby *LobbyState     `json:"lobby,omitempty"`
 	Event string          `json:"event,omitempty"` // a lobby_event's name, as the lobby server sends it
 	Data  json.RawMessage `json:"data,omitempty"`
 	Meta  *lobbyMeta      `json:"meta,omitempty"` // a lobby_event's lobby's record, for who may see it
+	Game  *PlayerGame     `json:"game,omitempty"` // a player-hosted game (registration.go)
 }
 
 const eventsChannel = "events"
@@ -220,7 +284,7 @@ type hostMap struct {
 
 func newPoller(h *hostClient, store Store, interval time.Duration) *poller {
 	return &poller{h: h, store: store, interval: interval, kick: make(chan struct{}, 1),
-		host: HostState{Name: h.cfg.Name, Region: h.cfg.Region}, lobbies: map[string]*LobbyState{}, sigs: map[string]string{},
+		host: HostState{Name: h.cfg.Name, Region: h.cfg.Region, Operator: h.cfg.Operator}, lobbies: map[string]*LobbyState{}, sigs: map[string]string{},
 		streams: map[string]context.CancelFunc{}, meta: map[string]*lobbyMeta{}}
 }
 
@@ -332,7 +396,7 @@ func (p *poller) poll(ctx context.Context) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	hs := HostState{Name: p.h.cfg.Name, Region: p.h.cfg.Region, Checked: now}
+	hs := HostState{Name: p.h.cfg.Name, Region: p.h.cfg.Region, Operator: p.h.cfg.Operator, Checked: now}
 	var hostDoc struct {
 		Host struct {
 			Name     string `json:"name"`
@@ -462,7 +526,7 @@ func (p *poller) updateLobbies(ctx, pctx context.Context, raws []json.RawMessage
 		seen[key] = true
 		st := &LobbyState{Key: key, Host: p.h.cfg.Name, Lobby: raw, Updated: now, Meta: p.metaOf(ctx, key)}
 		if st.Meta == nil && l.Request != nil {
-			st.Meta = p.requestMeta(ctx, *l.Request)
+			st.Meta = p.requestMeta(ctx, claimsKey(key, l.Created), *l.Request)
 		}
 		p.mu.Lock()
 		prev := p.lobbies[key]
@@ -476,6 +540,18 @@ func (p *poller) updateLobbies(ctx, pctx context.Context, raws []json.RawMessage
 			}
 		}
 		p.mu.Lock()
+		// The claims change only under mu (claimSeat, and the prune below), so the lobby kept here holds the newest:
+		// a claim made while this poll read the store or the status isn't lost.
+		if cur := p.lobbies[key]; cur != nil && cur.Meta != nil && st.Meta != nil && cur.Meta.Kind == "hosted" &&
+			cur.parsed().Created == l.Created {
+			m := *st.Meta
+			m.Claims = cur.Meta.Claims
+			st.Meta = &m
+		}
+		if pruneClaims(st, l, time.Now()) {
+			b, _ := json.Marshal(st.Meta.Claims)
+			_ = p.store.Set(ctx, claimsKey(key, l.Created), string(b), requestTTL)
+		}
 		p.lobbies[key] = st
 		p.saveLocked(ctx, key, st)
 		// The lobby server's events, relayed while it runs.
@@ -495,6 +571,9 @@ func (p *poller) updateLobbies(ctx, pctx context.Context, raws []json.RawMessage
 		if seen[key] {
 			continue
 		}
+		if gone := p.lobbies[key]; gone != nil && gone.Meta != nil && len(gone.Meta.Claims) > 0 {
+			_ = p.store.Del(ctx, claimsKey(key, gone.parsed().Created))
+		}
 		delete(p.lobbies, key)
 		delete(p.sigs, key)
 		if cancel, ok := p.streams[key]; ok {
@@ -506,8 +585,70 @@ func (p *poller) updateLobbies(ctx, pctx context.Context, raws []json.RawMessage
 	}
 }
 
-// requestMeta is the record of a player's request the service sent (a hosted lobby's owner), if it sent it.
-func (p *poller) requestMeta(ctx context.Context, requestID string) *lobbyMeta {
+// claimSeat gives `who` an open seat of the player's hosted lobby `key` and answers its join line: the seat they took
+// before if they ask again, their own seat if they have one, else the lowest open seat nobody took. Refused (with the
+// HTTP status) for another kind of lobby, one past its lobby, or one without a free seat. Claims are kept with the
+// lobby's record, so the next poll keeps them, and the lobby goes out again with the claimer in the seat.
+func (p *poller) claimSeat(ctx context.Context, key string, who Principal) (string, int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st := p.lobbies[key]
+	if st == nil {
+		return "", http.StatusNotFound, fmt.Errorf("no lobby %s", key)
+	}
+	if st.Meta == nil || st.Meta.Kind != "hosted" {
+		return "", http.StatusForbidden, errors.New("only a player's own lobby on our servers has seats to claim; this one's seats are given by those who run it")
+	}
+	l := st.parsed()
+	if l.State != "starting" && l.State != "lobby" {
+		return "", http.StatusConflict, errors.New("the game has started or ended")
+	}
+	if who.UID == st.Meta.CreatedBy {
+		return "", http.StatusConflict, errors.New("you are in your own game already")
+	}
+	free := -1
+	for i, seat := range l.Seats {
+		if seat.Kind != "human" {
+			continue
+		}
+		if !seat.Open && seat.UID == who.UID {
+			return seat.Join, http.StatusOK, nil
+		}
+		if !seat.Open {
+			continue
+		}
+		if c := claimOf(st.Meta, seat.Seat); c != nil {
+			if c.UID == who.UID {
+				return seat.Join, http.StatusOK, nil
+			}
+			continue
+		}
+		if free < 0 && seat.Join != "" {
+			free = i
+		}
+	}
+	if free < 0 {
+		return "", http.StatusConflict, errors.New("no free seat")
+	}
+	seat := l.Seats[free]
+	meta := *st.Meta
+	meta.Claims = append(append([]seatClaim{}, st.Meta.Claims...),
+		seatClaim{Seat: seat.Seat, UID: who.UID, Name: who.Name, At: time.Now().UTC().Format(time.RFC3339)})
+	b, _ := json.Marshal(meta.Claims)
+	if err := p.store.Set(ctx, claimsKey(key, l.Created), string(b), requestTTL); err != nil {
+		return "", http.StatusServiceUnavailable, fmt.Errorf("store: %w", err)
+	}
+	c := *st
+	c.Meta = &meta
+	p.lobbies[key] = &c
+	p.saveLocked(ctx, key, &c)
+	log.Printf("lobby %s: %s (FAF %d) claimed seat %d", key, who.Name, who.UID, seat.Seat)
+	return seat.Join, http.StatusOK, nil
+}
+
+// requestMeta is the record of a player's request the service sent (a hosted lobby's owner), if it sent it, with the
+// open seats other players claimed, stored under `claims` (claimsKey).
+func (p *poller) requestMeta(ctx context.Context, claims, requestID string) *lobbyMeta {
 	s, ok, err := p.store.Get(ctx, "request:"+p.h.cfg.Name+"/"+requestID)
 	if err != nil || !ok {
 		return nil
@@ -516,7 +657,11 @@ func (p *poller) requestMeta(ctx context.Context, requestID string) *lobbyMeta {
 	if json.Unmarshal([]byte(s), &r) != nil {
 		return nil
 	}
-	return &lobbyMeta{Kind: "hosted", CreatedBy: r.UID, CreatedByName: r.Name, Created: r.Created}
+	m := &lobbyMeta{Kind: "hosted", CreatedBy: r.UID, CreatedByName: r.Name, Created: r.Created}
+	if c, ok, err := p.store.Get(ctx, claims); err == nil && ok {
+		_ = json.Unmarshal([]byte(c), &m.Claims)
+	}
+	return m
 }
 
 // follow relays a running lobby's server events (through the host's proxy) until ctx ends, reconnecting after 2 s.

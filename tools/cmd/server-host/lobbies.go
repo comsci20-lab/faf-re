@@ -22,10 +22,13 @@ import (
 
 // Seat is one seat of a lobby, as asked for and as reported.
 type Seat struct {
-	Seat    int    `json:"seat"`
-	Kind    string `json:"kind"` // human, ai
-	Name    string `json:"name"`
-	UID     int    `json:"uid,omitempty"`
+	Seat int    `json:"seat"`
+	Kind string `json:"kind"` // human, ai
+	Name string `json:"name"`
+	UID  int    `json:"uid,omitempty"`
+	// Open: a human seat asked for without a player, so UID is a stand-in (1001 and up) and no FAF id; whoever
+	// gets the seat's join line plays it. Set here, never taken from a request.
+	Open    bool   `json:"open,omitempty"`
 	AI      string `json:"ai,omitempty"`
 	Faction int    `json:"faction"`
 	Team    int    `json:"team"`
@@ -181,6 +184,10 @@ type manager struct {
 	pumpMu   sync.Mutex
 	kickCh   chan struct{}
 	stopping bool // the host is stopping: nothing new starts (the queue would refill what stopAll ends)
+	// The map cache: maps players ask for that the host doesn't have come from FAF's vault; nil when off.
+	vault *vaultCache
+	// mapsChanged makes the next map list read the folders again (after a download); nil in tests.
+	mapsChanged func()
 }
 
 func newManager(cfg config, maps func() []Map, cpus func() []CPU) *manager {
@@ -262,6 +269,9 @@ func luaString(s string) string {
 
 // validate checks a request against the map and fills the seats in: kinds, names, uids, tokens,
 // random factions resolved (the launch takes 1..4 only).
+// errNoMap is validate's error for a map no folder of the host's holds.
+var errNoMap = errors.New("no map")
+
 func (m *manager) validate(req *CreateRequest) (Map, error) {
 	var mp Map
 	found := false
@@ -272,7 +282,7 @@ func (m *manager) validate(req *CreateRequest) (Map, error) {
 		}
 	}
 	if !found {
-		return mp, fmt.Errorf("no map %q in the host's map folders", req.Map)
+		return mp, fmt.Errorf("%w %q in the host's map folders", errNoMap, req.Map)
 	}
 	if len(req.Seats) == 0 {
 		return mp, errors.New("a lobby needs at least one seat")
@@ -377,6 +387,7 @@ func (m *manager) validate(req *CreateRequest) (Map, error) {
 		switch s.Kind {
 		case "human":
 			humans++
+			s.Open = s.UID == 0
 			if s.UID == 0 {
 				for uids[nextUID] {
 					nextUID++

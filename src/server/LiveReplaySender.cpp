@@ -1,16 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/LiveReplaySender.h"
-
-#include <netdb.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#include "remote/net/TcpSocket.h"
 
 #include <algorithm>
-#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <string_view>
@@ -26,47 +19,30 @@ namespace scfa::server
     constexpr int kRetrySeconds = 5;
     constexpr std::size_t kChunkBytes = 64u * 1024u;
 
-    /** A connected TCP socket to `host:port`, or -1. */
-    [[nodiscard]] int Connect(
+    /** A connected TCP socket to `host:port`, or `kNoSocket`. */
+    [[nodiscard]] remote::net::tcp::Socket Connect(
       const SLauncherLinkAddress& to
     )
     {
-      addrinfo hints{};
-      hints.ai_family = AF_INET;
-      hints.ai_socktype = SOCK_STREAM;
-      addrinfo* found = nullptr;
-      if (::getaddrinfo(to.host.c_str(), std::to_string(to.port).c_str(), &hints, &found) != 0 || found == nullptr) {
-        return -1;
-      }
-      int socket = ::socket(found->ai_family, found->ai_socktype | SOCK_CLOEXEC, found->ai_protocol);
-      if (socket >= 0 && ::connect(socket, found->ai_addr, found->ai_addrlen) != 0) {
-        ::close(socket);
-        socket = -1;
-      }
-      ::freeaddrinfo(found);
-      if (socket >= 0) {
-        const int yes = 1;
-        (void)::setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
-      }
-      return socket;
+      return remote::net::tcp::Connect(to.host, to.port);
     }
 
     /** All of `data` or false (a closed connection, an error). Waits up to a second at a time so `stop` is heard. */
     [[nodiscard]] bool SendAll(
-      const int socket,
+      const remote::net::tcp::Socket socket,
       const std::uint8_t* data,
       std::size_t size,
       const std::atomic<bool>& stop
     )
     {
       while (size > 0u && !stop.load(std::memory_order_relaxed)) {
-        pollfd ready{socket, POLLOUT, 0};
-        if (::poll(&ready, 1, 1000) <= 0) {
+        remote::net::tcp::SPollEntry ready{.socket = socket, .wantWrite = true};
+        if (remote::net::tcp::Poll({&ready, 1u}, 1000) <= 0) {
           continue;
         }
-        const ssize_t sent = ::send(socket, data, size, MSG_NOSIGNAL);
+        const std::ptrdiff_t sent = remote::net::tcp::Send(socket, data, size);
         if (sent < 0) {
-          if (errno == EINTR || errno == EAGAIN) {
+          if (remote::net::tcp::WouldBlock()) {
             continue;
           }
           return false;
@@ -163,8 +139,8 @@ namespace scfa::server
     const std::string where = mTo.host + ":" + std::to_string(mTo.port) + mTo.path;
     std::vector<std::uint8_t> chunk;
     for (int attempt = 1; attempt <= kAttempts && !mStop.load(std::memory_order_relaxed); ++attempt) {
-      const int socket = Connect(mTo);
-      if (socket < 0) {
+      const remote::net::tcp::Socket socket = Connect(mTo);
+      if (socket == remote::net::tcp::kNoSocket) {
         Say(
           "live replay: no connection to " + where + " (try " + std::to_string(attempt) + " of " +
           std::to_string(kAttempts) + ")"
@@ -192,15 +168,15 @@ namespace scfa::server
           continue;
         }
         if (finished && offset >= mLog->Size()) {
-          ::shutdown(socket, SHUT_WR);
-          ::close(socket);
+          remote::net::tcp::ShutdownSend(socket);
+          remote::net::tcp::Close(socket);
           Say("live replay: the whole game sent to " + where + " (" + std::to_string(offset) + " bytes)");
           mDone.store(true, std::memory_order_relaxed);
           return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
       }
-      ::close(socket);
+      remote::net::tcp::Close(socket);
       if (!ok) {
         Say("live replay: the connection to " + where + " dropped after " + std::to_string(offset) + " bytes");
       }

@@ -1,0 +1,201 @@
+-- Multiplayer save vote (issue #575): a panel at the top of the game while a vote runs, the players who have to agree
+-- with their answers, Yes / No for this player, and the result once the save is written or the vote ends. The engine
+-- runs the vote (ScfaSave_Request, ScfaSave_Answer, ScfaSave_State); this file only shows it.
+--
+-- Issue #580: while a player has dropped out, the panel offers "Save and rehost": everyone still in the game agrees,
+-- the game saves where it leaves the dropped players, and the host can go on from that save in a new lobby, where the
+-- dropped players' seats are open to anyone.
+
+local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+local Group = import('/lua/maui/group.lua').Group
+local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
+local C = Theme.Colors
+local Scale = Theme.Scale
+
+local panel = false
+local lastKey = ''
+local resultUntil = 0
+local polling = false
+
+local function Has(name)
+    local kind = type(rawget(_G, name))
+    return kind == 'function' or kind == 'cfunction'
+end
+
+--- Whether this game can be saved by a vote, and why not.
+function Available()
+    if not Has('ScfaSave_Available') or not SessionIsMultiplayer() or SessionIsReplay() then
+        return false, ''
+    end
+    -- A ranked game is rated when it ends; one continued later as a custom game would leave its result open.
+    local info = SessionGetScenarioInfo()
+    if info and info.Options and info.Options.Ranked then
+        return false, "Ranked games can't be saved."
+    end
+    return ScfaSave_Available()
+end
+
+local function Close()
+    if panel then
+        panel:Destroy()
+        panel = false
+    end
+end
+
+local function Line(parent, text, size, color, above, gap)
+    local line = Theme.Text(parent, text, size or 14, color or C.text)
+    LayoutHelpers.AtLeftIn(line, parent, 18)
+    if above then
+        line.Top:Set(function() return above.Bottom() + Scale(gap or 6) end)
+    else
+        LayoutHelpers.AtTopIn(line, parent, 14)
+    end
+    return line
+end
+
+local function Build(state)
+    Close()
+    local frame = GetFrame(0)
+    local root = Group(frame, 'save vote')
+    root.Depth:Set(function() return frame.Depth() + 900 end)
+    local rows = table.getn(state.voters or {})
+    local height = 70 + rows * 22 + (state.canAnswer and 52 or 0) + ((state.phase ~= 'voting') and 10 or 0)
+    root.Width:Set(Scale(380))
+    root.Height:Set(Scale(height))
+    LayoutHelpers.AtHorizontalCenterIn(root, frame)
+    LayoutHelpers.AtTopIn(root, frame, 120)
+    local back = Theme.Panel(root, C.panel, C.lineStrong)
+    LayoutHelpers.FillParent(back, root)
+    back.Depth:Set(function() return root.Depth() end)
+
+    local title = state.rehost and 'Save and rehost?' or 'Save the game?'
+    if state.phase == 'saving' then
+        title = 'Saving the game'
+    elseif state.phase == 'saved' then
+        title = 'Game saved'
+    elseif state.phase == 'failed' then
+        title = 'No save'
+    end
+    local head = Line(root, title, 18, C.text)
+    local textLine = state.text or ''
+    if state.phase == 'voting' then
+        textLine = textLine .. string.format('  (%d s)', math.ceil(state.secondsLeft or 0))
+    end
+    local above = Line(root, textLine, 13, C.muted, head, 6)
+    for _, voter in state.voters or {} do
+        local mark = voter.answer == 'yes' and 'agreed' or (voter.answer == 'no' and 'said no' or 'waiting')
+        local color = voter.answer == 'yes' and C.good or (voter.answer == 'no' and C.bad or (C.muted))
+        above = Line(root, (voter.isLocal and (voter.name .. ' (you)') or voter.name) .. ': ' .. mark, 13, color, above, 4)
+    end
+
+    if state.canAnswer then
+        local yes = Theme.Button(root, 'Save', function() ScfaSave_Answer(true) end, 'primary', { width = 160, height = 36 })
+        local no = Theme.Button(root, 'No', function() ScfaSave_Answer(false) end, 'secondary', { width = 160, height = 36 })
+        LayoutHelpers.AtLeftIn(yes, root, 18)
+        yes.Top:Set(function() return above.Bottom() + Scale(12) end)
+        LayoutHelpers.RightOf(no, yes, 12)
+    end
+    panel = root
+end
+
+-- "Save and rehost" while a player has dropped out and no vote runs.
+local function BuildDropped(names)
+    Close()
+    local frame = GetFrame(0)
+    local root = Group(frame, 'save and rehost')
+    root.Depth:Set(function() return frame.Depth() + 900 end)
+    root.Width:Set(Scale(380))
+    root.Height:Set(Scale(124))
+    LayoutHelpers.AtHorizontalCenterIn(root, frame)
+    LayoutHelpers.AtTopIn(root, frame, 120)
+    local back = Theme.Panel(root, C.panel, C.lineStrong)
+    LayoutHelpers.FillParent(back, root)
+    back.Depth:Set(function() return root.Depth() end)
+    local head = Line(root, table.concat(names, ', ') .. ' dropped out of the game', 16, C.text)
+    local text = Line(root, 'Save the game here and go on in a new lobby, where anyone can take their seat.', 12,
+        C.muted, head, 6)
+    local button = Theme.Button(root, 'Save and rehost', function() Request(true) end, 'primary', { width = 200, height = 36 })
+    LayoutHelpers.AtLeftIn(button, root, 18)
+    button.Top:Set(function() return text.Bottom() + Scale(12) end)
+    panel = root
+end
+
+local function KeyOf(state)
+    local key = (state.phase or '') .. '|' .. (state.text or '') .. '|' .. tostring(state.canAnswer) .. '|' ..
+        math.ceil(state.secondsLeft or 0)
+    for _, voter in state.voters or {} do
+        key = key .. '|' .. voter.name .. voter.answer
+    end
+    return key
+end
+
+local function Poll()
+    if not Has('ScfaSave_State') then
+        return
+    end
+    local state = ScfaSave_State()
+    local phase = state.phase or 'idle'
+    local now = GetSystemTimeSeconds()
+    if phase == 'idle' then
+        local dropped = state.dropped or {}
+        if table.getn(dropped) > 0 and Available() then
+            local key = 'dropped|' .. table.concat(dropped, '|')
+            if key ~= lastKey then
+                lastKey = key
+                BuildDropped(dropped)
+            end
+            return
+        end
+        Close()
+        lastKey = ''
+        return
+    end
+    if phase == 'saved' or phase == 'failed' then
+        local key = KeyOf(state)
+        if key ~= lastKey then
+            resultUntil = now + (state.rehost and 30 or 8)
+            lastKey = key
+            Build(state)
+            if phase == 'saved' and state.path ~= '' then
+                LOG('SAVE VOTE: saved to ' .. state.path)
+            end
+        elseif now > resultUntil then
+            Close()
+        end
+        return
+    end
+    local key = KeyOf(state)
+    if key ~= lastKey then
+        lastKey = key
+        Build(state)
+    end
+end
+
+--- Starts watching the vote for this game's UI.
+function Start()
+    if polling or not Has('ScfaSave_State') or not SessionIsMultiplayer() then
+        return
+    end
+    polling = true
+    ForkThread(function()
+        while polling do
+            local ok, why = pcall(Poll)
+            if not ok then
+                WARN('SAVE VOTE: ' .. tostring(why))
+            end
+            WaitSeconds(0.25)
+        end
+    end)
+end
+
+--- Asks the other players (the game menu's Save entry); with `rehost`, to save and rehost without the players who
+--- dropped out.
+function Request(rehost)
+    local ok, why = ScfaSave_Request(rehost and true or false)
+    if not ok and why and why ~= '' then
+        Build({ phase = 'failed', text = why, voters = {} })
+        resultUntil = GetSystemTimeSeconds() + 6
+        lastKey = 'request|' .. why
+    end
+    return ok
+end

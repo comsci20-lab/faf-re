@@ -1145,3 +1145,5 @@ int LuaDebugGetInfo(
 
   return 1;
 }
+
+#include "LuaGcSideMarks.inl" // engine addition: lua_GcSideMarks

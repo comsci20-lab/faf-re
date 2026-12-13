@@ -237,6 +237,11 @@ namespace moho
     gDepositEpoch.fetch_add(1u, std::memory_order_acq_rel);
   }
 
+  std::uint32_t RES_DepositEpoch() noexcept
+  {
+    return gDepositEpoch.load(std::memory_order_acquire);
+  }
+
   /**
    * Engine addition: `DepositIsInArea` and `AreaHasDeposit` test only the deposits whose position
    * could pass, found in a per-thread index sorted by x (see `FindDepositTypeIndex`). Live; both

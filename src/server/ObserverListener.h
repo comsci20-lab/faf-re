@@ -15,6 +15,7 @@
 
 #include "remote/net/UdpSocket.h"
 #include "server/ReplayLog.h"
+#include "remote/net/TcpSocket.h"
 
 // Engine addition, dedicated server (plan WP13.1; design research/WP13.1-observer-stream.md): observers watch the game
 // as a live replay. A game client opens `gpgnet://<server>:<port>/<token>` with `/replay` (the engine's replay reader,
@@ -85,7 +86,7 @@ namespace scfa::server
     std::shared_ptr<const CReplayLog> mLog;
     Clock mClock;
     std::uint64_t mDelayUs;
-    int mListenSocket = -1;
+    remote::net::tcp::Socket mListenSocket = remote::net::tcp::kNoSocket;
     std::thread mThread;
     std::atomic<bool> mStop{false};
     std::atomic<std::size_t> mObservers{0};

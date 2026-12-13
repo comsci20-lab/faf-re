@@ -13,18 +13,23 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <memory>
 #include "moho/net/CClientManagerImpl.h"
+#include "moho/render/camera/VTransform.h"
 #include "moho/sim/ISTIDriver.h"
 #include "remote/SpeedLimit.h"
 #include "remote/client/BeatClock.h"
 #include "remote/client/BeatSynthesis.h"
 #include "remote/client/InterpBuffer.h"
+#include "remote/client/OwnUnitPredictor.h"
 #include "remote/client/RemoteClientManager.h"
 #include "remote/client/ServerLaneMeter.h"
 #include "remote/client/ServerViewClient.h"
+#include "remote/client/ShotLead.h"
 
 // Engine addition, server mode (plan WP2.8, WP11; research/WP11-network-client-map.md "Session start and the sim
 // assumptions"): the driver of a game client in a server session, which has no sim. Every beat's `SSyncData` is
@@ -43,7 +48,10 @@
 
 namespace moho
 {
+  class CAniPose;
+  class CAniSkel;
   class CHeightField;
+  struct REntityBlueprint;
   class CSimResources;
   class LaunchInfoBase;
   class RRuleGameRules;
@@ -167,6 +175,46 @@ namespace scfa::remote::client
     void StampView(const SViewMessage& view, moho::SSyncData& packet);
     /** Plan WP10.9: a made-up beat at `stamp`'s display tick, from what the client holds (BeatSynthesis.h). */
     void QueueSynthesized(const SBeatStamp& stamp);
+    /**
+     * docs/CLIENT_SERVER.md "Own units on the client": a real view's own units into the predictor (OwnUnitPredictor.h);
+     * units gone from the view are forgotten.
+     */
+    void FeedPredictor(const moho::SSyncData& packet);
+    /** The packet the session takes now: the player's own units at the predictor's places. */
+    void PredictOwnUnits(moho::SSyncData& packet, const SBeatStamp& stamp);
+    /**
+     * Led own units' poses placed where the predictor shows them, with the bones of the led beat when the view buffer
+     * holds it (`led`: each unit's last and current shown transforms).
+     */
+    void LeadOwnPoses(
+      moho::SSyncData& packet,
+      const std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>>& led,
+      bool advanced
+    );
+    struct SWalkClip;
+    /**
+     * docs/CLIENT_SERVER.md "Own units on the client": own shots new while units are led start at the lead of the
+     * led unit nearest to them (`offsets`), fading over net_ClientPredictShotsMs.
+     */
+    void LeadOwnShots(moho::SSyncData& packet, const std::vector<SLedOffset>& offsets, bool advanced);
+    /**
+     * docs/CLIENT_SERVER.md "Own units on the client": a led walking unit's walk clip on `pose` (a copy of the bones
+     * of the view at `dataBeat`, -1 when unknown, where the unit stood at `dataPos`), moved to where the screen's
+     * steps (`at`: its last and current shown transforms) put it (WalkPhase.h). Units without a walk clip are left.
+     */
+    void LeadWalk(
+      std::uint32_t id,
+      const Wm3::Vec3f& dataPos,
+      std::int32_t dataBeat,
+      const std::pair<moho::VTransform, moho::VTransform>& at,
+      moho::CAniPose& pose
+    );
+    /** `blueprint`'s walk clip bound to `skeleton`, null when it has none this client plays. */
+    [[nodiscard]] SWalkClip* WalkClipOf(const moho::REntityBlueprint* blueprint, const moho::CAniSkel* skeleton);
+    /** The predictor's switches (`net_ClientPredict*`), read live. */
+    void ConfigurePredictor();
+    /** How far past the newest view a command sent now goes in: the median of the last answers' leads. */
+    [[nodiscard]] std::int32_t PredictLead() const;
     /** Plan WP10.9: the view buffer's state to the network panel. */
     void RecordBuffer(double now) const;
     void LogSummary(const char* when) const;
@@ -184,13 +232,14 @@ namespace scfa::remote::client
     std::unique_ptr<CServerViewClient> mViews;
     CSpeedMeter mSpeedMeter; // plan WP10.7: what applying a view costs
     static constexpr int kNoFocusGranted = -1000;
+    std::int32_t mUid = 0; // the server's uid for this player (issue #577: which save voter is this one)
     std::atomic<int> mFocusGranted{kNoFocusGranted}; // plan WP11.1: the army the server granted; none: GameInfo's
     std::chrono::steady_clock::time_point mCamerasSentAt{};
     std::uint64_t mCamerasSent = 0;
-    std::mutex mCameraLock;                    // plan WP9.3: `SetGeomCams` and the view's effects may differ in thread
-    fa::vector<moho::GeomCamera3> mCameras;    // the session's cameras, as `SetGeomCams` last gave them
+    std::mutex mCameraLock;                 // plan WP9.3: `SetGeomCams` and the view's effects may differ in thread
+    fa::vector<moho::GeomCamera3> mCameras; // the session's cameras, as `SetGeomCams` last gave them
     std::array<std::uint64_t, kServerLaneCount> mLaneBytes{}; // plan WP10.10: bytes taken by lane (EServerLane order)
-    std::uint64_t mEffectLanesLogged = 0;      // plan WP9.3: beats whose effects counts went to the log
+    std::uint64_t mEffectLanesLogged = 0;                     // plan WP9.3: beats whose effects counts went to the log
     std::uint64_t mEffectSkipsLogged = 0;
     std::unique_ptr<LuaPlus::LuaState> mEmptySyncLua; // makes the `Sync` table's bytes for a view with no Lua lane
     std::vector<std::uint8_t> mEmptySync;
@@ -213,6 +262,23 @@ namespace scfa::remote::client
     // beats show (BeatSynthesis.h), and the fields of the last real packet a made-up one repeats.
     CInterpBuffer mInterp;
     CBeatSynthesizer mSynth;
+    // docs/CLIENT_SERVER.md "Own units on the client": the player's own units shown ahead (OwnUnitPredictor.h), the
+    // move the next command frame carries (set while `IssueCommand` marshals it), the army whose units it leads, and
+    // each led unit's data as the session last got it (a unit a packet doesn't update still gets its led place).
+    COwnUnitPredictor mPredict;
+    std::optional<COwnUnitPredictor::SSentCommand> mNextCommand;
+    std::int32_t mPredictArmy = -1;
+    struct SOwnDelivered;
+    std::unique_ptr<SOwnDelivered> mOwnDelivered;
+    std::uint64_t mPosesLed = 0;         // led own units' poses placed where they are shown
+    std::uint64_t mPosesAhead = 0;       // of them, with the bones of a view the display hasn't reached
+    std::uint64_t mWalksLed = 0;         // of them, with their walk clip moved to the screen's steps (WalkPhase.h)
+    std::uint64_t mWalksStarted = 0;     // of those, while the data's bones still stood
+    std::uint64_t mShotsLed = 0;         // own shots that started at a led unit's lead
+    std::uint64_t mLedMoved = 0;         // led poses placed a step on from the one shown before
+    std::uint64_t mLedBonesStill = 0;    // of them, with every bone as the one shown before
+    std::uint64_t mWalkLookupsEarly = 0; // walk clip lookups before the UI's Lua had the blueprints
+    std::uint64_t mPredictLogged = 0;    // views when the predictor's counts last went to the log
     std::deque<SBeatStamp> mStamps;
     struct SCarried;
     std::unique_ptr<SCarried> mCarried;

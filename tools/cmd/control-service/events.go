@@ -106,7 +106,7 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request, who Principal) {
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, strings.ReplaceAll(string(b), "\n", ""))
 		fl.Flush()
 	}
-	send("snapshot", map[string]any{"hosts": hosts, "lobbies": views})
+	send("snapshot", map[string]any{"hosts": hosts, "lobbies": views, "games": h.s.playerGames()})
 	ping := time.NewTicker(15 * time.Second)
 	defer ping.Stop()
 	for {
@@ -136,6 +136,14 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request, who Principal) {
 			case "lobby_removed":
 				if only == "" || only == e.Key {
 					send("lobby_removed", map[string]string{"key": e.Key})
+				}
+			case "game":
+				if only == "" && e.Game != nil {
+					send("game", e.Game)
+				}
+			case "game_removed":
+				if only == "" {
+					send("game_removed", map[string]string{"id": e.Key})
 				}
 			case "lobby_event":
 				if (only == "" || only == e.Key) && canSeeAll(cfg, who, e.Meta) {

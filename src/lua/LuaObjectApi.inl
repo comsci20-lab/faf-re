@@ -75,6 +75,7 @@ TObject* negindex(
 
   if (idx < kRegistryIntegerIndexBase) {
     auto* const registry = static_cast<Table*>(L->l_G->_registry.value.p);
+    LuaTableWritten(registry); // engine addition (lua_GcCleanLists): the slot may be written through
     return const_cast<TObject*>(luaH_getnum(registry, kRegistryIntegerIndexBase - idx));
   }
 

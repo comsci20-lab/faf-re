@@ -9,6 +9,7 @@
 # x64 only: x86 runs its math under the x87 control word, which this hasn't been tried with.
 option(SCFA_PGO_GENERATE "Build headless to record a profile for SCFA_PGO_PROFILE" OFF)
 set(SCFA_PGO_PROFILE "" CACHE FILEPATH "Merged LLVM profile to optimise with")
+option(SCFA_THINLTO_WINDOWS "With SCFA_PGO_PROFILE on Windows x64: ThinLTO as well (lld-link)" ON)
 if(SCFA_PGO_GENERATE AND SCFA_PGO_PROFILE)
   message(FATAL_ERROR "SCFA_PGO_GENERATE and SCFA_PGO_PROFILE exclude each other.")
 endif()
@@ -33,4 +34,7 @@ elseif(SCFA_PGO_PROFILE)
   add_compile_definitions(SCFA_PGO_PROFILE_ID=${_scfa_pgo_profile_md5})
   add_compile_options(
     "$<$<COMPILE_LANGUAGE:C,CXX>:-fprofile-use=${SCFA_PGO_PROFILE};-Wno-profile-instr-unprofiled;-Wno-profile-instr-out-of-date;-Wno-backend-plugin>")
+  if(SCFA_THINLTO_WINDOWS)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-flto=thin>")
+  endif()
 endif()

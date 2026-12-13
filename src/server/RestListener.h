@@ -13,6 +13,7 @@
 
 #include "remote/net/UdpSocket.h"
 #include "server/ControlListener.h"
+#include "remote/net/TcpSocket.h"
 
 // Engine addition, dedicated server (plan WP17.11): the control API over plain HTTP/1.1 and JSON, for a dashboard,
 // beside the sealed control channel (ControlListener.h), Linux only. Every request carries
@@ -78,7 +79,7 @@ namespace scfa::server
     void Close(SConnection& connection, const char* why);
     [[nodiscard]] std::string CorsHeaders(const SConnection& connection) const;
 
-    int mListenSocket = -1;
+    remote::net::tcp::Socket mListenSocket = remote::net::tcp::kNoSocket;
     std::string mToken;
     std::string mCorsOrigin;
     std::vector<std::unique_ptr<SConnection>> mConnections;

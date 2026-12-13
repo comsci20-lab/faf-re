@@ -12,6 +12,7 @@ import { emptyState, loopback, stateChip, swatch } from "../plane/parts.ts";
 import { actions, coresOf, cpuById, displayName, holderOf, isPoolLobby, nodeOf, on, plural, RUNNING, siblingsOf, store } from "../plane/store.ts";
 import { confirmAction, copyButton, toast } from "../ui.ts";
 import { pageHead, type View } from "./common.ts";
+import { mapCacheCard } from "./mapcache.ts";
 
 /** The public request page, next to this page, pointed at the host. */
 export function requestLink(hostBase: string): string {
@@ -73,6 +74,7 @@ export function hostingView(): View {
   settingsFilter.addEventListener("input", () => filterOptions(settingsBox, settingsFilter.value));
   const saveBar = h("div", { class: "save-bar", hidden: true });
   const body = h("div", { class: "hosting-body" });
+  const cache = mapCacheCard(() => store.api, "", "hosting");
 
   root.replaceChildren(
     pageHead("Player hosting", sub, h("label", { class: "switch big-switch", for: "pool-enabled" }, switchInput, h("span", { class: "switch-track", "aria-hidden": "true" }), switchText)),
@@ -97,6 +99,7 @@ export function hostingView(): View {
       ),
     ),
     h("section", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Default settings of player games"), settingsMeta), h("p", { class: "dim small section-help" }, "Where a requested game starts; the player may change them on the request page and in their lobby."), h("div", { class: "settings-tools" }, settingsFilter), settingsBox),
+    cache.root,
   );
 
   switchInput.addEventListener("change", () => void toggle(switchInput.checked));
@@ -469,8 +472,10 @@ export function hostingView(): View {
     show(): void {
       if (offs.length === 0) offs = [on("pool", fromStore), on("lists", renderLive), on("queue", renderLive), on("host", () => machine.update())];
       fromStore();
+      cache.show();
     },
     hide(): void {
+      cache.hide();
       for (const off of offs) off();
       offs = [];
     },

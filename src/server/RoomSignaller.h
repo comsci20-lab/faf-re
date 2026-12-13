@@ -33,11 +33,12 @@ namespace scfa::server
     std::string scenario;             // GameOptions.ScenarioFile
     std::vector<std::int32_t> humans; // OwnerID of each human in PlayerOptions, sorted
     int gameMods = 0;                 // entries in GameMods: FAF's lobby puts only sim mods there
+    bool allowSimMods = false;        // the match's facts: the server runs sim mods (--allow-sim-mods)
   };
 
   /**
    * Plan WP2.14: the host's launch against the match: the same scenario (case aside), the same human seats by uid,
-   * no sim mods. Empty when it may launch, otherwise the reason, for the host's lobby.
+   * no sim mods unless the match allows them. Empty when it may launch, otherwise the reason, for the host's lobby.
    */
   [[nodiscard]] std::string CheckLaunch(const SLaunchFacts& requested, const SLaunchFacts& match);
 

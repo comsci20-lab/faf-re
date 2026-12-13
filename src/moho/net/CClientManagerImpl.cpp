@@ -12,6 +12,7 @@
 #include "CReplayClient.h"
 #include "EClientMsg.h"
 #include "ECmdStreamOp.h"
+#include "SessionSave.h"
 #include "moho/command/ClientOnlyIds.h"
 #include "lua/LuaTableIterator.h"
 
@@ -1063,6 +1064,8 @@ CClientManagerImpl::~CClientManagerImpl()
   mRejoinFeed.reset();
   // Engine addition (issue #275): rejoin candidates hold this manager, its seats and links of its connector.
   REJOIN_ForgetManager(*this);
+  // Engine addition (issue #575): a save vote belongs to this game.
+  SESSIONSAVE_Reset();
 
   for (CClientBase*& client : mClients) {
     delete client;

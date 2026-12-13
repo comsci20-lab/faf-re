@@ -13,6 +13,7 @@
 
 #include "moho/console/CConCommand.h"
 #include "moho/net/MatchLobbyMsg.h"
+#include "remote/SaveVoteMessages.h"
 #include "remote/ServerClient.h"
 #include "remote/net/Datagram.h"
 
@@ -409,6 +410,12 @@ namespace scfa::server
   {
     const std::scoped_lock lock(mNewsLock);
     return std::exchange(mLobbyIn, {});
+  }
+
+  std::vector<CServerNet::SMatchLobbyMessage> CServerNet::TakeSaveVotes()
+  {
+    const std::scoped_lock lock(mNewsLock);
+    return std::exchange(mSaveVotesIn, {});
   }
 
   std::vector<std::int32_t> CServerNet::TakeLobbyLeft()
@@ -1353,6 +1360,21 @@ namespace scfa::server
     case remote::net::ESeatMessage::Chat:
       RelayChat(seat, message); // plan WP11.4
       return;
+    case remote::net::ESeatMessage::SaveVote: {
+      // Issue #577: the main thread runs the vote; a player's ask or answer waits for it there.
+      const std::optional<remote::ESaveVoteKind> kind = remote::SaveVoteKind(message);
+      if (
+        !kind || *kind == remote::ESaveVoteKind::State ||
+        (*kind == remote::ESaveVoteKind::Answer && !remote::DecodeSaveVoteAnswer(message))
+      ) {
+        break;
+      }
+      const std::scoped_lock lock(mNewsLock);
+      if (mSaveVotesIn.size() < 64u) {
+        mSaveVotesIn.push_back(SMatchLobbyMessage{uid, std::vector<std::uint8_t>(message.begin(), message.end())});
+      }
+      return;
+    }
     case remote::net::ESeatMessage::ModReport: {
       std::vector<remote::SModEntry> mods;
       if (!remote::DecodeModReport(message, mods)) {

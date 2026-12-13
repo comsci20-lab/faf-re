@@ -744,6 +744,34 @@ namespace moho
       anglesSteady && isTracking == mTrackingScriptActive && !unit->AiBuilder->BuilderGetOnTarget() && !mTriggered;
     return kind;
   }
+
+  /**
+   * Engine addition (sim_PoseKindFast): the branches of `EvaluatePoseStep` that decide its result, without the
+   * tracking steps that only decide `outSteady`.
+   */
+  std::uint8_t CBuilderArmManipulator::PoseWriteKind() const
+  {
+    const Unit* const unit = mGoalUnit.GetObjectPtr();
+    const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
+    if (unit == nullptr || unit->AiBuilder == nullptr || (jobInputs != nullptr ? jobInputs->mDead : unit->IsDead())) {
+      return kPoseWriteNone;
+    }
+
+    const Wm3::Vector3f aimTarget = jobInputs != nullptr ? Wm3::Vector3f::ZERO : unit->AiBuilder->BuilderGetAimTarget();
+    if (!(aimTarget == Wm3::Vector3f::ZERO)) {
+      return kPoseWriteUnknown;
+    }
+
+    auto* const self = const_cast<CBuilderArmManipulator*>(this);
+    std::uint8_t kind = kPoseWriteNone;
+    if (ResolveWatchBone(self, 0u) != nullptr) {
+      kind |= kPoseWriteHeading;
+    }
+    if (ResolveWatchBone(self, 1u) != nullptr) {
+      kind |= kPoseWritePitch;
+    }
+    return kind;
+  }
 } // namespace moho
 
 namespace moho

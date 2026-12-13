@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/app/AppPrivate.h"
+#include "moho/app/CScApp.h"
 #include "moho/app/NetworkPanel.h"
 #include "platform/Window.h"
 
@@ -299,6 +300,17 @@ namespace
       (event.modifiers & platform::window::kModifierShift) != 0
     ) {
       moho::NETPANEL_Toggle();
+      return true;
+    }
+
+    // Engine addition (issue #566): Alt+Enter goes between a window and full screen, as in most games; on every
+    // renderer and system, so a player who chose Windowed can always get back. The first press of a held key.
+    if (
+      event.type == EventType::KeyDown && event.virtualKey == VK_RETURN && !event.repeat &&
+      (event.modifiers & platform::window::kModifierAlt) != 0 &&
+      (event.modifiers & (platform::window::kModifierControl | platform::window::kModifierShift)) == 0
+    ) {
+      moho::APP_ToggleFullscreen();
       return true;
     }
 

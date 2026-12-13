@@ -1,19 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/ControlListener.h"
+#include "remote/net/TcpSocket.h"
 #include "server/RestListener.h"
 
 #include <algorithm>
-#include <arpa/inet.h>
-#include <cerrno>
 #include <cstdint>
 #include <utility>
 #include <cstdio>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include "monocypher.h"
 #include "remote/net/Handshake.h"
@@ -170,15 +164,7 @@ namespace scfa::server
 
     [[nodiscard]] bool WouldBlock() noexcept
     {
-      return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
-    }
-
-    void SetNonBlocking(
-      const int socket
-    ) noexcept
-    {
-      const int flags = ::fcntl(socket, F_GETFL, 0);
-      (void)::fcntl(socket, F_SETFL, flags | O_NONBLOCK);
+      return remote::net::tcp::WouldBlock();
     }
   } // namespace
 
@@ -302,7 +288,7 @@ namespace scfa::server
 
   struct CControlListener::SConnection
   {
-    int socket = -1;
+    remote::net::tcp::Socket socket = remote::net::tcp::kNoSocket;
     std::uint64_t serial = 0;
     std::string peer;
     std::uint64_t acceptedUs = 0;
@@ -319,8 +305,8 @@ namespace scfa::server
     for (const std::unique_ptr<SConnection>& connection : mConnections) {
       Close(*connection, nullptr);
     }
-    if (mListenSocket >= 0) {
-      ::close(mListenSocket);
+    if (mListenSocket != remote::net::tcp::kNoSocket) {
+      remote::net::tcp::Close(mListenSocket);
     }
     crypto_wipe(mKey.data(), mKey.size());
   }
@@ -334,25 +320,10 @@ namespace scfa::server
     if (!at.IsIpv4()) {
       return std::unexpected("control: an IPv4 address only, not " + at.Text());
     }
-    mListenSocket = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (mListenSocket < 0) {
-      return std::unexpected("control: no TCP socket");
-    }
-    const int yes = 1;
-    (void)::setsockopt(mListenSocket, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(at.port);
-    address.sin_addr.s_addr = htonl(at.Ipv4());
-    if (
-      ::bind(mListenSocket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 ||
-      ::listen(mListenSocket, 4) != 0
-    ) {
-      ::close(mListenSocket);
-      mListenSocket = -1;
+    mListenSocket = remote::net::tcp::Listen(at.Ipv4(), at.port, 4);
+    if (mListenSocket == remote::net::tcp::kNoSocket) {
       return std::unexpected("control: can't listen on " + at.Text());
     }
-    SetNonBlocking(mListenSocket);
     return {};
   }
 
@@ -360,7 +331,7 @@ namespace scfa::server
   {
     return (mRest && mRest->Connected()) ||
       std::any_of(mConnections.begin(), mConnections.end(), [](const std::unique_ptr<SConnection>& connection) {
-      return connection->socket >= 0 && connection->channel && connection->channel->Ready();
+      return connection->socket != remote::net::tcp::kNoSocket && connection->channel && connection->channel->Ready();
     });
   }
 
@@ -374,20 +345,20 @@ namespace scfa::server
     const char* const why
   )
   {
-    if (connection.socket < 0) {
+    if (connection.socket == remote::net::tcp::kNoSocket) {
       return;
     }
     if (why != nullptr) {
       mNews.push_back("control: " + connection.peer + " " + why);
     }
-    ::close(connection.socket);
-    connection.socket = -1;
+    remote::net::tcp::Close(connection.socket);
+    connection.socket = remote::net::tcp::kNoSocket;
   }
 
   void CControlListener::DropClosed()
   {
     std::erase_if(mConnections, [](const std::unique_ptr<SConnection>& connection) {
-      return connection->socket < 0;
+      return connection->socket == remote::net::tcp::kNoSocket;
     });
   }
 
@@ -395,12 +366,12 @@ namespace scfa::server
     SConnection& connection
   )
   {
-    while (connection.socket >= 0 && !connection.outgoing.empty()) {
-      const ssize_t sent =
-        ::send(connection.socket, connection.outgoing.data(), connection.outgoing.size(), MSG_NOSIGNAL);
+    while (connection.socket != remote::net::tcp::kNoSocket && !connection.outgoing.empty()) {
+      const std::ptrdiff_t sent =
+        remote::net::tcp::Send(connection.socket, connection.outgoing.data(), connection.outgoing.size());
       if (sent < 0) {
         if (!WouldBlock()) {
-          Close(connection, errno == EPIPE || errno == ECONNRESET ? "disconnected" : "closed (send failed)");
+          Close(connection, remote::net::tcp::PeerGone() ? "disconnected" : "closed (send failed)");
         }
         return;
       }
@@ -413,7 +384,7 @@ namespace scfa::server
     const std::string_view json
   )
   {
-    if (connection.socket < 0 || !connection.channel || !connection.channel->Ready()) {
+    if (connection.socket == remote::net::tcp::kNoSocket || !connection.channel || !connection.channel->Ready()) {
       return;
     }
     const std::vector<std::uint8_t> frame = connection.channel->Seal(
@@ -519,7 +490,7 @@ namespace scfa::server
         mNews.push_back(std::move(line));
       }
     }
-    if (mListenSocket < 0) {
+    if (mListenSocket == remote::net::tcp::kNoSocket) {
       return;
     }
     // The open connections first: a service that closed after its reply is gone before new ones are counted.
@@ -529,15 +500,13 @@ namespace scfa::server
     DropClosed();
     const std::size_t known = mConnections.size();
     for (;;) {
-      sockaddr_in from{};
-      socklen_t size = sizeof(from);
-      const int socket =
-        ::accept4(mListenSocket, reinterpret_cast<sockaddr*>(&from), &size, SOCK_NONBLOCK | SOCK_CLOEXEC);
-      if (socket < 0) {
+      std::uint32_t fromIpv4 = 0;
+      std::uint16_t fromPort = 0;
+      const remote::net::tcp::Socket socket = remote::net::tcp::Accept(mListenSocket, fromIpv4, fromPort);
+      if (socket == remote::net::tcp::kNoSocket) {
         break;
       }
-      remote::net::SEndpoint peer;
-      peer = remote::net::SEndpoint(ntohl(from.sin_addr.s_addr), ntohs(from.sin_port));
+      const remote::net::SEndpoint peer(fromIpv4, fromPort);
       for (const std::unique_ptr<SConnection>& connection : mConnections) {
         if (PeerClosed(*connection)) {
           Close(*connection, connection->channel->Ready() ? "disconnected" : "disconnected during the handshake");
@@ -549,14 +518,12 @@ namespace scfa::server
           "control: " + peer.Text() + " refused: " + std::to_string(kMaxControlConnections) +
           " control connections are open"
         );
-        ::close(socket);
+        remote::net::tcp::Close(socket);
         continue;
       }
-      const int yes = 1;
-      (void)::setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
       ControlNonce nonce{};
       if (!remote::net::FillRandom(nonce.data(), nonce.size())) {
-        ::close(socket);
+        remote::net::tcp::Close(socket);
         continue;
       }
       auto connection = std::make_unique<SConnection>();
@@ -579,11 +546,11 @@ namespace scfa::server
     const SConnection& connection
   )
   {
-    if (connection.socket < 0) {
+    if (connection.socket == remote::net::tcp::kNoSocket) {
       return false;
     }
     std::uint8_t byte = 0;
-    const ssize_t got = ::recv(connection.socket, &byte, 1u, MSG_PEEK | MSG_DONTWAIT);
+    const std::ptrdiff_t got = remote::net::tcp::Peek(connection.socket, &byte, 1u);
     return got == 0 || (got < 0 && !WouldBlock());
   }
 
@@ -593,16 +560,16 @@ namespace scfa::server
     const std::uint64_t nowUs
   )
   {
-    if (connection.socket < 0) {
+    if (connection.socket == remote::net::tcp::kNoSocket) {
       return;
     }
     Flush(connection);
     std::uint8_t buffer[16384];
     for (;;) {
-      if (connection.socket < 0) {
+      if (connection.socket == remote::net::tcp::kNoSocket) {
         return;
       }
-      const ssize_t got = ::recv(connection.socket, buffer, sizeof(buffer), 0);
+      const std::ptrdiff_t got = remote::net::tcp::Recv(connection.socket, buffer, sizeof(buffer));
       if (got == 0) {
         Close(connection, connection.channel->Ready() ? "disconnected" : "disconnected during the handshake");
         return;
@@ -612,8 +579,9 @@ namespace scfa::server
           // A peer that closes with our events unread resets the connection: that's a disconnect too.
           Close(
             connection,
-            errno == ECONNRESET ? (connection.channel->Ready() ? "disconnected" : "disconnected during the handshake")
-                                : "closed (receive failed)"
+            remote::net::tcp::PeerGone()
+              ? (connection.channel->Ready() ? "disconnected" : "disconnected during the handshake")
+              : "closed (receive failed)"
           );
         }
         break;
@@ -629,7 +597,7 @@ namespace scfa::server
           connection.outgoing.insert(connection.outgoing.end(), proof.begin(), proof.end());
           connection.sentProof = true;
           Flush(connection);
-          if (connection.socket < 0) {
+          if (connection.socket == remote::net::tcp::kNoSocket) {
             return;
           }
         }
@@ -655,7 +623,7 @@ namespace scfa::server
         return;
       }
     }
-    if (connection.socket < 0) {
+    if (connection.socket == remote::net::tcp::kNoSocket) {
       return;
     }
     if (!connection.channel->Ready() && nowUs - connection.acceptedUs > kHandshakeUs) {
@@ -663,7 +631,7 @@ namespace scfa::server
       return;
     }
     std::vector<std::uint8_t> message;
-    while (connection.socket >= 0 && connection.channel->Take(message)) {
+    while (connection.socket != remote::net::tcp::kNoSocket && connection.channel->Take(message)) {
       const std::string_view text(reinterpret_cast<const char*>(message.data()), message.size());
       std::optional<SControlRequest> request = ParseControlRequest(text);
       if (!request) {

@@ -723,18 +723,16 @@ Node* luaH_mainposition(
 )
 {
   const std::uint32_t hashMask = LuaHashMask(t);
-  const std::uint32_t oddModulus = LuaHashOddModulus(t);
-
   switch (key->tt) {
   case LUA_TBOOLEAN:
     return &t->node[static_cast<std::uint32_t>(key->value.b) & hashMask];
   case LUA_TLIGHTUSERDATA: {
     const std::uint32_t raw = ValuePointerBits(key->value);
-    return &t->node[raw % oddModulus];
+    return &t->node[LuaHashModOdd(raw, t)];
   }
   case LUA_TNUMBER: {
     const std::uint32_t hash = LuaFloatBitPattern(key->value.n + 1.0f);
-    return &t->node[hash % oddModulus];
+    return &t->node[LuaHashModOdd(hash, t)];
   }
   case LUA_TSTRING: {
     auto* const stringKey = static_cast<TString*>(key->value.p);
@@ -742,7 +740,7 @@ Node* luaH_mainposition(
   }
   default: {
     const std::uint32_t raw = ValuePointerBits(key->value);
-    return &t->node[raw % oddModulus];
+    return &t->node[LuaHashModOdd(raw, t)];
   }
   }
 }
@@ -795,7 +793,7 @@ const TObject* luaH_getnum(
   }
 
   const float floatKey = static_cast<float>(key);
-  const std::uint32_t bucket = LuaFloatBitPattern(floatKey + 1.0f) % LuaHashOddModulus(t);
+  const std::uint32_t bucket = LuaHashModOdd(LuaFloatBitPattern(floatKey + 1.0f), t);
   Node* node = &t->node[bucket];
   while (!node->KeyIs(LUA_TNUMBER) || node->KeyValue().n != floatKey) {
     node = node->Next();

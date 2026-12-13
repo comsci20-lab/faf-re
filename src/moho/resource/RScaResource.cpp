@@ -190,13 +190,12 @@ namespace moho
    */
   void register_RScaResourceAnimPrefetchType()
   {
-    gpg::RType* resourceType = RScaResource::sType;
-    if (resourceType == nullptr) {
-      resourceType = gpg::LookupRType(typeid(RScaResource));
-      RScaResource::sType = resourceType;
+    // Engine change: by type_info, resolved at first use (static-init order, see RES_RegisterPrefetchType).
+    if (RScaResource::sType != nullptr) {
+      RES_RegisterPrefetchType("anims", RScaResource::sType);
+    } else {
+      RES_RegisterPrefetchType("anims", typeid(RScaResource));
     }
-
-    RES_RegisterPrefetchType("anims", resourceType);
   }
 
   namespace

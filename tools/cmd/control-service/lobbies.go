@@ -317,7 +317,7 @@ func (s *server) decodeCreate(w http.ResponseWriter, r *http.Request, cfg *Confi
 		fail(w, http.StatusBadRequest, err)
 		return nil, false
 	}
-	if b.Host != "" && cfg.host(b.Host) == nil {
+	if b.Host != "" && !s.knownHost(cfg, b.Host) {
 		fail(w, http.StatusNotFound, fmt.Errorf("no host %q", b.Host))
 		return nil, false
 	}
@@ -515,6 +515,25 @@ func (s *server) lobbyRoute(w http.ResponseWriter, r *http.Request, cfg *Config,
 		if p != nil {
 			p.refreshSoon()
 		}
+	case sub == "claim" && r.Method == http.MethodPost:
+		// An open seat of a player's hosted lobby, for any signed-in player (#352): its join line, one seat each.
+		if who.UID == 0 {
+			fail(w, http.StatusForbidden, errors.New("a seat is claimed in a signed-in player's name"))
+			return
+		}
+		if p == nil {
+			fail(w, http.StatusNotFound, fmt.Errorf("no host %q", hostName))
+			return
+		}
+		line, code, err := p.claimSeat(r.Context(), key, who)
+		if err != nil {
+			s.stats.count("claims_refused")
+			fail(w, code, err)
+			return
+		}
+		p.flush(r.Context()) // the lobby with the claimer in the seat, to everyone following it
+		s.stats.count("seats_claimed")
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "join": line})
 	case sub == "armies" && r.Method == http.MethodGet:
 		// Every army's economy and units: for those who run the game only (a player would see the enemy's).
 		if !canOperate(cfg, who, st.Meta) {
@@ -545,7 +564,8 @@ func (s *server) passThrough(w http.ResponseWriter, r *http.Request, p *poller, 
 }
 
 // /api/v1/hosts/<name>/{maps, settings, hint, plan, maps/<id>/preview.png}: what a lobby form needs, read from the
-// host. Organisers and admins.
+// host. Organisers and admins. /api/v1/hosts/<name>/maps/cache[/<folder>]: the host's maps from FAF's vault (list,
+// limits, download ahead, remove), admins only.
 func (s *server) hostRead(w http.ResponseWriter, r *http.Request, cfg *Config, who Principal, rest string) {
 	name, sub, _ := strings.Cut(rest, "/")
 	p := s.reg.get(name)
@@ -558,6 +578,28 @@ func (s *server) hostRead(w http.ResponseWriter, r *http.Request, cfg *Config, w
 		return
 	}
 	switch {
+	case sub == "maps/cache" || strings.HasPrefix(sub, "maps/cache/"):
+		if !who.Admin {
+			fail(w, http.StatusForbidden, errForbidden)
+			return
+		}
+		folder := strings.TrimPrefix(strings.TrimPrefix(sub, "maps/cache"), "/")
+		switch {
+		case folder == "" && r.Method == http.MethodGet:
+			s.passThrough(w, r, p, name, http.MethodGet, "/api/v1/maps/cache", nil)
+		case folder == "" && r.Method == http.MethodPut:
+			body, err := io.ReadAll(io.LimitReader(r.Body, 4<<10))
+			if err != nil || !json.Valid(body) {
+				fail(w, http.StatusBadRequest, errors.New("the map cache's limits are a JSON object"))
+				return
+			}
+			s.passThrough(w, r, p, name, http.MethodPut, "/api/v1/maps/cache", body)
+		case folder != "" && !strings.Contains(folder, "/") && (r.Method == http.MethodPost || r.Method == http.MethodDelete):
+			log.Printf("map cache on %s: %s %s by %s", name, r.Method, folder, who.Name)
+			s.passThrough(w, r, p, name, r.Method, "/api/v1/maps/cache/"+url.PathEscape(folder), nil)
+		default:
+			fail(w, http.StatusNotFound, fmt.Errorf("no %s %s", r.Method, r.URL.Path))
+		}
 	case sub == "" && r.Method == http.MethodGet:
 		h, _ := p.state()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "host": h})

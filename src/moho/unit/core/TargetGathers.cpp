@@ -13,6 +13,8 @@
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/sim/CArmyImpl.h"
+#include "moho/sim/COGrid.h"
 
 namespace moho
 {
@@ -37,8 +39,23 @@ namespace moho
       const Unit* mUnit = nullptr;
       float mRadius = 0.0f;
       Wm3::Vector3f mCenter{};
+      std::uint64_t mSkipArmies = 0u; // sim_TargetSkipAllyCells: the ally mask the gather skipped with
       gpg::core::FastVectorN<CollisionResult, 10> mHits;
     };
+
+    /// The mask the unit's own gather would skip with now (0: none), as Unit::UpdateBlipsInRange computes it.
+    [[nodiscard]] std::uint64_t SkipArmiesOf(
+      const Unit& unit
+    ) noexcept
+    {
+#if SCFA_ARCH_64BIT
+      return (sim_TargetSkipAllyCells && unit.ArmyRef != nullptr) ? COGRID_AllyArmyBits(unit.ArmyRef->mVarDat.mAllies)
+                                                                  : 0u;
+#else
+      (void)unit;
+      return 0u;
+#endif
+    }
 
     constexpr std::uint32_t kTicksAhead = 64u;
     std::array<std::vector<SDue>, kTicksAhead> sDue; // by tick
@@ -83,6 +100,7 @@ namespace moho
       gather.mUnit = unit;
       gather.mRadius = entry.mRadius;
       gather.mCenter = unit->GetPosition();
+      gather.mSkipArmies = SkipArmiesOf(*unit);
       sPlaces[unit] = sGatherCount++;
     }
     due.clear();
@@ -92,7 +110,7 @@ namespace moho
     CSimWorkerPool::Get().ParallelFor(sGatherCount, 4u, [](const std::size_t begin, const std::size_t end) {
       for (std::size_t i = begin; i < end; ++i) {
         SGather& gather = sGathers[i];
-        EntitiesAroundPoint(gather.mHits, gather.mRadius, *sGrid, ENTITYTYPE_Unit, gather.mCenter);
+        EntitiesAroundPoint(gather.mHits, gather.mRadius, *sGrid, ENTITYTYPE_Unit, gather.mCenter, gather.mSkipArmies);
       }
     });
     if (sim.mCurTick % 5000u == 0u && sTaken + sStale + sMissed != 0u) {
@@ -122,7 +140,7 @@ namespace moho
     const SGather& gather = sGathers[found->second];
     if (
       sVersion != gUnitPlacesVersion || gather.mRadius != radius || gather.mCenter.x != center.x ||
-      gather.mCenter.y != center.y || gather.mCenter.z != center.z
+      gather.mCenter.y != center.y || gather.mCenter.z != center.z || gather.mSkipArmies != SkipArmiesOf(unit)
     ) {
       ++sStale;
       return nullptr;

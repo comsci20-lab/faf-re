@@ -1501,6 +1501,93 @@ namespace gpg::HaStar
     DestroySubclusterStorage(*this);
   }
 
+  // Engine addition (sim_PathReplay): the dirty stamps of the maps a recorded path search read (Cluster.h).
+  std::uint32_t gClusterDirtySerial = 0u;
+  std::uint32_t gClusterMapEpoch = 0u;
+  void (*gClusterMapGoneHook)() = nullptr;
+
+  namespace
+  {
+    std::unordered_map<const ClusterMap*, ClusterDirtyStamps>& ClusterStampTable()
+    {
+      static std::unordered_map<const ClusterMap*, ClusterDirtyStamps> table;
+      return table;
+    }
+
+    ClusterDirtyStamps* FindClusterDirtyStamps(
+      const ClusterMap& map
+    )
+    {
+      auto& table = ClusterStampTable();
+      if (table.empty()) {
+        return nullptr;
+      }
+      const auto found = table.find(&map);
+      return found != table.end() ? &found->second : nullptr;
+    }
+
+    /// The map is made, freed or loaded: its clusters are new, and searches recorded before can't be taken.
+    void ForgetClusterDirtyStamps(
+      const ClusterMap& map
+    )
+    {
+      ++gClusterMapEpoch;
+      (void)ClusterStampTable().erase(&map);
+    }
+
+    void StampClusterRect(
+      ClusterDirtyStamps& stamps,
+      const Subcluster& level,
+      const std::uint8_t levelIndex,
+      const gpg::Rect2i& rect,
+      const std::uint32_t serial
+    )
+    {
+      std::vector<std::uint32_t>& row = stamps.mLevels[levelIndex];
+      const int width = static_cast<int>(level.mWidth);
+      const int height = static_cast<int>(level.mHeight);
+      for (int z = std::max(rect.z0, 0); z < std::min(rect.z1, height); ++z) {
+        for (int x = std::max(rect.x0, 0); x < std::min(rect.x1, width); ++x) {
+          const std::size_t index = static_cast<std::size_t>(x) + static_cast<std::size_t>(z) * width;
+          if (index < row.size()) {
+            row[index] = serial;
+          }
+        }
+      }
+    }
+  } // namespace
+
+  const ClusterDirtyStamps& ClusterDirtyStampsFor(
+    const ClusterMap& map
+  )
+  {
+    const auto [it, made] = ClusterStampTable().try_emplace(&map);
+    if (made) {
+      for (std::uint32_t level = 1u; level <= map.mNumLevels && level < 4u; ++level) {
+        const Subcluster& clusters = map.mLevels[level];
+        it->second.mLevels[level].assign(
+          static_cast<std::size_t>(clusters.mWidth) * static_cast<std::size_t>(clusters.mHeight), 0u
+        );
+      }
+    }
+    return it->second;
+  }
+
+  bool ClusterIsClean(
+    const ClusterMap& map,
+    const int level,
+    const int x,
+    const int z
+  ) noexcept
+  {
+    // WorkOnCluster's own test: a set bit means the cluster needs a rebuild.
+    const gpg::BitArray2D& checkLevel = map.mCheckLevels[level];
+    const int bitMask = 1 << (z & 0x1F);
+    const unsigned int rowWord = static_cast<unsigned int>(z) >> 5;
+    const int bitIndex = x + static_cast<int>(rowWord * static_cast<unsigned int>(checkLevel.width));
+    return (checkLevel.ptr[bitIndex] & bitMask) == 0;
+  }
+
   /**
    * Address: 0x008E3CD0 (FUN_008E3CD0,
    * ??0ClusterMap@HaStar@gpg@@QAE@PAUIOccupationSource@12@IIABVClusterCache@12@IABV?$Rect2@H@2@@Z)
@@ -1549,12 +1636,19 @@ namespace gpg::HaStar
       mCheckLevels[level].Reset(levelWidth, levelHeight);
       mCheckLevels[level].FillRect(0, 0, static_cast<int>(levelWidth), static_cast<int>(levelHeight), true);
     }
+    ForgetClusterDirtyStamps(*this); // engine addition (sim_PathReplay)
   }
 
   /**
    * Address: 0x0076BB60 (FUN_0076BB60, ??1ClusterMap@HaStar@gpg@@QAE@@Z)
    */
-  ClusterMap::~ClusterMap() = default;
+  ClusterMap::~ClusterMap()
+  {
+    ForgetClusterDirtyStamps(*this); // engine addition (sim_PathReplay)
+    if (gClusterMapGoneHook != nullptr) {
+      gClusterMapGoneHook(); // engine addition (sim_PathReplay): kept cluster handles go before their cache
+    }
+  }
 
   /**
    * Address: 0x00935420 (FUN_00935420,
@@ -1666,6 +1760,10 @@ namespace gpg::HaStar
     const gpg::Rect2i& worldRect
   )
   {
+    // Engine addition (sim_PathReplay): the clusters marked below get this call's serial in their stamps.
+    const std::uint32_t dirtySerial = ++gClusterDirtySerial;
+    ClusterDirtyStamps* const stamps = FindClusterDirtyStamps(*this);
+
     gpg::Rect2i expandedRect{};
     expandedRect.x0 = mArea.x0 + worldRect.x0;
     expandedRect.z0 = mArea.z0 + worldRect.z0;
@@ -1684,6 +1782,9 @@ namespace gpg::HaStar
       levelBits->FillRect(
         clusterRect.x0, clusterRect.z0, clusterRect.x1 - clusterRect.x0, clusterRect.z1 - clusterRect.z0, true
       );
+      if (stamps != nullptr) {
+        StampClusterRect(*stamps, mLevels[level], level, clusterRect, dirtySerial);
+      }
     }
   }
 
@@ -1784,6 +1885,7 @@ namespace gpg::HaStar
     std::unordered_map<std::string, Cluster>& shared
   )
   {
+    ForgetClusterDirtyStamps(*this); // engine addition (sim_PathReplay): every cluster is replaced
     bool isDone = false;
     archive->ReadBool(&isDone);
     mIsDone = isDone ? 1u : 0u;

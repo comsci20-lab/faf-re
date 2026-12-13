@@ -166,6 +166,7 @@ namespace gpg::gal
     void BeginTechnique() override;
     void EndTechnique() override;
     bool GetRuntimeInfo(DeviceRuntimeInfo& out) override;
+    void GetAdapterNames(std::vector<std::string>& outNames) const override;
 
     // GPU-driven additions (GpuDrivenD3D12.cpp)
     [[nodiscard]] std::uint32_t GetGpuDrivenFeatures() const override;

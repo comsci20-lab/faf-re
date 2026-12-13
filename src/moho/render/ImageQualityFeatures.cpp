@@ -41,7 +41,7 @@ namespace moho::render
       {
         Feature feature;
         feature.key = "fxaa_on";
-        feature.title = "Anti-aliasing";
+        feature.title = "Post-process anti-aliasing";
         feature.tip = "Smooths jagged edges of the 3D world. FXAA is fast and soft; SMAA is a lightweight form of "
                       "subpixel morphological anti-aliasing (three passes) that keeps thin lines such as wires and "
                       "antennas sharper. The interface and the strategic icons are not touched.";

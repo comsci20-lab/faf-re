@@ -75,6 +75,36 @@ namespace moho
   /// or leaving a grid cell, and an entity's position advancing. Sim thread only.
   extern std::uint64_t gUnitPlacesVersion;
 
+  /// Engine addition (64-bit builds): a target search skips grid cells whose units all belong to its army's allies.
+  extern bool sim_TargetSkipAllyCells;
+  /// With sim_TargetSkipAllyCells, also gather in full and log a TARGETSKIP mismatch when the non-ally units differ.
+  extern bool sim_TargetSkipAllyCellsCheck;
+
+  struct BVIntSet;
+  /// Engine addition (sim_TargetSkipAllyCells): the armies of `allies` below index 63 as one bit each, the mask a
+  /// target gather skips with (bit 63, armies past 62 and units without an army, never skipped).
+  [[nodiscard]] std::uint64_t COGRID_AllyArmyBits(const BVIntSet& allies) noexcept;
+
+#if SCFA_ARCH_64BIT
+  /// Engine addition (`sim_PatrolCandidates`): counts the prop changes stamped into `mPropBlockStamps`.
+  extern std::uint32_t gPropPlaceSerial;
+  /// Engine addition (`sim_PatrolCandidates`): moves when the buckets are relinked at once or a grid goes away.
+  extern std::uint32_t gPropPlaceGeneration;
+  extern bool sim_PatrolCandidates;
+
+  /**
+   * Engine addition (`sim_PatrolCandidates`): where a row-by-row gather of `query` (with `GatherUnmarkedInRect`'s
+   * clamps) takes `shape`: the walk position of the shape's first cell inside the walked rect. False when the walk or
+   * the shape's cells wrap around the grid.
+   */
+  [[nodiscard]] bool COGRID_FirstCellWalkIndex(
+    const EntityOccupationManager& manager,
+    const CollisionDBRect& query,
+    const CollisionShapeBase& shape,
+    std::uint32_t& walkIndex
+  ) noexcept;
+#endif
+
   struct EntityOccupationManager
   {
     std::int32_t mWidth;                             // +0x00
@@ -102,6 +132,29 @@ namespace moho
 
     /** Sets every bit from the bucket heads as they are now (a keyframe load relinks every bucket at once). */
     void RebuildOccupiedBits();
+
+    /**
+     * Engine addition, 64-bit builds only (`sim_TargetSkipAllyCells`): for each cell, one bit per army with a node in
+     * the cell's unit bucket (bit `army index`, or bit 63 for an index past 62 and for a unit without an army). Kept by
+     * every link and unlink of a unit node, whatever the switch says. A gather for units that leaves out some armies'
+     * units skips the cells holding nothing else.
+     */
+    std::vector<std::uint64_t> mUnitArmyBits;
+
+    /** The army bit of the unit that owns `shape` (see `mUnitArmyBits`). */
+    [[nodiscard]] static std::uint64_t UnitArmyBit(const CollisionShapeBase* shape) noexcept;
+
+    /** `mUnitArmyBits` from the unit buckets as they are now. */
+    void RebuildUnitArmyBits();
+
+    /**
+     * Engine addition, 64-bit (`sim_PatrolCandidates`): for each block of 8 x 8 cells, the `gPropPlaceSerial` value of
+     * the last prop node linked or unlinked there, or of a prop whose collision shape changed while it kept its cells.
+     * Empty (and not kept) until a patrol search keeps candidates.
+     */
+    std::vector<std::uint32_t> mPropBlockStamps;
+    void EnsurePropBlockStamps();
+    void StampPropCell(int bucketIndex) noexcept;
 #endif
 
     /**
@@ -176,7 +229,8 @@ namespace moho
     int GatherUnmarkedUnitsInRect(
       gpg::core::FastVectorInline<CollisionShapeBase*>& outSpans,
       const CollisionDBRect& rect,
-      EEntityType flags
+      EEntityType flags,
+      std::uint64_t skipArmies = 0u
     );
 
     /**
@@ -189,7 +243,8 @@ namespace moho
     int GatherUnmarkedEntities(
       gpg::core::FastVectorInline<Entity*>& outEntities,
       const CollisionDBRect& rect,
-      EEntityType flags
+      EEntityType flags,
+      std::uint64_t skipArmies = 0u
     );
   };
 
@@ -370,6 +425,27 @@ namespace moho
       const Wm3::Box3f& box
     );
 
+#if SCFA_ARCH_64BIT
+    /**
+     * Engine addition, 64-bit (`sim_PatrolCandidates`): `CollectEntitiesInBox` of units and props for a patrol task
+     * (`owner`) that asks again and again with its leg's box and reads only each hit's `sourceEntity`.
+     *
+     * The task keeps the props that hit its box, in gather order, with the walk position of the first cell the gather
+     * takes each at (its rect's first cell inside the query rect, row by row). While the box is the same and no prop
+     * node was linked or unlinked in, and no prop's collision shape changed in, any 8 x 8-cell block the query walks
+     * (`mPropBlockStamps`), the same props hit in the same order, so only the units are gathered and box-tested; they
+     * go in by their own first cells, before the props of the same cell, which is where a full gather puts them (each
+     * cell gives its units, then its props). Anything else, and a walk or a shape whose cells wrap, runs the full
+     * gather, which then keeps its props. The other fields of a hit are not the ones the full gather leaves there.
+     */
+    void CollectPatrolCandidates(
+      gpg::core::FastVectorN<CollisionResult, 10>& outCollisions,
+      const Wm3::Box3f& box,
+      const void* owner
+    );
+    static void ReleasePatrolCandidates(const void* owner) noexcept;
+#endif
+
     /**
      * Address: 0x00721FB0 (FUN_00721FB0, Moho::COGrid::ForAllEntitiesIterator)
      *
@@ -468,7 +544,8 @@ namespace moho
     float radius,
     COGrid& grid,
     EEntityType type,
-    const Wm3::Vector3f& center
+    const Wm3::Vector3f& center,
+    std::uint64_t skipArmies = 0u // engine addition (sim_TargetSkipAllyCells): armies whose units the caller drops
   );
 
   /**

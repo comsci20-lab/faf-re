@@ -238,10 +238,14 @@ struct Table
   GCObject* next;                 // +0x00
   lu_byte tt;                     // +0x04
   lu_byte marked;                 // +0x05
-  lu_byte reservedAfterHeader[2]; // +0x06 CommonHeader tail padding in this fork.
+  // +0x06..0x07 and +0x0A..0x0B are padding in the binary, which never touches them. Engine
+  // addition (lua_GcCleanLists, LuaGcCleanLists.inl): `gcFlags` says whether the table was written
+  // since its last traversal, and `gcListLow`/`gcListHigh` where that traversal's child list is.
+  lu_byte gcFlags;                // +0x06
+  lu_byte gcListLow;              // +0x07
   int8_t flags;                   // +0x08 Cached "missing TM" bitset.
   lu_byte lsizenode;              // +0x09 log2(node array size).
-  // +0x0A..0x0B implicit padding before the pointer lanes.
+  std::uint16_t gcListHigh;       // +0x0A
   LuaPlus::ObjectPointer<Table> metatable;        // +0x0C
   LuaPlus::ObjectPointer<LuaPlus::TObject> array; // +0x10 Dense integer-key part.
   LuaPlus::ObjectPointer<Node> node;              // +0x14 Hash node array.
@@ -311,6 +315,34 @@ SCFA_LAYOUT_ASSERT(offsetof(Table, firstfree) == 0x18, "Table::firstfree must be
 SCFA_LAYOUT_ASSERT(offsetof(Table, gclist) == 0x1C, "Table::gclist must be at +0x1C");
 SCFA_LAYOUT_ASSERT(offsetof(Table, sizearray) == 0x20, "Table::sizearray must be at +0x20");
 SCFA_LAYOUT_ASSERT(sizeof(Table) == 0x24, "Table size must be 0x24 (luaH_new allocates 0x24)");
+
+/**
+ * Engine addition (lua_GcCleanLists): every store into a table's array or hash slots, and every change
+ * of its metatable, calls this (through `scfa_lua51_gc_barrier_back` / `_f` / `_value` where the
+ * store already has a barrier), so the next sim collection walks the table's slots again instead of
+ * replaying the list of its last traversal. A store that skips it makes that list stale:
+ * `lua_GcCleanListsCheck` finds it.
+ */
+extern "C" void LuaTableFirstWrite(Table* table) noexcept;
+
+inline void LuaTableWritten(
+  Table* const table
+) noexcept
+{
+  if ((table->gcFlags & 1u) == 0u) { // the first store since a collection traversed it
+    LuaTableFirstWrite(table);
+  }
+}
+
+/// luaH_new: a new table is written and has no list (LuaGcSideMarks.inl).
+inline void LuaTableInitGcList(
+  Table* const table
+) noexcept
+{
+  table->gcFlags = 1u;
+  table->gcListLow = 0xFFu;
+  table->gcListHigh = 0xFFFFu;
+}
 
 struct Udata
 {
@@ -388,6 +420,13 @@ struct CClosure
   LuaPlus::TObject upvalue_m1[1];
   LuaPlus::TObject upvalue[1];
 };
+
+/**
+ * Engine addition (multiplayer saves on the server, issue #577): a C closure a save writes as another value instead of
+ * by name. The server's sync routing wraps sim functions in C closures (remote/SyncRouting.cpp) and has a save write
+ * each as the function it wraps; a restored game wraps them again. Null: C functions are saved by name only.
+ */
+inline bool (*gLuaSaveCClosureAs)(const CClosure* closure, LuaPlus::TObject& out) = nullptr;
 
 struct LocVar
 {

@@ -1,0 +1,134 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#pragma once
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "platform/Process.h"
+
+// Engine addition (docs/CLIENT_SERVER.md "The master server"): a server game the player's own game hosts. The game
+// starts the `server` program beside itself with a match of its own making (the host in seat 1 with a host's powers in
+// the lobby, the other seats open), joins it over the loopback address like any player, and lists it on the master
+// server with the open seats' join lines, which the master hands out one per player who claims a seat. The listing is
+// renewed every heartbeat and taken off when the server ends or the player stops hosting.
+
+namespace scfa::online
+{
+  class ControlServiceClient;
+
+  struct HostedGameSpec
+  {
+    std::string name;         ///< what the master's list shows
+    std::string mapId;        ///< e.g. "scmp_009", for the list
+    std::string scenarioFile; ///< e.g. "/maps/scmp_009/scmp_009_scenario.lua"
+    int seats = 2;            ///< human seats, the host's included: 2 to 16
+    std::string code;         ///< the join code a claim needs; empty: anyone signed in
+    std::uint16_t port = 27300;
+    /// The address other players reach this machine at; empty: the master server fills in the address the listing
+    /// comes from (CONTROL_SERVICE.md, `POST /api/v1/games`).
+    std::string publicHost;
+    std::int32_t hostUid = 0;
+    std::string hostName;
+    std::string serverProgram;           ///< the server beside the game (server_x64.exe / server.exe)
+    std::vector<std::string> engineArgs; ///< the game's data switches, e.g. "/init", "init_faf.lua"
+    std::string folder;                  ///< its match file, the server's output and log
+    std::string version;                 ///< the game's version, for the list
+    std::string region;
+    int lobbyMinutes = 30; ///< how long the server's lobby waits for the game to start
+    /// Issue #577: where the host's multiplayer saves are; the host's lobby may restore one (`--restore-folder`).
+    std::string saveFolder;
+  };
+
+  struct HostedSeat
+  {
+    int seat = 0;         ///< 1 up; seat 1 is the host's
+    std::int32_t uid = 0; ///< the host's FAF id, or 1001 up for an open seat
+    std::string token;
+  };
+
+  /** Where other players connect: `<publicHost>:<port>`, or `:<port>` for the master to fill in. */
+  [[nodiscard]] std::string PublicAddress(const HostedGameSpec& spec);
+  /** The seats: the host's, then the open ones, each with a fresh random token. */
+  [[nodiscard]] std::vector<HostedSeat> MakeHostedSeats(const HostedGameSpec& spec);
+  /** The server's match file (as tools/cmd/server-host writes one): a lobby the host runs, the seats, their tokens. */
+  [[nodiscard]] std::string
+  HostedMatchFile(const HostedGameSpec& spec, const std::vector<HostedSeat>& seats, std::uint32_t seed);
+  /** A seat's join line at `address` (host:port): `/connectserver <address> /servertoken <token> /serveruid <uid>`. */
+  [[nodiscard]] std::string HostedJoinLine(const std::string& address, const HostedSeat& seat);
+  /** The server's arguments for `spec`: its match, output folder, address and lobby time, then the engine switches. */
+  [[nodiscard]] std::vector<std::string> HostedServerArgs(const HostedGameSpec& spec, const std::string& matchPath);
+
+  class HostedGame
+  {
+  public:
+    /**
+     * Writes the match, starts the server and, with `control`, lists the game (its first listing is made here: an
+     * error there stops the server again). `control` must outlive the game.
+     */
+    [[nodiscard]] static std::expected<std::unique_ptr<HostedGame>, std::string>
+    Start(const HostedGameSpec& spec, ControlServiceClient* control);
+    ~HostedGame();
+    HostedGame(const HostedGame&) = delete;
+    HostedGame& operator=(const HostedGame&) = delete;
+
+    /** The host's own join line, on the loopback address. */
+    [[nodiscard]] const std::string& HostJoinLine() const noexcept
+    {
+      return mHostJoin;
+    }
+    /** The open seats' join lines, at the public address. */
+    [[nodiscard]] const std::vector<std::string>& OpenJoinLines() const noexcept
+    {
+      return mOpenLines;
+    }
+    /** The master's id for the listing; empty without one. */
+    [[nodiscard]] std::string ListingId() const;
+    /** The server still runs. */
+    [[nodiscard]] bool Running();
+    /** The server's lobby is open (its log says so): the host can join. */
+    [[nodiscard]] bool LobbyOpen();
+    /** The server's output. */
+    [[nodiscard]] std::string LogFile() const;
+    /** One line for the player: listed or not, seats claimed, the server's end. */
+    [[nodiscard]] std::string Status() const;
+    /** The game left its lobby (the listing says "playing" from the next heartbeat). */
+    void SetPlaying(
+      bool playing
+    ) noexcept
+    {
+      mPlaying.store(playing);
+    }
+    /** Takes the listing off and ends the server. */
+    void Stop();
+
+  private:
+    HostedGame() = default;
+    void Heartbeats();
+    void SetStatus(std::string text);
+
+    HostedGameSpec mSpec;
+    ControlServiceClient* mControl = nullptr;
+    std::unique_ptr<platform::process::Child> mServer;
+    std::mutex mServerLock;
+    std::vector<HostedSeat> mSeats;
+    std::string mHostJoin;
+    std::vector<std::string> mOpenLines; // the open seats' join lines at the public address
+    mutable std::mutex mLock;
+    std::string mListingId;
+    std::string mStatus;
+    int mClaimed = 0;
+    bool mLobbyOpen = false;
+    std::chrono::steady_clock::time_point mLogReadAt;
+    std::atomic<bool> mPlaying{false};
+    std::atomic<bool> mStop{false};
+    std::thread mThread;
+  };
+} // namespace scfa::online

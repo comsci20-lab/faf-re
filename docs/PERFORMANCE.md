@@ -1,15 +1,43 @@
 # Performance
 
-The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, and simulates a 12-player game **1.98 times as fast** with 4 sim worker threads (1.49 times on one thread), measured 10/12/2026.
+The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, and simulates a 12-player game **2.16 times as fast** with 4 sim worker threads (1.65 times on one thread), measured 11/12/2026.
 
-*Snapshots: 10/12/2026, master bc37e42dd (chart and first table); 09/12/2026, master 4de373f22 (second table); 07/12/2026, master b054765fa (memory traffic section); 06/12/2026, master d3df22526 (third table); 05/12/2026, master 7dd1131fc (third table); 10/11/2026, master f0e20932b (the rest).*
+*Snapshots: 12/12/2026, master 9c26db394 (8,000 units section); 11/12/2026, master ba0281496 (chart and first table); 10/12/2026, master bc37e42dd (second table); 09/12/2026, master 4de373f22 (third table); 07/12/2026, master b054765fa (memory traffic section); 06/12/2026, master d3df22526 (fourth table); 05/12/2026, master 7dd1131fc (fourth table); 10/11/2026, master f0e20932b (the rest).*
 
-## Against retail, 10/12/2026
+## 8,000 units spawned at once, 12/12/2026
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/spawn-fight-8k-dark.svg">
+  <img alt="Game ticks done against real seconds from process start, for 8,000 units spawned at once and then 400 ticks of them marching and firing." src="images/spawn-fight-8k-light.svg">
+</picture>
+
+A synthetic replay on an empty 2048 map: two sides of 4,000 invulnerable land units (8 tech 1 and tech 2 types) are created in one tick, then each side attack-moves across the map for 400 ticks (40 game seconds). Both engines ran the same FAF game files (game version 3835) in the game client with the window shown, flat out, one game at a time on the same Windows PC. Master 9c26db394, x64, every switch at its default.
+
+| | Retail | x64, one sim thread | x64, `/simworkers 4` |
+|---|---|---|---|
+| Process start to the first game tick seen (tick 4) | 21.3-25.8 s | 3.3-3.5 s | 3.5-6.0 s |
+| Process start to tick 400 | 71.2, 83.0 s | 33.2, 33.5 s | 30.7, 36.0 s |
+| Real time per tick after tick 10 | 113-137 ms | 70-74 ms | 67-74 ms |
+
+The chart shows each engine's fastest complete run, which favours retail most (71.2 s): 2.1× retail on one thread and 2.3× with worker threads. One more retail run stopped at tick 308 without an error line and is left out. The units are created in tick 5: retail's heartbeat, which comes about once a second, reads tick 4 three times in a row there (2.2-3.3 s), ours once (under 1.2 s). Most of the gap before the first tick is loading.
+
+## Against retail, 11/12/2026
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/speed-vs-retail-dark.svg">
   <img alt="Game seconds simulated per real second over the game, retail against our x64 on one sim thread and with 4 sim worker threads." src="images/speed-vs-retail-light.svg">
 </picture>
+
+Master ba0281496, x64, every switch at its default. The same replays, launcher and machine as the 10/12 run below; our build played each replay twice in each mode, retail once. Every run matched every recorded checksum.
+
+| Replay | Retail | x64, one sim thread | x64, `/simworkers 4` |
+|---|---|---|---|
+| 26885749, 12 players, 54 min | 1803 s | 1090 s (1.65×) | 836 s (2.16×) |
+| 26943656, 6 players with M28AI, 15 min | 291 s | 208 s (1.40×) | 180 s (1.62×) |
+
+Times are from game 0:00 to the last game second. The PC was less busy than on 10/12 (retail itself played the 12-player game in 1803 s instead of 2186 s), so compare the factors, which come from runs on the same machine on the same day, not the seconds. Since 10/12 the Lua collector's sweep prefetches from the list of the last sweep's survivors, and an intel source that moves to another grid cell updates only the cells its old and new circles do not share. The AI game's factor with worker threads (1.62× against 1.65×) is within the run-to-run spread of one retail run.
+
+## Against retail, 10/12/2026
 
 Master bc37e42dd, x64, every switch at its default. The same method, replays and machine as the 09/12 and 06/12 runs below. Every finished run matched every recorded checksum.
 

@@ -660,7 +660,7 @@ Wm3::Quaternionf* moho::QuatCrossAdd(
  * What it does:
  * Writes one formatted line into the active sim log stream when logging is enabled.
  */
-void Sim::Logf(
+void Sim::LogfAlways(
   const char* fmt,
   ...
 )

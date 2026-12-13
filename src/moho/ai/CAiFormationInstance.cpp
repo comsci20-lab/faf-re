@@ -49,6 +49,8 @@
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimKeyframe.h"
+#include "moho/console/CConCommand.h"
+#include "gpg/core/utils/Logging.h"
 
 namespace moho
 {
@@ -2161,6 +2163,10 @@ namespace moho
     mPlanUpdate = planUpdate ? 1u : 0u;
 
     archive->ReadInt(&mMaxSize);
+#if SCFA_ARCH_64BIT
+    InvalidateMemberIndex();
+    InvalidateLinkIndex();
+#endif
   }
 
   /**
@@ -2743,6 +2749,9 @@ namespace moho
     for (std::int32_t layer = 0; layer < kFormationLayerCount; ++layer) {
       mOffsetInfo[layer].ResetStorageToInline();
     }
+#if SCFA_ARCH_64BIT
+    InvalidateMemberIndex();
+#endif
   }
 
   /**
@@ -2791,6 +2800,316 @@ namespace moho
     return isAirLayer ? kAirFormationLayer : kGroundFormationLayer;
   }
 
+  /// `info`'s slot for `id` (sim_FormationIndex: from the formation's member index when it has one).
+  [[nodiscard]] static SUnitOffsetInfo* UnitSlotIn(
+    const CFormationInstance& formation,
+    SOffsetInfo* const info,
+    const EntId id
+  )
+  {
+#if SCFA_ARCH_64BIT
+    return formation.FindUnitInfo(info, id);
+#else
+    (void)formation;
+    return info->mUnitOffsets.try_get(id);
+#endif
+  }
+
+#if SCFA_ARCH_64BIT
+  bool sim_FormationIndex = true;
+  TConVar<bool> gTConVar_sim_FormationIndex(
+    "sim_FormationIndex",
+    "64-bit: a formation of 16 or more units answers which of its groups holds a unit, that group's slot for it, "
+    "and whether it links the unit from two hash indexes instead of walking its groups' maps and its unit list; "
+    "formation updates work out the leader's heading error and off-slot test once per group (same sim).",
+    &sim_FormationIndex
+  );
+  bool sim_FormationIndexCheck = false;
+  TConVar<bool> gTConVar_sim_FormationIndexCheck(
+    "sim_FormationIndexCheck",
+    "With sim_FormationIndex: also walk the groups and the unit list for every indexed answer and log "
+    "FORMATIONINDEX mismatch lines when the two differ.",
+    &sim_FormationIndexCheck
+  );
+
+  bool sim_FormationAhead = true;
+  TConVar<bool> gTConVar_sim_FormationAhead(
+    "sim_FormationAhead",
+    "64-bit: while a formation update walks a group's units, it asks for the units eight places ahead, the line "
+    "holding their navigator pointer four ahead and their navigator two ahead, so the loads overlap (loads only; "
+    "same sim).",
+    &sim_FormationAhead
+  );
+
+  /// Engine addition (sim_FormationAhead): the units a few places ahead of a walk over a group's slot map, asked
+  /// for early. It only loads: every value it reads decides nothing but which address to ask for next.
+  class CFormationWalkAhead
+  {
+  public:
+    using Map = fa::map<EntId, SUnitOffsetInfo>;
+
+    explicit CFormationWalkAhead(
+      Map& map
+    ) noexcept
+      : mEnd(map.end())
+      , mFar(map.end())
+      , mMid(map.end())
+      , mNear(map.end())
+    {
+      if (!sim_FormationAhead) {
+        return;
+      }
+      mFar = mMid = mNear = map.begin();
+      for (int i = 0; i < 8 && mFar != mEnd; ++i) {
+        if (i < 4) {
+          ++mMid;
+        }
+        if (i < 2) {
+          ++mNear;
+        }
+        ++mFar;
+      }
+    }
+
+    void Step() noexcept
+    {
+      if (mFar != mEnd) {
+        if (const IUnit* const unit = mFar->second.mUnit.GetObjectPtr()) {
+          __builtin_prefetch(unit);
+        }
+        ++mFar;
+      }
+      if (mMid != mEnd) {
+        if (IUnit* const unit = mMid->second.mUnit.GetObjectPtr()) {
+          if (const Unit* const runtime = unit->IsUnit()) {
+            __builtin_prefetch(&runtime->AiNavigator);
+          }
+        }
+        ++mMid;
+      }
+      if (mNear != mEnd) {
+        if (IUnit* const unit = mNear->second.mUnit.GetObjectPtr()) {
+          if (const Unit* const runtime = unit->IsUnit(); runtime != nullptr && runtime->AiNavigator != nullptr) {
+            const char* const navigator = reinterpret_cast<const char*>(runtime->AiNavigator);
+            __builtin_prefetch(navigator);
+            __builtin_prefetch(navigator + 64);
+            __builtin_prefetch(navigator + 128);
+          }
+        }
+        ++mNear;
+      }
+    }
+
+  private:
+    Map::iterator mEnd;
+    Map::iterator mFar;
+    Map::iterator mMid;
+    Map::iterator mNear;
+  };
+
+  namespace
+  {
+    /// Smaller formations keep the walks: a few entries cost less to walk than to index.
+    constexpr std::size_t kFormationIndexMinUnits = 16u;
+
+    /// Check mode: one progress line per 2^16 indexed answers compared, so a run shows the index was used.
+    void CountFormationIndexCheck()
+    {
+      static std::uint64_t sChecked = 0u;
+      if ((++sChecked & 0xFFFFu) == 0u) {
+        gpg::Logf("FORMATIONINDEX checked %llu indexed answers", static_cast<unsigned long long>(sChecked));
+      }
+    }
+
+    void ReportFormationIndexMismatch(
+      const char* const what,
+      const EntId id,
+      const void* const indexed,
+      const void* const walked
+    )
+    {
+      static std::uint32_t sMismatches = 0u;
+      if (++sMismatches <= 50u) {
+        gpg::Warnf(
+          "FORMATIONINDEX mismatch: %s of entity 0x%08x: index %p, walk %p",
+          what,
+          static_cast<unsigned>(id),
+          indexed,
+          walked
+        );
+      }
+    }
+  } // namespace
+
+  void CFormationInstance::RebuildMemberIndex() const
+  {
+    std::size_t total = 0u;
+    for (std::int32_t layer = 0; layer < kFormationLayerCount; ++layer) {
+      for (const SOffsetInfo& group : mOffsetInfo[layer]) {
+        total += group.mUnitOffsets.size();
+      }
+    }
+    if (total < kFormationIndexMinUnits) {
+      mMemberIndex.Release();
+      mMemberIndexState = 2u;
+      return;
+    }
+
+    mMemberIndex.Reset(total);
+    auto* const self = const_cast<CFormationInstance*>(this);
+    for (std::int32_t layer = 0; layer < kFormationLayerCount; ++layer) {
+      for (SOffsetInfo& group : self->mOffsetInfo[layer]) {
+        for (auto& [entityId, unitInfo] : group.mUnitOffsets) {
+          bool inserted = false;
+          SMemberSlot& slot = mMemberIndex.Insert(entityId, inserted);
+          if (slot.mGroup[layer] == nullptr) { // the first group of the layer holding it, as the walks find it
+            slot.mGroup[layer] = &group;
+            slot.mInfo[layer] = &unitInfo;
+          }
+        }
+      }
+    }
+    mMemberIndexState = 1u;
+  }
+
+  const CFormationInstance::SMemberSlot* CFormationInstance::FindMemberSlot(
+    const EntId id
+  ) const
+  {
+    if (!sim_FormationIndex) {
+      return nullptr;
+    }
+    if (mMemberIndexState == 0u) {
+      RebuildMemberIndex();
+    }
+    if (mMemberIndexState != 1u) {
+      return nullptr;
+    }
+    static const SMemberSlot kAbsent{};
+    const SMemberSlot* const slot = mMemberIndex.Find(id);
+    return slot != nullptr ? slot : &kAbsent;
+  }
+
+  SUnitOffsetInfo* CFormationInstance::FindUnitInfo(
+    SOffsetInfo* const info,
+    const EntId id
+  ) const
+  {
+    SUnitOffsetInfo* found = nullptr;
+    bool indexed = false;
+    if (const SMemberSlot* const slot = FindMemberSlot(id)) {
+      for (std::int32_t layer = 0; layer < kFormationLayerCount; ++layer) {
+        if (slot->mGroup[layer] == info && info != nullptr) {
+          found = slot->mInfo[layer]; // that group's own node for `id`
+          indexed = true;
+          break;
+        }
+      }
+    }
+    if (!indexed) {
+      return info->mUnitOffsets.try_get(id);
+    }
+    if (sim_FormationIndexCheck) {
+      CountFormationIndexCheck();
+      SUnitOffsetInfo* const walked = info->mUnitOffsets.try_get(id);
+      if (walked != found) {
+        ReportFormationIndexMismatch("slot", id, found, walked);
+      }
+    }
+    return found;
+  }
+
+  void CFormationInstance::ForgetMember(
+    const EntId id,
+    const std::int32_t layer
+  )
+  {
+    if (mMemberIndexState != 1u) {
+      return;
+    }
+    SMemberSlot* const slot = mMemberIndex.Find(id);
+    if (slot == nullptr) {
+      return;
+    }
+    slot->mGroup[layer] = nullptr;
+    slot->mInfo[layer] = nullptr;
+    for (SOffsetInfo& group : mOffsetInfo[layer]) {
+      if (SUnitOffsetInfo* const info = group.mUnitOffsets.try_get(id)) {
+        slot->mGroup[layer] = &group;
+        slot->mInfo[layer] = info;
+        break;
+      }
+    }
+  }
+
+  void CFormationInstance::RebuildLinkIndex() const
+  {
+    if (mUnits.size() < kFormationIndexMinUnits) {
+      mLinkIndex.Release();
+      mLinkIndexState = 2u;
+      return;
+    }
+    mLinkIndex.Reset(mUnits.size());
+    std::uint32_t position = 0u;
+    for (const WeakPtr<IUnit>& link : mUnits) {
+      if (const IUnit* const unit = link.GetObjectPtr()) {
+        bool inserted = false;
+        std::uint32_t& first = mLinkIndex.Insert(unit, inserted);
+        if (inserted) {
+          first = position;
+        }
+      }
+      ++position;
+    }
+    mLinkIndexState = 1u;
+  }
+
+  int CFormationInstance::FindLink(
+    const IUnit* const unit
+  ) const
+  {
+    if (!sim_FormationIndex) {
+      return -1;
+    }
+    if (mLinkIndexState == 0u) {
+      RebuildLinkIndex();
+    }
+    if (mLinkIndexState != 1u) {
+      return -1;
+    }
+    // Every live unit `mUnits` links was linked when the index was built or appended since (`AddUnit` adds it): a
+    // link only ever drops to null. A hit is checked against its link, since a unit can take a dead one's address.
+    int answer = 0;
+    if (const std::uint32_t* const position = mLinkIndex.Find(unit)) {
+      if (*position < mUnits.size() && mUnits[*position].GetObjectPtr() == unit) {
+        answer = 1;
+      } else {
+        answer = -1; // stale: the scan decides
+        InvalidateLinkIndex();
+      }
+    }
+    if (sim_FormationIndexCheck && answer >= 0) {
+      CountFormationIndexCheck();
+      bool walked = false;
+      for (const WeakPtr<IUnit>& link : mUnits) {
+        if (link.GetObjectPtr() == unit) {
+          walked = true;
+          break;
+        }
+      }
+      if (walked != (answer == 1)) {
+        ReportFormationIndexMismatch(
+          "link",
+          unit->GetEntityId(),
+          reinterpret_cast<const void*>(static_cast<std::uintptr_t>(answer)),
+          reinterpret_cast<const void*>(static_cast<std::uintptr_t>(walked ? 1 : 0))
+        );
+      }
+    }
+    return answer;
+  }
+#endif
+
   /**
    * Address: 0x005669A0 (FUN_005669A0, Moho::CFormationInstance::GetOffsetInfo)
    *
@@ -2803,7 +3122,33 @@ namespace moho
     IUnit* const unit
   )
   {
+#if SCFA_ARCH_64BIT
+    const std::int32_t layer = GetLayer(unit);
+    if (const SMemberSlot* const slot = FindMemberSlot(unit->GetEntityId())) {
+      SOffsetInfo* const indexed = slot->mGroup[layer];
+      if (sim_FormationIndexCheck) {
+        CountFormationIndexCheck();
+        SOffsetInfo* walked = nullptr;
+        for (SOffsetInfo& info : mOffsetInfo[layer]) {
+          if (info.mUnitOffsets.contains(unit->GetEntityId())) {
+            walked = &info;
+            break;
+          }
+        }
+        if (walked != indexed) {
+          ReportFormationIndexMismatch("group", unit->GetEntityId(), indexed, walked);
+        }
+      }
+      if (indexed != nullptr) {
+        return indexed;
+      }
+      gpg::Warnf("unit %s not part of formation.", unit->GetBlueprint()->mBlueprintId.c_str());
+      return nullptr;
+    }
+    for (SOffsetInfo& info : mOffsetInfo[layer]) {
+#else
     for (SOffsetInfo& info : mOffsetInfo[GetLayer(unit)]) {
+#endif
       if (info.mUnitOffsets.contains(unit->GetEntityId())) {
         return &info;
       }
@@ -3137,6 +3482,9 @@ namespace moho
     }
 
     mOffsetInfo[layerIndex].push_back(group);
+#if SCFA_ARCH_64BIT
+    InvalidateMemberIndex();
+#endif
   }
 
   /**
@@ -3214,6 +3562,9 @@ namespace moho
 
     for (std::int32_t layer = 0; layer < kFormationLayerCount; ++layer) {
       mOffsetInfo[layer].ResetStorageToInline();
+#if SCFA_ARCH_64BIT
+      InvalidateMemberIndex();
+#endif
       Setup(units, layer);
     }
 
@@ -3265,7 +3616,7 @@ namespace moho
     }
 
     if (info != nullptr) {
-      if (const SUnitOffsetInfo* const unitInfo = info->mUnitOffsets.try_get(entityId)) {
+      if (const SUnitOffsetInfo* const unitInfo = UnitSlotIn(*this, info, entityId)) {
         SCoordsVec2 offset = unitInfo->mOffset;
         if (info->mUseDynamicOffset) {
           offset.x += info->mDynamicOffset.x;
@@ -3353,7 +3704,7 @@ namespace moho
 
     if (!unit->IsMobile()) {
       position = SCoordsVec2{unitPos.x, unitPos.z};
-    } else if (const SUnitOffsetInfo* const unitInfo = info->mUnitOffsets.try_get(entityId)) {
+    } else if (const SUnitOffsetInfo* const unitInfo = UnitSlotIn(*this, info, entityId)) {
       SCoordsVec2 offset = unitInfo->mOffset;
       if (info->mUseDynamicOffset) {
         offset.x += info->mDynamicOffset.x;
@@ -3386,7 +3737,7 @@ namespace moho
       return out;
     }
 
-    const SUnitOffsetInfo* const unitInfo = info != nullptr ? info->mUnitOffsets.try_get(unit->GetEntityId()) : nullptr;
+    const SUnitOffsetInfo* const unitInfo = info != nullptr ? UnitSlotIn(*this, info, unit->GetEntityId()) : nullptr;
     if (unitInfo == nullptr || unitInfo->mTargetPos == Wm3::Vec3f::ZERO) {
       *out = unit->GetPosition();
     } else {
@@ -3423,6 +3774,17 @@ namespace moho
     }
 
     mUnits.push_back(WeakPtr<IUnit>(unit));
+#if SCFA_ARCH_64BIT
+    if (mLinkIndexState == 1u) {
+      bool inserted = false;
+      std::uint32_t& position = mLinkIndex.Insert(unit, inserted);
+      if (inserted) {
+        position = static_cast<std::uint32_t>(mUnits.size() - 1u);
+      } else {
+        InvalidateLinkIndex(); // an older entry for this address: rebuild
+      }
+    }
+#endif
     mPlanUpdate = 1u;
   }
 
@@ -3450,6 +3812,9 @@ namespace moho
       }
 
       (void)info.mUnitOffsets.erase(it);
+#if SCFA_ARCH_64BIT
+      ForgetMember(unit->GetEntityId(), GetLayer(unit));
+#endif
       if (info.mLeader.GetObjectPtr() == unit) {
         info.mLeader.UnlinkFromOwnerChain();
       }
@@ -3459,6 +3824,9 @@ namespace moho
     for (auto it = mUnits.begin(); it != mUnits.end(); ++it) {
       if (it->GetObjectPtr() == unit) {
         (void)mUnits.erase(it);
+#if SCFA_ARCH_64BIT
+        InvalidateLinkIndex();
+#endif
         return;
       }
     }
@@ -3480,6 +3848,42 @@ namespace moho
       return false;
     }
 
+#if SCFA_ARCH_64BIT
+    const std::int32_t layer = GetLayer(unit);
+    if (const SMemberSlot* const slot = FindMemberSlot(unit->GetEntityId())) {
+      const bool member = slot->mGroup[layer] != nullptr;
+      if (sim_FormationIndexCheck) {
+        CountFormationIndexCheck();
+        bool walked = false;
+        for (const SOffsetInfo& info : mOffsetInfo[layer]) {
+          if (info.mUnitOffsets.contains(unit->GetEntityId())) {
+            walked = true;
+            break;
+          }
+        }
+        if (walked != member) {
+          ReportFormationIndexMismatch("member", unit->GetEntityId(), slot->mGroup[layer], nullptr);
+        }
+      }
+      if (member) {
+        return true;
+      }
+    } else {
+      for (const SOffsetInfo& info : mOffsetInfo[layer]) {
+        if (info.mUnitOffsets.contains(unit->GetEntityId())) {
+          return true;
+        }
+      }
+    }
+
+    if (!checkAll) {
+      return false;
+    }
+
+    if (const int linked = FindLink(unit); linked >= 0) {
+      return linked == 1;
+    }
+#else
     for (const SOffsetInfo& info : mOffsetInfo[GetLayer(unit)]) {
       if (info.mUnitOffsets.contains(unit->GetEntityId())) {
         return true;
@@ -3489,6 +3893,7 @@ namespace moho
     if (!checkAll) {
       return false;
     }
+#endif
 
     for (const WeakPtr<IUnit>& link : mUnits) {
       if (link.GetObjectPtr() == unit) {
@@ -3516,6 +3921,9 @@ namespace moho
       IUnit* const unit = it->GetObjectPtr();
       if (unit == nullptr || unit->IsDead() || unit->DestroyQueued()) {
         it = mUnits.erase(it);
+#if SCFA_ARCH_64BIT
+        InvalidateLinkIndex();
+#endif
         continue;
       }
 
@@ -3678,7 +4086,7 @@ namespace moho
       return 0.0f;
     }
 
-    const SUnitOffsetInfo* const unitInfo = info->mUnitOffsets.try_get(unit->GetEntityId());
+    const SUnitOffsetInfo* const unitInfo = UnitSlotIn(*this, info, unit->GetEntityId());
     return unitInfo != nullptr ? unitInfo->mDistFromLeader : 0.0f;
   }
 
@@ -3710,7 +4118,7 @@ namespace moho
       }
     }
 
-    const SUnitOffsetInfo* const unitInfo = info->mUnitOffsets.try_get(unit->GetEntityId());
+    const SUnitOffsetInfo* const unitInfo = UnitSlotIn(*this, info, unit->GetEntityId());
     if (unitInfo == nullptr || unitInfo->mWeight <= 0.0f) {
       return 1;
     }
@@ -3756,7 +4164,7 @@ namespace moho
     *speedScaleOut = 0.85f;
     const bool followsLeader = runtimeUnit->AiNavigator->FollowingLeader() || leader == runtimeUnit;
     if (info->mAvgDistToTarget > 0.0f && followsLeader) {
-      if (const SUnitOffsetInfo* const unitInfo = info->mUnitOffsets.try_get(unit->GetEntityId())) {
+      if (const SUnitOffsetInfo* const unitInfo = UnitSlotIn(*this, info, unit->GetEntityId())) {
         const float distFactor = (unit->GetBlueprint()->Air.CanFly != 0u) ? 1.5f : 4.0f;
         float delta = (unitInfo->mDistToTarget - info->mAvgDistToTarget) * distFactor;
         if (!(20.0f > delta)) { // 0x0059A747: NaN clamps to 20
@@ -3900,7 +4308,13 @@ namespace moho
         // Mean formation cell and the largest leader-to-unit distance.
         float maxLeaderDistance = 0.001f;
         SCoordsVec2 cellSum{0.0f, 0.0f};
+#if SCFA_ARCH_64BIT
+        CFormationWalkAhead aheadCells(group.mUnitOffsets);
+#endif
         for (auto& [entityId, unitInfo] : group.mUnitOffsets) {
+#if SCFA_ARCH_64BIT
+          aheadCells.Step();
+#endif
           Unit* const unit = AsUnit(unitInfo.mUnit);
           if (unit == nullptr) {
             continue;
@@ -3925,8 +4339,27 @@ namespace moho
           GetOffsetPosition(&groupCenter, leader, &group);
         }
 
+#if SCFA_ARCH_64BIT
+        // sim_FormationIndex: the off-slot test and the leader's heading error read only the leader's cell offset,
+        // its orientation and the forward vector, which the loop below does not write: worked out once per group
+        // (the heading error at its first use) they give each unit the value it computed itself.
+        const bool hoistGroupTerms = sim_FormationIndex;
+        const bool groupLeaderOffSlot = std::sqrt(
+                                          static_cast<double>(leaderCellDx) * static_cast<double>(leaderCellDx) +
+                                          static_cast<double>(leaderCellDz) * static_cast<double>(leaderCellDz)
+                                        ) >= 5.0;
+        bool groupHeadingErrorKnown = false;
+        float groupHeadingError = 0.0f;
+#endif
+
         // Per-unit targets and distances (0x0059B1DE-0x0059B5A3).
+#if SCFA_ARCH_64BIT
+        CFormationWalkAhead aheadTargets(group.mUnitOffsets);
+#endif
         for (auto& [entityId, unitInfo] : group.mUnitOffsets) {
+#if SCFA_ARCH_64BIT
+          aheadTargets.Step();
+#endif
           Unit* const unit = AsUnit(unitInfo.mUnit);
           if (unit == nullptr) {
             continue;
@@ -3941,10 +4374,19 @@ namespace moho
             target = formationPos;
           } else {
             const float distToLeader = FlatDistance(unit->GetPosition(), leader->GetPosition());
+#if SCFA_ARCH_64BIT
+            const bool leaderOffSlot = hoistGroupTerms
+              ? groupLeaderOffSlot
+              : std::sqrt(
+                  static_cast<double>(leaderCellDx) * static_cast<double>(leaderCellDx) +
+                  static_cast<double>(leaderCellDz) * static_cast<double>(leaderCellDz)
+                ) >= 5.0;
+#else
             const bool leaderOffSlot = std::sqrt(
                                          static_cast<double>(leaderCellDx) * static_cast<double>(leaderCellDx) +
                                          static_cast<double>(leaderCellDz) * static_cast<double>(leaderCellDz)
                                        ) >= 5.0;
+#endif
             if (leaderOffSlot || mCommandType == EUnitCommandType::UNITCOMMAND_Guard) {
               SCoordsVec2 offsetPos{};
               GetOffsetPosition(&offsetPos, unit, &group);
@@ -3952,8 +4394,17 @@ namespace moho
 
               float heading = 0.0f;
               if (unitInfo.mHeadingAngle != gpg::pInf) {
+#if SCFA_ARCH_64BIT
+                if (!hoistGroupTerms || !groupHeadingErrorKnown) {
+                  groupHeadingError =
+                    WrapAngle(HeadingDifference(leader->GetTransform().orient_, mForwardVector.x, mForwardVector.z));
+                  groupHeadingErrorKnown = hoistGroupTerms;
+                }
+                const float headingError = groupHeadingError;
+#else
                 const float headingError =
                   WrapAngle(HeadingDifference(leader->GetTransform().orient_, mForwardVector.x, mForwardVector.z));
+#endif
                 const float blend = (distToLeader / maxLeaderDistance) * 0.050000001f + 0.94f;
                 heading = (1.0f - blend) * headingError + unitInfo.mHeadingAngle * blend;
               }
@@ -4028,7 +4479,13 @@ namespace moho
         }
 
         bool inFormation = true;
+#if SCFA_ARCH_64BIT
+        CFormationWalkAhead aheadArrival(group.mUnitOffsets);
+#endif
         for (auto& [entityId, unitInfo] : group.mUnitOffsets) {
+#if SCFA_ARCH_64BIT
+          aheadArrival.Step();
+#endif
           Unit* const unit = AsUnit(unitInfo.mUnit);
           if (unit == nullptr) {
             continue;

@@ -246,6 +246,13 @@ namespace moho
 #if SCFA_ARCH_64BIT
   void CAniSkel::BuildSubtreeMasks()
   {
+    // sim_AnimRestCache: the rest inverses first (every skeleton gets them, whatever its bone count).
+    mRestInverses = fa::vector<VTransform>{};
+    mRestInverses.reserve(mBones.size());
+    for (const SAniSkelBone& bone : mBones) {
+      mRestInverses.push_back(bone.mLocalTransform.Inverse());
+    }
+
     mSubtreeMasks = fa::vector<std::uint64_t>{};
     const std::size_t boneCount = mBones.size();
     if (boneCount == 0u || boneCount > 64u) {

@@ -11,6 +11,7 @@ import { emptyState, gb, meter, rate } from "../plane/parts.ts";
 import { ageSeconds, cpuLoad, duration, isPoolLobby, kindOf, on, plural, RUNNING, store } from "../plane/store.ts";
 import { card, kpi, last, pageHead, sumSeries, type View } from "./common.ts";
 import { lobbyTable } from "./lobbies.ts";
+import { mapCacheCard } from "./mapcache.ts";
 
 export function overviewView(): View {
   const root = byId<HTMLElement>("view-overview");
@@ -24,6 +25,7 @@ export function overviewView(): View {
   const queueBox = h("div", {});
   const lobbiesMeta = h("span", {});
   const queueMeta = h("span", {});
+  const cache = mapCacheCard(() => store.api, "", "overview");
   root.replaceChildren(
     pageHead("Overview", sub, h("a", { class: "btn", href: "#/hosting" }, icon("users", "icon"), "Player hosting"), h("a", { class: "btn primary", href: "#/create" }, icon("plus", "icon"), "Create lobby")),
     kpis,
@@ -34,6 +36,7 @@ export function overviewView(): View {
       h("div", { class: "stack" }, card("Needs attention", null, alertsBox), card("Recent changes", h("span", {}, "while this page is open"), eventsBox)),
     ),
     h("div", { class: "grid-main-side" }, h("section", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Running lobbies"), h("span", { class: "card-meta" }, lobbiesMeta, " ", h("a", { href: "#/lobbies" }, "All lobbies"))), lobbiesBox), h("section", { class: "card" }, h("div", { class: "card-head" }, h("h2", {}, "Queue"), h("span", { class: "card-meta" }, queueMeta, " ", h("a", { href: "#/queue" }, "Open the queue"))), queueBox)),
+    cache.root,
   );
   let offs: (() => void)[] = [];
 
@@ -168,8 +171,10 @@ export function overviewView(): View {
         }), on("pool", () => machine.update()), on("queue", renderLists), on("metrics", renderKpis), on("alerts", renderAlerts)];
       }
       renderAll();
+      cache.show();
     },
     hide(): void {
+      cache.hide();
       for (const off of offs) off();
       offs = [];
     },

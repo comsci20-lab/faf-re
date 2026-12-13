@@ -21,6 +21,40 @@ namespace moho
   /// the objects a few slots ahead before they reach them. The same marks, frees and order.
   extern bool lua_GcPrefetch;
 
+  /// Engine addition (`lua_GcSweepShadow`): a serial sweep of the main object list keeps the
+  /// addresses of the objects that survive it, in list order, and the next serial sweep asks for
+  /// the object 16 places ahead from that copy instead of only the next one. The walk still
+  /// follows the list's own links, so the frees and their order are the same.
+  extern bool lua_GcSweepShadow;
+
+  /// Engine addition, debugging aid (`lua_GcCheck`, default off): every sim collection is compared
+  /// with a separate reference walk of the heap, object by object (LuaGcReference.inl).
+  extern bool lua_GcCheck;
+
+  /// Engine addition (`lua_GcSideMarks`, x64): a serial sim collection keeps its marks in a bitmap
+  /// beside the heap rather than in the objects (LuaGcSideMarks.inl). The same marks and frees.
+  extern bool lua_GcSideMarks;
+
+  /// Engine addition (`lua_GcCleanLists`, with `lua_GcSideMarks`): a table not written since its
+  /// last traversal is traversed from a list of what that traversal did (LuaGcSideMarks.inl).
+  /// `lua_GcCleanListsCheck` compares every list with the table's slots.
+  extern bool lua_GcCleanLists;
+  extern bool lua_GcCleanListsCheck;
+  /// With lua_GcCleanLists: a replay asks ahead for the header of each child it will gray.
+  extern bool lua_GcCleanListsPrefetch;
+
+  /// Engine addition (`lua_GcSweepSkipLive`, with lua_GcSideMarks and lua_GcSweepShadow): the sweep of
+  /// the main object list never reads a survivor the bitmap marks (LuaObjectPlusRefs.inl).
+  extern bool lua_GcSweepSkipLive;
+
+  /// Engine addition (`lua_GcLeafSkip`, with lua_GcCleanLists): a replay marks a clean child table
+  /// with nothing to traverse without graying or reading it (LuaGcSideMarks.inl).
+  extern bool lua_GcLeafSkip;
+
+  /// Engine addition (`lua_GcGrayPrefetch`, with lua_GcSideMarks): popping a table from the gray
+  /// stack asks for the header of the object below it.
+  extern bool lua_GcGrayPrefetch;
+
   /**
    * Copies the configured convar value into the live runtime flag.
    *

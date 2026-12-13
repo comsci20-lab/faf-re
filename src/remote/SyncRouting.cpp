@@ -12,6 +12,7 @@
 
 #include "gpg/core/streams/Stream.h"
 #include "gpg/core/utils/Logging.h"
+#include "lua/LuaRuntimeTypes.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/entity/Entity.h"
 #include "moho/entity/EntityCategoryReflection.h"
@@ -1397,11 +1398,40 @@ namespace scfa::remote
       !const_cast<LuaPlus::LuaObject&>(player.context)[key].IsNil();
   }
 
+  namespace
+  {
+    /// Issue #577: a save writes each wrapper as the function it wraps (its upvalue); a restored game wraps it again
+    /// when its first beat's `Sync` comes here.
+    bool SaveWrapperAsOriginal(
+      const CClosure* const closure,
+      LuaPlus::TObject& out
+    )
+    {
+      if (closure == nullptr || closure->nupvalues < 1u) {
+        return false;
+      }
+      for (const SWrappedFunction& wrapped : kWrapped) {
+        if (closure->f == wrapped.thunk) {
+          out = closure->upvalue_m1[1];
+          return true;
+        }
+      }
+      for (const SWrappedFunction& wrapped : kWrappedIfLoaded) {
+        if (closure->f == wrapped.thunk) {
+          out = closure->upvalue_m1[1];
+          return true;
+        }
+      }
+      return false;
+    }
+  } // namespace
+
   void CSyncRouter::InstallWrappers(
     moho::Sim& sim
   )
   {
     mWrappersInstalled = true;
+    gLuaSaveCClosureAs = &SaveWrapperAsOriginal;
     LuaPlus::LuaState* const luaState = sim.mLuaState;
     lua_State* const state = luaState->m_state;
     LuaPlus::LuaObject globals = luaState->GetGlobals();

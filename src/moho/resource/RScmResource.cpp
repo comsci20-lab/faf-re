@@ -272,13 +272,12 @@ namespace moho
    */
   void register_RScmResourceModelPrefetchType()
   {
-    gpg::RType* resourceType = RScmResource::sType;
-    if (resourceType == nullptr) {
-      resourceType = gpg::LookupRType(typeid(RScmResource));
-      RScmResource::sType = resourceType;
+    // Engine change: by type_info, resolved at first use (static-init order, see RES_RegisterPrefetchType).
+    if (RScmResource::sType != nullptr) {
+      RES_RegisterPrefetchType("models", RScmResource::sType);
+    } else {
+      RES_RegisterPrefetchType("models", typeid(RScmResource));
     }
-
-    RES_RegisterPrefetchType("models", resourceType);
   }
 } // namespace moho
 

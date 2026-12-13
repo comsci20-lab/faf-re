@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace platform::window
 {
@@ -122,7 +123,8 @@ namespace platform::window
   // from the desktop mode of the window's display, the display switches to it and the window covers
   // it. The desktop mode comes back when the window leaves it (SetFullscreen false, or this call with
   // the desktop's size), is minimised or loses the keyboard. Otherwise the window leaves such a mode
-  // and the caller places it. True while the window holds a display mode of its own.
+  // and the caller places it. True while the window holds a display mode of its own. Borderless full screen
+  // (SetDesktopFullscreen) is not such a mode and is kept.
   bool SetFullscreenMode(Handle window, int width, int height, int refreshHz);
   void Raise(Handle window);
   // Screen position (of the client area) and client size in pixels.
@@ -192,6 +194,45 @@ namespace platform::window
   // The primary display's usable size in screen pixels (without the task bar or dock): where a new window has room.
   // False when it isn't known (the window system not started yet).
   bool GetPrimaryUsableSize(int* width, int* height);
+
+  // Issue #566: the displays, numbered from 1 in the window system's order (the order the Display option lists
+  // them in). x, y, width, height: the bounds in screen coordinates (window positions); pixelWidth, pixelHeight
+  // and refreshHz: the desktop mode. Empty before Init.
+  struct DisplayInfo
+  {
+    std::string name;
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    int pixelWidth = 0;
+    int pixelHeight = 0;
+    int refreshHz = 0;
+    bool primary = false;
+  };
+  [[nodiscard]] std::vector<DisplayInfo> ListDisplays();
+  // `number` when that display exists, else the primary display's number; 0 when no display is known.
+  [[nodiscard]] int ResolveDisplay(int number);
+  // The display that holds the point (screen coordinates), or the nearest one; 0 when none is known.
+  [[nodiscard]] int DisplayAtPoint(int x, int y);
+  // The display most of the window is on; 0 when not known.
+  [[nodiscard]] int DisplayOfWindow(Handle window);
+
+  // One full-screen mode, in the units SetFullscreenMode takes.
+  struct DisplayMode
+  {
+    int width = 0;
+    int height = 0;
+    int refreshHz = 0;
+  };
+  // The full-screen modes of display `number` (0: the primary display), largest first. Empty when not known.
+  [[nodiscard]] std::vector<DisplayMode> ListDisplayModes(int number);
+  // Puts a top-level window on display `number`, centred on it. Nothing for an unknown display, and nothing
+  // where the window system places windows itself (Wayland), except that full screen then follows the display.
+  void MoveToDisplay(Handle window, int number);
+  // Borderless full screen: the window covers the display it is on, at the display's own mode (no mode change;
+  // a mode SetFullscreenMode set is left). True while it does.
+  bool SetDesktopFullscreen(Handle window);
 
   // How much larger than 96 DPI the system draws text and controls on the display the window is
   // on (Windows' "Scale" setting: 1.5 at 150 %, a Retina display's 2.0), as SDL_GetWindowDisplayScale

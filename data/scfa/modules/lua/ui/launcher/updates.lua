@@ -47,10 +47,26 @@ function HasAsset(release, name)
     return false
 end
 
+--- The FAF game version FAF's files say (/lua/version.lua) as text, or nil. Read through GetVersionData: FAF's
+--- GetVersion writes a log line on every call, and the launcher's status bar asks on every refresh (twice a second).
+--- Files without version.lua (not FAF's) give nil without importing it, as a failed import warns each time too.
+function FafGameVersionText()
+    if rawget(_G, 'DiskGetFileInfo') and not DiskGetFileInfo('/lua/version.lua') then
+        return nil
+    end
+    local ok, version = pcall(function()
+        local module = import('/lua/version.lua')
+        if module.GetVersionData then
+            return (module.GetVersionData())
+        end
+        return module.GetVersion() -- FAF's files before GetVersionData
+    end)
+    return ok and version and tostring(version) ~= '' and tostring(version) or nil
+end
+
 --- The FAF game version FAF's files say (/lua/version.lua), or nil.
 function FafGameVersion()
-    local ok, version = pcall(function() return import('/lua/version.lua').GetVersion() end)
-    return ok and tonumber(version) or nil
+    return tonumber(FafGameVersionText())
 end
 
 --- A line about the FAF game version against what this build was tested on, or nil when it was tested on it.

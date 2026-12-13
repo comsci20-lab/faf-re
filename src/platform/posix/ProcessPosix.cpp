@@ -30,6 +30,9 @@
 #include <mach-o/dyld.h> // _NSGetExecutablePath: macOS only
 #include <sys/sysctl.h>  // KERN_PROC_PID: macOS only
 #endif
+#if SCFA_PLATFORM_LINUX // sys/prctl.h (PR_SET_PDEATHSIG) is Linux's alone
+#include <sys/prctl.h>
+#endif
 
 extern char** environ;
 
@@ -197,6 +200,111 @@ namespace platform::process
       ::_exit(127);
     }
     return {};
+  }
+
+  struct Child::SNative
+  {
+    pid_t pid = -1;
+  };
+
+  std::expected<std::unique_ptr<Child>, std::string> Child::Spawn(
+    const std::string& program,
+    const std::vector<std::string>& args,
+    const std::string& workingFolder,
+    const std::string& logFile
+  )
+  {
+    if (::access(program.c_str(), X_OK) != 0) {
+      return std::unexpected("couldn't start " + program + " (" + std::strerror(errno) + ")");
+    }
+    const int log = ::open(logFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (log < 0) {
+      return std::unexpected("couldn't write " + logFile + " (" + std::strerror(errno) + ")");
+    }
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>(program.c_str()));
+    for (const std::string& argument : args) {
+      argv.push_back(const_cast<char*>(argument.c_str()));
+    }
+    argv.push_back(nullptr);
+    rlimit limit{};
+    int highest = 1024;
+    if (::getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY) {
+      highest = static_cast<int>(std::min<rlim_t>(limit.rlim_cur, 65536));
+    }
+    const pid_t parent = ::getpid();
+    const pid_t pid = ::fork();
+    if (pid < 0) {
+      const int error = errno;
+      (void)::close(log);
+      return std::unexpected("couldn't start " + program + " (" + std::strerror(error) + ")");
+    }
+    if (pid == 0) {
+#if SCFA_PLATFORM_LINUX // prctl(PR_SET_PDEATHSIG) is Linux's alone
+      (void)::prctl(PR_SET_PDEATHSIG, SIGTERM);
+      if (::getppid() != parent) {
+        ::_exit(127); // the parent ended before the request took
+      }
+#else
+      (void)parent;
+#endif
+      (void)::dup2(log, 1);
+      (void)::dup2(log, 2);
+      for (int fd = 3; fd < highest; ++fd) {
+        (void)::close(fd);
+      }
+      if (!workingFolder.empty() && ::chdir(workingFolder.c_str()) != 0) {
+        ::_exit(127);
+      }
+      ::execve(program.c_str(), argv.data(), environ);
+      ::_exit(127);
+    }
+    (void)::close(log);
+    std::unique_ptr<Child> child(new Child());
+    child->mNative = std::make_unique<SNative>();
+    child->mNative->pid = pid;
+    return child;
+  }
+
+  Child::~Child()
+  {
+    if (mNative) {
+      Stop(std::chrono::milliseconds(2000));
+    }
+  }
+
+  bool Child::Running()
+  {
+    if (!mNative || mExitCode >= 0) {
+      return false;
+    }
+    int status = 0;
+    const pid_t done = ::waitpid(mNative->pid, &status, WNOHANG);
+    if (done == mNative->pid) {
+      mExitCode = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + (WIFSIGNALED(status) ? WTERMSIG(status) : 0);
+      return false;
+    }
+    return done == 0;
+  }
+
+  void Child::Stop(
+    const std::chrono::milliseconds wait
+  )
+  {
+    if (!Running()) {
+      return;
+    }
+    (void)::kill(mNative->pid, SIGTERM);
+    const auto until = std::chrono::steady_clock::now() + wait;
+    while (Running() && std::chrono::steady_clock::now() < until) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    if (Running()) {
+      (void)::kill(mNative->pid, SIGKILL);
+      while (Running()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+    }
   }
 
   std::expected<Output, std::string> Run(

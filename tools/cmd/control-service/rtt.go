@@ -117,14 +117,14 @@ func (s *server) rttRoute(w http.ResponseWriter, r *http.Request, cfg *Config, w
 		fail(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
 		return
 	}
-	if len(body.RTTs) == 0 || len(body.RTTs) > max(len(cfg.Hosts), 1) {
-		fail(w, http.StatusBadRequest, fmt.Errorf("rtts lists 1 to %d hosts", max(len(cfg.Hosts), 1)))
+	if hosts := s.hostCount(cfg); len(body.RTTs) == 0 || len(body.RTTs) > max(hosts, 1) {
+		fail(w, http.StatusBadRequest, fmt.Errorf("rtts lists 1 to %d hosts", max(hosts, 1)))
 		return
 	}
 	fresh := map[string]rttEntry{}
 	stamp := now.Format(time.RFC3339)
 	for i, e := range body.RTTs {
-		if cfg.host(e.Host) == nil {
+		if !s.knownHost(cfg, e.Host) {
 			fail(w, http.StatusBadRequest, fmt.Errorf("rtts[%d]: no host %q", i, e.Host))
 			return
 		}

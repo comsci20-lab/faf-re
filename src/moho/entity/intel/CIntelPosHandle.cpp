@@ -25,6 +25,8 @@ namespace moho
     "Skip the cancelling remove/add rasters when an intel source moves within its grid cell (same grids).",
     &sim_IntelSameCellMove
   );
+
+  extern bool sim_IntelMoveDiff; // CIntelGrid.cpp
 } // namespace moho
 
 namespace
@@ -116,6 +118,21 @@ namespace
       ) {
         entry->mLastPos = newPos;
         return;
+      }
+
+      // Engine addition (sim_IntelMoveDiff): a plain handle's SubViz and AddViz at an unchanged radius are one
+      // grid's SubtractCircle(mLastPos) and AddCircle(newPos) when it is enabled with a radius and a grid (their
+      // own conditions); MoveCircle writes the same cells in one pass. A counter-intel handle rasters into other
+      // armies' grids and keeps the two calls.
+      if (
+        moho::sim_IntelMoveDiff && requestedRadius == entry->mRadius && entry->mEnabled != 0u && entry->mRadius != 0u &&
+        typeid(*entry) == typeid(moho::CIntelPosHandle)
+      ) {
+        if (moho::CIntelGrid* const grid = entry->mGrid.get(); grid != nullptr) {
+          grid->MoveCircle(entry->mLastPos, newPos, entry->mRadius);
+          entry->mLastPos = newPos;
+          return;
+        }
       }
 
       entry->SubViz();

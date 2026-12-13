@@ -663,6 +663,17 @@ namespace lua
     return cell;
   }
 
+  void ArenaUsedRange(
+    std::uintptr_t& base,
+    std::size_t& bytes
+  ) noexcept
+  {
+    ArenaReserve();
+    std::lock_guard<std::mutex> guard(gSpanLock);
+    base = gBase;
+    bytes = gNextSpan * kSpanBytes;
+  }
+
   ArenaUsage ArenaReadUsage() noexcept
   {
     ArenaUsage usage;
@@ -710,4 +721,50 @@ namespace lua
 {
   bool gArenaPrefetch = true;
   bool gArenaHugePages = true;
+
+#if SCFA_PLATFORM_LINUX // the mapped path below
+  namespace
+  {
+    constexpr std::size_t kLargeBufferMin = std::size_t{1} << 20;
+    constexpr std::size_t kLargeBufferStep = std::size_t{2} << 20;
+  } // namespace
+#endif
+
+  void* LargeBufferAllocate(
+    const std::size_t bytes
+  ) noexcept
+  {
+#if SCFA_PLATFORM_LINUX // transparent huge pages are a Linux feature
+    if (bytes >= kLargeBufferMin) {
+      const std::size_t mapped = (bytes + kLargeBufferStep - 1u) / kLargeBufferStep * kLargeBufferStep;
+      void* const block = ::mmap(nullptr, mapped, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+      if (block == MAP_FAILED) {
+        return nullptr;
+      }
+      if (gArenaHugePages) {
+        (void)::madvise(block, mapped, MADV_HUGEPAGE);
+      }
+      return block;
+    }
+#endif
+    return std::calloc(bytes != 0u ? bytes : 1u, 1u);
+  }
+
+  void LargeBufferFree(
+    void* const block,
+    const std::size_t bytes
+  ) noexcept
+  {
+    if (block == nullptr) {
+      return;
+    }
+    (void)bytes;
+#if SCFA_PLATFORM_LINUX // pairs with the mapping above
+    if (bytes >= kLargeBufferMin) {
+      (void)::munmap(block, (bytes + kLargeBufferStep - 1u) / kLargeBufferStep * kLargeBufferStep);
+      return;
+    }
+#endif
+    std::free(block);
+  }
 } // namespace lua

@@ -5,7 +5,8 @@
 #include <cstdint>
 
 #include <memory>
-#include <memory>
+#include <string>
+#include <vector>
 #include "gpg/core/streams/MemBufferStream.h"
 #include "gpg/gal/D3D9Utils.h"
 #include "gpg/gal/GpuDriven.h"
@@ -690,6 +691,11 @@ namespace gpg::gal
       const std::shared_ptr<Texture>* textures = nullptr,
       std::uint32_t textureCount = 0U
     );
+    /**
+     * Issue #566: the graphics cards this backend can draw on, by the names `AdapterChoice::name` matches, in
+     * the order `DeviceContext::mAdapter` counts them. Empty here.
+     */
+    virtual void GetAdapterNames(std::vector<std::string>& outNames) const;
 
   protected:
     OutputContext outputContext_{}; // +0x04 the bound targets (`ClearTarget` / `GetContext`)
@@ -708,4 +714,18 @@ namespace gpg::gal
    * set up.
    */
   [[nodiscard]] bool SupportsVertexTextureFormat(std::uint32_t textureFormat);
+
+  /**
+   * Engine addition (issue #566): the graphics card the next device is made on. `byIndex`: the one
+   * `DeviceContext::mAdapter` counts to (the `/adapter` switch). Otherwise the card named `name` (the Graphics
+   * card option), and when none has that name or it is empty, the backend's fastest: a discrete card before an
+   * integrated one.
+   */
+  struct AdapterChoice
+  {
+    bool byIndex = false;
+    std::string name;
+  };
+  void SetAdapterChoice(const AdapterChoice& choice);
+  [[nodiscard]] const AdapterChoice& GetAdapterChoice();
 } // namespace gpg::gal

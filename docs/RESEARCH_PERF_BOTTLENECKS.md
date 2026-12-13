@@ -1,6 +1,6 @@
 # Simulation bottlenecks
 
-Where a sim tick's time went in October 2026, and what four speed-up experiments found, so that nobody has to repeat them blind. GodFuper ran the profile and the experiments and wrote them up in PR #27, which was closed without merging.
+Where a sim tick's time went in October 2026, and what four speed-up experiments found, so that nobody has to repeat them blind. GodFuper ran the profile and the experiments and wrote them up in PR #27, which was closed without merging. A second round from December 2026, on one sim thread, is in [December 2026: one sim thread](#december-2026-one-sim-thread).
 
 *Measured: 28/10/2026, before PR #30. The runs have not been repeated. Code references checked on master: 03/11/2026.*
 
@@ -84,3 +84,53 @@ The crash and the desync below were not reproduced for this page. Their causes a
 - **Result**: 334.13 s to 333.91 s, under 0.1 % and inside measurement noise.
 - **Cause**: the author's explanation is that `Sim::AdvanceCoords`, which holds the grid updates, is 3.2 % of a tick, so making all of it twice as fast would save about 1.6 %. That limit covers grid updates only. Grid queries also run outside that zone, for example from `CDamage.cpp`, `CAiBrain.cpp` and `CUnitMotion.cpp`, and their share of the tick was not measured.
 - **Status**: dropped.
+
+## December 2026: one sim thread
+
+A second round of measurements and experiments, this time with no sim workers first (`/simworkers 0`), so that a change has to make the sim thread itself faster. Every change has its own switch, and every one that landed plays the replays it was timed on with no mismatch.
+
+*Measured: 07/12/2026 to 11/12/2026 on master from eff0174c3 to bb92e88f2.*
+
+### Setup
+
+- **Machine**: Linux on a two-socket Xeon Gold 6144 server, the headless build pinned to one core of the socket that runs nothing else, a run started only when the load is below 6. Windows builds were timed on a Windows 11 desktop.
+- **Replays**: 26885749 (12 players, 32,533 beats), 26943656 (AI game, 9,257 beats), 26930624 (4 players).
+- **Build**: the Linux profile-guided release preset unless a row says otherwise.
+- **Counters**: `perf stat` with the Top-Down level 1 group and raw Skylake events for level 2; `perf record` with call stacks for the per-function share; `--tick-times` for each beat's time.
+- **A/B**: the same build with the switch off and on, run one after the other on the same core, in two or more rounds where the first was not clear. A change counts only when every round moves the same way and the change is larger than 0.5 %, the spread of repeated runs of one build.
+
+### Baseline
+
+| | 26885749 (12 players) | 26943656 (AI game) |
+|---|---|---|
+| Instructions per cycle | 1.11 | 1.48 |
+| Retiring | 28.0 % | 36.8 % |
+| Front end (fetch) | 21.3 % | 20.1 % |
+| Bad speculation | 9.8 % | 11.8 % |
+| Back end | 40.9 % (memory 27.4 %) | 31.3 % (memory 19.2 %) |
+| Beat time p50 / p95 / p99 | 11.00 / 23.66 / 52.24 ms | 8.81 / 20.98 / 112.41 ms |
+| Lua share of cycles | | 44.5 % (`LuaExecute` 25.8 %, `luaC_collectgarbage` 4.6 %) |
+
+The slowest beats are the full Lua collections every 70 beats. Their timing and the order in which they free objects are visible to Lua, so they stay as they are; only the speed of the mark and sweep can change.
+
+### Results
+
+| Change | Switch | Result | On master |
+|---|---|---|---|
+| The recon tick finds each unit's blips with one forward cursor through the blip map instead of a tree lookup per unit | `sim_ReconMergeWalk` | -0.8 % and -1.2 % with no workers, -0.5 % and -1.1 % with 3 workers (two rounds each, 26885749) | d65e71040 |
+| A unit's target search skips grid cells whose units all belong to its allies | `sim_TargetSkipAllyCells` | -6.5 % time, -8.5 % instructions, no workers, 26885749 | 59977c376 |
+| The same skip for target searches the sim workers prepare | `sim_TargetSkipAllyCells` | -3.5 % (12 players) and -1.1 % (AI game) with 3 workers; instructions -9.4 % on 26885749 | bb92e88f2 |
+| Whole-program devirtualization on Linux | `SCFA_WHOLE_PROGRAM_VTABLES` | -1.05 % (26885749), -0.9 % (26943656), see [SWITCHES.md](SWITCHES.md) | be811ab62 |
+| ThinLTO in the profile-guided Windows build | `SCFA_THINLTO_WINDOWS` | -6.2 % on 26885749, see [SWITCHES.md](SWITCHES.md) | d7ef65a14 |
+| A wake-up queue for sleeping unit threads | none, measured only | 90 % of the threads the task walk visits on 26885749 run that beat, 83 % on 26943656, so a queue would skip 10 to 17 % of visits | dropped |
+| A faster path for the Lua built-ins (`type`, `next`, `math.floor`) | `lua_FastBuiltins` | no gain in four rounds on the AI game, the same instruction count on 26885749 | dropped |
+| Huge pages for glibc's heaps | `glibc.malloc.hugetlb` | -0.6 % and -0.5 %, inside the spread | dropped |
+| BOLT after the profile-guided build | `SCFA_BOLT_RELOCS` | 18 % fewer instruction-cache misses, no change in time | off by default |
+| Part of the sync step on the workers | none, branch only | +0.2 % and -0.4 % with 3 workers, cycles +3 % | dropped |
+| Pose jobs in groups of 4 | none, branch only | +0.04 % with 3 workers | dropped |
+
+Measured and left alone:
+
+- **Atomics**: 0.41 locked loads per 1000 instructions on 26885749, about 0.7 % of cycles. There is nothing to win by changing the ownership of shared counters.
+- **Lua table lookups**: on the AI game, 95.8 % of `GETTABLE` reads hit the table itself. 99.6 % of method calls (`SELF`) go through `__index`, 77 % of those with the same metatable as the previous call from that line. A per-line class cache would still read the class's slot to stay correct, which is the read that stalls, so its gain is at most 1 to 2 %. It has not been built.
+- **Page walks**: half of the data page-walk misses on 26885749 land in one 64 MB glibc thread heap, and 15 % come from the recon blip refresh, which already prefetches its blips. Huge pages there gave no gain (above).

@@ -54,8 +54,8 @@ namespace moho
    */
   void register_PrefetchType_d3d_textures()
   {
-    gpg::RType* const textureType = resource_reflection::ResolveRD3DTextureResourceType();
-    RES_RegisterPrefetchType("d3d_textures", textureType);
+    // Engine change: by type_info, resolved at first use (static-init order, see RES_RegisterPrefetchType).
+    RES_RegisterPrefetchType("d3d_textures", typeid(RD3DTextureResource));
   }
 
   /**

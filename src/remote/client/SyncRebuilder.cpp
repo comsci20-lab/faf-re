@@ -373,7 +373,14 @@ namespace scfa::remote::client
       return nullptr; // not kept: the name may come with a later record
     }
     auto binding = std::make_shared<SAnimBinding>(BindAnimation(moho::GetScaResource(path->c_str()), skeleton));
-    mStats.poseTracksUnplayable += binding->Plays() ? 0u : 1u;
+    if (!binding->Plays()) {
+      ++mStats.poseTracksUnplayable;
+      gpg::Warnf(
+        "server views: animation %s doesn't play here (%s); bones it moves hold still",
+        path->c_str(),
+        binding->resource == nullptr ? "not loaded" : "no frames"
+      );
+    }
     mBindings.emplace(key, binding);
     return binding;
   }

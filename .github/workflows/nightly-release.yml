@@ -228,7 +228,9 @@ jobs:
           git tag $env:TAG HEAD
           cmake --preset clang-${{ matrix.arch }}-release "-DSCFA_FA_LUA_DIR=$PWD/build/fa-lua-refreshed" "-DSCFA_EXPECT_VERSION=$env:TAG"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build --preset clang-${{ matrix.arch }}-release --target scfa_main
+          # x64 also builds the server program a player's game hosts its own server games with (docs/CLIENT_SERVER.md).
+          $targets = if ("${{ matrix.arch }}" -eq "x64") { @("scfa_main", "server") } else { @("scfa_main") }
+          cmake --build --preset clang-${{ matrix.arch }}-release --target @targets
       - if: steps.downloads.outputs.cache-hit != 'true' && matrix.arch == 'x64'
         uses: actions/cache/save@v6
         with:
@@ -244,6 +246,7 @@ jobs:
           $pkg = "pkg"
           New-Item -ItemType Directory -Force $pkg | Out-Null
           foreach ($f in "${{ matrix.exe }}.exe", "${{ matrix.exe }}.pdb", "dxcompiler.dll", "dxil.dll", "scfa-lua.nx2") { Copy-Item "$src/$f" $pkg -ErrorAction Stop }
+          if ("${{ matrix.arch }}" -eq "x64") { Copy-Item "$src/server_x64.exe" $pkg -ErrorAction Stop }
           Copy-Item "$src/scfa" $pkg -Recurse -ErrorAction Stop
           $head = "FAF engine $env:TAG (${{ matrix.arch }}), built $(Get-Date -Format yyyy-MM-dd)"
           ($head, "", (Get-Content "tools/release/INSTALL_${{ matrix.arch }}.txt" -Raw)) -join "`r`n" | Set-Content "$pkg/INSTALL.txt" -NoNewline

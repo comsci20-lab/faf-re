@@ -1,0 +1,42 @@
+name: 3p-mpsave-timeout
+description: >
+  Multiplayer save vote without every answer (issue #575). Player 1 asks after 600 beats, player 2 agrees, player 3
+  never answers. After 30 seconds the vote ends on every machine and nobody saves. Exe and data from the test
+  folder in GAME_EXE (a build of this branch, laid out like the FAF bin folder). Do not click into the game windows.
+timeout: 15m
+
+mode: direct
+lobby: auto
+map: faf_re_lockstep
+gameOptions:
+  LockstepAI: rush
+  Victory: sandbox
+
+game:
+  exe: '${GAME_EXE}'
+  init: init_faf.lua
+  nosound: true
+  tile: true
+  saveReplays: true
+
+players:
+  - { uid: 1, name: Asker, faction: uef, args: ['/title', 'mpsave-asker', '/con', 'net_PeerFeatures=1;net_SessionSaveTestAsk=600'] }
+  - { uid: 2, name: Agrees, faction: cybran, args: ['/title', 'mpsave-agrees', '/con', 'net_PeerFeatures=1;net_SessionSaveTestAnswer=1'] }
+  - { uid: 3, name: Silent, faction: aeon, args: ['/title', 'mpsave-silent', '/con', 'net_PeerFeatures=1'] }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - wait: 3m
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsContain:
+    - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save vote \d+ ended: Not every player answered in time' }
+  logsAbsent:
+    - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save [0-9a-f]+ at beat' }
+    - { uids: [1, 2, 3], pattern: 'mismatched' }

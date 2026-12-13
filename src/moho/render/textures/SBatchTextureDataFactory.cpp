@@ -60,13 +60,12 @@ namespace moho
    */
   void register_SBatchTextureDataPrefetchType()
   {
-    gpg::RType* resourceType = SBatchTextureData::sType;
-    if (resourceType == nullptr) {
-      resourceType = gpg::LookupRType(typeid(SBatchTextureData));
-      SBatchTextureData::sType = resourceType;
+    // Engine change: by type_info, resolved at first use (static-init order, see RES_RegisterPrefetchType).
+    if (SBatchTextureData::sType != nullptr) {
+      RES_RegisterPrefetchType("batch_textures", SBatchTextureData::sType);
+    } else {
+      RES_RegisterPrefetchType("batch_textures", typeid(SBatchTextureData));
     }
-
-    RES_RegisterPrefetchType("batch_textures", resourceType);
   }
 
   /**

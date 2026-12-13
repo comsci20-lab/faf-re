@@ -3768,3 +3768,36 @@ body[data-role="player"] [data-needs="organiser"] {
   padding: 0.45rem 0.6rem;
   font-size: 0.86rem;
 }
+
+/* The master server page (master.html). */
+.master-stack {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.master-cell {
+  line-height: 1.45;
+}
+
+.master-cell .chip + .chip {
+  margin-left: 0.3rem;
+}
+
+.master-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.6rem 1.2rem;
+  margin: 0;
+}
+
+.master-counts dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.master-counts dd {
+  margin: 0 0 0.4rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

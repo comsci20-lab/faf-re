@@ -45,6 +45,15 @@ cos scfa::remote::wire::YawToQuaternion(unsigned int)
 cos scfa::remote::wire::ApplyOrientationReckoning(scfa::remote::wire::SEntityRecord&, scfa::remote::wire::SEntityRecord const&, std::__1::span<unsigned int const, 18446744073709551615ul>, unsigned int, scfa::remote::wire::SReckoningScheme const&, scfa::remote::wire::SFrameCodec const&)
 # remote/client: the client rebuilding sync packets from the wire (runs on the client, not the sim).
 acos scfa::remote::client::CSyncRebuilder::ApplyFrame(scfa::remote::wire::SViewFrame, unsigned long, moho::SSyncData&, std::__1::chrono::time_point<std::__1::chrono::steady_clock, std::__1::chrono::duration<long long, std::__1::ratio<1l, 1000000000l> > >)
+# The client's prediction of its own units (OwnUnitPredictor.h, docs/CLIENT_SERVER.md): where the screen shows the
+# player's units ahead of the server's data; runs on the client only and moves nothing but the picture.
+atan2f scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
+cosf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
+sinf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
+expf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+# The same prediction measuring when the server's data first shows a unit acting on an order (its heading's change).
+atan2f scfa::remote::client::COwnUnitPredictor::FirstChangedStep(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
+atan2f scfa::remote::client::COwnUnitPredictor::ReactedSince(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 # The client's beat clock: the beat rate the server's sim rate implies, for pacing and skew stats.
 pow scfa::remote::client::CBeatClock::ExpectedBeatsPerSecond() const
 # The client's display model (DisplayModel.h): `WLD_GetSimRate`'s skew factor, for tests and the probe's report.

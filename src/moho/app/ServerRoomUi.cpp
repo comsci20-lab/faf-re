@@ -497,6 +497,20 @@ bool moho::SERVERROOM_Start()
   if (state == nullptr || uiManager == nullptr || !uiManager->SetNewLuaState(state)) {
     return false;
   }
+  // Engine addition: a game the in-game launcher joined shows the launcher's waiting window again, in the same place,
+  // until the lobby screen opens (launcher.lua's ShowServerJoinScreen), instead of FAF's empty front end.
+  if (
+    sInGameLauncherOwns &&
+    SCR_LuaDoString(
+      "import('/scfa/modules/lua/ui/launcher/launcher.lua').ShowServerJoinScreen(nil, 'Opening the lobby', "
+      "'Connected to the game server; its lobby opens in a few seconds.')",
+      state
+    )
+  ) {
+    (void)new CServerRoomTask();
+    gpg::Logf("SERVER LOBBY: waiting for the server's lobby signals.");
+    return true;
+  }
   try {
     const LuaPlus::LuaObject gpgNetModule = SCR_ImportLuaModule(state, "/lua/multiplayer/gpgnet.lua");
     const LuaPlus::LuaObject createUi = SCR_GetLuaTableField(state, gpgNetModule, "CreateUI");

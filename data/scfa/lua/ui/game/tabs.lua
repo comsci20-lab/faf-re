@@ -32,12 +32,24 @@ do
         end
         local list = {}
         local ranked = sessionInfo and sessionInfo.Options and sessionInfo.Options.Ranked
+        -- Multiplayer saves (issue #575): every active player votes, so a multiplayer game gets a Save entry when every
+        -- player's engine supports it.
+        if tableID ~= 'singlePlayer' and tableID ~= 'replay' then
+            local ok, available = pcall(function() return import('/scfa/modules/lua/ui/game/savevote.lua').Available() end)
+            if ok and available then
+                table.insert(list, { action = 'ScfaSaveVote', label = 'Save game (every player agrees)' })
+            end
+        end
         for _, entry in (menus.main[tableID] or {}) do
             if not ranked or not entry.hideWhenRanked then
                 table.insert(list, entry)
             end
         end
         return list
+    end
+
+    actions.ScfaSaveVote = function()
+        import('/scfa/modules/lua/ui/game/savevote.lua').Request()
     end
 
     function BuildContent(contentID)

@@ -31,6 +31,8 @@
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WldSessionInfo.h"
 #include "remote/ContentTables.h"
+#include "remote/client/PredictMotion.h"
+#include "moho/entity/SSTIEntityVariableData.h"
 #include "remote/FrameBuilder.h"
 #include "remote/ViewLanes.h"
 #include "remote/client/ServerViewClient.h"
@@ -70,6 +72,34 @@ namespace scfa::probe
     std::uint64_t tablesBad = 0;
     std::string gameMods; // the launch's `GameMods`, in its byte form
   };
+
+  void CProbeRebuild::ForEachUnitOf(
+    const std::int32_t army,
+    const std::function<
+      void(std::uint32_t, const remote::client::SSynthTransform&, const remote::client::SPredictMotion&)>& visit
+  ) const
+  {
+    if (!mState || !mState->client) {
+      return;
+    }
+    const remote::client::CSyncRebuilder& rebuilder = mState->client->Rebuilder();
+    rebuilder.ForEachLive([&](const std::uint32_t id, const moho::SSTIEntityVariableData& data) {
+      if (!remote::client::IsArmyUnitId(id, army)) {
+        return;
+      }
+      remote::client::CSyncRebuilder::SHeldView held;
+      const bool found = rebuilder.FindHeld(id, false, held);
+      remote::client::SSynthTransform at;
+      at.px = data.mCurTransform.pos_.x;
+      at.py = data.mCurTransform.pos_.y;
+      at.pz = data.mCurTransform.pos_.z;
+      at.qw = data.mCurTransform.orient_.w;
+      at.qx = data.mCurTransform.orient_.x;
+      at.qy = data.mCurTransform.orient_.y;
+      at.qz = data.mCurTransform.orient_.z;
+      visit(id, at, remote::client::PredictMotionOf(found ? held.blueprint : nullptr, found && held.isUnit, data));
+    });
+  }
 
   CProbeRebuild::CProbeRebuild() = default;
   CProbeRebuild::~CProbeRebuild() = default;

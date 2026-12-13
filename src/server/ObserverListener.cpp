@@ -1,14 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "server/ObserverListener.h"
-
-#include <arpa/inet.h>
-#include <cerrno>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#include "remote/net/TcpSocket.h"
 
 #include <algorithm>
 #include <utility>
@@ -27,13 +20,13 @@ namespace scfa::server
 
     [[nodiscard]] bool WouldBlock() noexcept
     {
-      return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+      return remote::net::tcp::WouldBlock();
     }
   } // namespace
 
   struct CObserverListener::SConnection
   {
-    int socket = -1;
+    remote::net::tcp::Socket socket = remote::net::tcp::kNoSocket;
     std::string peer;
     std::uint64_t acceptedUs = 0;
     std::string request; // until its NUL
@@ -68,22 +61,8 @@ namespace scfa::server
     if (!at.IsIpv4()) {
       return std::unexpected("observers: an IPv4 address only, not " + at.Text());
     }
-    mListenSocket = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
-    if (mListenSocket < 0) {
-      return std::unexpected("observe: no TCP socket");
-    }
-    const int yes = 1;
-    (void)::setsockopt(mListenSocket, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(at.port);
-    address.sin_addr.s_addr = htonl(at.Ipv4());
-    if (
-      ::bind(mListenSocket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 ||
-      ::listen(mListenSocket, 16) != 0
-    ) {
-      ::close(mListenSocket);
-      mListenSocket = -1;
+    mListenSocket = remote::net::tcp::Listen(at.Ipv4(), at.port, 16);
+    if (mListenSocket == remote::net::tcp::kNoSocket) {
       return std::unexpected("observe: can't listen on " + at.Text());
     }
     mThread = std::thread([this] {
@@ -98,9 +77,9 @@ namespace scfa::server
     if (mThread.joinable()) {
       mThread.join();
     }
-    if (mListenSocket >= 0) {
-      ::close(mListenSocket);
-      mListenSocket = -1;
+    if (mListenSocket != remote::net::tcp::kNoSocket) {
+      remote::net::tcp::Close(mListenSocket);
+      mListenSocket = remote::net::tcp::kNoSocket;
     }
   }
 
@@ -161,24 +140,22 @@ namespace scfa::server
   void CObserverListener::Run()
   {
     std::vector<SConnection> connections;
-    std::vector<pollfd> polls;
+    std::vector<remote::net::tcp::SPollEntry> polls;
     std::vector<std::uint8_t> chunk;
     while (!mStop.load(std::memory_order_relaxed)) {
       const std::uint64_t now = mClock();
       // New connections, up to the cap.
       for (;;) {
-        sockaddr_in from{};
-        socklen_t size = sizeof(from);
-        const int socket =
-          ::accept4(mListenSocket, reinterpret_cast<sockaddr*>(&from), &size, SOCK_NONBLOCK | SOCK_CLOEXEC);
-        if (socket < 0) {
+        std::uint32_t fromIpv4 = 0;
+        std::uint16_t fromPort = 0;
+        const remote::net::tcp::Socket socket = remote::net::tcp::Accept(mListenSocket, fromIpv4, fromPort);
+        if (socket == remote::net::tcp::kNoSocket) {
           break;
         }
-        remote::net::SEndpoint peer;
-        peer = remote::net::SEndpoint(ntohl(from.sin_addr.s_addr), ntohs(from.sin_port));
+        const remote::net::SEndpoint peer(fromIpv4, fromPort);
         if (connections.size() >= kMaxObservers) {
           Say("observe: " + peer.Text() + " refused: " + std::to_string(kMaxObservers) + " connections already");
-          ::close(socket);
+          remote::net::tcp::Close(socket);
           continue;
         }
         SConnection connection;
@@ -192,13 +169,13 @@ namespace scfa::server
       const bool finished = mLog->Finished();
       const std::size_t logSize = mLog->Size();
       for (SConnection& connection : connections) {
-        if (connection.socket < 0) {
+        if (connection.socket == remote::net::tcp::kNoSocket) {
           continue;
         }
         const auto close = [&](std::string why) {
           Say("observe: " + connection.peer + " " + why);
-          ::close(connection.socket);
-          connection.socket = -1;
+          remote::net::tcp::Close(connection.socket);
+          connection.socket = remote::net::tcp::kNoSocket;
         };
         if (connection.held) {
           // Plan WP17.9: waiting for the organiser.
@@ -216,7 +193,7 @@ namespace scfa::server
             refused = mRefused.contains(connection.token);
           }
           char probe = 0;
-          const ssize_t got = ::recv(connection.socket, &probe, 1, MSG_PEEK | MSG_DONTWAIT);
+          const std::ptrdiff_t got = remote::net::tcp::Peek(connection.socket, &probe, 1);
           if (got == 0 || (got < 0 && !WouldBlock())) {
             stopWaiting();
             close("left while waiting for the organiser");
@@ -245,7 +222,7 @@ namespace scfa::server
         }
         if (!connection.watching) {
           char buffer[256];
-          const ssize_t got = ::recv(connection.socket, buffer, sizeof(buffer), 0);
+          const std::ptrdiff_t got = remote::net::tcp::Recv(connection.socket, buffer, sizeof(buffer));
           if (got == 0 || (got < 0 && !WouldBlock())) {
             close("left before its request");
             continue;
@@ -316,8 +293,8 @@ namespace scfa::server
           }
         }
         while (!connection.pending.empty()) {
-          const ssize_t sent =
-            ::send(connection.socket, connection.pending.data(), connection.pending.size(), MSG_NOSIGNAL);
+          const std::ptrdiff_t sent =
+            remote::net::tcp::Send(connection.socket, connection.pending.data(), connection.pending.size());
           if (sent < 0) {
             if (!WouldBlock()) {
               close("disconnected");
@@ -326,12 +303,15 @@ namespace scfa::server
           }
           connection.pending.erase(connection.pending.begin(), connection.pending.begin() + sent);
         }
-        if (connection.socket >= 0 && finished && connection.pending.empty() && connection.offset >= logSize) {
+        if (
+          connection.socket != remote::net::tcp::kNoSocket && finished && connection.pending.empty() &&
+          connection.offset >= logSize
+        ) {
           close("has seen the whole game (" + std::to_string(connection.offset) + " bytes)");
         }
       }
       std::erase_if(connections, [](const SConnection& connection) {
-        return connection.socket < 0;
+        return connection.socket == remote::net::tcp::kNoSocket;
       });
       const std::size_t watching =
         static_cast<std::size_t>(std::count_if(connections.begin(), connections.end(), [](const SConnection& c) {
@@ -342,23 +322,19 @@ namespace scfa::server
 
       // Wake for a new connection, a request, room to send, or the next bytes of age (every 50 ms at most).
       polls.clear();
-      polls.push_back(pollfd{mListenSocket, POLLIN, 0});
+      polls.push_back({.socket = mListenSocket, .wantRead = true});
       for (const SConnection& connection : connections) {
         polls.push_back(
-          pollfd{
-            connection.socket,
-            static_cast<short>(
-              connection.watching ? (connection.pending.empty() ? 0 : POLLOUT) : (connection.held ? 0 : POLLIN)
-            ),
-            0
-          }
+          {.socket = connection.socket,
+           .wantRead = !connection.watching && !connection.held,
+           .wantWrite = connection.watching && !connection.pending.empty()}
         );
       }
-      (void)::poll(polls.data(), polls.size(), 50);
+      (void)remote::net::tcp::Poll(polls, 50);
     }
     for (SConnection& connection : connections) {
-      if (connection.socket >= 0) {
-        ::close(connection.socket);
+      if (connection.socket != remote::net::tcp::kNoSocket) {
+        remote::net::tcp::Close(connection.socket);
       }
     }
     mObservers.store(0u, std::memory_order_relaxed);

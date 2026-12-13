@@ -15,6 +15,8 @@ The page uses the whole window: a top bar (the host, its CPU, memory and network
 
 The same page also connects to the control service (`tools/cmd/control-service`, [docs/CONTROL_SERVICE.md](../../docs/CONTROL_SERVICE.md)) in front of several hosts: the connect form recognises its address, signs in with FAF through it (no token typed; the service's session cookie), and the views then cover every host, live from its event stream, as the viewer's role allows: an overview of the hosts with a host filter, the lobbies of every host, Create lobby for organisers (a tournament's lists, the host by name or the least loaded that fits), My games for players (their places, the games they asked for, asking for one), and a lobby's page with the controls for those who run it and only their own join line for everyone else. The client is `src/control.ts` (with adapters so the host views run on it), the live state `src/service.ts`; the overview is `src/views/service.ts`, My games `src/views/games.ts`.
 
+`master.html` is a third page: the master server's control panel, read only: the servers the control service follows, their lobbies, the games players host on their own PCs, counts since the service started and the last day's totals, from the service's `GET /api/v1/overview` through the serving web server's `/master-api/overview` ([docs/CONTROL_SERVICE.md](../../docs/CONTROL_SERVICE.md), "Control panel"); `src/master.ts`.
+
 Light and dark follow the system unless the theme button picks one. Plain TypeScript with Vite; no framework, no chart library. The whole setup (building the server and server-host, the admin token, starting them, a TLS proxy, troubleshooting) is in [docs/SERVER_DASHBOARD.md](../../docs/SERVER_DASHBOARD.md).
 
 ## Run it

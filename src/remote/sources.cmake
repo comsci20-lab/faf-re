@@ -69,4 +69,6 @@ set(SCFA_REMOTE_CLIENT_SOURCES
   remote/client/ViewMerge.cpp
   remote/client/ServerViewClient.cpp
   remote/client/NetworkSimDriver.cpp
+  remote/client/OwnUnitPredictor.cpp
+  remote/client/PredictMotion.cpp
 )

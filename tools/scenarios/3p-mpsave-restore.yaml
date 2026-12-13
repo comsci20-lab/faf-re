@@ -1,0 +1,43 @@
+name: 3p-mpsave-restore
+description: >
+  Restoring a multiplayer save (issue #576). Run after 3p-mpsave-vote: the same three players and seats, each started
+  with /restoresave latest, so every game starts from the newest multiplayer save in the save folder instead of a new
+  game. Every player has to restore the same save at the same beat, and the game plays on without a desync. Exe and
+  data from the test folder in GAME_EXE. Do not click into the game windows.
+timeout: 15m
+
+mode: direct
+lobby: auto
+map: faf_re_lockstep
+gameOptions:
+  LockstepAI: rush
+  Victory: sandbox
+
+game:
+  exe: '${GAME_EXE}'
+  init: init_faf.lua
+  nosound: true
+  tile: true
+  saveReplays: true
+
+players:
+  - { uid: 1, name: Asker, faction: uef, args: ['/title', 'mprestore-1', '/restoresave', 'latest', '/con', 'net_PeerFeatures=1'] }
+  - { uid: 2, name: Agrees, faction: cybran, args: ['/title', 'mprestore-2', '/restoresave', 'latest', '/con', 'net_PeerFeatures=1'] }
+  - { uid: 3, name: AlsoAgrees, faction: aeon, args: ['/title', 'mprestore-3', '/restoresave', 'latest', '/con', 'net_PeerFeatures=1'] }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - wait: 3m
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsAgree:
+    - { uids: [1, 2, 3], pattern: 'SAVE: restoring multiplayer save ([0-9a-f]+) at beat (\d+), checksum ([0-9a-f]+)' }
+  logsAbsent:
+    - { uids: [1, 2, 3], pattern: 'Multiplayer save:' }
+    - { uids: [1, 2, 3], pattern: 'mismatched' }

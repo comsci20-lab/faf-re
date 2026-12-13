@@ -21,6 +21,7 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/animation/PoseJobs.h"
 #include "moho/entity/Entity.h"
+#include "moho/misc/FileWaitHandleSet.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/unit/core/Unit.h"
@@ -530,7 +531,16 @@ namespace scfa::remote
           return old.binding.resource.get() == animation.mAnimationRef.get();
         });
         track.binding = reuse != unit.tracks.end() ? reuse->binding : BindAnimation(animation.mAnimationRef, *skeleton);
-        track.sent.name = mNames->Name(animation.mAnimationRef->mFilename.c_str());
+        if (reuse != unit.tracks.end()) {
+          track.sent.name = reuse->sent.name;
+        } else {
+          // The resource holds the file it was read from, on this machine's disk (a path into a mounted archive);
+          // clients load an animation by its game path, as the sim's saves name it (`MemberSaveConstructArgs`,
+          // 0x0053A770, through `FILE_ToMountedPath`).
+          fa::string gamePath;
+          (void)moho::FILE_ToMountedPath(&gamePath, animation.mAnimationRef->mFilename.c_str());
+          track.sent.name = mNames->Name(gamePath.c_str());
+        }
         track.sent.looping = animation.mLooping;
         track.sent.overwrite = animation.mOverwriteMode;
         track.sent.time = animation.mAnimationTime;

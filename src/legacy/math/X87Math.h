@@ -18,6 +18,13 @@ extern "C" int __cdecl SetSse2Mode(int enableSse2);
 namespace fa
 {
   /**
+   * Engine addition (sim_SseIntRounding, x86/x64): `RoundToInt`, `FloorToIntX87` and `CeilToIntX87` convert with
+   * SSE's `cvtss2si` (round to nearest even under the sim's MXCSR, the integer indefinite 0x80000000 for NaN and out
+   * of range, as `fistp` gives) instead of an x87 routine and a libm `nearbyint` call. Same value for every float.
+   */
+  extern bool gSseIntRounding;
+
+  /**
    * Inlined block from FUN_006BDEE0: float-to-cell conversion uses the
    * caller's x87 rounding mode and preserves FISTP's invalid-input result.
    */

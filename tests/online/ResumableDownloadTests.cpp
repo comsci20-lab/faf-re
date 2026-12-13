@@ -335,13 +335,22 @@ TEST(
   std::thread download([&] {
     got = fixture.Run("http://127.0.0.1:" + std::to_string(port) + "/maps/test_map.v0001.zip");
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  // The port opens once the download has been refused and waits to try again. Not after a fixed time: on Windows a
+  // connection to a closed local port is refused only after its SYN was tried again for about 2 s, so a download
+  // started 1.5 s before the port opened got through on its first try and never waited.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  bool waited = false;
+  while (!waited && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::lock_guard<std::mutex> guard(fixture.lock);
+    waited = !fixture.waits.empty();
+  }
   FileServer server(file, {{Answer::Kind::Serve}}, port);
   ASSERT_TRUE(server.Listening());
   download.join();
   ASSERT_TRUE(got) << got.error();
   EXPECT_TRUE(ReadFile(fixture.part) == file);
-  EXPECT_GE(fixture.waits.size(), 1u);
+  EXPECT_TRUE(waited) << "the download never waited for the closed port";
 }
 
 TEST(

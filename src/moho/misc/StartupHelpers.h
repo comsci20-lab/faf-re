@@ -392,6 +392,8 @@ namespace moho
    * Publishes primary-adapter option states for the startup options UI.
    */
   void SetupPrimaryAdapterSettings();
+  /** Engine addition (issue #566): the Display and Graphics card options' states. */
+  void SetupDisplayAndCardSettings();
 
   /**
    * Address: 0x008D26D0 (FUN_008D26D0)

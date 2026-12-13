@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "lua/LuaObject.h"
 #include "moho/ai/CAiFormationInstance.h"
@@ -303,3 +304,93 @@ TEST(
   EXPECT_EQ(formation->UnitCount(), 1);
   EXPECT_FALSE(formation->Contains(&second, true));
 }
+
+#if SCFA_ARCH_64BIT
+// sim_FormationIndex: the flat table answers every key it holds and none it does not, across growth.
+TEST(
+  FormationInstanceIUnitTests,
+  FlatIndexFindsWhatItHolds
+)
+{
+  moho::FormationFlatIndex<moho::EntId, int> index;
+  index.Reset(1u);
+  for (int i = 0; i < 1000; ++i) {
+    bool inserted = false;
+    index.Insert(static_cast<moho::EntId>(i * 7919 + 3), inserted) = i;
+    EXPECT_TRUE(inserted);
+  }
+  for (int i = 0; i < 1000; ++i) {
+    const int* const value = index.Find(static_cast<moho::EntId>(i * 7919 + 3));
+    ASSERT_NE(value, nullptr);
+    EXPECT_EQ(*value, i);
+    EXPECT_EQ(index.Find(static_cast<moho::EntId>(i * 7919 + 4)), nullptr);
+  }
+  bool inserted = true;
+  EXPECT_EQ(index.Insert(static_cast<moho::EntId>(3), inserted), 0);
+  EXPECT_FALSE(inserted);
+}
+
+// sim_FormationIndex: with the unit-list index (40 units) Contains answers what the scan of mUnits answers, through
+// removals, a re-add, a dead unit pruned by AddUnit, a destroyed unit and a unit outside the formation.
+TEST(
+  FormationInstanceIUnitTests,
+  LinkIndexAnswersAsTheScan
+)
+{
+  LuaPlus::LuaState state{LuaPlus::LuaState::LIB_BASE};
+  lua_register(state.GetCState(), "import", &DummyImport);
+
+  moho::RUnitBlueprint groundBp(nullptr, moho::RResId{});
+  groundBp.Physics.MotionType = moho::RULEUMT_Land;
+  groundBp.mFootprint.mSizeX = 1;
+  groundBp.mFootprint.mSizeZ = 1;
+
+  const auto run = [&](const bool indexed) {
+    const bool saved = moho::sim_FormationIndex;
+    moho::sim_FormationIndex = indexed;
+    std::vector<std::unique_ptr<NonZeroOffsetIUnitStub>> stubs;
+    gpg::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> units{};
+    for (int i = 0; i < 41; ++i) {
+      stubs.push_back(
+        std::make_unique<NonZeroOffsetIUnitStub>(
+          static_cast<moho::EntId>(0x3000 + i),
+          &groundBp,
+          &state,
+          Wm3::Vec3f{10.0f + static_cast<float>(i), 0.0f, 20.0f},
+          true
+        )
+      );
+      if (i < 40) {
+        units.push_back(moho::WeakPtr<moho::IUnit>(stubs.back().get()));
+      }
+    }
+    std::unique_ptr<moho::CFormationInstance> formation(
+      moho::CFormationInstance::Create(
+        nullptr, &state, units, "TestFormation", moho::SCoordsVec2{30.0f, 40.0f}, Wm3::Quatf(1.0f, 0.0f, 0.0f, 0.0f)
+      )
+    );
+    std::vector<int> answers;
+    const auto ask = [&] {
+      for (const auto& stub : stubs) {
+        answers.push_back(stub != nullptr && formation->Contains(stub.get(), true) ? 1 : 0);
+      }
+      answers.push_back(-1);
+    };
+    ask();
+    formation->RemoveUnit(stubs[5].get());
+    formation->RemoveUnit(stubs[39].get());
+    ask();
+    formation->AddUnit(stubs[5].get());
+    formation->AddUnit(stubs[40].get());
+    ask();
+    stubs[7]->mDead = true;
+    formation->AddUnit(stubs[39].get()); // prunes the dead unit first
+    ask();
+    stubs[8].reset(); // its weak link drops to null
+    ask();
+    moho::sim_FormationIndex = saved;
+    return answers;
+  };
+  EXPECT_EQ(run(true), run(false));
+}
+#endif

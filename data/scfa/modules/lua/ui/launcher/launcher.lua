@@ -846,7 +846,7 @@ function ServerGameItem(lobby)
     local state = nil
     if lobby.state == 'starting' or lobby.state == 'lobby' then
         state = 'open'
-    elseif lobby.state == 'game' then
+    elseif lobby.state == 'game' or lobby.state == 'playing' then
         state = 'playing'
     end
     if not state then
@@ -855,7 +855,7 @@ function ServerGameItem(lobby)
     return {
         source = 'server', uid = lobby.key, title = lobby.name ~= '' and lobby.name or lobby.key,
         map = lobby.map, players = lobby.humans, maxPlayers = lobby.humanSeats, featuredMod = '',
-        host = lobby.host, state = state, password = false, joinable = lobby.joinable, why = lobby.why,
+        host = lobby.host, state = state, password = lobby.password or false, joinable = lobby.joinable, why = lobby.why,
         seated = lobby.seated, minConnectionKBps = lobby.minConnectionKBps or 0,
     }
 end
@@ -1129,26 +1129,20 @@ local kWaitingFor = {
     ports = 'The server waits for a free network port.',
 }
 
---- The window that follows a request for a game on our servers after Create game: its place in the host's queue and
---- what it waits for, the time waited, Cancel request and Hide (the online page's footer follows it on). It closes by
---- itself once the game's lobby opens (the launcher joins it) and when the request is gone.
-function OpenWaitingBox(launcher, summary)
-    if launcher.waitingBox then
-        launcher.waitingBox:Destroy()
-        launcher.waitingBox = false
-    end
-    local cover = Modal(launcher.root, 540, 268)
-    local panel = cover.panel
-    launcher.waitingBox = cover
-    local asked = GetSystemTimeSeconds()
+-- The waiting window's game (map and players), kept for its later form, ShowServerJoinScreen.
+local serverJoinSummary = ''
+local kJoinBoxWidth = 540
+local kJoinBoxHeight = 268
 
+-- The waiting window's text, in both its forms: title, the game, the big line with the loader beside it, the detail.
+local function JoinBoxContents(panel, summary, bigText, bigColor)
     local head = Theme.Title(panel, 'Your game on our server', 18)
     LayoutHelpers.AtLeftTopIn(head, panel, 26, 22)
     local what = Theme.Cell(panel, 12, C.muted)
     LayoutHelpers.AtLeftTopIn(what, panel, 26, 52)
     LayoutHelpers.AtRightIn(what, panel, 26)
     what:SetText(summary or '')
-    local big = Theme.Text(panel, 'Asking our server', 24, C.text, true)
+    local big = Theme.Text(panel, bigText, 24, bigColor, true)
     LayoutHelpers.AtLeftTopIn(big, panel, 26, 86)
     local loader = Theme.Loader(panel)
     loader.Left:Set(function() return big.Right() + Scale(16) end)
@@ -1156,6 +1150,26 @@ function OpenWaitingBox(launcher, summary)
     local detail = Theme.Paragraph(panel, 12, C.muted)
     LayoutHelpers.AtLeftTopIn(detail, panel, 26, 132)
     LayoutHelpers.AtRightIn(detail, panel, 26)
+    return big, loader, detail
+end
+
+--- The window that follows a request for a game on our servers after Create game: its place in the host's queue and
+--- what it waits for, the time waited, Cancel request and Hide (the online page's footer follows it on). Once the
+--- launcher joins the game's lobby it says how the join goes (connecting to the game server, or why it failed); the
+--- game server's answer replaces the launcher's screen, and ShowServerJoinScreen draws the window again in the same
+--- place until the lobby has its state. It closes by itself when the request is gone, and back on the launcher.
+function OpenWaitingBox(launcher, summary)
+    if launcher.waitingBox then
+        launcher.waitingBox:Destroy()
+        launcher.waitingBox = false
+    end
+    local cover = Modal(launcher.root, kJoinBoxWidth, kJoinBoxHeight)
+    local panel = cover.panel
+    launcher.waitingBox = cover
+    local asked = GetSystemTimeSeconds()
+    serverJoinSummary = summary or ''
+
+    local big, loader, detail = JoinBoxContents(panel, summary, 'Asking our server', C.text)
     local elapsed = Theme.Cell(panel, 12, C.subtle)
     LayoutHelpers.AtLeftIn(elapsed, panel, 26)
     elapsed.Right:Set(function() return panel.Left() + Scale(220) end) -- a cell's width comes from both its edges
@@ -1201,8 +1215,33 @@ function OpenWaitingBox(launcher, summary)
     local function Update()
         local request = rawget(_G, 'FafOnline_ServerRequest') and FafOnline_ServerRequest() or nil
         local status = FafOnline_Status()
-        if not request or request.joined or status.match == 'preparing' or status.match == 'running' then
-            Close() -- gone, or its lobby opens: the launcher joins it
+        if not request then
+            Close()
+            return
+        end
+        -- The join (FollowServerRequest presses it once the request has the player's seat): this window says how it
+        -- goes until the game server answers and its screen replaces the launcher's.
+        local joining = status.match == 'preparing' or status.match == 'running'
+        local tried = launcher.requestJoined == request.ref
+        if joining or (tried and (status.match == 'failed' or launcher.lastError)) then
+            Theme.SetVisible(cancel, false)
+            Say(elapsed, 'elapsed', '')
+            if joining then
+                Theme.SetVisible(loader, true)
+                Say(big, 'big', 'Joining your game', C.accent)
+                Say(detail, 'detail', (status.matchMessage ~= '' and status.matchMessage or
+                    'Connecting to the game server') .. '.', C.muted)
+            else
+                Theme.SetVisible(loader, false)
+                Say(big, 'big', 'Couldn\'t join your game', C.bad)
+                Say(detail, 'detail', status.match == 'failed' and status.matchMessage or tostring(launcher.lastError),
+                    C.muted)
+                hide:SetLabel('Close')
+            end
+            return
+        end
+        if request.joined then
+            Close() -- back on the launcher from its lobby or game
             return
         end
         local over = request.state == 'ended' or request.state == 'refused' or request.state == 'cancelled' or
@@ -1240,6 +1279,19 @@ function OpenWaitingBox(launcher, summary)
             local why = kWaitingFor[request.waitingFor or ''] or
                 (position == 1 and 'It starts as soon as the server has room.' or '')
             Say(detail, 'detail', ahead .. why, C.muted)
+        elseif request.state == 'downloading' then
+            -- The server doesn't have the map: it fetches it from FAF's map vault, then the game starts as usual.
+            local done, total = request.downloadDone or 0, request.downloadTotal or 0
+            local got = string.format('%.1f MB so far', done / 1048576)
+            if done <= 0 then
+                got = 'starting the download'
+            elseif total > 0 then
+                got = string.format('%.1f of %.1f MB (%d%%)', done / 1048576, total / 1048576,
+                    math.floor(100 * done / total))
+            end
+            Say(big, 'big', 'Getting the map', C.accent)
+            Say(detail, 'detail', "Our server doesn't have this map yet and is downloading it from FAF's map vault: " ..
+                got .. '. It keeps the map for later games.', C.muted)
         elseif request.state == 'starting' then
             Say(big, 'big', 'Starting your game', C.accent)
             Say(detail, 'detail', 'The server is starting the game; its lobby opens in a few seconds.', C.muted)
@@ -1274,6 +1326,41 @@ function OpenWaitingBox(launcher, summary)
     return cover
 end
 
+--- The waiting window once the launcher's screen is gone, same size and place, so a join reads as one window from
+--- Create game to the lobby: SERVERROOM_StartForLauncher (ServerRoomUi.cpp) shows it on the bare frame when the game
+--- server answers, in place of FAF's empty gpgnet screen, and the lobby hook (/scfa/lua/ui/lobby/lobby.lua) in place of
+--- FAF's "Trying to connect" dialog, which the lobby closes (`:Close()`) once it has its state. `onLeave`: a Leave
+--- button. Returns the window.
+function ShowServerJoinScreen(parent, bigText, detailText, onLeave)
+    parent = parent or GetFrame(0)
+    local cover = Theme.Rect(parent, 'e0020508')
+    LayoutHelpers.FillParent(cover, parent)
+    Theme.SizeFromEdges(cover)
+    cover.Depth:Set(function() return parent.Depth() + 500 end)
+    cover.HandleEvent = function(self, event)
+        return true
+    end
+    local panel = Theme.Panel(cover, 'ff0b161e', C.lineStrong)
+    LayoutHelpers.SetDimensions(panel, kJoinBoxWidth, kJoinBoxHeight)
+    LayoutHelpers.AtCenterIn(panel, parent)
+    panel.Depth:Set(function() return cover.Depth() + 1 end)
+    Theme.Brackets(panel, C.accent, true)
+    local _, _, detail = JoinBoxContents(panel, serverJoinSummary, bigText, C.accent)
+    detail:SetText(detailText or '', C.muted)
+    if onLeave then
+        local leave = Theme.Button(panel, 'Leave', function()
+            onLeave()
+        end, 'secondary', { width = 110 })
+        LayoutHelpers.AtRightIn(leave, panel, 26)
+        LayoutHelpers.AtBottomIn(leave, panel, 22)
+    end
+    LOG('LAUNCHER: waiting window: ' .. tostring(bigText))
+    cover.Close = function(self)
+        self:Destroy()
+    end
+    return cover
+end
+
 local function MapFolder(scenarioPath)
     local _, _, folder = string.find(scenarioPath or '', '^/maps/([^/]+)/')
     return folder and string.lower(folder) or nil
@@ -1296,8 +1383,14 @@ local function OpenHostDialog(launcher)
     local whereChoices = {}
     local ApplyWhere -- below
     local canServer = rawget(_G, 'FafOnline_RequestServerGame') ~= nil and (status.serverCount or 0) > 0
+    -- 'own': a server this game starts on the player's own computer, listed on our master server (docs/CLIENT_SERVER.md).
+    local places = { { 'faf', 'On FAF P2P' }, { 'server', 'Client-Server' } }
+    if canServer and rawget(_G, 'FafOnline_HostServerGame') then
+        table.insert(places, { 'own', 'On my PC' })
+    end
     if canServer then
-        for i, entry in { { 'faf', 'On FAF P2P' }, { 'server', 'Client-Server' } } do
+        local count = table.getn(places)
+        for i, entry in places do
             local value = entry[1]
             local choice = Theme.Choice(panel, entry[2], 150, function(self)
                 where = value
@@ -1311,7 +1404,7 @@ local function OpenHostDialog(launcher)
             choice.selected = value == where
             choice:Paint(false)
             -- Above the description's line (it starts at 52), so a long one never runs under them.
-            LayoutHelpers.AtRightTopIn(choice, panel, 26 + (2 - i) * 158, 14)
+            LayoutHelpers.AtRightTopIn(choice, panel, 26 + (count - i) * 158, 14)
             whereChoices[i] = choice
         end
     end
@@ -1433,8 +1526,12 @@ local function OpenHostDialog(launcher)
         end
         local players = PlayersOn(shownSpots)
         playersButton:SetLabel(players .. ' players')
-        Theme.SetText(playersNote, players < shownSpots and ('AI (Rush) takes the other ' .. (shownSpots - players)) or
-            'No AI')
+        if where == 'own' then
+            Theme.SetText(playersNote, players < shownSpots and ((shownSpots - players) .. ' spots stay empty') or '')
+        else
+            Theme.SetText(playersNote, players < shownSpots and ('AI (Rush) takes the other ' .. (shownSpots - players)) or
+                'No AI')
+        end
         Theme.SetColor(playersNote, C.subtle)
     end
     local function SetPlayers(players)
@@ -1470,14 +1567,23 @@ local function OpenHostDialog(launcher)
         table.insert(fafOnly, choice)
     end
     local serverOnly = { seatsLabel, playersButton, playersNote }
+    -- On the player's own computer: the join code others need (the master server hands out seats only with it).
+    local codeLabel = Label('Join code', 322)
+    local codeField = Theme.TextField(panel, 340, 'None: anyone signed in can join', 'lock', 40)
+    LayoutHelpers.AtLeftTopIn(codeField, panel, 26, 338)
+    local ownOnly = { codeLabel, codeField }
     ApplyWhere = function()
-        local onServer = where == 'server'
+        local onServer = where == 'server' or where == 'own'
         for _, control in fafOnly do
             Theme.SetVisible(control, not onServer)
         end
         for _, control in serverOnly do
             Theme.SetVisible(control, onServer)
         end
+        for _, control in ownOnly do
+            Theme.SetVisible(control, where == 'own')
+        end
+        RefreshPlayers()
         for _, choice in modChoices do
             if onServer then
                 choice.enabledBefore = choice.enabledBefore == nil and choice.enabled or choice.enabledBefore
@@ -1492,9 +1598,12 @@ local function OpenHostDialog(launcher)
             end
             choice:Paint(false)
         end
-        Theme.SetText(note, onServer and
-            'Client-server: our server runs the game and shows each player what their army sees. FAF\'s game list doesn\'t show it.' or
-            'Hosted on FAF: players on FAF\'s own client see it and can join.')
+        local notes = {
+            faf = "Hosted on FAF: players on FAF's own client see it and can join.",
+            server = "Client-server: our server runs the game and shows each player what their army sees. FAF's game list doesn't show it.",
+            own = 'Client-server on this PC: players join it from our games list. Others need UDP port 27300 open to this PC.',
+        }
+        Theme.SetText(note, notes[where])
         modNoteRefresh()
     end
     ApplyWhere()
@@ -1712,6 +1821,24 @@ local function OpenHostDialog(launcher)
         end
         Prefs.SetToCurrentProfile('scfa_host_title', request.title)
         Prefs.SetToCurrentProfile('scfa_host_map', map.path)
+        if where == 'own' then
+            local spots = Facts(map.path).players
+            if spots < kMinServerPlayers then
+                errorText:SetText('Pick a map with ' .. kMinServerPlayers .. ' or more start spots.')
+                return
+            end
+            local players = PlayersOn(spots)
+            local ok, why = FafOnline_HostServerGame({ name = request.title, map = map.folder, scenario = map.path,
+                seats = players, code = codeField.edit:GetText() })
+            if not ok then
+                errorText:SetText('Could not start the server: ' .. tostring(why))
+                return
+            end
+            LOG('LAUNCHER: hosting ' .. map.folder .. ' on this PC for ' .. players .. ' players')
+            Close()
+            launcher:Refresh()
+            return
+        end
         if where == 'server' then
             local spots = Facts(map.path).players
             if spots < kMinServerPlayers then
@@ -1816,6 +1943,7 @@ function Launcher:Refresh()
     -- on, and the top bar, the status bar and every page read them from here.
     if Online() then
         self.lastStatus = FafOnline_Status()
+        self:TakeDiscordJoin()
     end
     -- Only the page on screen: a page's refresh shows its own pieces, and a piece shown under a hidden page still
     -- draws over the one on screen.
@@ -1931,6 +2059,7 @@ end
 
 local kRequestStates = {
     sending = 'Asking our server for the game',
+    downloading = 'Our server is downloading the map',
     queued = 'Waiting for a free game server',
     starting = 'Our server is starting the game',
     lobby = 'The game is ready on our server',
@@ -1945,6 +2074,11 @@ function Launcher:FollowServerRequest(status)
     end
     local request = FafOnline_ServerRequest()
     if not request then
+        -- A game hosted on this PC (FafOnline_HostServerGame): its server loads, then the game joins it by itself.
+        local hosted = rawget(_G, 'FafOnline_HostedGame') and FafOnline_HostedGame()
+        if hosted and hosted.joining then
+            return { text = 'Starting the game server on this PC', color = C.muted, active = true }
+        end
         return nil
     end
     local over = request.state == 'ended' or request.state == 'refused' or request.state == 'cancelled' or
@@ -1987,6 +2121,8 @@ function Launcher:FollowServerRequest(status)
     end
     if request.state == 'queued' and request.position > 0 then
         text = text .. ' (' .. request.position .. (request.position == 1 and ', next)' or ' in line)')
+    elseif request.state == 'downloading' and (request.downloadTotal or 0) > 0 then
+        text = text .. string.format(' (%d%%)', math.floor(100 * (request.downloadDone or 0) / request.downloadTotal))
     end
     if request.cancelling then
         text = 'Cancelling the request'
@@ -2177,6 +2313,50 @@ function Launcher:JoinSelected()
     if view and view.selected then
         self:JoinGame(view.selected)
     end
+end
+
+--- A friend's Join click in Discord (issue #561; the engine's Discord status gives the game's uid): that FAF game
+--- joined through the list's own Join, which asks for its password, puts newer game files in place and restarts on
+--- another featured mod. Taken only once FAF's lobby is up, so the game list is there to find it in.
+function Launcher:TakeDiscordJoin()
+    local status = self.lastStatus
+    if self.takingDiscordJoin or not status or status.lobby ~= 'signedin' or
+        not rawget(_G, 'FafOnline_TakeDiscordJoin') then
+        return
+    end
+    local uid = FafOnline_TakeDiscordJoin()
+    if not uid then
+        return
+    end
+    self.takingDiscordJoin = true
+    local found = false
+    for _, game in FafOnline_Games() do
+        if game.uid == uid then
+            found = game
+            break
+        end
+    end
+    local why = false
+    if not found then
+        why = 'The game is no longer open.'
+    else
+        found.source = 'faf'
+        found.key = 'faf:' .. found.uid
+        why = WhyNotJoinable(found, status)
+        if not why and status.match ~= 'idle' and status.match ~= 'failed' then
+            why = 'You are in a game already.'
+        end
+    end
+    if why then
+        LOG('LAUNCHER: a Join from Discord for game ' .. uid .. ' refused: ' .. why)
+        if self.notify then
+            self.notify:Add('discord', 'Could not join from Discord', why)
+        end
+    else
+        LOG('LAUNCHER: joining game ' .. uid .. ' from Discord')
+        self:JoinGame(found)
+    end
+    self.takingDiscordJoin = false
 end
 
 --- Joins a game of the list, asking for its password first; nothing for one that can't be joined now.
@@ -2846,6 +3026,8 @@ function Launcher:WatchBattle(on, unit)
         return
     end
     self.watching = on
+    -- Watched: the battle drawn in full; behind the launcher again: backdrop mode (battle.lua Backdrop).
+    import('/scfa/modules/lua/ui/launcher/battle.lua').Backdrop(not on)
     local body, root = self.body, self.root
     -- Faded, not hidden: a Show would show the pieces each page keeps hidden; the layer below takes the clicks.
     Anim.Run(body, 0.3, function(t)
@@ -2882,14 +3064,19 @@ function Launcher:WatchBattle(on, unit)
                     self:PickBattleUnit(event.MouseX, event.MouseY)
                 end
                 return true
-            elseif event.Type == 'ButtonPress' or (event.Type == 'KeyDown' and event.KeyCode ~= UIUtil.VK_ESCAPE) then
-                -- Esc is left to the escape handler (set below): the same press reaches it too, and with both the
-                -- launcher came back and asked to exit.
+            elseif event.Type == 'ButtonPress' or event.Type == 'KeyDown' then
+                -- Every key comes here, Esc too: the layer has the keyboard (below), so no key binding runs, the
+                -- escape handler's included, and the same press can't also ask to exit.
                 self:WatchBattle(false)
                 return true
             end
             return false
         end
+        -- The keyboard: a text field the player typed in before (a search box) kept it, and took the Esc that
+        -- should come back (with the keyboard on a control, the game runs none of its key bindings). Held keys
+        -- don't reach the world either (MAUI_KeyIsDown answers no while a control blocks them).
+        Theme.ReleaseTextFields()
+        back:AcquireKeyboardFocus(true)
         local hint = Theme.Text(back, unit and
             'Click a unit to follow it  -  drag to turn  -  wheel to zoom  -  Esc or Back to come back' or
             'Watching the battle  -  click or press Esc to come back', 13, C.muted)
@@ -2952,6 +3139,7 @@ function Launcher:WatchBattle(on, unit)
         import('/lua/ui/uimain.lua').SetEscapeHandler(function() self:WatchBattle(false) end)
     else
         if self.watchLayer then
+            self.watchLayer:AbandonKeyboardFocus()
             self.watchLayer:Destroy()
             self.watchLayer = nil
             self.watchStatus = nil
@@ -3154,8 +3342,8 @@ local function BuildTopBar(launcher, body)
     local name = Theme.Title(bar, 'Forged Alliance', 13, C.text)
     name.Left:Set(function() return brand.Right() + Scale(12) end)
     name.Top:Set(function() return bar.Top() + Scale(16) end)
-    local versionOk, version = pcall(function() return import('/lua/version.lua').GetVersion() end)
-    local subtitle = Theme.Text(bar, 'Reconstructed Engine  -  ' .. (versionOk and tostring(version) or '?'), 11, C.subtle)
+    local version = import('/scfa/modules/lua/ui/launcher/updates.lua').FafGameVersionText()
+    local subtitle = Theme.Text(bar, 'Reconstructed Engine  -  ' .. (version or '?'), 11, C.subtle)
     subtitle.Left:Set(name.Left)
     subtitle.Top:Set(function() return name.Bottom() + Scale(4) end)
 
@@ -3496,11 +3684,11 @@ local function BuildRail(launcher, body)
     local name = Theme.Title(rail, 'Forged Alliance', 14, C.text)
     name.Left:Set(nameTop.Left)
     name.Top:Set(function() return nameTop.Bottom() + Scale(2) end)
-    local versionOk, version = pcall(function() return import('/lua/version.lua').GetVersion() end)
+    local version = import('/scfa/modules/lua/ui/launcher/updates.lua').FafGameVersionText()
     local subtitle = Theme.Text(rail, 'Reconstructed Engine', 12, C.accent)
     subtitle.Left:Set(nameTop.Left)
     subtitle.Top:Set(function() return name.Bottom() + Scale(4) end)
-    local versionText = Theme.Text(rail, 'Game version ' .. (versionOk and tostring(version) or '?'), 11, C.subtle)
+    local versionText = Theme.Text(rail, 'Game version ' .. (version or '?'), 11, C.subtle)
     versionText.Left:Set(nameTop.Left)
     versionText.Top:Set(function() return subtitle.Bottom() + Scale(2) end)
 
@@ -3581,6 +3769,61 @@ local function BuildRail(launcher, body)
     return rail
 end
 
+local kServiceStateText = { live = 'connected', connecting = 'connecting', failed = 'failed', off = 'off' }
+
+--- Our servers for the status bar, from FafOnline_Status: the text and the dot's colour, or nil before sign-in (no
+--- control service followed). The best state among the services counts; once connected, how many game hosts are up.
+local function OurServersSummary(s)
+    local list = s and s.serviceList or {}
+    if table.getn(list) == 0 then
+        return nil
+    end
+    local rank = { failed = 0, off = 1, connecting = 2, live = 3 }
+    local state = 'failed'
+    for _, service in list do
+        if (rank[service.state] or 0) > rank[state] then
+            state = service.state
+        end
+    end
+    if state == 'live' then
+        local hosts, up = s.serverHosts or 0, s.serverHostsReachable or 0
+        if up == 0 then
+            return 'Our servers connected - ' .. (hosts == 0 and 'no game host' or 'no game host up'), C.warn
+        elseif up == hosts then
+            return 'Our servers connected - ' .. (hosts == 1 and '1 game host' or (hosts .. ' game hosts')), C.good
+        end
+        return 'Our servers connected - ' .. up .. ' of ' .. hosts .. ' game hosts up', C.good
+    elseif state == 'failed' then
+        return 'Our servers failed', C.bad
+    end
+    return 'Our servers connecting', C.warn
+end
+
+--- The list a click on our servers opens: each control service with its state, then its game hosts.
+local function OurServersList(s)
+    local items = {}
+    for _, service in (s and s.serviceList) or {} do
+        local line = string.gsub(service.address or '', '^https?://', '') .. '  -  ' ..
+            (kServiceStateText[service.state] or service.state or '')
+        if service.state ~= 'live' and (service.message or '') ~= '' then
+            line = line .. ': ' .. service.message
+        end
+        table.insert(items, { line, key = 'service', color = service.state == 'live' and C.text or C.muted })
+        local hosts = service.hosts or {}
+        if service.state == 'live' and table.getn(hosts) == 0 then
+            table.insert(items, { '      no game host listed', key = 'none', color = C.subtle })
+        end
+        for _, host in hosts do
+            local games = (host.lobbies or 0) == 1 and '1 game running' or ((host.lobbies or 0) .. ' games running')
+            local where = host.name .. (((host.region or '') ~= '') and (' (' .. host.region .. ')') or '')
+            local how = host.reachable and ('up, ' .. games .. (host.playerHosting and '' or ', organised games only'))
+                or 'not reachable'
+            table.insert(items, { '      ' .. where .. '  -  ' .. how, key = 'host', color = host.reachable and C.good or C.bad })
+        end
+    end
+    return items
+end
+
 --- The line along the bottom: what this game is, and whether FAF and our servers are reached.
 local function BuildStatusBar(launcher, body)
     local bar = Theme.Rect(body, C.rail)
@@ -3602,13 +3845,13 @@ local function BuildStatusBar(launcher, body)
     local function FooterText()
         local okInfo, info = pcall(function() return GetEngineInfo() end)
         local engine = okInfo and type(info) == 'table' and info.Version or nil
-        local okFaf, fafVersion = pcall(function() return import('/lua/version.lua').GetVersion() end)
+        local fafVersion = import('/scfa/modules/lua/ui/launcher/updates.lua').FafGameVersionText()
         local text = 'Reconstructed engine by Draiget & Contributors'
         if engine and engine ~= '' then
             text = text .. ' | ' .. engine
         end
-        if okFaf and fafVersion and tostring(fafVersion) ~= '' then
-            text = text .. ' - fa/' .. tostring(fafVersion)
+        if fafVersion then
+            text = text .. ' - fa/' .. fafVersion
         end
         return text
     end
@@ -3631,6 +3874,36 @@ local function BuildStatusBar(launcher, body)
     local servers = Indicator(nil)
     local faf = Indicator(servers.dot)
     local status = {}
+    -- Our servers: shown once signed in (FafOnline_Status' serviceList), each control service with the game hosts it
+    -- told of; a click lists them.
+    do
+        local area = Group(bar)
+        area.Left:Set(function() return servers.dot.Left() - Scale(8) end)
+        area.Right:Set(function() return servers.text.Right() + Scale(6) end)
+        area.Top:Set(bar.Top)
+        area.Bottom:Set(bar.Bottom)
+        Theme.SizeFromEdges(area)
+        status.OpenOurServers = function(self)
+            local s = launcher.lastStatus
+            local items = OurServersList(s)
+            if table.getn(items) == 0 then
+                return nil
+            end
+            return Widgets.Dropdown(area, items, function() end, { width = 560 })
+        end
+        Theme.HitArea(area, function(control, event)
+            if event.Type == 'MouseEnter' then
+                Theme.SetColor(servers.text, C.text)
+            elseif event.Type == 'MouseExit' then
+                Theme.SetColor(servers.text, C.muted)
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                Theme.ClickSound()
+                status:OpenOurServers()
+                return true
+            end
+            return false
+        end)
+    end
     -- The FAF status picks the FAF server: a click lists the main and the test server (FafOnline_SetServer).
     if rawget(_G, 'FafOnline_Server') then
         faf.arrow = Theme.Icon(bar, 'chevronUp', 12, C.subtle)
@@ -3690,10 +3963,12 @@ local function BuildStatusBar(launcher, body)
         Theme.SetText(faf.text, (s.server == 'test' and 'FAF test server ' or 'FAF ') .. fafState)
         faf.dot:SetDotColor(s.lobby == 'signedin' and C.good or (s.lobby == 'failed' and C.bad or
             (s.lobby == 'connecting' and C.warn or C.subtle)))
-        local count = s.serverCount or 0
-        Theme.SetVisible(servers.dot, count > 0)
-        Theme.SetText(servers.text, count > 0 and ('Our servers ' .. (s.servers == 'live' and 'live' or s.servers)) or '')
-        servers.dot:SetDotColor(s.servers == 'live' and C.good or (s.servers == 'failed' and C.bad or C.warn))
+        local text, color = OurServersSummary(s)
+        Theme.SetVisible(servers.dot, text ~= nil)
+        Theme.SetText(servers.text, text or '')
+        if color then
+            servers.dot:SetDotColor(color)
+        end
     end
     return status
 end
@@ -4048,7 +4323,21 @@ end
 --- Builds the launcher. `buildFafMenu` builds FAF's own main menu (the hook passes it); the launcher no longer opens
 --- it, and main.lua falls back to it only when the launcher fails to load.
 function CreateUI(buildFafMenu)
-    UIUtil.SetCurrentSkin('uef')
+    if Battle.InBattle() then
+        -- Over the battle's game UI: the skin's fonts and colours, without the layout pass SetCurrentSkin ends with.
+        -- That pass lays out the hidden HUD again through every UI mod's SetLayout hook, and a mod that expects its
+        -- own HUD controls stopped the launcher there, leaving the battle on screen with no launcher (issue #565).
+        -- False, as uiutil.lua starts it: nil is an undeclared global to FAF's strict globals.
+        local changeLayout = UIUtil.changeLayoutFunction
+        UIUtil.changeLayoutFunction = false
+        local ok, why = pcall(UIUtil.SetCurrentSkin, 'uef')
+        UIUtil.changeLayoutFunction = changeLayout
+        if not ok then
+            WARN('LAUNCHER: the skin over the battle: ' .. tostring(why))
+        end
+    else
+        UIUtil.SetCurrentSkin('uef')
+    end
     import('/lua/ui/game/gamemain.lua').supressExitDialog = false
     -- No profile yet: one made at once (FAF's main menu asked for a name first), named after the FAF login later.
     EnsureProfile()
@@ -4418,11 +4707,13 @@ end
 local testJoinDone = false
 local testJoinSeen = false
 local testFriendDone = false
--- SCFA_ONLINE_AUTOTEST=server:<map>:<seconds>[:game] (a test hook; OnlineLauncher.cpp calls this every 2 s until a
--- match starts): Create game, Our server, AI seats, <map>, Create, as a player does. The launcher joins the lobby itself.
+-- SCFA_ONLINE_AUTOTEST=server:<map>:<seconds>[:game] or pc:<map>:<seconds>[:game] (a test hook; OnlineLauncher.cpp
+-- calls this every 2 s until a match starts): Create game, the place (place 'server': Client-Server, AI seats; 'own':
+-- On my PC, open seats), <map>, Create, as a player does. The launcher joins the lobby itself.
 local testServerAsked = false
 local testServerRejoined = false
-function TestServerHost(map)
+function TestServerHost(map, place)
+    place = place or 'server'
     if not current or current.page ~= 'online' then
         return
     end
@@ -4442,12 +4733,18 @@ function TestServerHost(map)
         return -- the next call picks, so the dialog can be seen first
     end
     local cover = current.hostDialog
-    if table.getn(cover.whereChoices or {}) < 2 then
-        LOG('LAUNCHER TEST: no Our server choice (no control service live?)')
+    local choice
+    for _, entry in cover.whereChoices or {} do
+        if entry.value == place then
+            choice = entry
+        end
+    end
+    if not choice then
+        LOG('LAUNCHER TEST: no ' .. place .. ' choice in the dialog (no control service live?)')
         return
     end
     if not cover.testFilled then
-        cover.whereChoices[2].onPick(cover.whereChoices[2])
+        choice.onPick(choice)
         cover.SetPlayers(kMinServerPlayers)
         if not cover.PickMap(map) then
             LOG('LAUNCHER TEST: no map ' .. tostring(map) .. ' in the dialog')
@@ -4459,7 +4756,7 @@ function TestServerHost(map)
         return
     end
     testServerAsked = true
-    LOG('LAUNCHER TEST: Create game on our server, ' .. map .. ', ' .. kMinServerPlayers .. ' players, AI seats')
+    LOG('LAUNCHER TEST: Create game (' .. place .. '), ' .. map .. ', ' .. kMinServerPlayers .. ' players')
     cover.createButton.onClick(cover.createButton)
 end
 

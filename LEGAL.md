@@ -12,14 +12,20 @@ No repository-wide open-source license is currently granted. Any future licensin
 
 ## Forged Alliance Forever
 
-The engine was reconstructed and optimized over about a year, almost entirely by one person, with help from the contributors named in the README. The reconstruction started from IDA exports of the original binary made by Hdt80bro, 4z0t and others in the Forged Alliance Forever community, with thanks. The engine was offered to Forged Alliance Forever for free; FAF chose to keep its own copy of the code and continue there. This repository therefore grants no license to that copy or to any other, and limits FAF's use to the official release binaries, as follows.
+The engine was reconstructed and optimized over about a year, almost entirely by one person, with help from the contributors named in the README. The reconstruction started from IDA exports of the original binary made by Hdt80bro, 4z0t and others in the Forged Alliance Forever community, with thanks. The engine was offered to Forged Alliance Forever for free and was not taken up. This repository therefore lets FAF use the official releases and nothing else, as follows.
 
-Forged Alliance Forever (the FAForever organization, its projects and services) and its community may use this project only through the official release binaries published on this repository's Releases page, unmodified, exactly as published and signed. That is all that is permitted; in particular:
+Forged Alliance Forever (the FAForever organization, its projects and services) and its community may use the official releases published on this repository's Releases page, unmodified, exactly as published and signed:
 
 - Running an official release, as a player or for testing, is permitted.
+- Offering an official release to players, by linking to the Releases page or by having a client download it from there and start it, is permitted.
+
+Nothing else is permitted; in particular:
+
+- Forking this repository, on GitHub or anywhere else, or keeping, copying or publishing its source code or any part of it, is not permitted. This includes forks under the FAForever organization, under its organization members' accounts or by anyone acting for it.
 - Building this project from source, or from any fork, copy or derivative of it, and running or distributing such builds, is not permitted.
 - Modifying, patching or stamping an official release binary, or distributing a modified one, is not permitted.
-- Forks of this repository made or maintained by FAForever or on its behalf, including FAForever/faf-re, and changes made in them, are not licensed in any way. The fork right that GitHub's terms give to every user covers viewing and forking on GitHub only; it gives no right to build, modify outside GitHub, distribute or ship this code or anything made from it.
+
+If the repository is public, GitHub's terms let any GitHub user view it and fork it on GitHub. That right covers viewing and forking on GitHub only; it gives no right to build, modify outside GitHub, distribute or ship this code or anything made from it, and a fork made by or for FAF is still not licensed in any way.
 
 Any permission given before, written or implied, that goes further than this is withdrawn for every version.
 

@@ -984,7 +984,9 @@ namespace platform::window
       return false;
     }
     SDL_Window* const sdlWindow = AsWindow(window);
-    const bool wasOwnMode = (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+    // Borderless full screen (SetDesktopFullscreen) has no mode of its own: SDL gives it a null mode.
+    const bool wasOwnMode =
+      (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0 && SDL_GetWindowFullscreenMode(sdlWindow) != nullptr;
 
     const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow);
     const SDL_DisplayMode* const desktop = display != 0 ? SDL_GetDesktopDisplayMode(display) : nullptr;
@@ -1407,6 +1409,176 @@ namespace platform::window
     *width = bounds.w;
     *height = bounds.h;
     return true;
+  }
+
+  std::vector<DisplayInfo> ListDisplays()
+  {
+    std::vector<DisplayInfo> result;
+    if (!gInitialized) {
+      return result;
+    }
+    const SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+    int count = 0;
+    SDL_DisplayID* const displays = SDL_GetDisplays(&count);
+    for (int index = 0; displays != nullptr && index < count; ++index) {
+      DisplayInfo info;
+      const char* const name = SDL_GetDisplayName(displays[index]);
+      info.name = name != nullptr ? name : "";
+      SDL_Rect bounds{};
+      if (SDL_GetDisplayBounds(displays[index], &bounds)) {
+        info.x = bounds.x;
+        info.y = bounds.y;
+        info.width = bounds.w;
+        info.height = bounds.h;
+      }
+      if (const SDL_DisplayMode* const desktop = SDL_GetDesktopDisplayMode(displays[index])) {
+        const float density = desktop->pixel_density > 0.0f ? desktop->pixel_density : 1.0f;
+        info.pixelWidth = static_cast<int>(std::lround(static_cast<float>(desktop->w) * density));
+        info.pixelHeight = static_cast<int>(std::lround(static_cast<float>(desktop->h) * density));
+        info.refreshHz = static_cast<int>(std::lround(desktop->refresh_rate));
+      } else {
+        info.pixelWidth = info.width;
+        info.pixelHeight = info.height;
+      }
+      info.primary = displays[index] == primary;
+      result.push_back(std::move(info));
+    }
+    SDL_free(displays);
+    return result;
+  }
+
+  namespace
+  {
+    // The SDL display numbered `number` (from 1); the primary display for 0 or a number past the last.
+    [[nodiscard]] SDL_DisplayID DisplayIdOf(
+      const int number
+    )
+    {
+      int count = 0;
+      SDL_DisplayID* const displays = SDL_GetDisplays(&count);
+      SDL_DisplayID id = 0;
+      if (displays != nullptr && number >= 1 && number <= count) {
+        id = displays[number - 1];
+      }
+      SDL_free(displays);
+      return id != 0 ? id : SDL_GetPrimaryDisplay();
+    }
+
+    [[nodiscard]] int NumberOfDisplay(
+      const SDL_DisplayID id
+    )
+    {
+      int count = 0;
+      SDL_DisplayID* const displays = SDL_GetDisplays(&count);
+      int number = 0;
+      for (int index = 0; displays != nullptr && index < count; ++index) {
+        if (displays[index] == id) {
+          number = index + 1;
+          break;
+        }
+      }
+      SDL_free(displays);
+      return number;
+    }
+  } // namespace
+
+  int ResolveDisplay(
+    const int number
+  )
+  {
+    return gInitialized ? NumberOfDisplay(DisplayIdOf(number)) : 0;
+  }
+
+  int DisplayAtPoint(
+    const int x,
+    const int y
+  )
+  {
+    if (!gInitialized) {
+      return 0;
+    }
+    const SDL_Point point{x, y};
+    const SDL_DisplayID id = SDL_GetDisplayForPoint(&point);
+    return NumberOfDisplay(id != 0 ? id : SDL_GetPrimaryDisplay());
+  }
+
+  int DisplayOfWindow(
+    const Handle window
+  )
+  {
+    if (!gInitialized || window == nullptr) {
+      return 0;
+    }
+    return NumberOfDisplay(SDL_GetDisplayForWindow(AsWindow(window)));
+  }
+
+  std::vector<DisplayMode> ListDisplayModes(
+    const int number
+  )
+  {
+    std::vector<DisplayMode> result;
+    if (!gInitialized) {
+      return result;
+    }
+    int count = 0;
+    SDL_DisplayMode** const modes = SDL_GetFullscreenDisplayModes(DisplayIdOf(number), &count);
+    for (int index = 0; modes != nullptr && index < count; ++index) {
+      result.push_back(
+        DisplayMode{modes[index]->w, modes[index]->h, static_cast<int>(std::lround(modes[index]->refresh_rate))}
+      );
+    }
+    SDL_free(modes);
+    return result;
+  }
+
+  void MoveToDisplay(
+    const Handle window,
+    const int number
+  )
+  {
+    if (!gInitialized || window == nullptr || sdl::IsChild(AsWindow(window))) {
+      return;
+    }
+    const SDL_DisplayID id = DisplayIdOf(number);
+    if (id == 0 || SDL_GetDisplayForWindow(AsWindow(window)) == id) {
+      return;
+    }
+    (void)SDL_SetWindowPosition(
+      AsWindow(window),
+      static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(id)),
+      static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(id))
+    );
+    (void)SDL_SyncWindow(AsWindow(window));
+    sdl::OnWindowRectChanged(AsWindow(window));
+  }
+
+  bool SetDesktopFullscreen(
+    const Handle window
+  )
+  {
+    if (!gInitialized || window == nullptr || sdl::IsChild(AsWindow(window))) {
+      return false;
+    }
+    SDL_Window* const sdlWindow = AsWindow(window);
+    // A null mode is SDL's borderless full screen at the desktop mode; it also gives back a mode of the game's own.
+    if (!SDL_SetWindowFullscreenMode(sdlWindow, nullptr) || !SDL_SetWindowFullscreen(sdlWindow, true)) {
+      gpg::Warnf("display: borderless full screen refused (%s)", SDL_GetError());
+      return false;
+    }
+    (void)SDL_SyncWindow(sdlWindow);
+    sdl::OnWindowRectChanged(sdlWindow);
+    const bool holds = (SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+    int pixelWidth = 0;
+    int pixelHeight = 0;
+    (void)SDL_GetWindowSizeInPixels(sdlWindow, &pixelWidth, &pixelHeight);
+    gpg::Logf(
+      "display: borderless full screen on display %d, %dx%d%s",
+      NumberOfDisplay(SDL_GetDisplayForWindow(sdlWindow)),
+      pixelWidth,
+      pixelHeight,
+      holds ? "" : ", not taken"
+    );
+    return holds;
   }
 
   float DisplayScale(

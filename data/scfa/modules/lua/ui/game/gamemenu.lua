@@ -17,7 +17,7 @@ local currentOptions = false
 
 -- How each of FAF's actions looks here: the leaving ones in red, Close as a quiet one at the end.
 local kDanger = { EndSPGame = true, EndMPGame = true, ExitSPGame = true, ExitMPGame = true }
-local kIcons = { Save = 'download', Load = 'upload', LoadReplay = 'replays', Options = 'settings', KeyBindings = 'keyboard',
+local kIcons = { ScfaSaveVote = 'download', Save = 'download', Load = 'upload', LoadReplay = 'replays', Options = 'settings', KeyBindings = 'keyboard',
     Customiser = 'bell', ShowObj = 'info', RestartGame = 'refresh', RestartReplay = 'refresh', RehostGame = 'refresh',
     EndSPGame = 'logout', EndMPGame = 'logout', ExitSPGame = 'close', ExitMPGame = 'close', Return = 'arrowLeft' }
 

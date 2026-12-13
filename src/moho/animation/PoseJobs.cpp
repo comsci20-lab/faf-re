@@ -41,6 +41,21 @@ namespace moho
     &sim_ParallelPose
   );
 
+  bool sim_PoseKindFast = true;
+  TConVar<bool> gTConVar_sim_PoseKindFast(
+    "sim_PoseKindFast",
+    "64-bit, with sim_PoseSteadySkip: before an aim or builder arm manipulator runs, what it will write into the pose "
+    "is read from its branches alone, without predicting its tracking step (same value).",
+    &sim_PoseKindFast
+  );
+  bool sim_PoseKindFastCheck = false;
+  TConVar<bool> gTConVar_sim_PoseKindFastCheck(
+    "sim_PoseKindFastCheck",
+    "With sim_PoseKindFast: also predict the step as before and log POSEKINDFAST mismatch lines when the two kinds "
+    "differ.",
+    &sim_PoseKindFastCheck
+  );
+
   bool sim_ParallelPoseQuietAim = true;
   TConVar<bool> gTConVar_sim_ParallelPoseQuietAim(
     "sim_ParallelPoseQuietAim",
@@ -479,8 +494,33 @@ namespace moho
     outKnownAfter = false;
     const std::type_info* const type = &typeid(manipulator);
     bool steady = false;
+    // sim_PoseKindFast: the aim and builder arm kinds without the step prediction.
+    const auto checkedKind = [&](const std::uint8_t fast, auto&& predicted) {
+      if (sim_PoseKindFastCheck) {
+        const std::uint8_t slow = predicted();
+        if (slow != fast) {
+          static std::uint32_t sMismatches = 0u;
+          if (++sMismatches <= 50u) {
+            gpg::Warnf(
+              "POSEKINDFAST mismatch: %s kind %u, predicted %u",
+              type->name(),
+              static_cast<unsigned>(fast),
+              static_cast<unsigned>(slow)
+            );
+          }
+          return slow;
+        }
+      }
+      return fast;
+    };
     if (type == &typeid(CAimManipulator)) {
-      return static_cast<const CAimManipulator&>(manipulator).EvaluatePoseStep(steady);
+      const auto& aim = static_cast<const CAimManipulator&>(manipulator);
+      if (sim_PoseKindFast) {
+        return checkedKind(aim.PoseWriteKind(), [&] {
+          return aim.EvaluatePoseStep(steady);
+        });
+      }
+      return aim.EvaluatePoseStep(steady);
     }
     if (type == &typeid(CStorageManipulator)) {
       return static_cast<const CStorageManipulator&>(manipulator).EvaluatePoseStep(steady);
@@ -489,6 +529,11 @@ namespace moho
       return static_cast<const CRotateManipulator&>(manipulator).EvaluatePoseStep(steady);
     }
     if (type == &typeid(CBuilderArmManipulator)) {
+      if (sim_PoseKindFast) {
+        return checkedKind(static_cast<const CBuilderArmManipulator&>(manipulator).PoseWriteKind(), [&] {
+          return EvaluatedWriteKind<CBuilderArmManipulator>(manipulator);
+        });
+      }
       return EvaluatedWriteKind<CBuilderArmManipulator>(manipulator);
     }
     if (type == &typeid(CSlideManipulator)) {

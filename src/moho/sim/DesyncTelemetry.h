@@ -21,7 +21,7 @@ namespace moho
 
   /// The scfa-re desync server, behind Cloudflare. The Windows build posts `https://`; the Linux
   /// build has no TLS library and posts plain `http://`, which the server also accepts.
-  inline constexpr const char kTelemetryDefaultHost[] = "fafre-metrics.draiget.dev";
+  inline constexpr const char kTelemetryDefaultHost[] = "scfa-metrics.draiget.dev";
 
   /// Collector base URL, `http://host:port` or `https://host` (`/telemetryendpoint URL`).
   extern fa::string telemetry_Endpoint;

@@ -118,7 +118,7 @@ The client deletes its `.tar.gz` once the receiver answers 2xx, after six failed
 
 ## Game side
 
-Without `/telemetry` on its command line a game sends nothing: no records, no dump (#337). With it, a live multiplayer game sends its records to `https://fafre-metrics.draiget.dev/v1/logs` and its dump to `https://fafre-metrics.draiget.dev/dumps` (the Linux build posts plain `http://`: it has no TLS library), the scfa-re desync server behind Cloudflare. `/notelemetry` sends nothing, even with `/telemetry`. To use a server of your own, add to the game's command line (or set the switches in the console):
+Without `/telemetry` on its command line a game sends nothing: no records, no dump (#337). With it, a live multiplayer game sends its records to `https://scfa-metrics.draiget.dev/v1/logs` and its dump to `https://scfa-metrics.draiget.dev/dumps` (the Linux build posts plain `http://`: it has no TLS library), the scfa-re desync server behind Cloudflare. `/notelemetry` sends nothing, even with `/telemetry`. To use a server of your own, add to the game's command line (or set the switches in the console):
 
 ```
 /telemetryendpoint https://collector.example.org /telemetrytoken <token>

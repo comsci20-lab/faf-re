@@ -78,6 +78,15 @@ func (m *manager) enqueueLocked(req CreateRequest, side, requestID, player strin
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if r := m.requests[requestID]; requestID != "" && r != nil {
+		// A request whose map was downloading: cancelled meanwhile it isn't queued; else it is queued from now on.
+		if terminal(r.state) {
+			return nil, http.StatusConflict, fmt.Errorf("request %s has ended (%s)", r.ID, r.state)
+		}
+		if r.state == "downloading" {
+			r.state, r.download = "queued", nil
+		}
+	}
 	q := &QueueItem{ID: "q" + strconv.Itoa(m.nextQueue), Side: side, Kind: c.Kind, Name: name, Map: LobbyMap{mp.ID, mp.Name, mp.KM, mp.Players},
 		Seats: len(c.Seats), Estimate: estimateFor(len(c.Seats), mp.KM), Created: now.Format(time.RFC3339), req: req.clone(), requestID: requestID, created: now}
 	if player != "" {

@@ -37,17 +37,17 @@
 
 using namespace moho;
 
+// Address: 0x01292AB4 -- FAF patch data, initialised to 50.0f. The farthest
+// a path node may lie from the unit's cell and still be taken as the next
+// target point (`TryAdvanceTargetPoint`); Lua sets it through
+// `SetNavigatorPersonalPosMaxDistance`.
+float moho::gNavigatorPersonalPosMaxDistance = 50.0f;
+
 namespace
 {
   constexpr std::uint64_t kUnitPathFlag = 0x1000000ull;
   constexpr std::uint64_t kUnitPathingBusyFlag = 0x800000ull;
   constexpr std::uint64_t kUnitPatrolStallFlag = 0x2000000ull;
-
-  // Address: 0x01292AB4 -- FAF patch data, initialised to 50.0f. The farthest
-  // a path node may lie from the unit's cell and still be taken as the next
-  // target point (`TryAdvanceTargetPoint`); Lua sets it through
-  // `SetNavigatorPersonalPosMaxDistance`.
-  float gNavigatorPersonalPosMaxDistance = 50.0f;
 
   gpg::RType* gPathFinderType = nullptr;
   gpg::RType* gSimType = nullptr;

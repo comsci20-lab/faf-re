@@ -374,6 +374,46 @@ gpg::core::FastVectorN<WeakPtr<Entity>, 20>& Unit::GetBlipsInRange(
  * blips of any candidate whose intel manager has active jamming. Finally stamps
  * `mBlipLastUpdateTick` with the current sim tick.
  */
+#if SCFA_ARCH_64BIT
+namespace
+{
+  /// Check mode (sim_TargetSkipAllyCellsCheck): the non-ally units of a full gather against those of the skipping one.
+  void CheckTargetSkip(
+    const Unit& unit,
+    const gpg::core::FastVectorN<CollisionResult, 10>& skipped,
+    const float radius,
+    COGrid& grid,
+    const std::uint64_t allyBits
+  )
+  {
+    gpg::core::FastVectorN<CollisionResult, 10> full{};
+    EntitiesAroundPoint(full, radius, grid, ENTITYTYPE_Unit, unit.GetPosition());
+    const BVIntSet& allies = unit.ArmyRef->mVarDat.mAllies;
+    const auto nonAllies = [&allies](const gpg::core::FastVectorN<CollisionResult, 10>& hits) {
+      std::vector<const Entity*> out;
+      for (const CollisionResult& hit : hits) {
+        const Entity* const entity = hit.sourceEntity;
+        const CArmyImpl* const army = entity != nullptr ? entity->ArmyRef : nullptr;
+        const std::uint32_t index =
+          army != nullptr ? static_cast<std::uint32_t>(army->mConstDat.mArmyIndex) : 0xFFFFFFFFu;
+        if (!allies.Contains(index)) {
+          out.push_back(entity);
+        }
+      }
+      return out;
+    };
+    if (nonAllies(full) != nonAllies(skipped)) {
+      gpg::Logf(
+        "TARGETSKIP mismatch: tick %u unit 0x%08x allies 0x%llx",
+        unit.SimulationRef->mCurTick,
+        static_cast<std::uint32_t>(unit.id_),
+        static_cast<unsigned long long>(allyBits)
+      );
+    }
+  }
+} // namespace
+#endif
+
 void Unit::UpdateBlipsInRange()
 {
   const RUnitBlueprint* const blueprint = GetBlueprint();
@@ -417,8 +457,26 @@ void Unit::UpdateBlipsInRange()
   const gpg::core::FastVectorN<CollisionResult, 10>* const prepared =
     GATHER_TakeTargets(*this, scanRadius, GetPosition());
   if (prepared == nullptr) {
-    EntitiesAroundPoint(unitsInRange, scanRadius, *grid, ENTITYTYPE_Unit, GetPosition());
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_TargetSkipAllyCells): the loop below drops every unit of an allied army, so the gather
+    // skips the grid cells that hold nothing else.
+    const std::uint64_t skipArmies = sim_TargetSkipAllyCells ? COGRID_AllyArmyBits(army->mVarDat.mAllies) : 0u;
+#else
+    const std::uint64_t skipArmies = 0u;
+#endif
+    EntitiesAroundPoint(unitsInRange, scanRadius, *grid, ENTITYTYPE_Unit, GetPosition(), skipArmies);
+#if SCFA_ARCH_64BIT
+    if (skipArmies != 0u && sim_TargetSkipAllyCellsCheck) {
+      CheckTargetSkip(*this, unitsInRange, scanRadius, *grid, skipArmies);
+    }
+#endif
   }
+#if SCFA_ARCH_64BIT
+  else if (sim_TargetSkipAllyCellsCheck && sim_TargetSkipAllyCells) {
+    // Check mode: a worker's prepared gather skipped the same cells (GATHER_TakeTargets compared the masks).
+    CheckTargetSkip(*this, *prepared, scanRadius, *grid, COGRID_AllyArmyBits(army->mVarDat.mAllies));
+  }
+#endif
   GATHER_NoteTargets(*this, scanRadius, SimulationRef->mCurTick, static_cast<std::uint32_t>(mBlipLastUpdateTick));
 
   // Reset the blip list: unlink every currently-held weak reference from its

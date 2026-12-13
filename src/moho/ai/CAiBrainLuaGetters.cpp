@@ -3,6 +3,12 @@
 #include "moho/ai/CAiBrainLuaPrivate.h"
 #include "moho/sim/SimConVarAccess.h"
 
+#include <bit>
+#include <cstdint>
+#include "gpg/core/utils/Logging.h"
+#include "moho/console/CConCommand.h"
+#include "moho/sim/STIMap.h"
+
 namespace
 {
   constexpr const char* kAiBrainGetUnitBlueprintHelpText = "blueprint = brain:GetUnitBlueprint(bpName)";
@@ -1788,6 +1794,79 @@ CScrLuaInitForm* moho::func_CAiBrainGetMapWaterRatio_LuaFuncDef()
  * Samples the current sim map and returns the share of sampled points that
  * are underwater according to map water elevation.
  */
+namespace moho
+{
+  bool sim_WaterRatioMemo = true;
+  TConVar<bool> gTConVar_sim_WaterRatioMemo(
+    "sim_WaterRatioMemo",
+    "CAiBrain:GetMapWaterRatio keeps its answer while the map's heights and water level are unchanged (same answer).",
+    &sim_WaterRatioMemo
+  );
+  bool sim_WaterRatioMemoCheck = false;
+  TConVar<bool> gTConVar_sim_WaterRatioMemoCheck(
+    "sim_WaterRatioMemoCheck",
+    "With sim_WaterRatioMemo: every kept answer is worked out again and compared (WATERRATIO mismatch lines).",
+    &sim_WaterRatioMemoCheck
+  );
+} // namespace moho
+
+namespace
+{
+  /**
+   * Engine addition (sim_WaterRatioMemo): the last answer of `CalculateMapWaterRatio`. It reads only the height
+   * samples and the water level of the map (no water bodies), and every height-field writer moves
+   * `HeightFieldRevision()`, so the same map, field, revision and water level give the same answer. M28AI asks for it
+   * many times a second; every call sampled the whole map.
+   */
+  struct SWaterRatioMemo
+  {
+    const moho::STIMap* mMap = nullptr;
+    const moho::CHeightField* mField = nullptr;
+    std::uint64_t mRevision = 0u;
+    std::uint32_t mWaterBits = 0u;
+    std::uint8_t mWaterEnabled = 0u;
+    bool mValid = false;
+    float mRatio = 0.0f;
+  };
+  SWaterRatioMemo gWaterRatioMemo;
+
+  [[nodiscard]] float MapWaterRatioMemo(
+    const moho::STIMap& map
+  )
+  {
+    if (!moho::sim_WaterRatioMemo || map.HasWaterBodies()) {
+      return moho::CalculateMapWaterRatio(map);
+    }
+    SWaterRatioMemo& memo = gWaterRatioMemo;
+    const moho::CHeightField* const field = map.mHeightField.get();
+    const std::uint64_t revision = moho::HeightFieldRevision();
+    const std::uint32_t waterBits = std::bit_cast<std::uint32_t>(map.mWaterElevation);
+    if (
+      memo.mValid && memo.mMap == &map && memo.mField == field && memo.mRevision == revision &&
+      memo.mWaterBits == waterBits && memo.mWaterEnabled == map.mWaterEnabled
+    ) {
+      if (moho::sim_WaterRatioMemoCheck) {
+        const float fresh = moho::CalculateMapWaterRatio(map);
+        if (std::bit_cast<std::uint32_t>(fresh) != std::bit_cast<std::uint32_t>(memo.mRatio)) {
+          gpg::Logf(
+            "WATERRATIO mismatch: kept %.9g fresh %.9g", static_cast<double>(memo.mRatio), static_cast<double>(fresh)
+          );
+        }
+      }
+      return memo.mRatio;
+    }
+    const float ratio = moho::CalculateMapWaterRatio(map);
+    memo.mMap = &map;
+    memo.mField = field;
+    memo.mRevision = revision;
+    memo.mWaterBits = waterBits;
+    memo.mWaterEnabled = map.mWaterEnabled;
+    memo.mRatio = ratio;
+    memo.mValid = true;
+    return ratio;
+  }
+} // namespace
+
 int moho::cfunc_CAiBrainGetMapWaterRatioL(
   LuaPlus::LuaState* const state
 )
@@ -1799,7 +1878,7 @@ int moho::cfunc_CAiBrainGetMapWaterRatioL(
   CAiBrain* const brain = SCR_FromLua_CAiBrain(brainObject, state);
 
   const STIMap* const map = (brain != nullptr && brain->mSim != nullptr) ? brain->mSim->mMapData : nullptr;
-  const float mapWaterRatio = (map != nullptr) ? CalculateMapWaterRatio(*map) : 0.0f;
+  const float mapWaterRatio = (map != nullptr) ? MapWaterRatioMemo(*map) : 0.0f; // engine: sim_WaterRatioMemo
   lua_pushnumber(rawState, mapWaterRatio);
   (void)lua_gettop(rawState);
   return 1;

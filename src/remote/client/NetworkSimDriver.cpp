@@ -2,20 +2,27 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "remote/client/NetworkSimDriver.h"
 #include "remote/FocusAndCameras.h"
+#include "remote/SaveVoteMessages.h"
+#include "moho/net/SessionSave.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "remote/SpeedLimit.h"
 #include "remote/client/ServerLaneMeter.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "gpg/core/streams/MemBufferStream.h"
 #include "gpg/core/utils/Logging.h"
 #include "lua/LuaObject.h"
+#include "moho/ai/EAiTargetType.h"
+#include "moho/command/SSTICommandIssueData.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/lua/SCR_String.h"
@@ -29,11 +36,20 @@
 #include "moho/sim/SSTIArmyConstantData.h"
 #include "moho/sim/SSTIArmyVariableData.h"
 #include "moho/sim/CWldSession.h"
+#include "moho/sim/STIMap.h"
+#include "moho/animation/CAniPose.h"
+#include "moho/animation/CAniSkel.h"
+#include "moho/entity/EntityId.h"
+#include "moho/resource/RScaResource.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/unit/core/Unit.h"
 #include "remote/ArmyRecords.h"
 #include "moho/net/IClientMgrUIInterface.h"
 #include "moho/ui/IUIManager.h"
 #include "remote/SeatRoster.h"
+#include "remote/AnimationTracks.h"
+#include "remote/client/PredictMotion.h"
+#include "remote/client/WalkPhase.h"
 #include "remote/client/ServerConnect.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/GameLinks.h"
@@ -83,6 +99,51 @@ namespace scfa::remote::client
       "Server-mode games: beats past the last view the display may make up while the next is late, carrying moving "
       "entities on (default 2; 0 waits instead).",
       &net_ClientExtrapolateBeats
+    );
+
+    // docs/CLIENT_SERVER.md "Own units on the client": the player's own units shown ahead of the rest
+    // (docs/SWITCHES.md, server mode), read live. Only what this client shows changes, never what it sends.
+    std::int32_t net_ClientPredict = 1;
+    std::int32_t net_ClientPredictMaxLead = 8;
+    std::int32_t net_ClientPredictSmoothMs = 150;
+    std::int32_t net_ClientPredictPoses = 1;
+    std::int32_t net_ClientPredictWalk = 1;
+    std::int32_t net_ClientPredictShotsMs = 300;
+
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredict(
+      "net_ClientPredict",
+      "Server-mode games: 1 (default) shows your own units where the server will have them when an order given now "
+      "goes in, so they answer a click at once; 0 shows them with everything else.",
+      &net_ClientPredict
+    );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictMaxLead(
+      "net_ClientPredictMaxLead",
+      "Server-mode games: the most beats your own units are shown ahead of the rest (default 8).",
+      &net_ClientPredictMaxLead
+    );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictSmoothMs(
+      "net_ClientPredictSmoothMs",
+      "Server-mode games: how long a correction of your own units' predicted place takes to fade, in milliseconds "
+      "(default 150; 0 applies it at once).",
+      &net_ClientPredictSmoothMs
+    );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictPoses(
+      "net_ClientPredictPoses",
+      "Server-mode games: 1 (default) draws your own units' bodies and animation where they are predicted; 0 moves "
+      "only their position (selection ring, bars) and leaves the body on the display's beat.",
+      &net_ClientPredictPoses
+    );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictWalk(
+      "net_ClientPredictWalk",
+      "Server-mode games: 1 (default) starts and stops your own walking units' legs with them when they are shown "
+      "ahead of the server's data; 0 leaves the legs as the data has them (needs net_ClientPredictPoses 1).",
+      &net_ClientPredictWalk
+    );
+    moho::TConVar<std::int32_t> gTConVar_net_ClientPredictShotsMs(
+      "net_ClientPredictShotsMs",
+      "Server-mode games: your own units' new shots start where the unit that fired them is shown ahead and join "
+      "their real path over this many milliseconds (default 300); 0 shows them where the server has them.",
+      &net_ClientPredictShotsMs
     );
 
     [[nodiscard]] double NowSeconds() noexcept
@@ -205,6 +266,43 @@ namespace scfa::remote::client
     SCarried& operator=(const SCarried&) = delete;
   };
 
+  /** docs/CLIENT_SERVER.md "Own units on the client": each led unit's data as the session was last given it. */
+  // A blueprint's walk clip (`Display.AnimationWalk`, `AnimationWalkRate`), bound to the skeleton last used.
+  struct CNetworkSimDriver::SWalkClip
+  {
+    bool walks = false;
+    float timePerDistance = 0.0f; // the clip's rate over the unit's MaxSpeed
+    std::string path;
+    const moho::CAniSkel* skeleton = nullptr;
+    SAnimBinding binding;
+  };
+
+  struct CNetworkSimDriver::SOwnDelivered
+  {
+    std::unordered_map<std::uint32_t, moho::SSTIEntityVariableData> units;
+    // Own units' unit data as the views last gave it, and the pose each led unit was last shown with (its world
+    // transform where the predictor put it): the next tick blends from there.
+    std::unordered_map<std::uint32_t, moho::SSTIUnitVariableData> unitData;
+    std::unordered_map<std::uint32_t, std::shared_ptr<moho::CAniPose>> shownPose;
+    // Each own unit's place as the data last gave it (`units` holds the led place the session was given).
+    std::unordered_map<std::uint32_t, Wm3::Vec3f> dataPlace;
+    // The walk clip of each led unit that walks (docs/CLIENT_SERVER.md "Own units on the client"): its time on the
+    // screen, and the data's as read from the views whose bones it was shown with.
+    struct SWalkLead
+    {
+      CWalkPhase phase;
+      std::int32_t dataBeat = -1; // the view whose bones were read last
+      Wm3::Vec3f dataPos{};       // the unit's place in that view
+      bool dataWalking = false;
+      float dataTime = 0.0f; // the data's clip time there, from the distance it walked
+    };
+    std::unordered_map<std::uint32_t, SWalkLead> walk;
+    // Own shots made while units were led (docs/CLIENT_SERVER.md): the lead of the unit that fired each (the nearest
+    // led own unit where it appeared) and the ticks it has been shown; the lead fades over net_ClientPredictShotsMs.
+    std::unordered_map<std::uint32_t, CShotLead> shots;
+    std::unordered_map<const moho::REntityBlueprint*, SWalkClip> walkClips;
+  };
+
   CNetworkSimDriver::CNetworkSimDriver(
     moho::RRuleGameRules& rules,
     const moho::LaunchInfoBase& launch,
@@ -226,6 +324,13 @@ namespace scfa::remote::client
     , mCarried(std::make_unique<SCarried>())
   {
     ConfigureBuffer();
+    mOwnDelivered = std::make_unique<SOwnDelivered>();
+    ConfigurePredictor();
+    // Land units stand on the terrain the client holds now: the server's edits (the last packet's), else the map's.
+    mPredict.SetHeights([this](const float x, const float z) {
+      const moho::CHeightField* const field = mCarried && mCarried->terrain ? mCarried->terrain.get() : mSeedHeights;
+      return field != nullptr ? field->GetElevation(x, z) : 0.0f;
+    });
     mEmptySync = EmptyTableBytes(*mEmptySyncLua);
     mResources.reset(new moho::CSimResources());
     mSeedHeights = heights;
@@ -253,6 +358,17 @@ namespace scfa::remote::client
       }
     }
     mAvailable = ::CreateEventW(nullptr, TRUE, FALSE, nullptr); // manual reset: set while packets wait
+    mUid = uid;
+    // Issue #577: the server runs this game's save vote; the save panel's ask and answer go to it.
+    moho::SESSIONSAVE_ClearRemoteVote();
+    moho::gSessionSaveRemoteAsk = [] {
+      const std::vector<std::uint8_t> message = EncodeSaveVoteAsk();
+      return SendServerGameMessage(message);
+    };
+    moho::gSessionSaveRemoteAnswer = [](const bool yes) {
+      const std::vector<std::uint8_t> message = EncodeSaveVoteAnswer(yes);
+      return SendServerGameMessage(message);
+    };
     (void)mClientManager.CreateLocalClient(playerName, clientIndex, uid, sourceId);
     mClientManager.SetLoadedHandler([] {
       const std::uint8_t loaded = static_cast<std::uint8_t>(net::ESeatMessage::Loaded);
@@ -271,6 +387,9 @@ namespace scfa::remote::client
   CNetworkSimDriver::~CNetworkSimDriver()
   {
     LogSummary("end");
+    moho::gSessionSaveRemoteAsk = nullptr;
+    moho::gSessionSaveRemoteAnswer = nullptr;
+    moho::SESSIONSAVE_ClearRemoteVote();
     if (mAvailable != nullptr) {
       (void)::CloseHandle(mAvailable);
     }
@@ -416,6 +535,22 @@ namespace scfa::remote::client
         static_cast<unsigned long long>(rebuild.largeSteps),
         rebuild.largestStep
       );
+      // The pose lane as this client took it: poses made, beats with new bones, bones from the lane and from its own
+      // playback, the animation lists taken and those it couldn't load or play.
+      gpg::Logf(
+        "server driver %s: poses: %llu made, %llu new from the lane (%llu bones), %llu bones from own playback, %llu "
+        "track lists (%llu animations unplayable), %llu bones bad, %llu without a mesh, %llu unknown names",
+        when,
+        static_cast<unsigned long long>(rebuild.posesMade),
+        static_cast<unsigned long long>(rebuild.poseBeats),
+        static_cast<unsigned long long>(rebuild.poseBonesApplied),
+        static_cast<unsigned long long>(rebuild.poseBonesPlayed),
+        static_cast<unsigned long long>(rebuild.poseTrackLists),
+        static_cast<unsigned long long>(rebuild.poseTracksUnplayable),
+        static_cast<unsigned long long>(rebuild.poseBonesBad),
+        static_cast<unsigned long long>(rebuild.posesWithoutMesh),
+        static_cast<unsigned long long>(rebuild.unknownTableIds)
+      );
     }
   }
 
@@ -441,6 +576,474 @@ namespace scfa::remote::client
       static_cast<int>(used.adaptive ? used.maxBeats : used.floorBeats),
       static_cast<int>(used.enabled ? used.synthBeats : 0)
     );
+  }
+
+  void CNetworkSimDriver::ConfigurePredictor()
+  {
+    SPredictConfig config;
+    config.enabled = net_ClientPredict != 0;
+    config.maxLeadBeats = std::clamp<std::int32_t>(net_ClientPredictMaxLead, 0, 30);
+    config.smoothSeconds = static_cast<float>(std::clamp<std::int32_t>(net_ClientPredictSmoothMs, 0, 2000)) / 1000.0f;
+    if (config == mPredict.Config() && mPredictLogged != 0u) {
+      return;
+    }
+    mPredict.SetConfig(config);
+    mPredictLogged = std::max<std::uint64_t>(mPredictLogged, 1u);
+    gpg::Logf(
+      "server driver: own units %s, up to %d beats ahead, corrections fade over %d ms",
+      config.enabled ? "predicted" : "not predicted",
+      static_cast<int>(config.maxLeadBeats),
+      static_cast<int>(config.smoothSeconds * 1000.0f)
+    );
+  }
+
+  std::int32_t CNetworkSimDriver::PredictLead() const
+  {
+    // Until answers come: a round trip of about a beat and the beat the server takes (the median of a quiet link).
+    constexpr std::int32_t kFirstLead = 3;
+    if (mRecentLeads.empty()) {
+      return kFirstLead;
+    }
+    std::vector<std::int32_t> leads(mRecentLeads.begin(), mRecentLeads.end());
+    std::nth_element(leads.begin(), leads.begin() + static_cast<std::ptrdiff_t>(leads.size() / 2u), leads.end());
+    return std::max<std::int32_t>(1, leads[leads.size() / 2u]);
+  }
+
+  void CNetworkSimDriver::FeedPredictor(
+    const moho::SSyncData& packet
+  )
+  {
+    const std::int32_t army = packet.mFocusArmy;
+    if (army != mPredictArmy) {
+      // Another army in focus (an observer's switch, a defeat): none of the old one's units are led any more.
+      std::vector<std::uint32_t> all;
+      mPredict.ForEachUnit([&all](const std::uint32_t id) {
+        all.push_back(id);
+      });
+      for (const std::uint32_t id : all) {
+        mPredict.Forget(id);
+      }
+      mOwnDelivered->units.clear();
+      mOwnDelivered->unitData.clear();
+      mOwnDelivered->shownPose.clear();
+      mOwnDelivered->walk.clear();
+      mOwnDelivered->shots.clear();
+      mOwnDelivered->dataPlace.clear();
+      mPredictArmy = army;
+    }
+    if (army < 0) {
+      return;
+    }
+    const CSyncRebuilder& rebuilder = mViews->Rebuilder();
+    for (const moho::SEntityVariableUpdateEntry& entry : packet.mEntityUpdates) {
+      const auto id = static_cast<std::uint32_t>(entry.mEntityId);
+      if (!IsArmyUnitId(id, army)) {
+        continue;
+      }
+      CSyncRebuilder::SHeldView held;
+      const bool found = rebuilder.FindHeld(id, false, held);
+      const SPredictMotion motion =
+        PredictMotionOf(found ? held.blueprint : nullptr, found && held.isUnit, entry.mVariableData);
+      mPredict.OnServerTransform(packet.mCurBeat, id, ToSynth(entry.mVariableData.mCurTransform), motion);
+    }
+    mPredict.EndServerBeat(packet.mCurBeat);
+    // Units the view no longer holds (dead, given away, out of the game).
+    std::vector<std::uint32_t> gone;
+    mPredict.ForEachUnit([&](const std::uint32_t id) {
+      CSyncRebuilder::SHeldView held;
+      if (!rebuilder.FindHeld(id, false, held) || held.data == nullptr || held.data->mIsDead != 0u) {
+        gone.push_back(id);
+      }
+    });
+    for (const std::uint32_t id : gone) {
+      mPredict.Forget(id);
+      mOwnDelivered->units.erase(id);
+      mOwnDelivered->unitData.erase(id);
+      mOwnDelivered->shownPose.erase(id);
+      mOwnDelivered->walk.erase(id);
+      mOwnDelivered->dataPlace.erase(id);
+    }
+  }
+
+  void CNetworkSimDriver::PredictOwnUnits(
+    moho::SSyncData& packet,
+    const SBeatStamp& stamp
+  )
+  {
+    ConfigurePredictor();
+    if (mPredictArmy < 0) {
+      return;
+    }
+    const std::int32_t displayBeat = stamp.kind == EBeatKind::Synthesized ? stamp.beat + stamp.ahead : stamp.beat;
+    // Own units are shown at the beat an order sent now takes effect: an order goes in its lead past the newest view,
+    // and the unit acts on it the predictor's reaction later. Measured from the newest view, not from the buffer's
+    // target depth: the display can stand further behind than that (slow frames), and orders then showed late.
+    const std::int32_t behind = mPredict.NewestBeat() >= displayBeat ? mPredict.NewestBeat() - displayBeat : 0;
+    const std::int32_t lead = behind + PredictLead() + mPredict.ReactionBeats();
+    mPredict.BeginDisplay(displayBeat, lead, stamp.advanced);
+    std::unordered_map<std::uint32_t, moho::SSTIEntityVariableData>& delivered = mOwnDelivered->units;
+    std::unordered_set<std::uint32_t> inPacket;
+    // The led units this tick, with the transforms they are shown at, and where the data has each against that.
+    std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>> led;
+    std::vector<SLedOffset> offsets;
+    for (const moho::SUnitVariableUpdateEntry& entry : packet.mUnitUpdates) {
+      if (mPredict.Knows(static_cast<std::uint32_t>(entry.mEntityId))) {
+        mOwnDelivered->unitData.insert_or_assign(static_cast<std::uint32_t>(entry.mEntityId), entry.mVariableData);
+      }
+    }
+    for (moho::SEntityVariableUpdateEntry& entry : packet.mEntityUpdates) {
+      const auto id = static_cast<std::uint32_t>(entry.mEntityId);
+      if (!mPredict.Knows(id)) {
+        continue;
+      }
+      inPacket.insert(id);
+      mOwnDelivered->dataPlace.insert_or_assign(id, entry.mVariableData.mCurTransform.pos_);
+      SSynthTransform last;
+      SSynthTransform cur;
+      if (mPredict.Display(id, last, cur)) {
+        const Wm3::Vec3f dataPos = entry.mVariableData.mCurTransform.pos_;
+        FromSynth(last, entry.mVariableData.mLastTransform);
+        FromSynth(cur, entry.mVariableData.mCurTransform);
+        led.insert_or_assign(id, std::pair{entry.mVariableData.mLastTransform, entry.mVariableData.mCurTransform});
+        offsets.push_back({dataPos, entry.mVariableData.mCurTransform.pos_ - dataPos});
+      }
+      delivered.insert_or_assign(id, entry.mVariableData);
+    }
+    // Led units this packet doesn't update still move on the screen: an update from the data the session holds.
+    mPredict.ForEachUnit([&](const std::uint32_t id) {
+      if (inPacket.contains(id)) {
+        return;
+      }
+      const auto held = delivered.find(id);
+      SSynthTransform last;
+      SSynthTransform cur;
+      if (held == delivered.end() || !mPredict.Display(id, last, cur)) {
+        return;
+      }
+      if (ToSynth(held->second.mLastTransform) == last && ToSynth(held->second.mCurTransform) == cur) {
+        return; // the session holds this already
+      }
+      const auto data = mOwnDelivered->dataPlace.find(id);
+      const Wm3::Vec3f dataPos =
+        data != mOwnDelivered->dataPlace.end() ? data->second : held->second.mCurTransform.pos_;
+      FromSynth(last, held->second.mLastTransform);
+      FromSynth(cur, held->second.mCurTransform);
+      moho::SEntityVariableUpdateEntry& entry = packet.mEntityUpdates.emplace_back();
+      entry.mEntityId = static_cast<moho::EntId>(id);
+      entry.mVariableData = held->second;
+      led.insert_or_assign(id, std::pair{held->second.mLastTransform, held->second.mCurTransform});
+      offsets.push_back({dataPos, held->second.mCurTransform.pos_ - dataPos});
+    });
+    LeadOwnPoses(packet, led, stamp.advanced);
+    LeadOwnShots(packet, offsets, stamp.advanced);
+    if (mViewsTaken >= mPredictLogged + kSummaryEveryViews) {
+      mPredictLogged = mViewsTaken;
+      const SPredictStats& stats = mPredict.Stats();
+      gpg::Logf(
+        "server driver: own units: %llu moves predicted of %llu commands (%llu refused), lead %d beats (orders start "
+        "%d beats after they go in, %llu measured), %llu of "
+        "%llu places ahead (%llu past the newest view), %llu corrections (mean %.3f, most %.3f), %llu snapped, "
+        "%llu answers unpaired; %llu poses placed with them (%llu with a view's bones ahead of the display), %llu "
+        "with their walk led (%llu while the data still stood); %llu own shots started at a led unit; %llu led poses "
+        "a step on, %llu of them with the bones unchanged",
+        static_cast<unsigned long long>(stats.moveCommands),
+        static_cast<unsigned long long>(stats.commands),
+        static_cast<unsigned long long>(stats.refused),
+        static_cast<int>(mPredict.LedBeat() - displayBeat), // as shown: held to net_ClientPredictMaxLead
+        static_cast<int>(mPredict.ReactionBeats()),
+        static_cast<unsigned long long>(stats.reactionsMeasured),
+        static_cast<unsigned long long>(stats.ledDisplayed),
+        static_cast<unsigned long long>(stats.displayed),
+        static_cast<unsigned long long>(stats.predictedDisplayed),
+        static_cast<unsigned long long>(stats.corrections),
+        stats.corrections != 0u ? stats.correctionSum / static_cast<double>(stats.corrections) : 0.0,
+        stats.correctionMost,
+        static_cast<unsigned long long>(stats.snaps),
+        static_cast<unsigned long long>(stats.answerOrderLost),
+        static_cast<unsigned long long>(mPosesLed),
+        static_cast<unsigned long long>(mPosesAhead),
+        static_cast<unsigned long long>(mWalksLed),
+        static_cast<unsigned long long>(mWalksStarted),
+        static_cast<unsigned long long>(mShotsLed),
+        static_cast<unsigned long long>(mLedMoved),
+        static_cast<unsigned long long>(mLedBonesStill)
+      );
+    }
+  }
+
+  void CNetworkSimDriver::LeadOwnPoses(
+    moho::SSyncData& packet,
+    const std::unordered_map<std::uint32_t, std::pair<moho::VTransform, moho::VTransform>>& led,
+    const bool advanced
+  )
+  {
+    // A unit's body is drawn from its pose's bones in world space, placed by the pose's own world transform (the
+    // root bones compose with it), not by the entity's transform. So a led unit gets copies of its poses placed where
+    // the predictor shows it: the body and everything on its bones (beams, muzzles) move with it, not only its
+    // selection ring and bars. The bones are those of the beat it is shown at when the view buffer already holds that
+    // beat, else of the newest view holding the unit, so its animation runs on the led beat as far as the data goes.
+    // The prior pose is the one shown last tick, so the session blends on from what the screen showed.
+    if (net_ClientPredictPoses == 0) {
+      mOwnDelivered->shownPose.clear(); // switched back on, each unit starts again from the data's pose
+      mOwnDelivered->walk.clear();
+      return;
+    }
+    std::unordered_map<std::uint32_t, std::size_t> inPacket;
+    for (std::size_t i = 0; i < packet.mUnitUpdates.size(); ++i) {
+      inPacket.emplace(static_cast<std::uint32_t>(packet.mUnitUpdates[i].mEntityId), i);
+    }
+    // Units shown with everything else again drop their led pose; the next lead starts from the data's.
+    for (auto it = mOwnDelivered->shownPose.begin(); it != mOwnDelivered->shownPose.end();) {
+      it = led.contains(it->first) ? std::next(it) : mOwnDelivered->shownPose.erase(it);
+    }
+    for (auto it = mOwnDelivered->walk.begin(); it != mOwnDelivered->walk.end();) {
+      it = led.contains(it->first) ? std::next(it) : mOwnDelivered->walk.erase(it);
+    }
+    const std::int32_t ledBeat = mPredict.LedBeat();
+    for (const auto& [id, at] : led) {
+      std::shared_ptr<moho::CAniPose>& shown = mOwnDelivered->shownPose[id];
+      std::shared_ptr<moho::CAniPose> pose;
+      if (!advanced && shown) {
+        pose = shown; // a held tick: the screen keeps what it shows
+      } else {
+        const moho::SSTIUnitVariableData* bones = nullptr;
+        bool ahead = false;          // the bones are of a view the display hasn't reached
+        std::int32_t bonesBeat = -1; // the view's beat, when known
+        if (const auto own = inPacket.find(id); own != inPacket.end()) {
+          bones = &packet.mUnitUpdates[own->second].mVariableData;
+          bonesBeat = packet.mCurBeat;
+        } else if (const auto data = mOwnDelivered->unitData.find(id); data != mOwnDelivered->unitData.end()) {
+          bones = &data->second;
+        }
+        for (const std::unique_ptr<moho::SSyncData>& queued : mPackets) {
+          if (queued->mCurBeat > ledBeat) {
+            break;
+          }
+          for (const moho::SUnitVariableUpdateEntry& entry : queued->mUnitUpdates) {
+            if (static_cast<std::uint32_t>(entry.mEntityId) == id && entry.mVariableData.mSharedPose) {
+              bones = &entry.mVariableData;
+              ahead = true;
+              bonesBeat = queued->mCurBeat;
+              break;
+            }
+          }
+        }
+        if (bones == nullptr || !bones->mSharedPose) {
+          shown.reset();
+          continue;
+        }
+        pose = std::make_shared<moho::CAniPose>(*bones->mSharedPose);
+        pose->SetWorldTransform(at.second);
+        ++mPosesLed;
+        mPosesAhead += ahead ? 1u : 0u;
+        LeadWalk(id, bones->mSharedPose->mLocalTransform.pos_, bonesBeat, at, *pose);
+      }
+      if (shown && pose != shown && std::memcmp(&at.first.pos_, &at.second.pos_, sizeof(at.second.pos_)) != 0) {
+        ++mLedMoved;
+        bool same = pose->mBones.size() == shown->mBones.size();
+        for (std::size_t b = 0; same && b < pose->mBones.size(); ++b) {
+          same = std::memcmp(
+                   &pose->mBones.begin()[b].mLocalTransform,
+                   &shown->mBones.begin()[b].mLocalTransform,
+                   sizeof(moho::VTransform)
+                 ) == 0;
+        }
+        mLedBonesStill += same ? 1u : 0u;
+      }
+      std::shared_ptr<moho::CAniPose> prior = shown;
+      if (!prior) {
+        prior = std::make_shared<moho::CAniPose>(*pose);
+        prior->SetWorldTransform(at.first);
+      }
+      shown = pose;
+      moho::SSTIUnitVariableData* target = nullptr;
+      if (const auto own = inPacket.find(id); own != inPacket.end()) {
+        target = &packet.mUnitUpdates[own->second].mVariableData;
+      } else if (const auto data = mOwnDelivered->unitData.find(id); data != mOwnDelivered->unitData.end()) {
+        moho::SUnitVariableUpdateEntry& entry = packet.mUnitUpdates.emplace_back();
+        entry.mEntityId = static_cast<moho::EntId>(id);
+        entry.mVariableData = data->second;
+        target = &entry.mVariableData;
+      }
+      if (target != nullptr) {
+        target->mPriorSharedPose = std::move(prior);
+        target->mSharedPose = std::move(pose);
+      }
+    }
+  }
+
+  void CNetworkSimDriver::LeadOwnShots(
+    moho::SSyncData& packet,
+    const std::vector<SLedOffset>& offsets,
+    const bool advanced
+  )
+  {
+    // A shot is made where the server has its unit, beats behind where the screen shows a led unit: it would leave
+    // from behind the muzzle drawn. A new own shot takes the lead of the led own unit nearest to where it appeared
+    // (the one that fired it), and the lead fades over net_ClientPredictShotsMs, so the shot leaves the drawn muzzle
+    // and is on its real path, and at its real target, from then on. Others' shots stay as the data has them.
+    auto& shots = mOwnDelivered->shots;
+    if (net_ClientPredictShotsMs <= 0 || mPredictArmy < 0) {
+      shots.clear();
+      return;
+    }
+    const float fadeTicks = static_cast<float>(net_ClientPredictShotsMs) / 100.0f;
+    const std::int32_t beat = packet.mCurBeat;
+    for (moho::SEntityVariableUpdateEntry& entry : packet.mEntityUpdates) {
+      const auto id = static_cast<std::uint32_t>(entry.mEntityId);
+      if (
+        moho::ClassifyEntityIdFamily(id) != moho::EEntityIdFamily::Projectile ||
+        ((id >> 20u) & 0xFFu) != static_cast<std::uint32_t>(mPredictArmy)
+      ) {
+        continue;
+      }
+      auto [it, made] = shots.try_emplace(id);
+      CShotLead& shot = it->second;
+      if (made) {
+        mShotsLed += shot.Start(entry.mVariableData.mCurTransform.pos_, offsets) ? 1u : 0u;
+      } else if (advanced) {
+        shot.Advance();
+      }
+      shot.lastBeat = beat;
+      entry.mVariableData.mCurTransform.pos_ += shot.Shift(fadeTicks);
+      entry.mVariableData.mLastTransform.pos_ += shot.Shift(fadeTicks, made ? 0 : 1);
+    }
+    // Shots no packet has had for a while are gone.
+    for (auto it = shots.begin(); it != shots.end();) {
+      it = beat - it->second.lastBeat > 50 ? shots.erase(it) : std::next(it);
+    }
+  }
+
+  void CNetworkSimDriver::LeadWalk(
+    const std::uint32_t id,
+    const Wm3::Vec3f& dataPos,
+    const std::int32_t dataBeat,
+    const std::pair<moho::VTransform, moho::VTransform>& at,
+    moho::CAniPose& pose
+  )
+  {
+    // The walk clip runs on the distance walked (WalkPhase.h): the data's from the views whose bones the unit is
+    // shown with, the screen's from the led steps; where they differ the clip is moved on the pose's bones.
+    if (net_ClientPredictWalk == 0) {
+      mOwnDelivered->walk.erase(id);
+      return;
+    }
+    CSyncRebuilder::SHeldView held;
+    if (!mViews->Rebuilder().FindHeld(id, false, held) || !held.isUnit || held.blueprint == nullptr) {
+      return;
+    }
+    const std::shared_ptr<const moho::CAniSkel> skeleton = pose.GetSkeleton();
+    SWalkClip* const clip = WalkClipOf(held.blueprint, skeleton.get());
+    if (clip == nullptr) {
+      return;
+    }
+    SOwnDelivered::SWalkLead& lead = mOwnDelivered->walk[id];
+    const auto flat = [](const Wm3::Vec3f& a, const Wm3::Vec3f& b) {
+      const float dx = a.x - b.x;
+      const float dz = a.z - b.z;
+      return std::sqrt(dx * dx + dz * dz);
+    };
+    if (dataBeat > lead.dataBeat) {
+      if (lead.dataBeat >= 0) {
+        const float step = flat(dataPos, lead.dataPos);
+        lead.dataWalking = step > CWalkPhase::kStandStep * static_cast<float>(dataBeat - lead.dataBeat);
+        // The sim lets go of the walk when the unit stops, and starts it again from 0.
+        lead.dataTime = lead.dataWalking ? lead.dataTime + step * clip->timePerDistance : 0.0f;
+      }
+      lead.dataBeat = dataBeat;
+      lead.dataPos = dataPos;
+    }
+    CWalkPhase::SInput in;
+    in.ledStep = flat(at.second.pos_, at.first.pos_);
+    in.dataWalking = lead.dataWalking;
+    in.dataTime = lead.dataTime;
+    in.timePerDistance = clip->timePerDistance;
+    CWalkPhase::SShift shift;
+    if (!lead.phase.Step(in, shift)) {
+      return;
+    }
+    thread_local std::vector<moho::VTransform> locals;
+    thread_local std::vector<std::uint8_t> written;
+    const std::size_t count = pose.mBones.size();
+    locals.resize(count);
+    written.assign(count, 0u);
+    for (std::size_t i = 0; i < count; ++i) {
+      locals[i] = pose.mBones[i].mLocalTransform;
+    }
+    ShiftLoopingTrack(*skeleton, pose.mScale, clip->binding, shift.fromTime, shift.toTime, locals, written);
+    for (std::size_t i = 0; i < count; ++i) {
+      if (written[i] != 0u) {
+        pose.mBones[i].SetLocalTransform(locals[i]);
+      }
+    }
+    ++mWalksLed;
+    mWalksStarted += shift.fromTime < 0.0f ? 1u : 0u;
+  }
+
+  CNetworkSimDriver::SWalkClip* CNetworkSimDriver::WalkClipOf(
+    const moho::REntityBlueprint* const blueprint,
+    const moho::CAniSkel* const skeleton
+  )
+  {
+    if (skeleton == nullptr) {
+      return nullptr;
+    }
+    auto [it, made] = mOwnDelivered->walkClips.try_emplace(blueprint);
+    SWalkClip& clip = it->second;
+    if (made) {
+      // `WalkingLandUnit.OnMotionHorzEventChange` plays `Display.AnimationWalk` at `AnimationWalkRate` on an animator
+      // bound to the unit (`CreateAnimator(self, true)`); a unit with an idle animation plays its walk on the idle's
+      // animator, which this doesn't model, so it is left to the data. The blueprints' Lua tables are in the
+      // session's own state (`CWldSessionLoaderImpl` exports the rules into `mState`), not in the one
+      // `USER_GetLuaState` gives while the views start; `GetLuaBlueprint` indexes `__blueprints` unchecked, so a state
+      // without it is skipped and asked again on a later tick.
+      moho::CWldSession* const session = moho::WLD_GetActiveSession();
+      LuaPlus::LuaState* const state = session != nullptr ? session->mState : nullptr;
+      const LuaPlus::LuaObject all = state != nullptr ? state->GetGlobal("__blueprints") : LuaPlus::LuaObject();
+      LuaPlus::LuaObject table = all.IsTable() ? blueprint->GetLuaBlueprint(state) : LuaPlus::LuaObject();
+      if (all.IsTable() && !table.IsTable()) {
+        table = all.GetByName(blueprint->mBlueprintId.c_str()); // keyed by id too
+      }
+      if (!table.IsTable()) {
+        if (++mWalkLookupsEarly == 1u) {
+          gpg::Logf(
+            "server driver: walk lead: blueprint %s not in the UI's __blueprints yet (%s); asking again later",
+            blueprint->mBlueprintId.c_str(),
+            all.IsTable() ? "no entry" : "no table"
+          );
+        }
+        mOwnDelivered->walkClips.erase(it);
+        return nullptr;
+      }
+      const float maxSpeed = static_cast<const moho::RUnitBlueprint*>(blueprint)->Physics.MaxSpeed;
+      const LuaPlus::LuaObject display = table.GetByName("Display");
+      if (display.IsTable() && maxSpeed > 0.0f) {
+        const LuaPlus::LuaObject walk = display.GetByName("AnimationWalk");
+        const LuaPlus::LuaObject rate = display.GetByName("AnimationWalkRate");
+        const LuaPlus::LuaObject idle = display.GetByName("AnimationIdle");
+        if (walk.IsString() && idle.IsNil()) {
+          clip.path = walk.GetString();
+          const float walkRate = rate.IsNumber() ? static_cast<float>(rate.GetNumber()) : 1.0f;
+          clip.timePerDistance = walkRate / maxSpeed;
+          clip.walks = clip.timePerDistance > 0.0f;
+        }
+      }
+    }
+    if (!clip.walks) {
+      return nullptr;
+    }
+    if (clip.skeleton != skeleton) {
+      clip.binding = BindAnimation(moho::GetScaResource(clip.path.c_str()), *skeleton);
+      clip.skeleton = skeleton;
+      if (!clip.binding.Plays()) {
+        gpg::Warnf(
+          "server driver: walk clip %s doesn't play; own units of its kind walk as the data shows", clip.path.c_str()
+        );
+        clip.walks = false;
+        return nullptr;
+      }
+    }
+    return &clip;
   }
 
   void CNetworkSimDriver::RecordBuffer(
@@ -812,6 +1415,7 @@ namespace scfa::remote::client
       }
       const std::int32_t shownAtSending = mSentAtShown.front();
       mSentAtShown.pop_front();
+      mPredict.OnCommandAnswered(answer == 0u ? std::optional<std::int32_t>(beat) : std::nullopt);
       if (!mSentAtSend.empty()) {
         mSentAtSend.pop_front();
       }
@@ -857,6 +1461,31 @@ namespace scfa::remote::client
         return;
       }
       DeliverChat(sender, payload);
+      return;
+    }
+    case net::ESeatMessage::SaveVote: {
+      // Issue #577: the server's save vote as it stands, for the save panel.
+      const std::optional<SSaveVoteState> state = DecodeSaveVoteState(message);
+      if (!state) {
+        return;
+      }
+      moho::SRemoteSaveVote vote;
+      vote.id = state->id;
+      constexpr const char* kPhases[] = {"idle", "voting", "saving", "saved", "failed"};
+      vote.phase = kPhases[static_cast<std::size_t>(state->phase)];
+      vote.text = state->text;
+      vote.path = state->file;
+      vote.asker = state->asker;
+      vote.askerIsLocal = state->askerUid == mUid;
+      vote.secondsLeft = static_cast<double>(state->secondsLeft);
+      for (const SSaveVoteVoter& voter : state->voters) {
+        constexpr const char* kAnswers[] = {"waiting", "no", "yes"};
+        vote.voters.push_back(
+          moho::SRemoteSaveVoter{voter.name, kAnswers[static_cast<std::size_t>(voter.answer)], voter.uid == mUid}
+        );
+      }
+      gpg::Logf("SAVE: server vote %u %s: %s", vote.id, vote.phase.c_str(), vote.text.c_str());
+      moho::SESSIONSAVE_SetRemoteVote(std::move(vote));
       return;
     }
     case net::ESeatMessage::FocusArmy: {
@@ -1011,6 +1640,7 @@ namespace scfa::remote::client
     auto* const stream = new gpg::MemBufferStream(static_cast<unsigned int>(sync.size() + 16u));
     stream->Write(sync.data(), sync.size());
     packet->mStream = stream;
+    FeedPredictor(*packet);   // before the buffer eases its transforms: the server's own
     StampView(view, *packet); // plan WP10.9: its display tick, with its stamp queued beside it
     mLastBeat = packet->mCurBeat;
     mPackets.push_back(std::move(packet));
@@ -1033,6 +1663,8 @@ namespace scfa::remote::client
     if (SendServerGameMessage(frame)) {
       ++mCommandsSent;
       mSentAtShown.push_back(mLastBeat < 0 ? 0 : mLastBeat); // answered in this order (CommandAnswer)
+      // Every command goes to the predictor in the same order, so its answers pair up; a move carries its order.
+      mPredict.OnCommandSent(std::exchange(mNextCommand, std::nullopt).value_or(COwnUnitPredictor::SSentCommand{}));
       mSentAtSend.push_back(ServerSessionReliableSends());
     }
   }
@@ -1154,6 +1786,7 @@ namespace scfa::remote::client
         const SBeatStamp stamp = mStamps.front();
         mStamps.pop_front();
         const double now = NowSeconds();
+        PredictOwnUnits(*outSyncData, stamp);
         mInterp.OnTaken(stamp, now);
         mRealTaken += stamp.kind != EBeatKind::Synthesized ? 1u : 0u;
         RecordBuffer(now);
@@ -1318,7 +1951,27 @@ namespace scfa::remote::client
     const bool clear
   )
   {
+    // docs/CLIENT_SERVER.md "Own units on the client": a move to a ground point that replaces the units' orders is
+    // the one the client predicts; `SendCommandFrame` hands it over with the frame the marshaller sends now.
+    using moho::EUnitCommandType;
+    const bool moves = data.mCommandType == EUnitCommandType::UNITCOMMAND_Move ||
+      data.mCommandType == EUnitCommandType::UNITCOMMAND_FormMove ||
+      data.mCommandType == EUnitCommandType::UNITCOMMAND_AggressiveMove ||
+      data.mCommandType == EUnitCommandType::UNITCOMMAND_FormAggressiveMove;
+    if (clear && moves && data.mTarget.mType == moho::EAiTargetType::AITARGET_Ground) {
+      COwnUnitPredictor::SSentCommand move;
+      move.move = true;
+      for (const moho::EntId id : entities) {
+        move.ids.push_back(static_cast<std::uint32_t>(id));
+      }
+      move.x = data.mTarget.mPos.x;
+      move.y = data.mTarget.mPos.y;
+      move.z = data.mTarget.mPos.z;
+      move.expectedBeat = (mLastBeat < 0 ? 0 : mLastBeat) + PredictLead();
+      mNextCommand = std::move(move);
+    }
     mMarshaller.IssueCommand(entities, data, clear);
+    mNextCommand.reset();
     return IssueBeat();
   }
 

@@ -1,0 +1,49 @@
+name: 3p-mpsave-vote
+description: >
+  Multiplayer save by vote (issue #575). Three players and the map's AI. Player 1 asks for a save after 600 beats
+  (net_SessionSaveTestAsk), players 2 and 3 agree by themselves (net_SessionSaveTestAnswer). Every player has to save
+  the same beat with the same checksum, and the game plays on afterwards without a desync. Exe and data from the test
+  folder in GAME_EXE (a build of this branch, laid out like the FAF bin folder). Do not click into the game windows.
+timeout: 15m
+
+mode: direct
+lobby: auto
+map: faf_re_lockstep
+gameOptions:
+  LockstepAI: rush
+  Victory: sandbox
+
+game:
+  exe: '${GAME_EXE}'
+  init: init_faf.lua
+  nosound: true
+  tile: true
+  saveReplays: true
+
+players:
+  - { uid: 1, name: Asker, faction: uef, args: ['/title', 'mpsave-asker', '/con', 'net_PeerFeatures=1;net_SessionSaveTestAsk=600'] }
+  - { uid: 2, name: Agrees, faction: cybran, args: ['/title', 'mpsave-agrees', '/con', 'net_PeerFeatures=1;net_SessionSaveTestAnswer=1'] }
+  - { uid: 3, name: AlsoAgrees, faction: aeon, args: ['/title', 'mpsave-also', '/con', 'net_PeerFeatures=1;net_SessionSaveTestAnswer=1'] }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - wait: 3m
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsContain:
+    - { uids: [1], pattern: 'SAVE: asked to save the game \(vote \d+, 3 voters,' }
+    - { uids: [2, 3], pattern: 'SAVE: client \d+:Asker asks to save the game' }
+    - { uids: [2, 3], pattern: 'SAVE: answered yes' }
+  logsAgree:
+    - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save ([0-9a-f]+) at beat (\d+), checksum ([0-9a-f]+)' }
+  logsAbsent:
+    - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save vote \d+ ended' }
+    - { uids: [1, 2, 3], pattern: 'The save failed' }
+    - { uids: [1, 2, 3], pattern: 'mismatched' }
+    - { uids: [1, 2, 3], pattern: 'Error running .*savevote|Evaluating LazyVar failed' }

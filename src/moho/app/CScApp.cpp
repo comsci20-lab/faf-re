@@ -917,6 +917,63 @@ namespace
     return value.equals_no_case("windowed");
   }
 
+  /** Engine addition (issue #566): the `primary_adapter` value for borderless full screen. */
+  [[nodiscard]] bool IsBorderlessAdapterToken(
+    const fa::string& value
+  )
+  {
+    return value.equals_no_case("borderless");
+  }
+
+  // Issue #566: the frame starts borderless full screen at its display's own mode (SetUpBorderlessHead).
+  bool sStartBorderless = false;
+
+  // Issue #566: the display `/monitor N` or `/display N` names, from 1; 0 without one.
+  [[nodiscard]] int CommandLineDisplay()
+  {
+    fa::vector<fa::string> args;
+    if (
+      (moho::CFG_GetArgOption("/monitor", 1, &args) || moho::CFG_GetArgOption("/display", 1, &args)) && !args.empty() &&
+      IsPositiveIntegerArg(args[0])
+    ) {
+      return ParseIntegerArg(args[0]);
+    }
+    return 0;
+  }
+
+  // Issue #566: the chosen display's entry, or the primary display's when none is chosen. False before the window
+  // system knows a display.
+  [[nodiscard]] bool ChosenDisplayInfo(
+    platform::window::DisplayInfo* const outInfo
+  )
+  {
+    const std::vector<platform::window::DisplayInfo> displays = platform::window::ListDisplays();
+    const int number = platform::window::ResolveDisplay(moho::APP_ChosenDisplay());
+    if (number < 1 || number > static_cast<int>(displays.size())) {
+      return false;
+    }
+    *outInfo = displays[static_cast<std::size_t>(number - 1)];
+    return true;
+  }
+
+  /**
+   * Engine addition (issue #566): borderless full screen (`primary_adapter` `borderless`, `/borderless`): a
+   * full-screen head at the chosen display's own size and refresh rate, so the display keeps its mode.
+   */
+  void SetUpBorderlessHead(
+    gpg::gal::Head& head
+  )
+  {
+    head.mWindowed = true;
+    platform::window::DisplayInfo display;
+    if (ChosenDisplayInfo(&display) && display.pixelWidth > 0 && display.pixelHeight > 0) {
+      head.mWidth = static_cast<std::uint32_t>(display.pixelWidth);
+      head.mHeight = static_cast<std::uint32_t>(display.pixelHeight);
+      head.framesPerSecond = static_cast<std::uint32_t>(std::max(0, display.refreshHz));
+    }
+    sStartBorderless = true;
+  }
+
   void ApplyPackedAntiAliasing(
     gpg::gal::Head& head,
     const std::int32_t packedAntiAliasing
@@ -1012,6 +1069,7 @@ namespace
   {
     moho::SetupPrimaryAdapterSettings();
     moho::SetupSecondaryAdapterSettings(secondarySetupMode);
+    moho::SetupDisplayAndCardSettings();
     // FAF hot-patch (FA-Binary-Patches UnlockUltraPreset.cpp): the stock chain
     // called `CreateFidelityPresets` (0x008D2B90) here; the PE has five NOPs at
     // 0x008D0E93 in its place. That call rewrote the `fidelity_presets` option
@@ -1025,6 +1083,30 @@ namespace
 
 namespace moho
 {
+  namespace
+  {
+    // Issue #566: the Display option as SC_Display set it in this session; -1 until then.
+    int sChosenDisplay = -1;
+  } // namespace
+
+  int APP_ChosenDisplay()
+  {
+    if (sChosenDisplay >= 0) {
+      return sChosenDisplay;
+    }
+    if (const int display = CommandLineDisplay(); display != 0) {
+      return display;
+    }
+    return std::max(0, OPTIONS_GetInt("display_monitor"));
+  }
+
+  void APP_SetChosenDisplay(
+    const int number
+  )
+  {
+    sChosenDisplay = std::max(0, number);
+  }
+
   /**
    * Pulls a saved window origin back onto the monitor nearest to it.
    *
@@ -1545,6 +1627,14 @@ void CScApp::Main()
           waitHandleSet->AddHandle(simDriver->GetSyncDataAvailableEvent());
         }
       }
+    } else if (
+      const moho::EWldFrameAction action = moho::WLD_GetFrameAction(); action != moho::EWldFrameAction::Inactive &&
+      action != moho::EWldFrameAction::Playing && action != moho::EWldFrameAction::Exit
+    ) {
+      // Engine fix: a game being loaded while minimized has no active session yet, so nothing above woke the loop
+      // and each loading step waited for the next window message (an 8,000-unit replay took 362.7 s to its first
+      // tick minimized, 3.7 s shown; the original exe 25.7 s minimized). Keep stepping the load every 10 ms.
+      moho::WIN_SetWakeupTimer(10.0f);
     } else if (moho::ONLINE_Running()) {
       // Engine addition (issue #556): the in-game launcher, minimized, keeps running ten times a second (nothing is
       // drawn) instead of waiting for a window message: a match found is answered and its alert plays.
@@ -1852,13 +1942,20 @@ namespace
       moho::sAdapterNotCLOverridden = 0;
       windowedByCommandLine = true;
       secondarySetupMode = true;
+    } else if (moho::CFG_GetArgOption("/borderless", 0, nullptr)) {
+      // Engine addition (issue #566): borderless full screen from the command line, as /fullscreen is.
+      SetUpBorderlessHead(*primaryHead);
+      moho::sAdapterNotCLOverridden = 0;
     } else {
       secondarySetupMode = true;
 
       const fa::string secondaryAdapter = moho::OPTIONS_GetString("secondary_adapter");
       const fa::string primaryAdapter = moho::OPTIONS_GetString("primary_adapter");
 
-      if (!IsDisabledAdapterToken(secondaryAdapter) && !IsWindowedAdapterToken(primaryAdapter)) {
+      if (IsBorderlessAdapterToken(primaryAdapter)) {
+        // Engine addition (issue #566): one head; the second adapter needs a full-screen mode of its own.
+        SetUpBorderlessHead(*primaryHead);
+      } else if (!IsDisabledAdapterToken(secondaryAdapter) && !IsWindowedAdapterToken(primaryAdapter)) {
         context.AddHead(gpg::gal::Head{});
         primaryHead = &context.GetHead(0); // AddHead may move the heads
         gpg::gal::Head& secondaryHead = context.GetHead(1);
@@ -1965,12 +2062,23 @@ bool CScApp::CreateDevice()
   // Fetched after SetUpHeads: the second monitor's head moves the head list.
   gpg::gal::Head& primaryHead = context.GetHead(0);
 
+  // Engine change (issue #566): DeviceContext::mAdapter is 0 when `/adapter` is not given, so the backends are told
+  // whether it chose (AdapterChoice::byIndex); else the Graphics card option names the card, by name, so that one
+  // choice holds for every renderer.
+  gpg::gal::AdapterChoice adapterChoice;
   if (
     context.GetHeadCount() == 1 && moho::CFG_GetArgOptionAliases(moho::CFG_GetAdapterOptionAliases(), 1, &options) &&
     !options.empty()
   ) {
     context.mAdapter = ParseIntegerArg(options[0]);
+    adapterChoice.byIndex = true;
+  } else if (!moho::gAppWindowed) {
+    const fa::string chosenCard = moho::OPTIONS_GetString("graphics_adapter");
+    if (!chosenCard.empty() && !chosenCard.equals_no_case("auto")) {
+      adapterChoice.name = chosenCard.c_str();
+    }
   }
+  gpg::gal::SetAdapterChoice(adapterChoice);
 
   const bool hasMaximizeOption = moho::CFG_HasMaximizeOption();
   if (hasMaximizeOption) {
@@ -1982,16 +2090,34 @@ bool CScApp::CreateDevice()
   const bool maximized = moho::gAppWindowed ||
     (!windowedByCommandLine && !primaryHead.mWindowed && (hasMaximizeOption || maximizeFromPrefs));
 
+  platform::window::DisplayInfo chosenDisplay;
   if (!primaryHead.mWindowed) {
     if (moho::CFG_GetArgOption("/position", 2, &options) && options.size() >= 2) {
       position.x = ParseIntegerArg(options[0]);
       position.y = ParseIntegerArg(options[1]);
+    } else if (CommandLineDisplay() != 0 && ChosenDisplayInfo(&chosenDisplay)) {
+      // Engine addition (issue #566): `/monitor N` without `/position` centres the window on display N.
+      position.x = chosenDisplay.x + (chosenDisplay.width - static_cast<int>(primaryHead.mWidth)) / 2;
+      position.y = chosenDisplay.y + (chosenDisplay.height - static_cast<int>(primaryHead.mHeight)) / 2;
     } else if (preferences != nullptr) {
       position.x = preferences->GetInteger(fa::string("Windows.Main.x"), position.x);
       position.y = preferences->GetInteger(fa::string("Windows.Main.y"), position.y);
     }
 
     moho::ClampPositionToMonitor(&position, primaryHead.mWidth, primaryHead.mHeight);
+  } else if (context.GetHeadCount() == 1) {
+    // Engine addition (issue #566): full screen goes on the chosen display (`/monitor`, the Display option), else
+    // on the display `/position` points into; the retail frame always opened on the primary display.
+    int display = moho::APP_ChosenDisplay();
+    if (display == 0 && moho::CFG_GetArgOption("/position", 2, &options) && options.size() >= 2) {
+      display = platform::window::DisplayAtPoint(ParseIntegerArg(options[0]), ParseIntegerArg(options[1]));
+    }
+    const std::vector<platform::window::DisplayInfo> displays = platform::window::ListDisplays();
+    display = display != 0 ? platform::window::ResolveDisplay(display) : 0;
+    if (display >= 1 && display <= static_cast<int>(displays.size())) {
+      position.x = displays[static_cast<std::size_t>(display - 1)].x;
+      position.y = displays[static_cast<std::size_t>(display - 1)].y;
+    }
   }
 
   const std::int32_t packedAntiAliasing = moho::OPTIONS_GetInt("antialiasing");
@@ -2207,16 +2333,26 @@ bool CScApp::CreateAppFrame(
     // Engine change (issue #505): full screen below the display's own resolution switches the display to it,
     // as the binary's Direct3D 9 device did, so that the frame covers the display (SC_PrimaryAdapter does the
     // same on a switch). Two heads keep their borderless frames.
+    // Engine change (issue #566): without a mode of its own (borderless, or the display's own size) the frame
+    // goes borderless full screen through the window system, which covers the display on Wayland too, where a
+    // program can't place its windows. Direct3D 9 keeps its exclusive full screen.
+    bool borderless = false;
     if (primaryHead.mWindowed && !hasSecondHead) {
-      (void)platform::window::SetFullscreenMode(
-        supcomFrame->GetPlatformWindow(),
-        static_cast<int>(primaryHead.mWidth),
-        static_cast<int>(primaryHead.mHeight),
-        static_cast<int>(primaryHead.framesPerSecond)
-      );
+      const bool ownMode = !sStartBorderless &&
+        platform::window::SetFullscreenMode(
+          supcomFrame->GetPlatformWindow(),
+          static_cast<int>(primaryHead.mWidth),
+          static_cast<int>(primaryHead.mHeight),
+          static_cast<int>(primaryHead.framesPerSecond)
+        );
+      borderless = !ownMode && context.mDeviceType != gpg::gal::DeviceApi::Direct3D9 &&
+        platform::window::SetDesktopFullscreen(supcomFrame->GetPlatformWindow());
     }
 
     moho::ren_Viewport = static_cast<moho::WRenViewport*>(viewport);
+    if (borderless) {
+      moho::APP_FitFullscreenHeadToFrame();
+    }
     viewport->SetFocus();
     moho::WINX_PrecreateLogWindow();
 

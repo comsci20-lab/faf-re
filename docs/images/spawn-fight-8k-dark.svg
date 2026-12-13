@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 470" width="880" height="470" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="8,000 units spawned, then 400 game ticks of them moving and firing: game ticks done over real time">
+<style>
+  .bg{fill:#1a1a19}.t1{fill:#f0efec}.t2{fill:#c3c2b7}.grid{stroke:#2c2c2a;stroke-width:1}.axis{stroke:#383835;stroke-width:1}
+  .s1{stroke:#3987e5}.s2{stroke:#d95926}.s3{stroke:#199e70}.f1{fill:#3987e5}.f2{fill:#d95926}.f3{fill:#199e70}
+  text{font-size:12px}.h{font-size:15px;font-weight:600}
+</style>
+<rect class="bg" width="880" height="470" rx="8"/>
+<text class="t1 h" x="20" y="30">8,000 units spawned at once, then 400 game ticks of them marching and firing</text>
+<text class="t2" x="20" y="50">Game ticks done against real seconds from process start; further left is faster. Same machine, one game at a time, window shown.</text>
+<line class="s1" x1="20" x2="44" y1="70" y2="70" stroke-width="2" stroke-dasharray="6 4"/>
+<text class="t1" x="50" y="74">Retail (2007 exe)</text>
+<line class="s2" x1="179" x2="203" y1="70" y2="70" stroke-width="2"/>
+<text class="t1" x="209" y="74">Ours, sim thread only</text>
+<line class="s3" x1="366" x2="390" y1="70" y2="70" stroke-width="2"/>
+<text class="t1" x="396" y="74">Ours, 4 helper threads</text>
+<line class="grid" x1="64" x2="664" y1="396.0" y2="396.0"/>
+<text class="t2" x="56" y="400.0" text-anchor="end">0</text>
+<line class="grid" x1="64" x2="664" y1="321.0" y2="321.0"/>
+<text class="t2" x="56" y="325.0" text-anchor="end">100</text>
+<line class="grid" x1="64" x2="664" y1="246.0" y2="246.0"/>
+<text class="t2" x="56" y="250.0" text-anchor="end">200</text>
+<line class="grid" x1="64" x2="664" y1="171.0" y2="171.0"/>
+<text class="t2" x="56" y="175.0" text-anchor="end">300</text>
+<line class="grid" x1="64" x2="664" y1="96.0" y2="96.0"/>
+<text class="t2" x="56" y="100.0" text-anchor="end">400</text>
+<text class="t2" x="64.0" y="414" text-anchor="middle">0</text>
+<text class="t2" x="139.0" y="414" text-anchor="middle">10</text>
+<text class="t2" x="214.0" y="414" text-anchor="middle">20</text>
+<text class="t2" x="289.0" y="414" text-anchor="middle">30</text>
+<text class="t2" x="364.0" y="414" text-anchor="middle">40</text>
+<text class="t2" x="439.0" y="414" text-anchor="middle">50</text>
+<text class="t2" x="514.0" y="414" text-anchor="middle">60</text>
+<text class="t2" x="589.0" y="414" text-anchor="middle">70</text>
+<text class="t2" x="664.0" y="414" text-anchor="middle">80</text>
+<line class="axis" x1="64" x2="664" y1="396" y2="396"/>
+<text class="t2" x="364" y="432" text-anchor="middle">real seconds from process start</text>
+<text class="t2" x="18" y="246" transform="rotate(-90 18 246)" text-anchor="middle">game tick</text>
+<path class="s1" d="M64.0,396.0 L236.7,393.0 L265.7,381.0 L273.7,371.2 L281.8,361.5 L290.1,352.5 L298.2,344.2 L305.8,336.8 L315.2,326.2 L330.5,311.2 L339.9,301.5 L347.9,293.2 L356.1,285.8 L364.9,277.5 L373.4,270.0 L382.3,261.8 L392.0,252.0 L401.3,243.8 L416.9,230.2 L425.1,222.0 L433.9,214.5 L442.8,206.2 L451.2,198.8 L460.4,191.2 L468.8,185.2 L478.0,177.8 L487.3,170.2 L495.2,164.2 L502.7,159.0 L512.3,152.2 L521.2,146.2 L530.2,140.2 L539.0,134.2 L546.5,129.8 L556.0,123.0 L564.7,117.0 L574.7,109.5 L582.5,104.2 L590.2,99.0 L598.3,95.3" fill="none" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4"/>
+<circle class="f1" cx="598.3" cy="95.3" r="4"/>
+<path class="s2" d="M64.0,396.0 L90.3,393.0 L99.4,389.2 L107.8,370.5 L116.2,354.8 L125.0,339.0 L132.9,324.0 L141.2,309.8 L149.4,296.2 L157.5,284.2 L165.3,272.2 L173.6,259.5 L188.2,239.2 L202.8,219.8 L210.6,209.2 L218.1,198.8 L225.8,188.2 L233.4,179.2 L241.1,169.5 L248.7,160.5 L263.0,144.0 L278.2,127.5 L285.8,118.5 L293.4,109.5 L301.6,100.5 L313.0,95.3" fill="none" stroke-width="2" stroke-linejoin="round"/>
+<circle class="f2" cx="313.0" cy="95.3" r="4"/>
+<path class="s3" d="M64.0,396.0 L90.1,393.0 L98.4,387.8 L106.4,370.5 L114.4,354.0 L122.4,339.0 L130.4,322.5 L138.4,308.2 L146.6,294.0 L154.7,280.5 L162.9,266.2 L173.6,249.0 L188.3,226.5 L202.4,204.0 L216.0,183.0 L230.2,164.2 L244.5,146.2 L259.5,128.2 L267.6,117.8 L275.2,108.8 L283.8,99.0 L294.4,95.3" fill="none" stroke-width="2" stroke-linejoin="round"/>
+<circle class="f3" cx="294.4" cy="95.3" r="4"/>
+<circle class="f3" cx="682" cy="108" r="4"/>
+<text class="t1" x="692" y="112">Ours, 4 helper threads</text>
+<text class="t2" x="692" y="128">31 s (2.3× retail)</text>
+<circle class="f2" cx="682" cy="148" r="4"/>
+<text class="t1" x="692" y="152">Ours, sim thread only</text>
+<text class="t2" x="692" y="168">33 s (2.1× retail)</text>
+<circle class="f1" cx="682" cy="188" r="4"/>
+<text class="t1" x="692" y="192">Retail</text>
+<text class="t2" x="692" y="208">71 s</text>
+</svg>

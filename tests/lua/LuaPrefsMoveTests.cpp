@@ -69,4 +69,41 @@ namespace
     RunUserInit("{}");
     EXPECT_EQ(Num("return writes"), 0);
   }
+
+  // Issue #572: the Options screen keeps its values in each profile's options. A release that skipped them left the
+  // player's choice under fafre_, and FAF's options logic saved the default under scfa_: the old choice still moves
+  // over a default, never over a value the player set since, and a key with no filled-in default keeps the new value.
+  TEST_F(
+    LuaPrefsMove,
+    ProfileOptionsMoveAndAnOldChoiceReplacesAFilledInDefault
+  )
+  {
+    RunUserInit(R"({
+      profile = { current = 1, profiles = {
+        { name = 'a', options = { fafre_menu_battle = false, scfa_menu_battle = true, fafre_auto_update = false,
+                                  fafre_reduce_motion = false, scfa_reduce_motion = true,
+                                  fafre_lobby = false, scfa_lobby = true, other = 2 } },
+        { name = 'b', options = { fafre_reduce_motion = true, scfa_reduce_motion = false } },
+        { name = 'c' },
+      } },
+    })");
+    EXPECT_EQ(Str("return tostring(prefs.profile.profiles[1].options.scfa_menu_battle)"), "false");
+    EXPECT_EQ(Str("return tostring(prefs.profile.profiles[1].options.scfa_auto_update)"), "false");
+    EXPECT_TRUE(Bool("return prefs.profile.profiles[1].options.scfa_reduce_motion"));
+    EXPECT_TRUE(Bool("return prefs.profile.profiles[1].options.scfa_lobby"));
+    EXPECT_EQ(Num("return prefs.profile.profiles[1].options.other"), 2);
+    EXPECT_TRUE(Bool("return prefs.profile.profiles[2].options.scfa_reduce_motion"));
+    EXPECT_TRUE(Bool(R"(
+      for _, one in prefs.profile.profiles do
+        for k in one.options or {} do
+          if string.sub(k, 1, 6) == 'fafre_' then return false end
+        end
+      end
+      return true
+    )"));
+    EXPECT_EQ(Num("return writes"), 1);
+
+    RunUserInit("{ profile = { profiles = { { options = { scfa_menu_battle = false } } } } }");
+    EXPECT_EQ(Num("return writes"), 0);
+  }
 } // namespace

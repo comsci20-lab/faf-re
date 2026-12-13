@@ -133,7 +133,8 @@ void moho::CUIMapPreview::ClearTexture()
  *
  * What it does:
  * Renders the bound preview texture as an aspect-fit (letterbox/pillarbox)
- * white-tinted textured quad centered inside the control bounds. No-op when no
+ * white-tinted textured quad centered inside the control bounds, at the
+ * control's alpha (retail ignored it). No-op when no
  * texture is bound. Occupies the CMauiControl::DoRender vtable slot; drawMask
  * is unused.
  */
@@ -170,7 +171,9 @@ void moho::CUIMapPreview::DoRender(
 
   primBatcher->SetTexture(mTexture);
 
-  constexpr std::uint32_t vertexColor = 0xFFFFFFFFu;
+  // Retail draws opaque white (0x00850C57: or eax, -1), so SetAlpha never reached a preview and a faded screen left
+  // its map pictures on top. The alpha byte comes from SetAlpha like every other control's; the colour stays white.
+  const std::uint32_t vertexColor = 0x00FFFFFFu | (mVertexAlpha & 0xFF000000u);
   const CD3DPrimBatcher::Vertex topLeft = MakeBorderVertex(left, top, vertexColor, 0.0f, 0.0f);
   const CD3DPrimBatcher::Vertex topRight = MakeBorderVertex(right, top, vertexColor, 1.0f, 0.0f);
   const CD3DPrimBatcher::Vertex bottomRight = MakeBorderVertex(right, bottom, vertexColor, 1.0f, 1.0f);

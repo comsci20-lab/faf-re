@@ -12,7 +12,9 @@
 #include <limits>
 #include <new>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "moho/collision/CGeomSolid3.h"
 #include "legacy/math/X87Math.h"
@@ -1281,6 +1283,67 @@ namespace moho
         }
       }
     }
+
+    /**
+     * Engine addition (sim_PlaceCheckMemo): which parts of one height field (the one the memo last used) changed,
+     * per block of kHeightBlockShift cells, as `gHeightWriteEpoch` values; the rectangle writers stamp them.
+     * `accountedRevision` is the field's revision after the last write the stamps account for; any other write moves
+     * the revision past it (every writer bumps it), and the memo then forgets everything.
+     */
+    constexpr std::uint32_t kHeightBlockShift = 4u; // 16 cells
+    struct SHeightWriteStamps
+    {
+      const CHeightField* field = nullptr;
+      std::uint32_t width = 0u;
+      std::uint32_t height = 0u;
+      std::vector<std::uint32_t> stamps;
+      std::uint64_t accountedRevision = 0u;
+    };
+    SHeightWriteStamps gHeightStamps;
+    std::uint32_t gHeightWriteEpoch = 0u;
+
+    /// A rectangle writer of `field` changed samples in [x0, x1] x [z0, z1] (any order, unclamped).
+    void NoteHeightRectWrite(
+      const CHeightField* const field,
+      std::int32_t x0,
+      std::int32_t z0,
+      std::int32_t x1,
+      std::int32_t z1
+    ) noexcept
+    {
+      if (field != gHeightStamps.field || gHeightStamps.width == 0u) {
+        return;
+      }
+      if (x0 > x1) {
+        std::swap(x0, x1);
+      }
+      if (z0 > z1) {
+        std::swap(z0, z1);
+      }
+      const std::int32_t maxX = static_cast<std::int32_t>(gHeightStamps.width) - 1;
+      const std::int32_t maxZ = static_cast<std::int32_t>(gHeightStamps.height) - 1;
+      const std::int32_t bx0 = std::clamp(x0 >> static_cast<int>(kHeightBlockShift), 0, maxX);
+      const std::int32_t bx1 = std::clamp(x1 >> static_cast<int>(kHeightBlockShift), 0, maxX);
+      const std::int32_t bz0 = std::clamp(z0 >> static_cast<int>(kHeightBlockShift), 0, maxZ);
+      const std::int32_t bz1 = std::clamp(z1 >> static_cast<int>(kHeightBlockShift), 0, maxZ);
+      const std::uint32_t epoch = ++gHeightWriteEpoch;
+      for (std::int32_t bz = bz0; bz <= bz1; ++bz) {
+        for (std::int32_t bx = bx0; bx <= bx1; ++bx) {
+          gHeightStamps.stamps[static_cast<std::size_t>(bz) * gHeightStamps.width + static_cast<std::size_t>(bx)] =
+            epoch;
+        }
+      }
+    }
+
+    /// The write that just bumped `field`'s revision is accounted for (stamped, or it changes no sample).
+    void NoteHeightWriteAccounted(
+      const CHeightField* const field
+    ) noexcept
+    {
+      if (field == gHeightStamps.field) {
+        gHeightStamps.accountedRevision = HeightFieldRevision(field);
+      }
+    }
   } // namespace
 
   std::uint64_t HeightFieldRevision() noexcept
@@ -1706,6 +1769,7 @@ namespace moho
   )
   {
     BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
+    NoteHeightWriteAccounted(this); // sim_PlaceCheckMemo: tier data only, no sample changes
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1742,6 +1806,7 @@ namespace moho
   )
   {
     BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
+    NoteHeightWriteAccounted(this); // sim_PlaceCheckMemo: tier data only, no sample changes
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1780,6 +1845,7 @@ namespace moho
   )
   {
     BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
+    NoteHeightWriteAccounted(this); // sim_PlaceCheckMemo: tier data only, no sample changes
     UpdateErrorKernel(*this, &loadControl, x0, z0, x1, z1);
   }
 
@@ -1794,6 +1860,7 @@ namespace moho
   )
   {
     BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
+    NoteHeightWriteAccounted(this); // sim_PlaceCheckMemo: tier data only, no sample changes
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1907,6 +1974,8 @@ namespace moho
   )
   {
     BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
+    NoteHeightRectWrite(this, rect.x0, rect.z0, rect.x1, rect.z1); // engine addition, sim_PlaceCheckMemo
+    NoteHeightWriteAccounted(this);
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1966,6 +2035,8 @@ namespace moho
   )
   {
     BumpHeightFieldRevision(this); // engine addition, see HeightFieldRevision
+    NoteHeightRectWrite(this, rect.x0, rect.z0, rect.x1, rect.z1); // engine addition, sim_PlaceCheckMemo
+    NoteHeightWriteAccounted(this);
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -4185,6 +4256,216 @@ namespace moho
    * blocked by any existing static unit, and then narrows the layer mask
    * the same way.
    */
+  bool sim_PlaceCheckOnce = true;
+  TConVar<bool> gTConVar_sim_PlaceCheckOnce(
+    "sim_PlaceCheckOnce",
+    "A structure placement test (func_LocationIsFree) reuses its first terrain and deposit check instead of running "
+    "the same check a second time (same result).",
+    &sim_PlaceCheckOnce
+  );
+  bool sim_PlaceCheckOnceCheck = false;
+  TConVar<bool> gTConVar_sim_PlaceCheckOnceCheck(
+    "sim_PlaceCheckOnceCheck",
+    "With sim_PlaceCheckOnce, also runs the second check and logs a PLACECHECK mismatch when it differs (for tests).",
+    &sim_PlaceCheckOnceCheck
+  );
+
+  bool sim_PlaceCheckMemo = true;
+  TConVar<bool> gTConVar_sim_PlaceCheckMemo(
+    "sim_PlaceCheckMemo",
+    "A structure placement test keeps its terrain and deposit check per blueprint and position and reuses it while no "
+    "height near the site, no deposit and no water level changed (same result).",
+    &sim_PlaceCheckMemo
+  );
+  bool sim_PlaceCheckMemoCheck = false;
+  TConVar<bool> gTConVar_sim_PlaceCheckMemoCheck(
+    "sim_PlaceCheckMemoCheck",
+    "With sim_PlaceCheckMemo, also runs every reused check and logs a PLACEMEMO mismatch when it differs (for tests).",
+    &sim_PlaceCheckMemoCheck
+  );
+
+  namespace
+  {
+    /// sim_PlaceCheckMemo: one static-structure OCCUPY_Check, by blueprint and position bits.
+    struct SPlaceMemoKey
+    {
+      const RUnitBlueprint* blueprint;
+      std::uint32_t x;
+      std::uint32_t z;
+      bool operator==(const SPlaceMemoKey&) const = default;
+    };
+    struct SPlaceMemoKeyHash
+    {
+      std::size_t operator()(
+        const SPlaceMemoKey& key
+      ) const noexcept
+      {
+        std::uint64_t h = reinterpret_cast<std::uintptr_t>(key.blueprint) * 0x9E3779B97F4A7C15ull;
+        h ^= (static_cast<std::uint64_t>(key.x) << 32u | key.z) * 0xC2B2AE3D27D4EB4Full;
+        return static_cast<std::size_t>(h ^ (h >> 29u));
+      }
+    };
+    struct SPlaceMemoEntry
+    {
+      SPlaceMemoKey key{};
+      std::uint32_t generation = 0u; // SPlaceMemo::generation when stored; another value: empty
+      SOccupationResult result{};
+      bool ok = false;
+      std::uint32_t epoch = 0u;                        // gHeightWriteEpoch when it was computed
+      std::int32_t bx0 = 0, bz0 = 0, bx1 = 0, bz1 = 0; // the height blocks it read
+    };
+    struct SPlaceMemo
+    {
+      const STIMap* map = nullptr;
+      const ISimResources* resources = nullptr;
+      std::uint32_t depositEpoch = 0u;
+      std::uint32_t waterEnabled = 0u;
+      float waterElevation = 0.0f;
+      // Direct-mapped by the key's hash: a new check overwrites whatever shares its slot. A generation change
+      // empties every slot at once.
+      static constexpr std::size_t kSlots = 16384u;
+      std::vector<SPlaceMemoEntry> entries;
+      std::uint32_t generation = 1u;
+      std::uint64_t hits = 0u;
+      std::uint64_t calls = 0u;
+    };
+    SPlaceMemo gPlaceMemo;
+
+    /// The height blocks OCCUPY_Check's static path can read for `blueprint` at `worldPos`: the skirt's cells (and the
+    /// row and column around it the edge test reads), the footprint centre's samples, two cells of margin.
+    void PlaceCheckBlocks(
+      const RUnitBlueprint& blueprint,
+      const SCoordsVec2& worldPos,
+      SPlaceMemoEntry& entry
+    )
+    {
+      const gpg::Rect2f skirt = blueprint.GetSkirtRect(worldPos);
+      const float lowX = std::min(skirt.x0, worldPos.x) - 3.0f;
+      const float lowZ = std::min(skirt.z0, worldPos.z) - 3.0f;
+      const float highX = std::max(skirt.x1, worldPos.x) + 3.0f;
+      const float highZ = std::max(skirt.z1, worldPos.z) + 3.0f;
+      const auto cell = [](const float value) {
+        return static_cast<std::int32_t>(std::clamp(value, -1.0e6f, 1.0e6f));
+      };
+      entry.bx0 = std::max(cell(lowX), 0) >> static_cast<int>(kHeightBlockShift);
+      entry.bz0 = std::max(cell(lowZ), 0) >> static_cast<int>(kHeightBlockShift);
+      entry.bx1 = std::max(cell(highX), 0) >> static_cast<int>(kHeightBlockShift);
+      entry.bz1 = std::max(cell(highZ), 0) >> static_cast<int>(kHeightBlockShift);
+    }
+
+    [[nodiscard]] bool PlaceBlocksUnchanged(
+      const SPlaceMemoEntry& entry
+    ) noexcept
+    {
+      const std::int32_t maxX = static_cast<std::int32_t>(gHeightStamps.width) - 1;
+      const std::int32_t maxZ = static_cast<std::int32_t>(gHeightStamps.height) - 1;
+      for (std::int32_t bz = std::min(entry.bz0, maxZ); bz <= std::min(entry.bz1, maxZ); ++bz) {
+        for (std::int32_t bx = std::min(entry.bx0, maxX); bx <= std::min(entry.bx1, maxX); ++bx) {
+          if (
+            gHeightStamps.stamps[static_cast<std::size_t>(bz) * gHeightStamps.width + static_cast<std::size_t>(bx)] >
+            entry.epoch
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    /**
+     * OCCUPY_Check for a static blueprint, from the memo when nothing it reads changed since: the heights near the
+     * site (block stamps), the deposits (their epoch), the water level and enable flag; the map, blueprint and
+     * position are the key. Maps with water bodies always run the check.
+     */
+    [[nodiscard]] bool OCCUPY_CheckMemo(
+      STIMap& map,
+      const RUnitBlueprint& blueprint,
+      const SCoordsVec2& worldPos,
+      ISimResources& resources,
+      SOccupationResult& dest
+    )
+    {
+      const CHeightField* const field = map.mHeightField.get();
+      if (!sim_PlaceCheckMemo || blueprint.IsMobile() || map.HasWaterBodies() || field == nullptr) {
+        return OCCUPY_Check(map, blueprint, worldPos, resources, dest);
+      }
+      SPlaceMemo& memo = gPlaceMemo;
+      const std::uint32_t depositEpoch = RES_DepositEpoch();
+      const bool fieldChanged =
+        gHeightStamps.field != field || gHeightStamps.accountedRevision != HeightFieldRevision(field);
+      if (
+        fieldChanged || memo.map != &map || memo.resources != &resources || memo.depositEpoch != depositEpoch ||
+        memo.waterEnabled != map.mWaterEnabled ||
+        std::memcmp(&memo.waterElevation, &map.mWaterElevation, sizeof(float)) != 0 || memo.entries.empty()
+      ) {
+        if (memo.entries.empty()) {
+          memo.entries.resize(SPlaceMemo::kSlots);
+        }
+        if (++memo.generation == 0u) {
+          memo.generation = 1u;
+          for (SPlaceMemoEntry& stale : memo.entries) {
+            stale.generation = 0u;
+          }
+        }
+        memo.map = &map;
+        memo.resources = &resources;
+        memo.depositEpoch = depositEpoch;
+        memo.waterEnabled = map.mWaterEnabled;
+        memo.waterElevation = map.mWaterElevation;
+        if (fieldChanged) {
+          gHeightStamps.field = field;
+          gHeightStamps.width = static_cast<std::uint32_t>((field->width >> kHeightBlockShift) + 1);
+          gHeightStamps.height = static_cast<std::uint32_t>((field->height >> kHeightBlockShift) + 1);
+          gHeightStamps.stamps.assign(static_cast<std::size_t>(gHeightStamps.width) * gHeightStamps.height, 0u);
+          gHeightStamps.accountedRevision = HeightFieldRevision(field);
+        }
+      }
+
+      SPlaceMemoKey key{&blueprint, 0u, 0u};
+      std::memcpy(&key.x, &worldPos.x, sizeof(float));
+      std::memcpy(&key.z, &worldPos.z, sizeof(float));
+      ++memo.calls;
+      SPlaceMemoEntry& slot = memo.entries[SPlaceMemoKeyHash{}(key) & (SPlaceMemo::kSlots - 1u)];
+      if (slot.generation == memo.generation && slot.key == key && PlaceBlocksUnchanged(slot)) {
+        ++memo.hits;
+        if (sim_PlaceCheckMemoCheck) {
+          SOccupationResult again{};
+          const bool againOk = OCCUPY_Check(map, blueprint, worldPos, resources, again);
+          if (
+            againOk != slot.ok || again.layers != slot.result.layers ||
+            std::memcmp(&again.pos, &slot.result.pos, sizeof(again.pos)) != 0
+          ) {
+            gpg::Logf(
+              "PLACEMEMO mismatch: blueprint %p at (%f, %f)",
+              static_cast<const void*>(&blueprint),
+              worldPos.x,
+              worldPos.z
+            );
+          }
+        }
+        dest = slot.result;
+        return slot.ok;
+      }
+
+      SPlaceMemoEntry entry{};
+      entry.key = key;
+      entry.generation = memo.generation;
+      entry.epoch = gHeightWriteEpoch;
+      entry.ok = OCCUPY_Check(map, blueprint, worldPos, resources, dest);
+      entry.result = dest;
+      PlaceCheckBlocks(blueprint, worldPos, entry);
+      slot = entry;
+      if ((memo.calls % 200000u) == 0u) {
+        gpg::Logf(
+          "sim_PlaceCheckMemo: %llu of %llu structure checks reused",
+          static_cast<unsigned long long>(memo.hits),
+          static_cast<unsigned long long>(memo.calls)
+        );
+      }
+      return entry.ok;
+    }
+  } // namespace
+
   bool func_LocationIsFree(
     const RUnitBlueprint& blueprint,
     COGrid& grid,
@@ -4198,7 +4479,8 @@ namespace moho
       return false;
     }
 
-    if (!OCCUPY_Check(*map, blueprint, pos, *resources, dest)) {
+    // Engine change (sim_PlaceCheckMemo): a structure's check may come from the memo (same result).
+    if (!OCCUPY_CheckMemo(*map, blueprint, pos, *resources, dest)) {
       return false;
     }
 
@@ -4228,8 +4510,23 @@ namespace moho
 
     // Static path: second OCCUPY_Check into a scratch buffer gives us the
     // snapped skirt position to query units against.
+    //
+    // Engine change (sim_PlaceCheckOnce): the second check has the inputs of the first (map, blueprint, position,
+    // deposits; nothing between them writes any) and OCCUPY_Check reads only those, so it returns true again with the
+    // same result, which `dest` still holds. Off, the binary's second call runs.
     SOccupationResult scratchResult{};
-    if (!OCCUPY_Check(*map, blueprint, pos, *resources, scratchResult)) {
+    if (sim_PlaceCheckOnce) {
+      scratchResult = dest;
+      if (sim_PlaceCheckOnceCheck) {
+        SOccupationResult again{};
+        const bool againOk = OCCUPY_Check(*map, blueprint, pos, *resources, again);
+        if (!againOk || again.layers != dest.layers || std::memcmp(&again.pos, &dest.pos, sizeof(dest.pos)) != 0) {
+          gpg::Logf(
+            "PLACECHECK mismatch: blueprint %p at (%f, %f)", static_cast<const void*>(&blueprint), pos.x, pos.z
+          );
+        }
+      }
+    } else if (!OCCUPY_Check(*map, blueprint, pos, *resources, scratchResult)) {
       return false;
     }
 

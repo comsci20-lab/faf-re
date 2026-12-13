@@ -234,6 +234,13 @@ namespace moho
     void SubtractCircle(const Wm3::Vec3f& position, std::uint32_t radius);
 
     /**
+     * Engine addition (`sim_IntelMoveDiff`): `SubtractCircle(from, radius)` then
+     * `AddCircle(to, radius)` in one pass that writes only the cells one circle covers and the
+     * other does not. The cells, their bits and the changed chunks come out as from the two calls.
+     */
+    void MoveCircle(const Wm3::Vec3f& from, const Wm3::Vec3f& to, std::uint32_t radius);
+
+    /**
      * Address: 0x005077B0 (FUN_005077B0, ?Tick@CIntelGrid@Moho@@QAEXH@Z)
      *
      * What it does:
@@ -293,6 +300,9 @@ namespace moho
      * Applies +/-1 over the filled cell-space circle.
      */
     void Raster(const Wm3::Vec3f& position, std::uint32_t radiusInCells, bool doAdd);
+
+    /// `MoveCircle` without its `sim_IntelMoveDiffCheck` comparison.
+    void MoveCircleDiff(const Wm3::Vec3f& from, const Wm3::Vec3f& to, std::uint32_t radius);
 
   public:
     STIMap* mMapData;                           // +0x00

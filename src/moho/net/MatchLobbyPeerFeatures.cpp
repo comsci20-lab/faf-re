@@ -27,6 +27,7 @@
 #include "moho/sim/FafGameVersion.h"
 #include "NetConVars.h"
 #include "SPeer.h"
+#include "SessionSave.h"
 
 using namespace moho;
 using namespace scfa::remote::net;
@@ -109,6 +110,30 @@ namespace
   // The lobby the wrapped SetSlotInfo below asks. One exists at a time; a rehost
   // installs the next one before the old one goes.
   const CMatchLobbyPeerFeatures* sSlotStyles = nullptr;
+
+  // The lobby a multiplayer save is passed through (SessionSave.cpp, issue #576), as sSlotStyles.
+  const CMatchLobby* sSaveLobby = nullptr;
+
+  bool SendSavePayload(
+    const std::int32_t uid,
+    const char* const payload,
+    const std::size_t size
+  )
+  {
+    if (sSaveLobby == nullptr) {
+      return false;
+    }
+    for (SPeer* const peer : sSaveLobby->peers.owners()) {
+      if (peer->uid == uid && peer->state == ENetworkPlayerState::kEstablished && peer->peerConnection != nullptr) {
+        CMessage message(EMatchLobbyMsg::LOBMSG_PeerFeatures);
+        CMessageStream stream(message);
+        stream.Write(payload, size);
+        peer->peerConnection->Write(message);
+        return true;
+      }
+    }
+    return false;
+  }
 
   void PushField(
     lua_State* const state,
@@ -270,6 +295,8 @@ CMatchLobbyPeerFeatures::CMatchLobbyPeerFeatures(
   , mFlowField(SCFA_FlowFieldWanted())
 {
   LoadKey();
+  sSaveLobby = &lobby;
+  gSessionSaveLobbySend = &SendSavePayload;
   if (mFlowField) {
     gpg::Logf("PEERS: this lobby plays with flow-field pathing; players without it can't join");
   }
@@ -279,6 +306,11 @@ CMatchLobbyPeerFeatures::~CMatchLobbyPeerFeatures()
 {
   if (sSlotStyles == this) {
     sSlotStyles = nullptr;
+  }
+  if (sSaveLobby == &mLobby) {
+    sSaveLobby = nullptr;
+    gSessionSaveLobbySend = nullptr;
+    SESSIONSAVE_LobbyClosed();
   }
 }
 
@@ -420,6 +452,11 @@ bool CMatchLobbyPeerFeatures::Receive(
       stream.Write(state.challenge.data(), state.challenge.size());
       peer.peerConnection->Write(reply);
     }
+    return false;
+  }
+
+  if (kind == kLobbySaveWant || kind == kLobbySaveChunk || kind == kLobbySaveNone) {
+    SESSIONSAVE_LobbyReceive(peer.uid, payload, size);
     return false;
   }
 

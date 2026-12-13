@@ -7,8 +7,10 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <limits>
 #include <new>
 #include <typeinfo>
+#include <vector>
 
 #include "gpg/core/containers/ArchiveSerialization.h"
 #include "gpg/core/utils/Global.h"
@@ -30,6 +32,23 @@ namespace moho
     &sim_IntelRasterRows
   );
 
+  /// Engine addition: a same-radius intel move across cells writes only the cells the old and new circles do not
+  /// share (CIntelGrid::MoveCircle), instead of the whole old circle and the whole new one. Same grid. Live.
+  bool sim_IntelMoveDiff = true;
+  TConVar<bool> gTConVar_sim_IntelMoveDiff(
+    "sim_IntelMoveDiff",
+    "An intel source moving to another cell changes only the cells its old and new circles do not share (same grid).",
+    &sim_IntelMoveDiff
+  );
+  /// Test mode for sim_IntelMoveDiff: every move also runs the two rasters on the same starting grid and logs
+  /// `INTELMOVE mismatch` when the cells, bits or changed chunks differ (copies the whole grid per move; slow).
+  bool sim_IntelMoveDiffCheck = false;
+  TConVar<bool> gTConVar_sim_IntelMoveDiffCheck(
+    "sim_IntelMoveDiffCheck",
+    "With sim_IntelMoveDiff, also run the two rasters per move and log an INTELMOVE mismatch when the grids differ "
+    "(slow; for tests).",
+    &sim_IntelMoveDiffCheck
+  );
   bool sim_IntelGridBits = true;
   TConVar<bool> gTConVar_sim_IntelGridBits(
     "sim_IntelGridBits",
@@ -466,68 +485,98 @@ namespace moho
     result.SetUnowned(0);
   }
 
-  /**
-   * Address: 0x00507540 (FUN_00507540, ?Raster@CIntelGrid@Moho@@AAEXABV?$Vector3@M@Wm3@@I_N@Z)
-   */
-  void CIntelGrid::Raster(
-    const Wm3::Vec3f& position,
-    const std::uint32_t radiusInCells,
-    const bool doAdd
-  )
+  namespace
   {
-    Wm3::Vec3f mutablePos = position;
-    GridPos gridPos(&mutablePos, static_cast<std::int32_t>(mGridSize));
+    // Limits of the row-major traversal: inputs where `gridPos.z +/- leg` cannot overflow and the per-column and
+    // per-row buffers fit. Anything else runs the binary's column loop.
+    constexpr std::int32_t kRowMajorMaxColumns = 1024;
+    constexpr std::int32_t kRowMajorMaxRows = 1024;
+    constexpr std::int32_t kRowMajorMaxRadius = 1 << 15;
+    constexpr std::int32_t kRowMajorMaxCenter = 1 << 24;
 
-    const std::int32_t width = static_cast<std::int32_t>(mWidth);
-    const std::int32_t height = static_cast<std::int32_t>(mHeight);
-    const std::int32_t radius = static_cast<std::int32_t>(radiusInCells);
-
-    std::int32_t x = gridPos.x - radius;
-    if (x >= width) {
-      x = width;
-    }
-    if (x < 0) {
-      x = 0;
-    }
-
-    std::int32_t xMax = width;
-    if (gridPos.x + radius < width) {
-      xMax = gridPos.x + radius;
-    }
-    if (xMax < 0) {
-      xMax = 0;
-    }
-
-    if (x >= xMax) {
-      return;
-    }
-
-    // Engine addition (`ChangedChunks`): every chunk the circle's rows can touch, before the writes
-    // below (each column's rows lie within `gridPos.z +- radius`). Only a server's view code reads them.
+    /// One circle as `Raster` places it: its grid cell, its cell radius and the columns [x, xMax) it covers, with the
+    /// binary's clamps. `x >= xMax` means the binary returns before touching anything.
+    struct CircleFrame
     {
-      const std::int64_t zLo = std::clamp<std::int64_t>(static_cast<std::int64_t>(gridPos.z) - radius, 0, height);
-      const std::int64_t zHi = std::clamp<std::int64_t>(static_cast<std::int64_t>(gridPos.z) + radius, 0, height);
+      GridPos gridPos{};
+      std::int32_t radius = 0;
+      std::int32_t x = 0;
+      std::int32_t xMax = 0;
+
+      [[nodiscard]] bool Empty() const noexcept
+      {
+        return x >= xMax;
+      }
+    };
+
+    [[nodiscard]] CircleFrame FrameCircle(
+      const Wm3::Vec3f& position,
+      const std::uint32_t radiusInCells,
+      const std::uint32_t gridSize,
+      const std::int32_t width
+    ) noexcept
+    {
+      CircleFrame frame;
+      Wm3::Vec3f mutablePos = position;
+      frame.gridPos = GridPos(&mutablePos, static_cast<std::int32_t>(gridSize));
+      frame.radius = static_cast<std::int32_t>(radiusInCells);
+
+      frame.x = frame.gridPos.x - frame.radius;
+      if (frame.x >= width) {
+        frame.x = width;
+      }
+      if (frame.x < 0) {
+        frame.x = 0;
+      }
+
+      frame.xMax = width;
+      if (frame.gridPos.x + frame.radius < width) {
+        frame.xMax = frame.gridPos.x + frame.radius;
+      }
+      if (frame.xMax < 0) {
+        frame.xMax = 0;
+      }
+      return frame;
+    }
+
+    /// Engine addition (`ChangedChunks`): every chunk the circle's rows can touch (each column's rows lie within
+    /// `gridPos.z +- radius`). Only a server's view code reads them.
+    void MarkCircleChunks(
+      const CircleFrame& frame,
+      const std::int32_t width,
+      const std::int32_t height,
+      std::uint8_t* const chunks
+    ) noexcept
+    {
+      const std::int64_t zLo =
+        std::clamp<std::int64_t>(static_cast<std::int64_t>(frame.gridPos.z) - frame.radius, 0, height);
+      const std::int64_t zHi =
+        std::clamp<std::int64_t>(static_cast<std::int64_t>(frame.gridPos.z) + frame.radius, 0, height);
       if (zLo < zHi) {
-        std::uint8_t* const chunks = ChangedChunks();
-        const auto firstChunk = static_cast<std::size_t>((zLo * width + x) / kChangeChunkCells);
-        const auto lastChunk = static_cast<std::size_t>(((zHi - 1) * width + xMax - 1) / kChangeChunkCells);
+        const auto firstChunk = static_cast<std::size_t>((zLo * width + frame.x) / CIntelGrid::kChangeChunkCells);
+        const auto lastChunk =
+          static_cast<std::size_t>(((zHi - 1) * width + frame.xMax - 1) / CIntelGrid::kChangeChunkCells);
         for (std::size_t chunk = firstChunk; chunk <= lastChunk; ++chunk) {
           chunks[chunk] = 1u;
         }
       }
     }
 
-    const std::int32_t radiusSq = radius * radius;
-    const std::int8_t cellDelta = static_cast<std::int8_t>(doAdd ? 1 : -1);
-    std::int32_t xDistance = gridPos.x - x;
-
-    // One column's covered rows `[zBegin, zEnd)`: the binary's per-column
-    // computation verbatim. Both traversals below go through it.
-    const auto columnSpan = [&](const std::int32_t columnXDistance, std::int32_t& zBegin, std::int32_t& zEnd) {
+    /// One column's covered rows `[zBegin, zEnd)`: the binary's per-column computation verbatim. Every traversal
+    /// goes through it.
+    void ColumnSpan(
+      const CircleFrame& frame,
+      const std::int32_t height,
+      const std::int32_t columnXDistance,
+      std::int32_t& zBegin,
+      std::int32_t& zEnd
+    ) noexcept
+    {
+      const std::int32_t radiusSq = frame.radius * frame.radius;
       const std::int32_t leg =
         static_cast<std::int32_t>(std::sqrt(static_cast<float>(radiusSq - columnXDistance * columnXDistance)));
 
-      zBegin = gridPos.z - leg;
+      zBegin = frame.gridPos.z - leg;
       if (zBegin >= height) {
         zBegin = height;
       }
@@ -535,56 +584,76 @@ namespace moho
         zBegin = 0;
       }
 
-      zEnd = gridPos.z + leg;
+      zEnd = frame.gridPos.z + leg;
       if (zEnd >= height) {
         zEnd = height;
       }
       if (zEnd < 0) {
         zEnd = 0;
       }
+    }
+
+    /// A circle's covered cells as one column span `[first, last)` (grid columns) per row, rows
+    /// `[zFirst, zFirst + count)`.
+    struct CircleRows
+    {
+      std::int32_t zFirst = 0;
+      std::int32_t count = 0;
+      std::int32_t first[kRowMajorMaxRows];
+      std::int32_t last[kRowMajorMaxRows];
     };
 
-    // Row-major traversal. The binary walks column by column (outer x, inner
-    // z; the fallback loop at the end), so every write strides `width` bytes
-    // -- a new cache line per cell on the 1024-wide grids of a large map.
-    //
-    // Why the row-major form produces the identical grid:
-    //  - each covered cell receives exactly one `+cellDelta` per call, and
-    //    int8 addition modulo 256 commutes, so only the covered set matters;
-    //  - the covered set is unchanged: pass 1 computes every column's span
-    //    with `columnSpan` over the same `xDistance` sequence (one `sqrt` per
-    //    column on the same operand, as before), and pass 2 writes exactly
-    //    the cells with `zBegin[c] <= z < zEnd[c]`;
-    //  - finding those cells per row by binary search needs that predicate to
-    //    be monotone on each side of the widest column: `leg` is
-    //    non-increasing in `|xDistance|` (int->float, IEEE sqrt and
-    //    truncation are all monotone) and the clamps are monotone, so the
-    //    spans are nested intervals widening towards the centre column.
-    // The guards limit this path to inputs where `gridPos.z +/- leg` cannot
-    // overflow and the per-column buffers fit; anything else runs the
-    // binary's loop. Nothing on the sim thread reads the grid mid-call (the
-    // render thread's fog queries can see a half-applied circle in either
-    // order; the grids are not checksummed -- `UpdateChecksum` is a no-op).
-    constexpr std::int32_t kRowMajorMaxColumns = 1024;
-    constexpr std::int32_t kRowMajorMaxRadius = 1 << 15;
-    constexpr std::int32_t kRowMajorMaxCenter = 1 << 24;
-    const std::int32_t columnCount = xMax - x;
-    if (
-      sim_IntelRasterRows && columnCount <= kRowMajorMaxColumns && radius >= 0 && radius <= kRowMajorMaxRadius &&
-      gridPos.z >= -kRowMajorMaxCenter && gridPos.z <= kRowMajorMaxCenter
-    ) {
+    /**
+     * The binary walks a circle column by column (outer x, inner z; the fallback loop in `Raster`), so every
+     * write strides `width` bytes -- a new cache line per cell on the 1024-wide grids of a large map. This turns
+     * the same covered set into row spans. Returns false where the row-major limits do not hold.
+     *
+     * Why the row spans are the identical set:
+     *  - every column's span comes from `ColumnSpan` over the same `xDistance` sequence (one `sqrt` per column
+     *    on the same operand, as the binary);
+     *  - a row's covered columns are found by binary search, which needs the predicate `zBegin[c] <= z < zEnd[c]`
+     *    to be monotone on each side of the widest column: `leg` is non-increasing in `|xDistance|` (int->float,
+     *    IEEE sqrt and truncation are all monotone) and the clamps are monotone, so the spans are nested
+     *    intervals widening towards the centre column.
+     * Each covered cell receives exactly one change per raster, and int8 addition modulo 256 commutes, so the
+     * order of the writes does not matter. Nothing on the sim thread reads the grid mid-call (the render
+     * thread's fog queries can see a half-applied circle in either order; the grids are not checksummed --
+     * `UpdateChecksum` is a no-op).
+     */
+    [[nodiscard]] bool RowsOf(
+      const CircleFrame& frame,
+      const std::int32_t height,
+      CircleRows& out
+    ) noexcept
+    {
+      const std::int32_t columnCount = frame.xMax - frame.x;
+      if (
+        columnCount > kRowMajorMaxColumns || frame.radius < 0 || frame.radius > kRowMajorMaxRadius ||
+        frame.gridPos.z < -kRowMajorMaxCenter || frame.gridPos.z > kRowMajorMaxCenter
+      ) {
+        return false;
+      }
+
       std::int32_t zBegin[kRowMajorMaxColumns];
       std::int32_t zEnd[kRowMajorMaxColumns];
       std::int32_t widest = 0;
+      std::int32_t xDistance = frame.gridPos.x - frame.x;
       for (std::int32_t column = 0; column < columnCount; ++column, --xDistance) {
-        columnSpan(xDistance, zBegin[column], zEnd[column]);
+        ColumnSpan(frame, height, xDistance, zBegin[column], zEnd[column]);
         if (zEnd[column] - zBegin[column] > zEnd[widest] - zBegin[widest]) {
           widest = column;
         }
       }
 
-      std::int8_t* const firstColumn = &mGrid[x];
-      for (std::int32_t z = zBegin[widest]; z < zEnd[widest]; ++z) {
+      const std::int32_t rows = zEnd[widest] - zBegin[widest];
+      if (rows > kRowMajorMaxRows) {
+        return false;
+      }
+      out.zFirst = zBegin[widest];
+      out.count = rows > 0 ? rows : 0;
+
+      for (std::int32_t row = 0; row < out.count; ++row) {
+        const std::int32_t z = out.zFirst + row;
         const auto covers = [&](const std::int32_t column) {
           return zBegin[column] <= z && z < zEnd[column];
         };
@@ -611,25 +680,62 @@ namespace moho
           }
         }
 
-        std::int8_t* const row = firstColumn + z * width;
-        for (std::int32_t column = first; column < last; ++column) {
-          row[column] = static_cast<std::int8_t>(row[column] + cellDelta);
-        }
-#if SCFA_ARCH_64BIT
-        if (first < last) {
-          RefreshBits(
-            static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(x + first), static_cast<std::uint32_t>(x + last)
-          );
-        }
-#endif
+        out.first[row] = frame.x + first;
+        out.last[row] = frame.x + last;
       }
+      return true;
+    }
+  } // namespace
+
+  /**
+   * Address: 0x00507540 (FUN_00507540, ?Raster@CIntelGrid@Moho@@AAEXABV?$Vector3@M@Wm3@@I_N@Z)
+   */
+  void CIntelGrid::Raster(
+    const Wm3::Vec3f& position,
+    const std::uint32_t radiusInCells,
+    const bool doAdd
+  )
+  {
+    const std::int32_t width = static_cast<std::int32_t>(mWidth);
+    const std::int32_t height = static_cast<std::int32_t>(mHeight);
+    const CircleFrame frame = FrameCircle(position, radiusInCells, mGridSize, width);
+    if (frame.Empty()) {
       return;
     }
 
-    for (; x < xMax; ++x, --xDistance) {
+    // Engine addition: the chunks this circle can touch, before the writes below.
+    MarkCircleChunks(frame, width, height, ChangedChunks());
+
+    const std::int8_t cellDelta = static_cast<std::int8_t>(doAdd ? 1 : -1);
+
+    if (sim_IntelRasterRows) {
+      CircleRows rows;
+      if (RowsOf(frame, height, rows)) {
+        for (std::int32_t row = 0; row < rows.count; ++row) {
+          const std::int32_t z = rows.zFirst + row;
+          std::int8_t* const cells = mGrid.get() + static_cast<std::size_t>(z) * mWidth;
+          for (std::int32_t column = rows.first[row]; column < rows.last[row]; ++column) {
+            cells[column] = static_cast<std::int8_t>(cells[column] + cellDelta);
+          }
+#if SCFA_ARCH_64BIT
+          if (rows.first[row] < rows.last[row]) {
+            RefreshBits(
+              static_cast<std::uint32_t>(z),
+              static_cast<std::uint32_t>(rows.first[row]),
+              static_cast<std::uint32_t>(rows.last[row])
+            );
+          }
+#endif
+        }
+        return;
+      }
+    }
+
+    std::int32_t xDistance = frame.gridPos.x - frame.x;
+    for (std::int32_t x = frame.x; x < frame.xMax; ++x, --xDistance) {
       std::int32_t z = 0;
       std::int32_t zMax = 0;
-      columnSpan(xDistance, z, zMax);
+      ColumnSpan(frame, height, xDistance, z, zMax);
 
       for (; z < zMax; ++z) {
         std::int8_t& cell = mGrid[x + z * width];
@@ -638,6 +744,142 @@ namespace moho
         RefreshBits(static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(x) + 1u);
 #endif
       }
+    }
+  }
+
+  void CIntelGrid::MoveCircle(
+    const Wm3::Vec3f& from,
+    const Wm3::Vec3f& to,
+    const std::uint32_t radius
+  )
+  {
+    if (!sim_IntelMoveDiffCheck) {
+      MoveCircleDiff(from, to, radius);
+      return;
+    }
+
+    // The grid buffer holds the cells and, after them, the changed-chunk bytes.
+    const std::size_t gridBytes = static_cast<std::size_t>(mWidth) * mHeight + ChangeChunkCount();
+    const std::vector<std::int8_t> start(mGrid.get(), mGrid.get() + gridBytes);
+#if SCFA_ARCH_64BIT
+    const std::size_t bitWords = static_cast<std::size_t>(mHeight) * mBitWords;
+    const std::vector<std::uint64_t> startBits(mBits.get(), mBits.get() + bitWords);
+#endif
+
+    MoveCircleDiff(from, to, radius);
+    const std::vector<std::int8_t> diffCells(mGrid.get(), mGrid.get() + gridBytes);
+#if SCFA_ARCH_64BIT
+    const std::vector<std::uint64_t> diffBits(mBits.get(), mBits.get() + bitWords);
+    std::copy(startBits.begin(), startBits.end(), mBits.get());
+#endif
+    std::copy(start.begin(), start.end(), mGrid.get());
+
+    SubtractCircle(from, radius);
+    AddCircle(to, radius);
+
+    const bool cellsSame = std::equal(diffCells.begin(), diffCells.end(), mGrid.get());
+#if SCFA_ARCH_64BIT
+    const bool bitsSame = std::equal(diffBits.begin(), diffBits.end(), mBits.get());
+#else
+    const bool bitsSame = true;
+#endif
+    if (!cellsSame || !bitsSame) {
+      gpg::Logf(
+        "INTELMOVE mismatch: grid %ux%u cell size %u radius %u from (%.3f, %.3f) to (%.3f, %.3f) cells %s bits %s",
+        mWidth,
+        mHeight,
+        mGridSize,
+        radius,
+        static_cast<double>(from.x),
+        static_cast<double>(from.z),
+        static_cast<double>(to.x),
+        static_cast<double>(to.z),
+        cellsSame ? "same" : "differ",
+        bitsSame ? "same" : "differ"
+      );
+    }
+  }
+
+  void CIntelGrid::MoveCircleDiff(
+    const Wm3::Vec3f& from,
+    const Wm3::Vec3f& to,
+    const std::uint32_t radius
+  )
+  {
+    const std::uint32_t radiusInCells = radius / mGridSize;
+    const std::int32_t width = static_cast<std::int32_t>(mWidth);
+    const std::int32_t height = static_cast<std::int32_t>(mHeight);
+    const CircleFrame before = FrameCircle(from, radiusInCells, mGridSize, width);
+    const CircleFrame after = FrameCircle(to, radiusInCells, mGridSize, width);
+
+    CircleRows rowsBefore;
+    CircleRows rowsAfter;
+    if (
+      !sim_IntelRasterRows || (!before.Empty() && !RowsOf(before, height, rowsBefore)) ||
+      (!after.Empty() && !RowsOf(after, height, rowsAfter))
+    ) {
+      Raster(from, radiusInCells, false);
+      Raster(to, radiusInCells, true);
+      return;
+    }
+
+    // The chunks both rasters would mark (marking is idempotent, so the union is the same).
+    if (!before.Empty()) {
+      MarkCircleChunks(before, width, height, ChangedChunks());
+    }
+    if (!after.Empty()) {
+      MarkCircleChunks(after, width, height, ChangedChunks());
+    }
+
+    // An empty circle has no rows (count 0). Rows of only one circle get that circle's whole span.
+    std::int32_t zLo = std::numeric_limits<std::int32_t>::max();
+    std::int32_t zHi = std::numeric_limits<std::int32_t>::min();
+    for (const CircleRows* const rows : {&rowsBefore, &rowsAfter}) {
+      if (rows->count > 0) {
+        zLo = std::min(zLo, rows->zFirst);
+        zHi = std::max(zHi, rows->zFirst + rows->count);
+      }
+    }
+
+    // A cell both circles cover gets -1 then +1 from the two rasters: unchanged. The others get one change each:
+    // -1 where only the old circle reaches, +1 where only the new one does. int8 addition modulo 256 commutes, and
+    // the bits are a function of the final cells, so refreshing the changed cells' bits gives the same bits.
+    for (std::int32_t z = zLo; z < zHi; ++z) {
+      std::int32_t a0 = 0;
+      std::int32_t a1 = 0;
+      std::int32_t b0 = 0;
+      std::int32_t b1 = 0;
+      if (const std::int32_t row = z - rowsBefore.zFirst; row >= 0 && row < rowsBefore.count) {
+        a0 = rowsBefore.first[row];
+        a1 = rowsBefore.last[row];
+      }
+      if (const std::int32_t row = z - rowsAfter.zFirst; row >= 0 && row < rowsAfter.count) {
+        b0 = rowsAfter.first[row];
+        b1 = rowsAfter.last[row];
+      }
+      if (a0 == b0 && a1 == b1) {
+        continue;
+      }
+
+      std::int8_t* const cells = mGrid.get() + static_cast<std::size_t>(z) * mWidth;
+      const auto apply = [&](const std::int32_t lo, const std::int32_t hi, const std::int8_t delta) {
+        if (lo >= hi) {
+          return;
+        }
+        for (std::int32_t column = lo; column < hi; ++column) {
+          cells[column] = static_cast<std::int8_t>(cells[column] + delta);
+        }
+#if SCFA_ARCH_64BIT
+        RefreshBits(static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(lo), static_cast<std::uint32_t>(hi));
+#endif
+      };
+
+      // [a0, a1) minus [b0, b1), then [b0, b1) minus [a0, a1): at most two pieces each, all four disjoint. An
+      // empty span (equal ends) leaves the other one whole.
+      apply(a0, std::min(a1, b0), -1);
+      apply(std::max(a0, b1), a1, -1);
+      apply(b0, std::min(b1, a0), 1);
+      apply(std::max(b0, a1), b1, 1);
     }
   }
 

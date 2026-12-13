@@ -441,6 +441,39 @@ if(SCFA_SERVER_MODE)
   # The client's own sources (the replay player's checks among them) read the server-mode declarations too.
   target_compile_definitions(scfa_main PRIVATE SCFA_SERVER_MODE=1)
 endif()
+# --- server (docs/CLIENT_SERVER.md "The master server") --------------------------------------
+# server_x64.exe / server.exe: the server program on Windows as well, for server games a player's own game hosts ("On my
+# PC" in the launcher starts it from the game's folder). The same sources as the Linux server (cmake/ScfaPosix.cmake), on
+# scfa_sim. Built by default on x64 (build.ps1 copies it beside the game); on x86 only when asked for by name.
+if(SCFA_SERVER_MODE)
+  add_executable(server EXCLUDE_FROM_ALL
+    server/ServerMain.cpp
+    server/ControlChannel.cpp
+    server/ControlListener.cpp
+    server/RestListener.cpp
+    server/ArmyBoard.cpp
+    server/ReplayLog.cpp
+    server/ObserverListener.cpp
+    server/LiveReplaySender.cpp
+    server/SeatIntake.cpp
+    server/RoomRelay.cpp
+    server/RoomScriptData.cpp
+    server/RoomSignaller.cpp
+    server/ServerNet.cpp
+    server/ServerViews.cpp
+    server/EffectOpEncoder.cpp
+    server/EffectOpRouter.cpp
+    server/EffectOpRecorder.cpp
+    headless/SessionLoad.cpp
+    headless/ReplayLuaState.cpp
+    headless/StateDigest.cpp)
+  target_link_libraries(server PRIVATE scfa_sim scfa_netchannel scfa_monocypher psapi)
+  target_compile_definitions(server PRIVATE SCFA_SERVER_MODE=1)
+  if(SCFA_TARGET_ARCH STREQUAL "x64")
+    set_target_properties(server PROPERTIES OUTPUT_NAME server_x64 EXCLUDE_FROM_ALL OFF)
+  endif()
+endif()
+
 # No UI, graphics or audio import (cmake/HeadlessImports.cmake): the link fails otherwise.
 add_custom_command(TARGET headless POST_BUILD
   COMMAND "${CMAKE_COMMAND}" "-DREADOBJ=${SCFA_LLVM_ROOT}/bin/llvm-readobj.exe"

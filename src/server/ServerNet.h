@@ -196,6 +196,9 @@ namespace scfa::server
       std::vector<std::uint8_t> message;
     };
     [[nodiscard]] std::vector<SMatchLobbyMessage> TakeLobbyMessages();
+    /** Issue #577: players' save vote messages (`ESeatMessage::SaveVote`), whole, for the main thread. From any thread.
+     */
+    [[nodiscard]] std::vector<SMatchLobbyMessage> TakeSaveVotes();
     /** A lobby signal from the server to a participant, in order, once they've joined. From any thread. */
     void QueueLobbyFromServer(std::int32_t uid, const std::vector<std::uint8_t>& message);
     /** Plan WP17.2: a lobby message to `uid` in `from`'s name (`CRoomRelay::FrameFrom`), queued like the server's own.
@@ -512,6 +515,7 @@ namespace scfa::server
     std::atomic<std::int32_t> mLobbyHost{0};
     std::uint64_t mLobbyUndelivered = 0;    // relayed to a participant with no channel
     std::vector<SMatchLobbyMessage> mLobbyIn; // for the host; under mNewsLock
+    std::vector<SMatchLobbyMessage> mSaveVotesIn; // issue #577; under mNewsLock
     std::vector<std::int32_t> mLobbyLeft;   // likewise
     std::vector<std::int32_t> mLobbyJoined; // likewise
     std::vector<SPresence> mLobbyPresence;  // likewise

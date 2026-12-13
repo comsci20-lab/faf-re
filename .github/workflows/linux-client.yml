@@ -17,6 +17,7 @@ on:
       - "dependencies/patches/**"
       - "data/scfa/modules/lua/ui/launcher/**" # scfa_lua_tests runs the launcher's update Lua
       - "data/scfa/lua/ui/game/buildmodedata.lua" # and this engine hook
+      - "data/scfa/lua/userInit.lua" # and the preferences move in this one
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - ".github/workflows/linux-client.yml"

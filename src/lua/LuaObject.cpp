@@ -182,6 +182,37 @@ namespace
     }
   } // namespace sweep_boundaries
 
+  /**
+   * Engine addition (`lua_GcSweepSkipLive`): the objects linked at the head of `rootgc` since the last
+   * sweep, oldest first, kept per thread for the one heap whose sweep armed it. The sweep walks them
+   * newest first by their links (each one's address is in the one before it) and reads this copy
+   * backwards to ask for objects ahead. It only feeds prefetches: a copy that is incomplete or out
+   * of step makes them miss, nothing else.
+   */
+  namespace link_log
+  {
+    constexpr std::size_t kMaxObjects = std::size_t{1} << 19; // 4 MB; past it the sweep follows links unprefetched
+
+    struct Log
+    {
+      const global_State* g = nullptr;
+      std::vector<GCObject*> objects;
+    };
+
+    thread_local Log tLog;
+
+    inline void NoteLinked(
+      const global_State* const g,
+      GCObject* const object
+    ) noexcept
+    {
+      Log& log = tLog;
+      if (log.g == g && log.objects.size() < kMaxObjects) {
+        log.objects.push_back(object);
+      }
+    }
+  } // namespace link_log
+
   /// SCFA_LUAGC_TIMING: charges the time since the previous call to a named sub-phase of the collection.
   class GcDetailLaps
   {
@@ -207,6 +238,11 @@ namespace
     long long mLast;
   };
 }
+
+namespace moho
+{
+  extern bool lua_LeanInterpreter; // LuaObjectBaseLib.inl
+} // namespace moho
 
 namespace
 {
@@ -278,6 +314,48 @@ namespace
   )
   {
     return LuaHashMask(table) | 1u;
+  }
+
+#if defined(__SIZEOF_INT128__)
+  // Engine addition (lua_LeanInterpreter): one 64-bit magic number per hash size for LuaHashModOdd,
+  // ceil(2^64 / d) for d = LuaHashOddModulus (0 for d = 1, which wraps to the right answer).
+  struct LuaOddModulusMagic
+  {
+    std::uint64_t magic[32];
+  };
+
+  [[nodiscard]] constexpr LuaOddModulusMagic MakeLuaOddModulusMagic()
+  {
+    LuaOddModulusMagic result{};
+    for (int lsizenode = 0; lsizenode < 32; ++lsizenode) {
+      const std::uint64_t divisor = ((std::uint64_t{1} << lsizenode) - 1u) | 1u;
+      result.magic[lsizenode] = (~std::uint64_t{0}) / divisor + 1u;
+    }
+    return result;
+  }
+
+  constexpr LuaOddModulusMagic kLuaOddModulusMagic = MakeLuaOddModulusMagic();
+#endif
+
+  /**
+   * `value % LuaHashOddModulus(table)`, the bucket of a number, light userdata or other pointer key.
+   * Engine addition (lua_LeanInterpreter): the same remainder by two multiplications instead of a
+   * division (Lemire, Kaser and Kurz, "Faster remainder by direct computation", exact for every
+   * 32-bit dividend and divisor).
+   */
+  [[nodiscard]] inline std::uint32_t LuaHashModOdd(
+    const std::uint32_t value,
+    const Table* const table
+  )
+  {
+    const std::uint32_t divisor = LuaHashOddModulus(table);
+#if defined(__SIZEOF_INT128__)
+    if (moho::lua_LeanInterpreter) {
+      const std::uint64_t low = kLuaOddModulusMagic.magic[table->lsizenode & 31u] * value;
+      return static_cast<std::uint32_t>((static_cast<unsigned __int128>(low) * divisor) >> 64);
+    }
+#endif
+    return value % divisor;
   }
 
   [[nodiscard]] std::uint32_t LuaFloatBitPattern(
@@ -615,6 +693,12 @@ lua_State* lua_newthread(
   ++state->top;
   return newThread;
 }
+
+extern "C++" {
+// lua_LeanInterpreterCheck (LuaObjectBaseLib.inl): checks a Lua frame's savedpc against the
+// instruction the lean interpreter noted for it; does nothing unless the check mode is on.
+void LuaLeanCheckFrame(const CallInfo* ci, const char* where);
+} // extern "C++"
 
 #include "LuaObjectApi.inl"
 

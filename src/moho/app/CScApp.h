@@ -22,6 +22,24 @@ namespace moho
   void ClampPositionToMonitor(ShellPoint* inOutPosition, std::uint32_t width, std::uint32_t height);
 
   /**
+   * Engine addition (issue #566): the display, numbered from 1 as platform::window::ListDisplays lists them, the
+   * game goes full screen on and opens its window on: the Display option once SC_Display set it in this session,
+   * else `/monitor N` (or `/display N`), else the option as the profile holds it. 0: none chosen (the display
+   * the window is on, the primary one at start).
+   */
+  [[nodiscard]] int APP_ChosenDisplay();
+  void APP_SetChosenDisplay(int number);
+
+  /**
+   * Engine addition (issue #566): after the main frame went borderless full screen, gives the device's head 0 and
+   * the viewport the frame's client size (the display's), which a full-screen head does not follow by itself.
+   */
+  void APP_FitFullscreenHeadToFrame();
+
+  /** Engine addition (issue #566): Alt+Enter, between a window and full screen (`ScfaToggleFullscreen` in Lua). */
+  void APP_ToggleFullscreen();
+
+  /**
    * Engine addition (the map editor, src/editor): when not empty, the renderers `CScApp::CreateDevice`
    * tries, in this order, in place of the `graphics_api` option and the command-line switches, with
    * no Direct3D 9 or 10 fallback after them. Empty in the game, which keeps its own order.

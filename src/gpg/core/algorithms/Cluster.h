@@ -4,6 +4,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -570,6 +571,33 @@ namespace gpg::HaStar
     std::uint32_t mProgress;
     gpg::Rect2i mArea;
   };
+
+  /**
+   * Engine addition (`sim_PathReplay`, moho/path/PathTables.cpp): for every cluster of every level of one map, the
+   * value of `gClusterDirtySerial` when a `DirtyRect` last covered it (0: not since the stamps were made). Only the
+   * maps a recorded path search read have stamps (`ClusterDirtyStampsFor` makes them). A cluster whose stamp is not
+   * newer than the start of a search that read it, and whose check bit is clear, still holds the data that search
+   * read: its data is only ever replaced by a rebuild, and only a dirty rect (or a load) makes it need one.
+   */
+  struct ClusterDirtyStamps
+  {
+    std::vector<std::uint32_t> mLevels[4]; // [level][x + z * width], as `Subcluster::mArray`
+  };
+
+  /// Engine addition (`sim_PathReplay`): counts the `ClusterMap::DirtyRect` calls.
+  extern std::uint32_t gClusterDirtySerial;
+
+  /// Engine addition (`sim_PathReplay`): changes whenever a cluster map is made, freed or loaded.
+  extern std::uint32_t gClusterMapEpoch;
+
+  /// Engine addition (`sim_PathReplay`): called as a cluster map goes, before its clusters are released (null: none).
+  extern void (*gClusterMapGoneHook)();
+
+  /// Engine addition (`sim_PathReplay`): `map`'s stamps, made (all 0) on first use.
+  [[nodiscard]] const ClusterDirtyStamps& ClusterDirtyStampsFor(const ClusterMap& map);
+
+  /// Engine addition (`sim_PathReplay`): whether cluster `(x, z)` of `level` needs no rebuild (`WorkOnCluster`'s test).
+  [[nodiscard]] bool ClusterIsClean(const ClusterMap& map, int level, int x, int z) noexcept;
 
   SCFA_LAYOUT_ASSERT(sizeof(ICache) == 0x04, "ICache size must be 0x04");
   SCFA_LAYOUT_ASSERT(sizeof(Cluster) == 0x04, "Cluster size must be 0x04");

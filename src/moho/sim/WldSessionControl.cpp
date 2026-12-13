@@ -4,6 +4,7 @@
 
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/CRejoinFeed.h"
+#include "moho/net/SessionSave.h"
 #include "moho/sim/CWldSessionPrivate.h"
 #if SCFA_SERVER_MODE
 #include "remote/client/ServerConnect.h"
@@ -11,6 +12,7 @@
 
 #include <chrono>
 
+#include "moho/render/Backdrop.h"
 #include "moho/render/GpuPathSettings.h"
 #include "moho/render/SkyDome.h"
 #include "moho/resource/ResourceManager.h"
@@ -30,6 +32,25 @@ namespace moho
       }
 
       return dynamic_cast<IWldUIProvider*>(sWldUIProvider);
+    }
+
+    /**
+     * Engine addition: moves the session to its next step unless the UI's Lua, run inside this
+     * step (the game interface's build), ended it with `ExitGame` (`Exit`). The binary stored the
+     * next step regardless (0x0088C682 in DoInitializing), so that exit was lost and the game went
+     * on: the menu battle whose launcher failed over the game kept playing with no launcher and no
+     * HUD (issue #565). DoPreload needs none: its WLD_Teardown leaves the action Inactive while the
+     * loading screen's Lua runs, and ExitGame does nothing then.
+     */
+    void SetNextFrameActionUnlessExit(
+      const EWldFrameAction next
+    ) noexcept
+    {
+      if (gWldFrameAction == EWldFrameAction::Exit) {
+        gpg::Logf("World session: the interface ended the session while it was built; leaving it");
+        return;
+      }
+      gWldFrameAction = next;
     }
   } // namespace
 
@@ -263,6 +284,20 @@ namespace moho
     }
 
     /**
+     * Engine addition (issue #576): a session that starts from a multiplayer save isn't recorded. Its replay would
+     * start a new game from the lobby's launch and play the restored game's orders into it.
+     */
+    void NoReplayForRestoredGame(
+      SWldSessionInfo& sessionInfo
+    )
+    {
+      if (sessionInfo.mIsBeingRecorded && !sessionInfo.mIsReplay && SESSIONSAVE_WillRestore(sessionInfo)) {
+        sessionInfo.mIsBeingRecorded = false;
+        gpg::Logf("SAVE: this game starts from a multiplayer save, so it isn't recorded as a replay");
+      }
+    }
+
+    /**
      * Engine addition: the issue-thread pacing for a new session's driver. A replay gets the
      * replay lead; a session with exactly one client - the local human - and no network connector
      * (a single-player skirmish or campaign) gets the local lead; anything with a connector or more
@@ -356,6 +391,7 @@ namespace moho
 
       SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
       fa::auto_ptr<gpg::Stream> replayStream(nullptr);
+      NoReplayForRestoredGame(*sessionInfo); // engine addition (issue #576)
       if (sessionInfo->mIsBeingRecorded) {
         const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
         replayStream = VCR_CreateReplay(sessionInfo, defaultReplayName.c_str());
@@ -389,6 +425,7 @@ namespace moho
       // Engine addition (issue #275), as WLD_DoLoading: does nothing unless a save came with this
       // client's seat (a rejoin is a network session, which never starts early).
       REJOIN_PrepareRestore(*sessionInfo);
+      SESSIONSAVE_PrepareRestore(*sessionInfo); // engine addition (issue #576)
       REPLAY_PrepareSession(*sessionInfo); // engine addition (replay timeline)
       SIM_SetSessionPacing(SelectSessionPacing(sessionInfo->mIsReplay, sessionInfo->mIsMultiplayer, clientManager));
       ISTIDriver* driver = SIM_CreateDriver(
@@ -508,6 +545,10 @@ namespace moho
       // up to its driver below; the session is built as before and takes that driver.
       const bool simStartedEarly = sEarlySim.driver != nullptr;
 
+      // Engine addition (ren_Backdrop): every session starts drawn in full; the launcher's battle asks for backdrop
+      // mode once its launcher covers it, and nothing else ever does.
+      REN_ResetBackdrop();
+
       // Engine addition: fix the FAF game version - and with it the engine
       // patches the sim applies - before the replay sink records it and before
       // the driver creates the sim.
@@ -518,6 +559,9 @@ namespace moho
       // The replay sink, when this session records one. A sink that cannot be
       // opened is not fatal - the session simply stops being a recorded one.
       fa::auto_ptr<gpg::Stream> replayStream(nullptr);
+      if (!simStartedEarly) {
+        NoReplayForRestoredGame(*sessionInfo); // engine addition (issue #576)
+      }
       if (sessionInfo->mIsBeingRecorded && !simStartedEarly) {
         const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
         replayStream = VCR_CreateReplay(sessionInfo, defaultReplayName.c_str());
@@ -629,6 +673,7 @@ namespace moho
         } else {
           // Engine addition (issue #275): does nothing unless a save came with this client's seat.
           REJOIN_PrepareRestore(*sessionInfo);
+          SESSIONSAVE_PrepareRestore(*sessionInfo); // engine addition (issue #576)
           REPLAY_PrepareSession(*sessionInfo); // engine addition (replay timeline)
           // Engine addition: replays and single-player sessions get a beat lead (`sim_ReplayLead`,
           // `sim_LocalLead`); a session with any network connector keeps the original pacing.
@@ -948,8 +993,11 @@ namespace moho
       // `mEveryoneIsReady` - so without this the session sits in Waiting
       // forever showing "waiting for other players", local game or not.
       // Engine addition (wld_ReadyAfterFirstFrame): not until the first frame of the interface just
-      // built has been drawn (WLD_DoPostInitializing); the binary declared it here.
-      if (wld_ReadyAfterFirstFrame != 0) {
+      // built has been drawn (WLD_DoPostInitializing); the binary declared it here. Not at all when
+      // the interface ended the session as it was built (SetNextFrameActionUnlessExit).
+      if (gWldFrameAction == EWldFrameAction::Exit) {
+        gReadyAfterFirstFrame = false;
+      } else if (wld_ReadyAfterFirstFrame != 0) {
         gReadyAfterFirstFrame = true;
       } else if (CClientManagerImpl* const clientManager = simDriver->GetClientManager(); clientManager != nullptr) {
         clientManager->Cleanup();
@@ -958,7 +1006,7 @@ namespace moho
       if (outContinue != nullptr) {
         *outContinue = false;
       }
-      gWldFrameAction = EWldFrameAction::PostInitialize;
+      SetNextFrameActionUnlessExit(EWldFrameAction::PostInitialize);
     }
 
     /**
@@ -1037,6 +1085,7 @@ namespace moho
       }
 
       REJOIN_MainFrame(*simDriver);
+      SESSIONSAVE_MainFrame(*simDriver); // engine addition (issue #575)
       simDriver->Dispatch();
       CClientManagerImpl* const clientManager = simDriver->GetClientManager();
       if (clientManager != nullptr && clientManager->IsEveryoneReady()) {
@@ -1078,6 +1127,7 @@ namespace moho
 
       if (ISTIDriver* const simDriver = sSimDriver.get(); simDriver != nullptr && !simSwapping) {
         REJOIN_MainFrame(*simDriver);
+        SESSIONSAVE_MainFrame(*simDriver); // engine addition (issue #575)
         simDriver->Dispatch();
 
         if (replaySession != nullptr) {

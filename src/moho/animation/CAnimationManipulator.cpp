@@ -36,6 +36,212 @@
 
 #include "gpg/core/reflection/StaticInitPhase.h"
 #include "gpg/core/reflection/Reflection.h"
+#include "moho/console/CConCommand.h"
+
+#if SCFA_ARCH_X64
+#include <emmintrin.h>
+#endif
+
+namespace moho
+{
+  bool sim_AnimRestCache = true;
+  TConVar<bool> gTConVar_sim_AnimRestCache(
+    "sim_AnimRestCache",
+    "64-bit: an animation's bone update takes each bone's inverted rest transform from its skeleton's table, made "
+    "once, instead of copying the skeleton handle and inverting the transform for every bone on every tick (same "
+    "values).",
+    &sim_AnimRestCache
+  );
+  bool sim_AnimRestCacheCheck = false;
+  TConVar<bool> gTConVar_sim_AnimRestCacheCheck(
+    "sim_AnimRestCacheCheck",
+    "With sim_AnimRestCache: also invert the rest transform as before and log ANIMRESTCACHE mismatch lines when the "
+    "two differ.",
+    &sim_AnimRestCacheCheck
+  );
+
+  bool sim_AnimKernel = true;
+  TConVar<bool> gTConVar_sim_AnimKernel(
+    "sim_AnimKernel",
+    "x86/x64, with sim_AnimRestCache: an animation with at least four bone tracks blends its keys and composes them "
+    "with the rest inverses and the bones four tracks at a time with SSE, each lane in the scalar order (same values); "
+    "fewer tracks, a bone named twice or a bone without a cached inverse take the scalar path.",
+    &sim_AnimKernel
+  );
+  bool sim_AnimKernelCheck = false;
+  TConVar<bool> gTConVar_sim_AnimKernelCheck(
+    "sim_AnimKernelCheck",
+    "With sim_AnimKernel: also compute every kernel bone on the scalar path and log ANIMKERNEL mismatch lines when "
+    "the two differ (the scalar value is used).",
+    &sim_AnimKernelCheck
+  );
+} // namespace moho
+
+#if SCFA_ARCH_X64
+namespace
+{
+  /// Engine addition (sim_AnimKernel): a transform per lane, structure of arrays.
+  struct STransform4
+  {
+    __m128 w, x, y, z; // orientation (scalar first)
+    __m128 px, py, pz; // position
+  };
+
+  /// `VTransform::Compose(lhs, rhs)` per lane: `MultiplyQuat`-like product in the order of 0x00549C7B..0x00549D5C,
+  /// then `rhs.pos + MultQuadVec(lhs.pos, rhs.orient)` with `QuatToMatrix`'s products and the row sums started at 0.
+  [[nodiscard]] inline STransform4 Compose4(
+    const STransform4& l,
+    const STransform4& r
+  ) noexcept
+  {
+    STransform4 o;
+    o.w = _mm_sub_ps(
+      _mm_sub_ps(_mm_sub_ps(_mm_mul_ps(l.w, r.w), _mm_mul_ps(l.x, r.x)), _mm_mul_ps(l.y, r.y)), _mm_mul_ps(l.z, r.z)
+    );
+    o.x = _mm_sub_ps(
+      _mm_add_ps(_mm_add_ps(_mm_mul_ps(l.z, r.y), _mm_mul_ps(l.w, r.x)), _mm_mul_ps(l.x, r.w)), _mm_mul_ps(l.y, r.z)
+    );
+    o.y = _mm_sub_ps(
+      _mm_add_ps(_mm_add_ps(_mm_mul_ps(l.x, r.z), _mm_mul_ps(l.w, r.y)), _mm_mul_ps(l.y, r.w)), _mm_mul_ps(l.z, r.x)
+    );
+    o.z = _mm_sub_ps(
+      _mm_add_ps(_mm_add_ps(_mm_mul_ps(l.y, r.x), _mm_mul_ps(l.w, r.z)), _mm_mul_ps(l.z, r.w)), _mm_mul_ps(l.x, r.y)
+    );
+
+    const __m128 two = _mm_set1_ps(2.0f);
+    const __m128 one = _mm_set1_ps(1.0f);
+    const __m128 twoX = _mm_mul_ps(r.x, two);
+    const __m128 twoY = _mm_mul_ps(r.y, two);
+    const __m128 twoZ = _mm_mul_ps(r.z, two);
+    const __m128 xw = _mm_mul_ps(r.w, twoX);
+    const __m128 wy = _mm_mul_ps(r.w, twoY);
+    const __m128 wz = _mm_mul_ps(r.w, twoZ);
+    const __m128 xx = _mm_mul_ps(r.x, twoX);
+    const __m128 xy = _mm_mul_ps(r.x, twoY);
+    const __m128 xz = _mm_mul_ps(r.x, twoZ);
+    const __m128 yy = _mm_mul_ps(r.y, twoY);
+    const __m128 yz = _mm_mul_ps(r.y, twoZ);
+    const __m128 zz = _mm_mul_ps(r.z, twoZ);
+    const __m128 m00 = _mm_sub_ps(one, _mm_add_ps(zz, yy));
+    const __m128 m01 = _mm_sub_ps(xy, wz);
+    const __m128 m02 = _mm_add_ps(xz, wy);
+    const __m128 m10 = _mm_add_ps(xy, wz);
+    const __m128 m11 = _mm_sub_ps(one, _mm_add_ps(zz, xx));
+    const __m128 m12 = _mm_sub_ps(yz, xw);
+    const __m128 m20 = _mm_sub_ps(xz, wy);
+    const __m128 m21 = _mm_add_ps(yz, xw);
+    const __m128 m22 = _mm_sub_ps(one, _mm_add_ps(yy, xx));
+    const __m128 zero = _mm_setzero_ps();
+    const auto row = [&](const __m128 a, const __m128 b, const __m128 c) {
+      __m128 t = _mm_add_ps(_mm_mul_ps(l.px, a), zero); // `0 + x` turns -0 into +0, as the scalar loop does
+      t = _mm_add_ps(_mm_mul_ps(l.py, b), t);
+      return _mm_add_ps(_mm_mul_ps(l.pz, c), t);
+    };
+    o.px = _mm_add_ps(r.px, row(m00, m01, m02));
+    o.py = _mm_add_ps(r.py, row(m10, m11, m12));
+    o.pz = _mm_add_ps(r.pz, row(m20, m21, m22));
+    return o;
+  }
+
+  [[nodiscard]] inline __m128 Select4(
+    const __m128 mask,
+    const __m128 ifSet,
+    const __m128 ifClear
+  ) noexcept
+  {
+    return _mm_or_ps(_mm_and_ps(mask, ifSet), _mm_andnot_ps(mask, ifClear));
+  }
+
+  /// `QuatLERP(q1, q2, out, amount)` per lane with `amount` already clamped (it is the same for every lane):
+  /// `QuatsNearEqual(q2, q1)` keeps q2, else the hemisphere flip, the blend and `NormalizeQuatInPlace`.
+  inline void Lerp4(
+    const STransform4& q1,
+    const STransform4& q2,
+    const float amount,
+    STransform4& out
+  ) noexcept
+  {
+    const __m128 absMask = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF));
+    const __m128 eps = _mm_set1_ps(1.0e-6f);
+    const __m128 nearEqual = _mm_and_ps(
+      _mm_and_ps(
+        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.x, q1.x), absMask), eps),
+        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.y, q1.y), absMask), eps)
+      ),
+      _mm_and_ps(
+        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.z, q1.z), absMask), eps),
+        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.w, q1.w), absMask), eps)
+      )
+    );
+    const __m128 a = _mm_set1_ps(amount);
+    const __m128 oneMinus = _mm_set1_ps(1.0f - amount);
+    const __m128 dot = _mm_add_ps(
+      _mm_add_ps(_mm_add_ps(_mm_mul_ps(q2.w, q1.w), _mm_mul_ps(q2.x, q1.x)), _mm_mul_ps(q2.y, q1.y)),
+      _mm_mul_ps(q2.z, q1.z)
+    );
+    const __m128 flip =
+      _mm_and_ps(_mm_cmplt_ps(dot, _mm_setzero_ps()), _mm_castsi128_ps(_mm_set1_epi32(static_cast<int>(0x80000000u))));
+    const __m128 bw = _mm_add_ps(_mm_mul_ps(q2.w, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.w, flip)));
+    const __m128 bx = _mm_add_ps(_mm_mul_ps(q2.x, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.x, flip)));
+    const __m128 by = _mm_add_ps(_mm_mul_ps(q2.y, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.y, flip)));
+    const __m128 bz = _mm_add_ps(_mm_mul_ps(q2.z, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.z, flip)));
+    const __m128 length = _mm_sqrt_ps(
+      _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(bw, bw), _mm_mul_ps(bx, bx)), _mm_mul_ps(by, by)), _mm_mul_ps(bz, bz))
+    );
+    const __m128 keep = _mm_cmpgt_ps(length, eps); // false for NaN: the lanes are zeroed
+    const __m128 inv = _mm_div_ps(_mm_set1_ps(1.0f), length);
+    out.w = Select4(nearEqual, q2.w, _mm_and_ps(keep, _mm_mul_ps(bw, inv)));
+    out.x = Select4(nearEqual, q2.x, _mm_and_ps(keep, _mm_mul_ps(bx, inv)));
+    out.y = Select4(nearEqual, q2.y, _mm_and_ps(keep, _mm_mul_ps(by, inv)));
+    out.z = Select4(nearEqual, q2.z, _mm_and_ps(keep, _mm_mul_ps(bz, inv)));
+  }
+
+  /// Loads lane `lane` of a transform given as orientation (w, x, y, z) and position.
+  inline void SetLane(
+    float (&dst)[7][4],
+    const int lane,
+    const float* const orient,
+    const float* const pos
+  ) noexcept
+  {
+    for (int c = 0; c < 4; ++c) {
+      dst[c][lane] = orient[c];
+    }
+    for (int c = 0; c < 3; ++c) {
+      dst[4 + c][lane] = pos[c];
+    }
+  }
+
+  [[nodiscard]] inline STransform4 Load4(
+    const float (&src)[7][4]
+  ) noexcept
+  {
+    return {
+      _mm_loadu_ps(src[0]),
+      _mm_loadu_ps(src[1]),
+      _mm_loadu_ps(src[2]),
+      _mm_loadu_ps(src[3]),
+      _mm_loadu_ps(src[4]),
+      _mm_loadu_ps(src[5]),
+      _mm_loadu_ps(src[6])
+    };
+  }
+
+  inline void Store4(
+    const STransform4& t,
+    float (&dst)[7][4]
+  ) noexcept
+  {
+    _mm_storeu_ps(dst[0], t.w);
+    _mm_storeu_ps(dst[1], t.x);
+    _mm_storeu_ps(dst[2], t.y);
+    _mm_storeu_ps(dst[3], t.z);
+    _mm_storeu_ps(dst[4], t.px);
+    _mm_storeu_ps(dst[5], t.py);
+    _mm_storeu_ps(dst[6], t.pz);
+  }
+} // namespace
+#endif
 
 namespace
 {
@@ -1392,14 +1598,21 @@ namespace moho
     const std::uint32_t poseBoneCount = static_cast<std::uint32_t>(pose->mBones.end() - poseBones);
     const float frac = framePosition - static_cast<float>(frameIndex);
     const float invFrac = 1.0f - frac;
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_AnimRestCache): the pose's skeleton is read once, not copied per bone, and a bone's rest
+    // inverse comes from the skeleton's table (the same value). A bone owned by another pose takes the old path.
+    const CAniSkel* const restSkeleton = (sim_AnimRestCache && !mOverwriteMode) ? pose->mSkeleton.get() : nullptr;
+#endif
 
-    for (std::uint32_t track = 0u; track < boneTrackCount; ++track) {
+    // One track's new bone transform: the binary's loop body (0x00640006..0x0064035B), false when the track is
+    // skipped. It writes nothing; the caller stores the result into `outBone`.
+    const auto computeTrack = [&](const std::uint32_t track, CAniPoseBone*& outBone, VTransform& outLocal) -> bool {
       const std::uint32_t boneIndex = static_cast<std::uint32_t>(mWatchBones[track].mBoneIndex);
       if (boneIndex >= poseBoneCount || poseBones == nullptr) {
-        continue;
+        return false;
       }
       if (!mBoneMask.TestBit(boneIndex)) {
-        continue;
+        return false;
       }
       const SScaAnimKey& key0 = keys0[track];
       const SScaAnimKey& key1 = keys1[track];
@@ -1428,24 +1641,181 @@ namespace moho
       }
 
       CAniPoseBone& bone = poseBones[boneIndex];
+      outBone = &bone;
       if (!mOverwriteMode) {
         // Relative mode: the key is expressed against the skeleton's rest
         // transform, so strip that first and layer the result over the bone's
         // current local transform (0x0054BD80).
+#if SCFA_ARCH_64BIT
+        const VTransform* const cachedInverse = (restSkeleton != nullptr && bone.mPose == pose)
+          ? restSkeleton->RestInverse(static_cast<std::uint32_t>(bone.mIdx))
+          : nullptr;
+        VTransform restInverse{};
+        if (cachedInverse != nullptr) {
+          restInverse = *cachedInverse;
+          if (sim_AnimRestCacheCheck) {
+            const VTransform fresh = SkeletonBoneForPoseBone(bone)->mLocalTransform.Inverse();
+            if (std::memcmp(&fresh, cachedInverse, sizeof(VTransform)) != 0) {
+              static std::uint32_t sMismatches = 0u;
+              if (++sMismatches <= 50u) {
+                gpg::Warnf("ANIMRESTCACHE mismatch: bone %d", static_cast<int>(bone.mIdx));
+              }
+              restInverse = fresh;
+            }
+          }
+        } else {
+          restInverse = SkeletonBoneForPoseBone(bone)->mLocalTransform.Inverse();
+        }
+#else
         const SAniSkelBone* const skeletonBone = SkeletonBoneForPoseBone(bone);
         const VTransform restInverse = skeletonBone->mLocalTransform.Inverse();
+#endif
         VTransform relative = VTransform::Compose(keyTransform, restInverse);
         relative.pos_.x *= poseScale;
         relative.pos_.y *= poseScale;
         relative.pos_.z *= poseScale;
-        bone.SetLocalTransform(VTransform::Compose(relative, bone.mLocalTransform));
+        outLocal = VTransform::Compose(relative, bone.mLocalTransform);
       } else {
         keyTransform.pos_.x *= poseScale;
         keyTransform.pos_.y *= poseScale;
         keyTransform.pos_.z *= poseScale;
-        bone.SetLocalTransform(keyTransform);
+        outLocal = keyTransform;
+      }
+      return true;
+    };
+
+#if SCFA_ARCH_X64
+    // Engine addition (sim_AnimKernel): four tracks at a time. Each track reads its keys, its bone's rest inverse and
+    // its bone and writes only its bone, so with no bone named twice the tracks are independent and the writes go out
+    // in track order afterwards. Fewer than kAnimKernelMinTracks tracks run the scalar loop (deterministic switch-over;
+    // both give the same values, sim_AnimKernelCheck compares them).
+    constexpr std::uint32_t kAnimKernelMinTracks = 4u;
+    bool kernelDone = false;
+    if (
+      sim_AnimKernel && restSkeleton != nullptr && boneTrackCount >= kAnimKernelMinTracks && poseBones != nullptr &&
+      poseBoneCount <= 256u
+    ) {
+      std::uint32_t active[256];
+      std::uint32_t activeCount = 0u;
+      std::uint64_t seen[4] = {};
+      bool eligible = true;
+      for (std::uint32_t track = 0u; track < boneTrackCount; ++track) {
+        const std::uint32_t boneIndex = static_cast<std::uint32_t>(mWatchBones[track].mBoneIndex);
+        if (boneIndex >= poseBoneCount || !mBoneMask.TestBit(boneIndex)) {
+          continue;
+        }
+        const CAniPoseBone& bone = poseBones[boneIndex];
+        const std::uint64_t bit = std::uint64_t{1} << (boneIndex & 63u);
+        if (
+          bone.mPose != pose || restSkeleton->RestInverse(static_cast<std::uint32_t>(bone.mIdx)) == nullptr ||
+          (seen[boneIndex >> 6] & bit) != 0u
+        ) {
+          eligible = false;
+          break;
+        }
+        seen[boneIndex >> 6] |= bit;
+        active[activeCount++] = track;
+      }
+      if (eligible && activeCount >= kAnimKernelMinTracks) {
+        const bool takeKey0 = 0.001f > frac;
+        const bool takeKey1 = !takeKey0 && 0.001f > invFrac;
+        // QuatLERP's clamp of the amount, the same for every lane
+        float amount = frac;
+        if (!(amount < 1.0f)) {
+          amount = 1.0f;
+        }
+        if (amount < 0.0f) {
+          amount = 0.0f;
+        }
+        const __m128 lerpFrac = _mm_set1_ps(frac);
+        const __m128 scale = _mm_set1_ps(poseScale);
+        for (std::uint32_t group = 0u; group < activeCount; group += 4u) {
+          const std::uint32_t lanes = (activeCount - group) < 4u ? (activeCount - group) : 4u;
+          float k0[7][4];
+          float k1[7][4];
+          float rest[7][4];
+          float local[7][4];
+          CAniPoseBone* bones[4];
+          for (std::uint32_t lane = 0u; lane < 4u; ++lane) {
+            const std::uint32_t track = active[group + (lane < lanes ? lane : 0u)];
+            const SScaAnimKey& key0 = keys0[track];
+            const SScaAnimKey& key1 = keys1[track];
+            CAniPoseBone& bone = poseBones[static_cast<std::uint32_t>(mWatchBones[track].mBoneIndex)];
+            bones[lane] = &bone;
+            const VTransform& inverse = *restSkeleton->RestInverse(static_cast<std::uint32_t>(bone.mIdx));
+            const float k0o[4] = {key0.rotation.w, key0.rotation.x, key0.rotation.y, key0.rotation.z};
+            const float k1o[4] = {key1.rotation.w, key1.rotation.x, key1.rotation.y, key1.rotation.z};
+            const float k0p[3] = {key0.position[0], key0.position[1], key0.position[2]};
+            const float k1p[3] = {key1.position[0], key1.position[1], key1.position[2]};
+            const float ro[4] = {inverse.orient_.w, inverse.orient_.x, inverse.orient_.y, inverse.orient_.z};
+            const float rp[3] = {inverse.pos_.x, inverse.pos_.y, inverse.pos_.z};
+            const VTransform& boneLocal = bone.mLocalTransform;
+            const float lo[4] = {boneLocal.orient_.w, boneLocal.orient_.x, boneLocal.orient_.y, boneLocal.orient_.z};
+            const float lp[3] = {boneLocal.pos_.x, boneLocal.pos_.y, boneLocal.pos_.z};
+            SetLane(k0, static_cast<int>(lane), k0o, k0p);
+            SetLane(k1, static_cast<int>(lane), k1o, k1p);
+            SetLane(rest, static_cast<int>(lane), ro, rp);
+            SetLane(local, static_cast<int>(lane), lo, lp);
+          }
+          const STransform4 key0v = Load4(k0);
+          const STransform4 key1v = Load4(k1);
+          STransform4 key;
+          if (takeKey0) {
+            key = key0v;
+          } else if (takeKey1) {
+            key = key1v;
+          } else {
+            key.px = _mm_add_ps(key0v.px, _mm_mul_ps(_mm_sub_ps(key1v.px, key0v.px), lerpFrac));
+            key.py = _mm_add_ps(key0v.py, _mm_mul_ps(_mm_sub_ps(key1v.py, key0v.py), lerpFrac));
+            key.pz = _mm_add_ps(key0v.pz, _mm_mul_ps(_mm_sub_ps(key1v.pz, key0v.pz), lerpFrac));
+            Lerp4(key1v, key0v, amount, key); // QuatLERP(&key1.rotation, &key0.rotation, ...)
+          }
+          STransform4 relative = Compose4(key, Load4(rest));
+          relative.px = _mm_mul_ps(relative.px, scale);
+          relative.py = _mm_mul_ps(relative.py, scale);
+          relative.pz = _mm_mul_ps(relative.pz, scale);
+          float out[7][4];
+          Store4(Compose4(relative, Load4(local)), out);
+          for (std::uint32_t lane = 0u; lane < lanes; ++lane) {
+            VTransform result{};
+            result.orient_.w = out[0][lane];
+            result.orient_.x = out[1][lane];
+            result.orient_.y = out[2][lane];
+            result.orient_.z = out[3][lane];
+            result.pos_.x = out[4][lane];
+            result.pos_.y = out[5][lane];
+            result.pos_.z = out[6][lane];
+            if (sim_AnimKernelCheck) {
+              CAniPoseBone* referenceBone = nullptr;
+              VTransform reference{};
+              if (
+                computeTrack(active[group + lane], referenceBone, reference) &&
+                (referenceBone != bones[lane] || std::memcmp(&reference, &result, sizeof(VTransform)) != 0)
+              ) {
+                static std::uint32_t sMismatches = 0u;
+                if (++sMismatches <= 50u) {
+                  gpg::Warnf(
+                    "ANIMKERNEL mismatch: track %u bone %d", active[group + lane], static_cast<int>(bones[lane]->mIdx)
+                  );
+                }
+                result = reference;
+              }
+            }
+            bones[lane]->SetLocalTransform(result);
+          }
+        }
+        kernelDone = true;
       }
     }
+    if (!kernelDone)
+#endif
+      for (std::uint32_t track = 0u; track < boneTrackCount; ++track) {
+        CAniPoseBone* bone = nullptr;
+        VTransform local{};
+        if (computeTrack(track, bone, local)) {
+          bone->SetLocalTransform(local);
+        }
+      }
 
     result = framePosition != mLastFramePosition;
     mFrameChanged = result;

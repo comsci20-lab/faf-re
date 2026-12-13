@@ -10,6 +10,7 @@
 #include "gpg/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/render/Backdrop.h"
 #include "moho/render/RenderFeatures.h"
 
 namespace moho
@@ -104,11 +105,14 @@ namespace moho
   float FrameLimitFps()
   {
     ApplyCommandLine();
+    float limit = 0.0f;
     if (ren_MaxFps > 0.0f && std::isfinite(ren_MaxFps)) {
-      return std::min(ren_MaxFps, 10000.0f);
+      limit = std::min(ren_MaxFps, 10000.0f);
+    } else {
+      limit = kLevelFps[std::clamp(ren_FpsLimit, 0, kLevelCount - 1)];
     }
-    const int level = std::clamp(ren_FpsLimit, 0, kLevelCount - 1);
-    return kLevelFps[level];
+    // The launcher over its battle (ren_Backdrop): fewer frames of a picture nobody plays.
+    return REN_BackdropFrameLimit(limit);
   }
 
   float FrameLimiterShortestFrameMs()

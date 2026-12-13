@@ -11,6 +11,7 @@
 #include "moho/app/FrameDumpCommands.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/render/Backdrop.h"
 #include "moho/render/ID3DDepthStencil.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/TemporalAA.h"
@@ -95,7 +96,7 @@ namespace moho
     if (TemporalAA::Get().IsActive()) {
       return 1.0f;
     }
-    return gpg::gal::RenderScaleFactorFor(ren_RenderScale);
+    return gpg::gal::RenderScaleFactorFor(REN_RequestedRenderScale()); // ren_RenderScale, or ren_BackdropScale
   }
 
   namespace

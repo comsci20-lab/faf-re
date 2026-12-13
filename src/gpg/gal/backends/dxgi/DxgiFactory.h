@@ -70,6 +70,16 @@ namespace gpg::gal::dxgi
 
     void Release() noexcept;
 
+    /**
+     * Issue #566: the adapter a new device goes on, as an index into `Adapters()`: `contextAdapter` (the
+     * `/adapter` switch, `DeviceContext::mAdapter`) when the command line chose it, else the adapter the
+     * Graphics card option names (`AdapterChoice`), else the first, which follows the system's own graphics
+     * preference for the program.
+     */
+    [[nodiscard]] std::uint32_t ChooseAdapter(std::int32_t contextAdapter) const;
+    /** Every adapter's name, as `ChooseAdapter` matches them. */
+    void GetAdapterNames(std::vector<std::string>& outNames) const;
+
     [[nodiscard]] IDXGIFactory1* Get() const noexcept
     {
       return mFactory.Get();

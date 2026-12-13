@@ -22,6 +22,13 @@
 namespace
 {
   using PrefetchTypeMap = std::map<std::string, gpg::RType*, std::less<>>;
+  // Engine addition: keys registered by type_info at static init, resolved at first RES_FindPrefetchType.
+  using PrefetchPendingMap = std::map<std::string, const std::type_info*, std::less<>>;
+  [[nodiscard]] PrefetchPendingMap& GetPrefetchPendingMap()
+  {
+    static PrefetchPendingMap sPending;
+    return sPending;
+  }
 
   PrefetchTypeMap* gPrefetchTypeMap = nullptr;
 
@@ -291,6 +298,17 @@ namespace moho
     (*typeMap)[std::string(key)] = type;
   }
 
+  void RES_RegisterPrefetchType(
+    const gpg::StrArg key,
+    const std::type_info& type
+  )
+  {
+    if (key == nullptr || key[0] == '\0') {
+      return;
+    }
+    GetPrefetchPendingMap()[std::string(key)] = &type;
+  }
+
   gpg::RType* RES_FindPrefetchType(
     const gpg::StrArg key
   )
@@ -306,7 +324,15 @@ namespace moho
 
     const auto it = typeMap->find(std::string(key));
     if (it == typeMap->end()) {
-      return nullptr;
+      PrefetchPendingMap& pending = GetPrefetchPendingMap();
+      const auto wanted = pending.find(std::string(key));
+      if (wanted == pending.end()) {
+        return nullptr;
+      }
+      gpg::RType* const type = gpg::LookupRType(*wanted->second);
+      (*typeMap)[std::string(key)] = type;
+      pending.erase(wanted);
+      return type;
     }
 
     return it->second;

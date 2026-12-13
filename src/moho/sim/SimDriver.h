@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <new>
 
 #include "legacy/thread/Condition.h"
@@ -876,6 +877,34 @@ namespace moho
       return mSim.get();
     }
 
+    /**
+     * Engine addition (multiplayer saves, issue #575): saves the sim once exactly `dispatchBeat` beats have run
+     * (`mDispatchBeat`), the same count on every player's machine. Held aside until then, because a queued save
+     * stops the issue thread and the beat would never come. Replaces an earlier request still held; one whose beat
+     * has passed fails (its `Save` gets `useSuggestedName` false).
+     */
+    void RequestSaveGameAtBeat(ISaveRequest* request, int32_t dispatchBeat);
+
+    /**
+     * Engine addition (issue #580): as `RequestSaveGameAtBeat`, but saved before the first dispatch for which
+     * `when(mDispatchBeat)` says yes; asked under `mLock` before each dispatch, so it may take the client manager's
+     * lock and nothing that waits on this driver.
+     */
+    void RequestSaveGameWhen(ISaveRequest* request, std::function<bool(int32_t dispatchBeat)> when);
+
+    /**
+     * Engine addition (issue #575): calls `fn` with the next beat this client will issue, under the lock the issue
+     * thread holds while it sends beats, so whatever `fn` sends leaves before any later beat.
+     */
+    template <class Fn>
+    void WithIssueBeat(
+      Fn&& fn
+    )
+    {
+      fa::mutex::scoped_lock lock(mLock);
+      fn(mNextIssueBeat, mDispatchBeat);
+    }
+
   private:
     /**
      * Address: 0x0073D8C0 (FUN_0073D8C0)
@@ -942,6 +971,9 @@ namespace moho
      * Address: 0x0073DD70 (FUN_0073DD70) + exception-recovery tail 0x0073DDF9..0x0073DE2B
      */
     void PreparePendingSaveRequestLocked(fa::mutex::scoped_lock& lock);
+
+    /// Engine addition (issue #575): queues a `RequestSaveGameAtBeat` request once its beat has come. Under `mLock`.
+    void PromoteBeatSaveLocked();
     // Local source-side adapter for removed out-param command-cookie returns.
     static void JoinAndDeleteThread(fa::thread*& thread);
 

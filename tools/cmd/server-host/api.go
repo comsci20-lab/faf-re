@@ -108,6 +108,8 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		pool, usage := a.m.poolView()
 		log.Printf("player hosting: %v, pool CPUs %v, up to %d games of %d players, access %s", pool.Enabled, pool.CPUs, pool.MaxGames, pool.MaxPlayers, pool.Access)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pool": pool, "usage": usage, "warnings": warnings})
+	case p == "/api/v1/maps/cache" || strings.HasPrefix(p, "/api/v1/maps/cache/"):
+		a.mapCache(w, r, strings.TrimPrefix(strings.TrimPrefix(p, "/api/v1/maps/cache"), "/"))
 	case p == "/api/v1/queue" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "queue": a.m.listQueue()})
 	case strings.HasPrefix(p, "/api/v1/queue/"):
@@ -501,4 +503,51 @@ func hostName() string {
 	}
 	n, _ := os.Hostname()
 	return n
+}
+
+// mapCache serves /api/v1/maps/cache (docs/CONTROL_SERVICE.md "Maps from FAF's vault"): GET the cached maps, the
+// downloads and the limits; PUT {max_bytes, max_days} the limits; POST /<folder> downloads a vault map ahead of a
+// game; DELETE /<folder> removes a cached map no game uses.
+func (a *api) mapCache(w http.ResponseWriter, r *http.Request, folder string) {
+	c := a.m.vault
+	if c == nil {
+		fail(w, http.StatusNotFound, errors.New("this host has no map cache (--map-cache)"))
+		return
+	}
+	switch {
+	case folder == "" && r.Method == http.MethodGet:
+	case folder == "" && r.Method == http.MethodPut:
+		var s CacheSettings
+		dec := json.NewDecoder(io.LimitReader(r.Body, 4<<10))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&s); err != nil {
+			fail(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
+			return
+		}
+		if err := c.setSettings(s); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+	case folder != "" && r.Method == http.MethodPost:
+		for _, mp := range a.maps() {
+			if mp.ID == strings.ToLower(folder) {
+				fail(w, http.StatusConflict, fmt.Errorf("%s is already on this host (%s)", mp.ID, mp.Source))
+				return
+			}
+		}
+		if _, err := c.fetch(folder); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		log.Printf("map cache: %s asked for by the operator", strings.ToLower(folder))
+	case folder != "" && r.Method == http.MethodDelete:
+		if err := c.remove(folder); err != nil {
+			fail(w, http.StatusConflict, err)
+			return
+		}
+	default:
+		fail(w, http.StatusNotFound, fmt.Errorf("no %s %s", r.Method, r.URL.Path))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "cache": c.view()})
 }

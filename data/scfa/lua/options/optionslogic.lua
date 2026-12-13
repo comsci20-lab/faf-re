@@ -53,6 +53,30 @@ local function ScfaPresetWatch(item, value, pending)
     end
 end
 
+-- FAF's "Anti-Aliasing" entry (key antialiasing) is the renderer's multisampling, listed next to the engine's
+-- post-process one (fxaa_on): it is named for what it is, and goes where the renderer offers no sample counts (only
+-- Direct3D 9 does; GetAntiAliasingOptions is then just Off), like any feature the API cannot do. FAF's Fidelity presets
+-- and the engine's startup still set it; those calls are dropped quietly then.
+local scfaMsaaKey = 'antialiasing'
+local scfaMsaaDropped = false
+
+local function ScfaMsaaEntry(video)
+    local getModes = rawget(_G, 'GetAntiAliasingOptions')
+    local modes = getModes and getModes() or {}
+    for index, item in video.items do
+        if item.key == scfaMsaaKey then
+            if table.getn(modes) > 1 then
+                item.title = 'Multisample anti-aliasing (MSAA)'
+            else
+                table.remove(video.items, index)
+                optionItemMap[scfaMsaaKey] = nil
+                scfaMsaaDropped = true
+            end
+            return
+        end
+    end
+end
+
 do
     local baseGetOptionsData = GetOptionsData
     local syncedApi = nil
@@ -62,6 +86,10 @@ do
         if GetRenderFeatures then
             -- The profile's options as stored (raw): the engine sets the Visual preset entry's default from them.
             local info = GetRenderFeatures(Prefs.GetFromCurrentProfile('options'))
+            local video = data and data.video
+            if info.api ~= '' and video and video.items then
+                ScfaMsaaEntry(video)
+            end
             -- The options of the ray-traced shadows (options.lua marks them requiresRayTracing) are listed wherever the engine has the
             -- commands; they do something only on a device that traces rays, so the others are left out once the device is known.
             if info.api ~= '' and not info.rayTracing then
@@ -250,5 +278,51 @@ do
         end
         return data
     end
+
+    local baseSetValue = SetValue
+    function SetValue(optionKey, value, skipUpdate)
+        if optionKey == scfaMsaaKey then
+            GetOptionsData()
+            if scfaMsaaDropped then
+                return
+            end
+        end
+        return baseSetValue(optionKey, value, skipUpdate)
+    end
+
+    local baseSetCustomData = SetCustomData
+    function SetCustomData(optionKey, newCustomData, newDefault)
+        if optionKey == scfaMsaaKey then
+            GetOptionsData()
+            if scfaMsaaDropped then
+                return
+            end
+        end
+        return baseSetCustomData(optionKey, newCustomData, newDefault)
+    end
 end
 
+-- Issue #566: Alt+Enter (moho::APP_ToggleFullscreen) goes between a window and full screen. Leaving full screen
+-- remembers its mode (a resolution or 'borderless'); going back takes it, or Borderless window the first time. With
+-- `save` the choice is the profile's Primary Adapter, as the options screen would store it; a mode the command line
+-- set (/windowed, /fullscreen, /borderless) is switched for this session only.
+function ScfaToggleFullscreen(fullscreen, save)
+    local current = Prefs.GetFromCurrentProfile('options') or {}
+    local target
+    if fullscreen then
+        local mode = current.primary_adapter
+        if save and type(mode) == 'string' and mode ~= 'windowed' and mode ~= 'overridden' then
+            SetPreference('scfa_fullscreen_mode', mode)
+        end
+        target = 'windowed'
+    else
+        target = GetPreference('scfa_fullscreen_mode') or 'borderless'
+    end
+    ConExecute('SC_PrimaryAdapter ' .. target)
+    ConExecute('SC_SecondaryAdapter ' .. tostring(target == 'windowed'))
+    if save then
+        current.primary_adapter = target
+        Prefs.SetToCurrentProfile('options', current)
+        SavePreferences()
+    end
+end

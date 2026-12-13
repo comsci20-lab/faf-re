@@ -32,6 +32,7 @@ type seatView struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name"`
 	UID     int    `json:"uid,omitempty"`
+	Open    bool   `json:"open,omitempty"` // a human seat nobody has: in a player's hosted lobby, POST .../claim takes it
 	AI      string `json:"ai,omitempty"`
 	Faction int    `json:"faction"`
 	Team    int    `json:"team"`
@@ -121,7 +122,16 @@ func viewLobby(cfg *Config, who Principal, s *LobbyState) lobbyView {
 		if all {
 			sv.Join = seat.Join
 		}
-		if who.UID != 0 && seat.UID == who.UID && seat.Kind == "human" {
+		// An open seat's uid is the host's stand-in (1001 and up), never a FAF id: it is nobody's until a player
+		// claims it, and a FAF account with the same number doesn't get it.
+		player := seat.UID
+		if seat.Open {
+			player, sv.UID, sv.Open = 0, 0, true
+			if c := claimOf(s.Meta, seat.Seat); c != nil {
+				player, sv.UID, sv.Name, sv.Open = c.UID, c.UID, c.Name, false
+			}
+		}
+		if who.UID != 0 && player == who.UID && seat.Kind == "human" {
 			you.Seat, you.Join = seat.Seat, seat.Join
 		}
 		v.Seats = append(v.Seats, sv)
@@ -153,6 +163,19 @@ func viewLobby(cfg *Config, who Principal, s *LobbyState) lobbyView {
 		v.Status = publicStatus(s.Status)
 	}
 	return v
+}
+
+// claimOf is the claim on a hosted lobby's open seat, if a player took it.
+func claimOf(m *lobbyMeta, seat int) *seatClaim {
+	if m == nil || m.Kind != "hosted" {
+		return nil
+	}
+	for i := range m.Claims {
+		if m.Claims[i].Seat == seat {
+			return &m.Claims[i]
+		}
+	}
+	return nil
 }
 
 // publicStatus keeps what every viewer may see of a lobby server's status: the phase and each seat's presence,
@@ -196,7 +219,7 @@ func hostView(cfg *Config, who Principal, h HostState) any {
 		return h
 	}
 	return map[string]any{"name": h.Name, "region": h.Region, "reachable": h.Reachable, "lobbies": h.Lobbies,
-		"player_hosting": h.PlayerHosting && cfg.PlayerHosting, "rtt_echo": h.RTTEcho}
+		"player_hosting": h.PlayerHosting && cfg.PlayerHosting, "rtt_echo": h.RTTEcho, "operator": h.Operator}
 }
 
 // canOrganiseAny: an admin, a global organiser, or an organiser of some tournament.

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRolesAndOrganising(t *testing.T) {
@@ -402,7 +403,215 @@ func TestPlayerRequests(t *testing.T) {
 	}
 }
 
+// #352: the open seats of a player's hosted lobby go to other signed-in players, one seat each, from the games list.
+// An open seat's uid is the host's stand-in: a FAF account with the same number gets nothing from it.
+func TestHostedLobbyOpenSeatsAreClaimed(t *testing.T) {
+	h := newFakeHost(t, 10)
+	e := newEnv(t, map[string]*fakeHost{"h": h}, envOpts{store: testStore(t)})
+	h.mu.Lock()
+	h.poolEnabled = true
+	h.mu.Unlock()
+	eventually(t, "pool seen", func() bool { s, _ := e.s.reg.get("h").state(); return s.PlayerHosting })
+	a, b, out99, caster := e.browser(uidPlayerA), e.browser(uidPlayerB), e.browser(uidOutsider), e.browser(uidCaster)
+	body := map[string]any{"map": "scmp_009", "seats": []any{map[string]any{"kind": "human"}, map[string]any{"kind": "human"}, map[string]any{"kind": "human"}}}
+	code, out := e.do(a, http.MethodPost, "/api/v1/requests", body, nil)
+	if code != 200 {
+		t.Fatalf("request: %d %v", code, out)
+	}
+	h.mu.Lock()
+	reqID := h.requests[0]["id"].(string)
+	h.mu.Unlock()
+	// As server-host reports it: the player in seat 1, two open seats with stand-in uids (one the same as a FAF id).
+	seat := func(n, uid int, open bool, name string) map[string]any {
+		return map[string]any{"seat": n, "kind": "human", "uid": uid, "open": open, "name": name, "faction": 1, "team": 1,
+			"join": fmt.Sprintf("/connectserver 203.0.113.5:27200 /servertoken secret%d /serveruid %d", n, uid)}
+	}
+	h.addLobby(map[string]any{"id": "l9", "name": "A's game", "state": "lobby", "phase": "lobby", "request": reqID,
+		"map": map[string]any{"id": "scmp_009"}, "options": map[string]any{}, "observers": []any{},
+		"seats": []any{seat(1, uidPlayerA, false, "PlayerA"), seat(2, uidOutsider, true, "Player 2"), seat(3, 1002, true, "Player 3")}})
+	h.addLobby(map[string]any{"id": "l8", "name": "organised", "state": "lobby", "map": map[string]any{"id": "scmp_009"},
+		"options": map[string]any{}, "observers": []any{}, "seats": []any{seat(1, 1001, true, "Player 1")}})
+	view := func(c *http.Client) map[string]any {
+		_, out := e.do(c, http.MethodGet, "/api/v1/lobbies/h/l9", nil, nil)
+		l, _ := out["lobby"].(map[string]any)
+		return l
+	}
+	eventually(t, "the hosted lobby cached", func() bool { l := view(a); return l != nil && l["origin"] == "hosted" })
+	// The FAF account whose id is seat 2's stand-in isn't seated: no join line, and the seat shows open without an id.
+	o := view(out99)
+	if o["you"] != nil || strings.Contains(mustJSON(o), "secret") {
+		t.Fatalf("a stand-in uid gave a FAF account the seat: %v", o)
+	}
+	if s2 := o["seats"].([]any)[1].(map[string]any); s2["open"] != true || s2["uid"] != nil {
+		t.Fatalf("seat 2 as others see it: %v", s2)
+	}
+	claim := func(c *http.Client, lobby string) (int, string) {
+		code, out := e.do(c, http.MethodPost, "/api/v1/lobbies/h/"+lobby+"/claim", nil, nil)
+		join, _ := out["join"].(string)
+		return code, join
+	}
+	if code, _ := claim(a, "l9"); code != 409 {
+		t.Fatalf("the requesting player claims in their own game: %d", code)
+	}
+	code, joinB := claim(b, "l9")
+	if code != 200 || !strings.Contains(joinB, "secret2") {
+		t.Fatalf("B's claim: %d %q", code, joinB)
+	}
+	if code, again := claim(b, "l9"); code != 200 || again != joinB {
+		t.Fatalf("B asks again: %d %q, want the same seat", code, again)
+	}
+	if code, join := claim(out99, "l9"); code != 200 || !strings.Contains(join, "secret3") {
+		t.Fatalf("the next player gets the next seat: %d %q", code, join)
+	}
+	if code, _ := claim(caster, "l9"); code != 409 {
+		t.Fatalf("a claim with no seat left: %d", code)
+	}
+	if code, _ := claim(b, "l8"); code != 403 {
+		t.Fatalf("a claim in a lobby no player asked for: %d", code)
+	}
+	// B sees their seat and line; others see B in seat 2 and no line; the claims outlast the host's next polls.
+	bv := view(b)
+	if you, _ := bv["you"].(map[string]any); you == nil || you["join"] != joinB || you["seat"] != 2.0 {
+		t.Fatalf("B's view: %v", bv["you"])
+	}
+	e.s.reg.get("h").refreshSoon()
+	eventually(t, "claims kept across a poll", func() bool {
+		cv := view(caster)
+		s2 := cv["seats"].([]any)[1].(map[string]any)
+		s3 := cv["seats"].([]any)[2].(map[string]any)
+		return s2["uid"] == float64(uidPlayerB) && s2["name"] == "PlayerB" && s2["open"] == nil && s3["uid"] == float64(uidOutsider) &&
+			cv["you"] == nil && !strings.Contains(mustJSON(cv), "secret")
+	})
+	// Once the game started, no seat is claimed.
+	h.setState("l9", "game")
+	e.s.reg.get("h").refreshSoon()
+	eventually(t, "game state seen", func() bool { return view(a)["state"] == "game" })
+	if code, _ := claim(e.browser(uidOrganiser), "l9"); code != 409 {
+		t.Fatalf("a claim after the start: %d", code)
+	}
+}
+
+// A claim lapses when its player didn't join the lobby within claimHold or left it, and a host that numbers its lobbies
+// from l1 again after a restart doesn't hand a new lobby the old one's claims.
+func TestHostedLobbyClaimsLapseAndStayWithTheirLobby(t *testing.T) {
+	hold := claimHold
+	claimHold = 300 * time.Millisecond
+	t.Cleanup(func() { claimHold = hold })
+	h := newFakeHost(t, 10)
+	e := newEnv(t, map[string]*fakeHost{"h": h}, envOpts{store: testStore(t)})
+	h.mu.Lock()
+	h.poolEnabled = true
+	h.mu.Unlock()
+	eventually(t, "pool seen", func() bool { s, _ := e.s.reg.get("h").state(); return s.PlayerHosting })
+	a, b, c := e.browser(uidPlayerA), e.browser(uidPlayerB), e.browser(uidCaster)
+	body := map[string]any{"map": "scmp_009", "seats": []any{map[string]any{"kind": "human"}, map[string]any{"kind": "human"}}}
+	if code, out := e.do(a, http.MethodPost, "/api/v1/requests", body, nil); code != 200 {
+		t.Fatalf("request: %d %v", code, out)
+	}
+	h.mu.Lock()
+	reqID := h.requests[0]["id"].(string)
+	h.mu.Unlock()
+	lobby := func(created string) map[string]any {
+		return map[string]any{"id": "l1", "name": "A's game", "state": "lobby", "phase": "lobby", "request": reqID, "created": created,
+			"map": map[string]any{"id": "scmp_009"}, "options": map[string]any{}, "observers": []any{},
+			"seats": []any{
+				map[string]any{"seat": 1, "kind": "human", "uid": uidPlayerA, "name": "PlayerA", "join": "/connectserver 203.0.113.5:27200 /servertoken s1 /serveruid 10"},
+				map[string]any{"seat": 2, "kind": "human", "uid": 1001, "open": true, "name": "Player 2", "join": "/connectserver 203.0.113.5:27200 /servertoken s2 /serveruid 1001"}}}
+	}
+	status := func(joined, gone bool) map[string]any {
+		return map[string]any{"phase": "lobby", "seats": []any{map[string]any{"uid": uidPlayerA, "joined": true},
+			map[string]any{"uid": 1001, "joined": joined, "gone": gone}}}
+	}
+	h.addLobby(lobby("2026-12-13T01:00:00Z"))
+	h.setStatus("l1", status(false, false))
+	view := func(cl *http.Client) map[string]any {
+		_, out := e.do(cl, http.MethodGet, "/api/v1/lobbies/h/l1", nil, nil)
+		l, _ := out["lobby"].(map[string]any)
+		return l
+	}
+	seat2 := func(l map[string]any) map[string]any { return l["seats"].([]any)[1].(map[string]any) }
+	claim := func(cl *http.Client) int {
+		code, _ := e.do(cl, http.MethodPost, "/api/v1/lobbies/h/l1/claim", nil, nil)
+		return code
+	}
+	eventually(t, "lobby cached", func() bool { l := view(a); return l != nil && l["origin"] == "hosted" })
+	// B claims and never joins: after the hold the seat is open again and C gets it.
+	if code := claim(b); code != 200 {
+		t.Fatalf("B's claim: %d", code)
+	}
+	if code := claim(c); code != 409 {
+		t.Fatalf("C while B holds the seat: %d", code)
+	}
+	eventually(t, "B's unused claim lapses", func() bool {
+		e.s.reg.get("h").refreshSoon()
+		return seat2(view(a))["open"] == true
+	})
+	if code := claim(c); code != 200 {
+		t.Fatalf("C after B's claim lapsed: %d", code)
+	}
+	// C joins: the claim outlives the hold. Then C leaves: the seat opens again.
+	h.setStatus("l1", status(true, false))
+	time.Sleep(2 * claimHold)
+	e.s.reg.get("h").refreshSoon()
+	time.Sleep(200 * time.Millisecond)
+	if s := seat2(view(a)); s["uid"] != float64(uidCaster) {
+		t.Fatalf("a joined claimer lost the seat: %v", s)
+	}
+	h.setStatus("l1", status(true, true))
+	eventually(t, "a claimer who left frees the seat", func() bool {
+		e.s.reg.get("h").refreshSoon()
+		return seat2(view(a))["open"] == true
+	})
+	// B claims again, then the host restarts: lobby l1 goes, and a new l1 (another creation time) has an open seat.
+	h.setStatus("l1", status(false, false))
+	if code := claim(b); code != 200 {
+		t.Fatalf("B's second claim: %d", code)
+	}
+	h.mu.Lock()
+	h.lobbies = nil
+	h.mu.Unlock()
+	eventually(t, "old l1 gone", func() bool { e.s.reg.get("h").refreshSoon(); return view(a) == nil })
+	h.addLobby(lobby("2026-12-13T02:00:00Z"))
+	eventually(t, "new l1 cached", func() bool { e.s.reg.get("h").refreshSoon(); l := view(a); return l != nil && l["origin"] == "hosted" })
+	if s := seat2(view(a)); s["open"] != true || view(b)["you"] != nil {
+		t.Fatalf("the new lobby took the old one's claim: %v, B's view %v", s, view(b)["you"])
+	}
+}
+
 func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// The host's map cache through the service: admins read and change it on the named host; organisers and players don't.
+func TestHostMapCacheIsForAdmins(t *testing.T) {
+	h := newFakeHost(t, 10)
+	e := newEnv(t, map[string]*fakeHost{"h": h}, envOpts{store: testStore(t)})
+	eventually(t, "host polled", func() bool { s, _ := e.s.reg.get("h").state(); return s.Reachable })
+	for _, c := range []struct {
+		method, path string
+		body         any
+		seen         string
+	}{
+		{http.MethodGet, "/api/v1/hosts/h/maps/cache", nil, "GET /api/v1/maps/cache "},
+		{http.MethodPut, "/api/v1/hosts/h/maps/cache", map[string]int{"max_bytes": 1 << 30, "max_days": 7}, `PUT /api/v1/maps/cache {"max_bytes":1073741824,"max_days":7}`},
+		{http.MethodPost, "/api/v1/hosts/h/maps/cache/survival%20run%20v8.v0001", nil, "POST /api/v1/maps/cache/survival%20run%20v8.v0001 "},
+		{http.MethodDelete, "/api/v1/hosts/h/maps/cache/loki.v0002", nil, "DELETE /api/v1/maps/cache/loki.v0002 "},
+	} {
+		code, out := e.do(nil, c.method, c.path, c.body, e.adminHdr())
+		if code != 200 || out["seen"] != c.seen {
+			t.Fatalf("admin %s %s: %d %v", c.method, c.path, code, out)
+		}
+	}
+	if code, _ := e.do(nil, http.MethodPost, "/api/v1/hosts/h/maps/cache/a/b", nil, e.adminHdr()); code != http.StatusNotFound {
+		t.Fatalf("a nested path: %d", code)
+	}
+	for _, uid := range []int{uidOrganiser, uidPlayerA} {
+		if code, _ := e.do(e.browser(uid), http.MethodGet, "/api/v1/hosts/h/maps/cache", nil, nil); code != http.StatusForbidden {
+			t.Fatalf("uid %d reads the cache: %d", uid, code)
+		}
+		if code, _ := e.do(e.browser(uid), http.MethodDelete, "/api/v1/hosts/h/maps/cache/loki.v0002", nil, nil); code != http.StatusForbidden {
+			t.Fatalf("uid %d removes a map: %d", uid, code)
+		}
+	}
 }

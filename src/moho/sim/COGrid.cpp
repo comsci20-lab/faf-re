@@ -16,6 +16,7 @@
 #include <cstring>
 #include <new>
 #include <typeinfo>
+#include <unordered_map>
 #include <vector>
 
 #include "legacy/math/X87Math.h"
@@ -24,6 +25,8 @@
 #include "gpg/core/containers/WriteArchive.h"
 #include "gpg/core/reflection/SerializationError.h"
 #include "moho/entity/Entity.h"
+#include "moho/sim/CArmyImpl.h"
+#include "moho/containers/BVIntSet.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/collision/CColPrimitiveBase.h"
 #include "moho/math/Vector3f.h"
@@ -512,6 +515,7 @@ namespace moho
     for (std::vector<std::uint64_t>& bits : mOccupiedBits) {
       bits.assign((bucketCount + 63u) / 64u, 0u);
     }
+    mUnitArmyBits.assign(bucketCount, 0u);
 #endif
   }
 
@@ -525,6 +529,7 @@ namespace moho
 
   void EntityOccupationManager::RebuildOccupiedBits()
   {
+    ++gPropPlaceGeneration; // sim_PatrolCandidates: every bucket was relinked at once
     EntityCollisionCellNode* const* const families[] = {mUnitBuckets, mPropBuckets, mEntityBuckets};
     for (int family = 0; family < 3; ++family) {
       std::vector<std::uint64_t>& bits = mOccupiedBits[family];
@@ -535,6 +540,30 @@ namespace moho
           bits[bit >> 6u] |= 1ull << (bit & 63u);
         }
       }
+    }
+  }
+
+  std::uint64_t EntityOccupationManager::UnitArmyBit(
+    const CollisionShapeBase* const shape
+  ) noexcept
+  {
+    const Entity* const owner = CollisionShape<Entity>::OwnerOf(const_cast<CollisionShapeBase*>(shape));
+    const CArmyImpl* const army = owner->ArmyRef;
+    if (army == nullptr) {
+      return 1ull << 63u;
+    }
+    const auto index = static_cast<std::uint32_t>(army->mConstDat.mArmyIndex);
+    return index < 63u ? (1ull << index) : (1ull << 63u);
+  }
+
+  void EntityOccupationManager::RebuildUnitArmyBits()
+  {
+    for (int bucket = 0; bucket <= mLastIndex; ++bucket) {
+      std::uint64_t armies = 0u;
+      for (const EntityCollisionCellNode* node = mUnitBuckets[bucket]; node != nullptr; node = node->next) {
+        armies |= UnitArmyBit(node->owner);
+      }
+      mUnitArmyBits[static_cast<std::size_t>(bucket)] = armies;
     }
   }
 #endif
@@ -588,6 +617,9 @@ namespace moho
    */
   EntityOccupationManager::~EntityOccupationManager()
   {
+#if SCFA_ARCH_64BIT
+    ++gPropPlaceGeneration; // sim_PatrolCandidates
+#endif
     // 0x004FCE15 / 0x004FCE1E / 0x004FCE27: `call 0x00A82542` (operator delete[]).
     ::operator delete[](mUnitBuckets);
     ::operator delete[](mPropBuckets);
@@ -673,8 +705,14 @@ namespace moho
     node->next = bucketHeads[bucketIndex];
     bucketHeads[bucketIndex] = node;
 #if SCFA_ARCH_64BIT
+    if (bucketHeads == mPropBuckets) {
+      StampPropCell(bucketIndex); // sim_PatrolCandidates
+    }
     const auto bit = static_cast<std::uint32_t>(bucketIndex);
     mOccupiedBits[OccupiedFamily(bucketHeads)][bit >> 6u] |= 1ull << (bit & 63u);
+    if (bucketHeads == mUnitBuckets) {
+      mUnitArmyBits[static_cast<std::size_t>(bucketIndex)] |= UnitArmyBit(shape);
+    }
 #endif
 
     --mFreeNodeCount;
@@ -793,6 +831,7 @@ namespace moho
     }
 #if SCFA_ARCH_64BIT
     RebuildOccupiedBits(); // every bucket was cleared and relinked above
+    RebuildUnitArmyBits();
 #endif
     ++gUnitPlacesVersion;
   }
@@ -823,9 +862,20 @@ namespace moho
 
     *link = node->next;
 #if SCFA_ARCH_64BIT
+    if (bucketHeads == mPropBuckets) {
+      StampPropCell(bucketIndex); // sim_PatrolCandidates
+    }
     if (bucketHeads[bucketIndex] == nullptr) {
       const auto bit = static_cast<std::uint32_t>(bucketIndex);
       mOccupiedBits[OccupiedFamily(bucketHeads)][bit >> 6u] &= ~(1ull << (bit & 63u));
+    }
+    if (bucketHeads == mUnitBuckets) {
+      // The removed unit's army may still have another unit here: the mask is the cell's remaining units' armies.
+      std::uint64_t armies = 0u;
+      for (const EntityCollisionCellNode* rest = bucketHeads[bucketIndex]; rest != nullptr; rest = rest->next) {
+        armies |= UnitArmyBit(rest->owner);
+      }
+      mUnitArmyBits[static_cast<std::size_t>(bucketIndex)] = armies;
     }
 #endif
     node->owner = nullptr;
@@ -909,6 +959,22 @@ namespace moho
       tDeferredRelink->rect = rect;
       return;
     }
+#if SCFA_ARCH_64BIT
+    // sim_PatrolCandidates: a prop's collision shape changes only on its way here (UpdateRect); its blocks are stamped
+    // even when it keeps its cells (a cell change stamps them through the unlink and link below anyway).
+    if (
+      mSpatialGrid != nullptr && !mSpatialGrid->mPropBlockStamps.empty() && (mBucketFlags & 0x100u) == 0u &&
+      (mBucketFlags & 0x200u) != 0u
+    ) {
+      int rowBase = static_cast<int>(mStartX) + (static_cast<int>(mStartZ) << mSpatialGrid->mGridWidthShift);
+      for (int row = 0; row < static_cast<int>(mHeight); ++row) {
+        for (int col = 0; col < static_cast<int>(mWidth); ++col) {
+          mSpatialGrid->StampPropCell((rowBase + col) & static_cast<int>(mSpatialGrid->mLastIndex));
+        }
+        rowBase += mSpatialGrid->mWidth;
+      }
+    }
+#endif
     if (!rect.NotEqual(*this)) {
       return;
     }
@@ -973,11 +1039,43 @@ namespace moho
     &sim_GatherOccupiedCells
   );
 
+  bool sim_TargetSkipAllyCells = true;
+  TConVar<bool> gTConVar_sim_TargetSkipAllyCells(
+    "sim_TargetSkipAllyCells",
+    "64-bit: a unit's target search skips grid cells whose units all belong to its army's allies (the search drops "
+    "those units anyway; same targets, same order).",
+    &sim_TargetSkipAllyCells
+  );
+  bool sim_TargetSkipAllyCellsCheck = false;
+
+  std::uint64_t COGRID_AllyArmyBits(
+    const BVIntSet& allies
+  ) noexcept
+  {
+    std::uint64_t bits = 0u;
+    std::uint32_t word = allies.mFirstWordIndex;
+    for (const unsigned int* value = allies.mWords.start_; value != allies.mWords.end_; ++value, ++word) {
+      const std::uint32_t base = word << 5u;
+      if (base >= 63u) {
+        break;
+      }
+      bits |= static_cast<std::uint64_t>(*value) << base;
+    }
+    return bits & ~(1ull << 63u);
+  }
+  TConVar<bool> gTConVar_sim_TargetSkipAllyCellsCheck(
+    "sim_TargetSkipAllyCellsCheck",
+    "With sim_TargetSkipAllyCells, also gather every cell and log a TARGETSKIP mismatch when the non-ally units differ "
+    "(slow; for tests).",
+    &sim_TargetSkipAllyCellsCheck
+  );
+
   int GatherUnmarkedInRect(
     EntityOccupationManager& manager,
     gpg::core::FastVectorInline<CollisionShapeBase*>& outSpans,
     const CollisionDBRect& rect,
-    const EEntityType flags
+    const EEntityType flags,
+    const std::uint64_t skipArmies = 0u
   )
   {
     outSpans.ResetStorageToInline();
@@ -1063,6 +1161,12 @@ namespace moho
       const std::uint64_t* const unitBits = includeUnits ? manager.mOccupiedBits[0].data() : nullptr;
       const std::uint64_t* const propBits = includeProps ? manager.mOccupiedBits[1].data() : nullptr;
       const std::uint64_t* const entityBits = includeDynamic ? manager.mOccupiedBits[2].data() : nullptr;
+      // Engine addition (sim_TargetSkipAllyCells): a units-only gather that drops `skipArmies`' units skips a cell
+      // whose units are all theirs. Every unit that could come out of the gather and survive the caller sits in a
+      // visited cell, and the visited cells keep their order, so those units come out in the same order.
+      const std::uint64_t* const armyBits =
+        (skipArmies != 0u && includeUnits && !includeProps && !includeDynamic) ? manager.mUnitArmyBits.data() : nullptr;
+      const std::uint64_t keepArmies = ~skipArmies;
       const auto occupiedWord = [&](const int word) {
         return (unitBits != nullptr ? unitBits[word] : 0u) | (propBits != nullptr ? propBits[word] : 0u) |
           (entityBits != nullptr ? entityBits[word] : 0u);
@@ -1083,6 +1187,9 @@ namespace moho
           while (bits != 0u) {
             const int cell = wordStart + std::countr_zero(bits);
             bits &= bits - 1u;
+            if (armyBits != nullptr && (armyBits[cell] & keepArmies) == 0u) {
+              continue;
+            }
             if (pending >= 0) {
               visitCell(pending, cell);
             }
@@ -1129,10 +1236,11 @@ namespace moho
   int EntityOccupationManager::GatherUnmarkedUnitsInRect(
     gpg::core::FastVectorInline<CollisionShapeBase*>& outSpans,
     const CollisionDBRect& rect,
-    const EEntityType flags
+    const EEntityType flags,
+    const std::uint64_t skipArmies
   )
   {
-    return GatherUnmarkedInRect(*this, outSpans, rect, flags);
+    return GatherUnmarkedInRect(*this, outSpans, rect, flags, skipArmies);
   }
 
   /**
@@ -1141,11 +1249,12 @@ namespace moho
   int EntityOccupationManager::GatherUnmarkedEntities(
     gpg::core::FastVectorInline<Entity*>& outEntities,
     const CollisionDBRect& rect,
-    const EEntityType flags
+    const EEntityType flags,
+    const std::uint64_t skipArmies
   )
   {
     GatheredShapes shapes;
-    (void)GatherUnmarkedUnitsInRect(shapes, rect, flags);
+    (void)GatherUnmarkedUnitsInRect(shapes, rect, flags, skipArmies);
     return CopyGatheredOwners(shapes, outEntities);
   }
 
@@ -1494,6 +1603,333 @@ namespace moho
       outCollisions.PushBack(collisionResult);
     }
   }
+
+#if SCFA_ARCH_64BIT
+  bool sim_PatrolCandidates = true;
+  TConVar<bool> gTConVar_sim_PatrolCandidates(
+    "sim_PatrolCandidates",
+    "64-bit: a patrolling unit's reclaim/attack search keeps, for its leg's box, the props that hit the box, in "
+    "gather order, while no prop entered, left or changed near the box; it gathers and tests only the units each time "
+    "and puts both in the order the full gather gives (same candidates, same order).",
+    &sim_PatrolCandidates
+  );
+  bool sim_PatrolCandidatesCheck = false;
+  TConVar<bool> gTConVar_sim_PatrolCandidatesCheck(
+    "sim_PatrolCandidatesCheck",
+    "With sim_PatrolCandidates: every kept answer is compared with the full gather (PATROLCAND mismatch lines; counts "
+    "every 65536 searches).",
+    &sim_PatrolCandidatesCheck
+  );
+
+  std::uint32_t gPropPlaceSerial = 0u;
+  std::uint32_t gPropPlaceGeneration = 0u;
+
+  namespace
+  {
+    constexpr int kPropBlockShift = 3; // 8 x 8 cells
+
+    /// One patrol task's kept candidates (see `COGrid::CollectPatrolCandidates`).
+    struct SPatrolCandidates
+    {
+      Wm3::Box3f mBox{};
+      const EntityOccupationManager* mGrid = nullptr;
+      std::uint32_t mGeneration = 0u;
+      std::uint32_t mSerial = 0u;
+      int mStartX = 0;
+      int mStartZ = 0;
+      int mCountX = 0;
+      int mCountZ = 0;
+      bool mValid = false;
+      std::vector<std::pair<Entity*, std::uint32_t>> mProps; // props that hit the box, gather order, first cell
+    };
+
+    struct SPatrolCandidateStats
+    {
+      std::uint64_t mCalls = 0;
+      std::uint64_t mKept = 0;
+      std::uint64_t mRebuilt = 0;
+      std::uint64_t mFull = 0;
+      std::uint64_t mChecked = 0;
+      std::uint64_t mMismatches = 0;
+      std::uint64_t mUnitsGathered = 0; // kept answers: units the unit-only gathers returned
+      std::uint64_t mPropsKept = 0;     // kept answers: props taken from the kept list
+      std::uint64_t mFullHits = 0;      // full gathers: hits
+    };
+
+    std::unordered_map<const void*, SPatrolCandidates>& PatrolCandidateTable()
+    {
+      static std::unordered_map<const void*, SPatrolCandidates> table;
+      return table;
+    }
+    SPatrolCandidateStats gPatrolCandidateStats;
+
+    /// The cells a gather of `rect` walks (GatherUnmarkedInRect's clamps); false when the walk would wrap.
+    [[nodiscard]] bool PatrolWalkRect(
+      const EntityOccupationManager& manager,
+      const CollisionDBRect& rect,
+      int& startX,
+      int& startZ,
+      int& countX,
+      int& countZ
+    ) noexcept
+    {
+      startX = static_cast<int>(rect.mStartX);
+      startZ = static_cast<int>(rect.mStartZ);
+      countX = std::min(static_cast<int>(rect.mWidth), manager.mWidth - startX);
+      countZ = std::min(static_cast<int>(rect.mHeight), manager.mHeight - startZ);
+      if (countX <= 0 || countZ <= 0) {
+        return false;
+      }
+      const int rowBase = startX + (startZ << manager.mGridWidthShift);
+      return rowBase + (countZ - 1) * manager.mWidth + (countX - 1) <= manager.mLastIndex;
+    }
+
+    /// Where in the walk a gather of the walk rect takes `shape`: its first cell inside the rect, row by row.
+    [[nodiscard]] bool PatrolFirstCell(
+      const EntityOccupationManager& manager,
+      const CollisionShapeBase& shape,
+      const int startX,
+      const int startZ,
+      const int countX,
+      std::uint32_t& walkIndex
+    ) noexcept
+    {
+      const int x0 = static_cast<int>(shape.mStartX);
+      const int z0 = static_cast<int>(shape.mStartZ);
+      if (
+        x0 + static_cast<int>(shape.mWidth) > manager.mWidth || z0 + static_cast<int>(shape.mHeight) > manager.mHeight
+      ) {
+        return false; // its cells wrap: leave it to the full gather
+      }
+      const int x = std::max(x0, startX);
+      const int z = std::max(z0, startZ);
+      walkIndex = static_cast<std::uint32_t>((z - startZ) * countX + (x - startX));
+      return true;
+    }
+
+    [[nodiscard]] bool PropBlocksUnchanged(
+      const EntityOccupationManager& manager,
+      const SPatrolCandidates& kept
+    ) noexcept
+    {
+      const int blocksX = (manager.mWidth + (1 << kPropBlockShift) - 1) >> kPropBlockShift;
+      const int bx0 = kept.mStartX >> kPropBlockShift;
+      const int bx1 = (kept.mStartX + kept.mCountX - 1) >> kPropBlockShift;
+      const int bz0 = kept.mStartZ >> kPropBlockShift;
+      const int bz1 = (kept.mStartZ + kept.mCountZ - 1) >> kPropBlockShift;
+      for (int bz = bz0; bz <= bz1; ++bz) {
+        for (int bx = bx0; bx <= bx1; ++bx) {
+          const std::size_t index = static_cast<std::size_t>(bz) * blocksX + bx;
+          if (index >= manager.mPropBlockStamps.size() || manager.mPropBlockStamps[index] > kept.mSerial) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    /// A prop-family shape (SelectBucketArray: not a unit, a prop).
+    [[nodiscard]] bool IsPropShape(
+      const CollisionShapeBase& shape
+    ) noexcept
+    {
+      return (shape.mBucketFlags & 0x100u) == 0u && (shape.mBucketFlags & 0x200u) != 0u;
+    }
+  } // namespace
+
+  bool COGRID_FirstCellWalkIndex(
+    const EntityOccupationManager& manager,
+    const CollisionDBRect& query,
+    const CollisionShapeBase& shape,
+    std::uint32_t& walkIndex
+  ) noexcept
+  {
+    int startX = 0;
+    int startZ = 0;
+    int countX = 0;
+    int countZ = 0;
+    return PatrolWalkRect(manager, query, startX, startZ, countX, countZ) &&
+      PatrolFirstCell(manager, shape, startX, startZ, countX, walkIndex);
+  }
+
+  void EntityOccupationManager::EnsurePropBlockStamps()
+  {
+    if (!mPropBlockStamps.empty()) {
+      return;
+    }
+    const int blocksX = (mWidth + (1 << kPropBlockShift) - 1) >> kPropBlockShift;
+    const int blocksZ = (mHeight + (1 << kPropBlockShift) - 1) >> kPropBlockShift;
+    mPropBlockStamps.assign(static_cast<std::size_t>(blocksX) * static_cast<std::size_t>(blocksZ), 0u);
+  }
+
+  void EntityOccupationManager::StampPropCell(
+    const int bucketIndex
+  ) noexcept
+  {
+    if (mPropBlockStamps.empty() || mWidth <= 0) {
+      return;
+    }
+    const int x = bucketIndex % mWidth;
+    const int z = bucketIndex / mWidth;
+    const int blocksX = (mWidth + (1 << kPropBlockShift) - 1) >> kPropBlockShift;
+    const std::size_t index =
+      static_cast<std::size_t>(z >> kPropBlockShift) * blocksX + static_cast<std::size_t>(x >> kPropBlockShift);
+    if (index < mPropBlockStamps.size()) {
+      mPropBlockStamps[index] = ++gPropPlaceSerial;
+    }
+  }
+
+  void COGrid::ReleasePatrolCandidates(
+    const void* const owner
+  ) noexcept
+  {
+    (void)PatrolCandidateTable().erase(owner);
+  }
+
+  void COGrid::CollectPatrolCandidates(
+    gpg::core::FastVectorN<CollisionResult, 10>& outCollisions,
+    const Wm3::Box3f& box,
+    const void* const owner
+  )
+  {
+    constexpr auto kFlags = static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop);
+    EntityOccupationManager& manager = mEntityOccupationManager;
+    SPatrolCandidateStats& stats = gPatrolCandidateStats;
+    ++stats.mCalls;
+    if (sim_PatrolCandidatesCheck && (stats.mCalls & 0xFFFFu) == 0u) {
+      gpg::Logf(
+        "PATROLCAND stats calls=%llu kept=%llu rebuilt=%llu full=%llu checked=%llu mismatches=%llu unitsGathered=%llu "
+        "propsKept=%llu fullHits=%llu",
+        static_cast<unsigned long long>(stats.mCalls),
+        static_cast<unsigned long long>(stats.mKept),
+        static_cast<unsigned long long>(stats.mRebuilt),
+        static_cast<unsigned long long>(stats.mFull),
+        static_cast<unsigned long long>(stats.mChecked),
+        static_cast<unsigned long long>(stats.mMismatches),
+        static_cast<unsigned long long>(stats.mUnitsGathered),
+        static_cast<unsigned long long>(stats.mPropsKept),
+        static_cast<unsigned long long>(stats.mFullHits)
+      );
+    }
+
+    const Wm3::AxisAlignedBox3f queryBounds = BuildAxisAlignedBoundsFromOrientedBox(box);
+    CollisionDBRect rect{};
+    (void)func_AABoxToRect(&rect, queryBounds);
+    int startX = 0;
+    int startZ = 0;
+    int countX = 0;
+    int countZ = 0;
+    if (
+      !sim_PatrolCandidates || IsSimWorkerThread() || !PatrolWalkRect(manager, rect, startX, startZ, countX, countZ)
+    ) {
+      ++stats.mFull;
+      CollectEntitiesInBox(outCollisions, kFlags, box);
+      return;
+    }
+
+    manager.EnsurePropBlockStamps();
+    SPatrolCandidates& kept = PatrolCandidateTable()[owner];
+    const bool holds = kept.mValid && kept.mGrid == &manager && kept.mGeneration == gPropPlaceGeneration &&
+      std::memcmp(&kept.mBox, &box, sizeof(box)) == 0 && kept.mStartX == startX && kept.mStartZ == startZ &&
+      kept.mCountX == countX && kept.mCountZ == countZ && PropBlocksUnchanged(manager, kept);
+
+    // The units, gathered and tested as CollectEntitiesInBox does (units come before props within a cell, so the
+    // unit-only gather keeps their relative order); each with the walk position of its first cell.
+    const auto keptAnswer = [&](gpg::core::FastVectorN<CollisionResult, 10>& out) {
+      GatherScratch<Entity*, kGatherInlineCapacity, kGatherBinaryCapacity> gatherScratch{};
+      gpg::core::FastVectorInline<Entity*>& units = gatherScratch.Get();
+      const int unitCount = GatherUnmarkedEntities(queryBounds, ENTITYTYPE_Unit, units);
+      stats.mUnitsGathered += static_cast<std::uint64_t>(unitCount);
+      stats.mPropsKept += kept.mProps.size();
+      out.ResetStorageToInline();
+      CollisionResult result{};
+      std::size_t prop = 0;
+      for (int index = 0; index < unitCount; ++index) {
+        Entity* const candidate = units.start_[index];
+        if (candidate == nullptr || !AxisAlignedBoundsOverlapEntityBounds(queryBounds, *candidate)) {
+          continue;
+        }
+        CColPrimitiveBase* const primitive = candidate->CollisionExtents;
+        if (primitive == nullptr || !primitive->CollideBox(&box, &result)) {
+          continue;
+        }
+        std::uint32_t walk = 0u;
+        if (!PatrolFirstCell(manager, *candidate, startX, startZ, countX, walk)) {
+          return false;
+        }
+        for (; prop < kept.mProps.size() && kept.mProps[prop].second < walk; ++prop) {
+          CollisionResult propHit{};
+          propHit.sourceEntity = kept.mProps[prop].first;
+          out.PushBack(propHit);
+        }
+        result.sourceEntity = candidate;
+        out.PushBack(result);
+      }
+      for (; prop < kept.mProps.size(); ++prop) {
+        CollisionResult propHit{};
+        propHit.sourceEntity = kept.mProps[prop].first;
+        out.PushBack(propHit);
+      }
+      return true;
+    };
+
+    if (holds && !sim_PatrolCandidatesCheck) {
+      if (keptAnswer(outCollisions)) {
+        ++stats.mKept;
+        return;
+      }
+      ++stats.mFull;
+      CollectEntitiesInBox(outCollisions, kFlags, box);
+      return;
+    }
+
+    // The full gather answers; its props are kept for the next search with this box.
+    CollectEntitiesInBox(outCollisions, kFlags, box);
+    stats.mFullHits += static_cast<std::uint64_t>(outCollisions.end() - outCollisions.begin());
+    if (holds) {
+      ++stats.mChecked;
+      gpg::core::FastVectorN<CollisionResult, 10> fast;
+      const bool answered = keptAnswer(fast);
+      bool same = answered && (fast.end() - fast.begin()) == (outCollisions.end() - outCollisions.begin());
+      for (std::ptrdiff_t i = 0; same && i < (fast.end() - fast.begin()); ++i) {
+        same = fast.begin()[i].sourceEntity == outCollisions.begin()[i].sourceEntity;
+      }
+      if (answered && !same) {
+        ++stats.mMismatches;
+        gpg::Logf(
+          "PATROLCAND mismatch: kept %d full %d",
+          static_cast<int>(fast.end() - fast.begin()),
+          static_cast<int>(outCollisions.end() - outCollisions.begin())
+        );
+      }
+      return; // the kept props still hold
+    }
+    ++stats.mRebuilt;
+    kept.mBox = box;
+    kept.mGrid = &manager;
+    kept.mGeneration = gPropPlaceGeneration;
+    kept.mSerial = gPropPlaceSerial;
+    kept.mStartX = startX;
+    kept.mStartZ = startZ;
+    kept.mCountX = countX;
+    kept.mCountZ = countZ;
+    kept.mProps.clear();
+    kept.mValid = true;
+    for (const CollisionResult& hit : outCollisions) {
+      Entity* const entity = hit.sourceEntity;
+      if (entity == nullptr || !IsPropShape(*entity)) {
+        continue;
+      }
+      std::uint32_t walk = 0u;
+      if (!PatrolFirstCell(manager, *entity, startX, startZ, countX, walk)) {
+        kept.mValid = false;
+        kept.mProps.clear();
+        return;
+      }
+      kept.mProps.emplace_back(entity, walk);
+    }
+  }
+#endif
 
   /**
    * Address: 0x00721C00 (FUN_00721C00, Moho::func_GatherUnmarkedUnitsInBox)
@@ -2120,7 +2556,8 @@ namespace moho
     const float radius,
     COGrid& grid,
     const EEntityType type,
-    const Wm3::Vector3f& center
+    const Wm3::Vector3f& center,
+    const std::uint64_t skipArmies
   )
   {
     const float radiusSquared = radius * radius;
@@ -2137,7 +2574,7 @@ namespace moho
 
     GatherScratch<Entity*, kGatherInlineCapacity, kGatherBinaryCapacity> gatherScratch{};
     gpg::core::FastVectorInline<Entity*>& gatheredEntities = gatherScratch.Get();
-    grid.mEntityOccupationManager.GatherUnmarkedEntities(gatheredEntities, gatherRect, type);
+    grid.mEntityOccupationManager.GatherUnmarkedEntities(gatheredEntities, gatherRect, type, skipArmies);
 
     // Release any escaped heap storage and rebind to the inline window before
     // repopulating (binary frees the heap buffer and restores the inline

@@ -5,6 +5,8 @@
 #include <Windows.h>
 
 #include "gpg/core/utils/Logging.h"
+#include "gpg/gal/Device.hpp"
+#include "gpg/gal/backends/common/AdapterPick.h"
 
 namespace gpg::gal::dxgi
 {
@@ -119,6 +121,35 @@ namespace gpg::gal::dxgi
 
     if (mAdapters.empty()) {
       mAdapters = std::move(software);
+    }
+  }
+
+  std::uint32_t Factory::ChooseAdapter(
+    const std::int32_t contextAdapter
+  ) const
+  {
+    std::vector<AdapterCandidate> candidates;
+    for (const AdapterInfo& adapter : mAdapters) {
+      candidates.push_back(AdapterCandidate{adapter.Name(), false, true});
+    }
+    const AdapterChoice& choice = GetAdapterChoice();
+    // Automatic is the first: EnumAdapters1 lists the card Windows' graphics setting gives the program first.
+    const AdapterPick pick = PickAdapter(candidates, choice.byIndex, contextAdapter, choice.name, false);
+    if (pick.nameMissing) {
+      gpg::Warnf("dxgi: the chosen graphics card '%s' is not here; using the first", choice.name.c_str());
+    }
+    return pick.index >= 0 ? static_cast<std::uint32_t>(pick.index) : 0U;
+  }
+
+  void Factory::GetAdapterNames(
+    std::vector<std::string>& outNames
+  ) const
+  {
+    outNames.clear();
+    for (const AdapterInfo& adapter : mAdapters) {
+      if (!adapter.IsSoftware()) {
+        outNames.push_back(adapter.Name());
+      }
     }
   }
 

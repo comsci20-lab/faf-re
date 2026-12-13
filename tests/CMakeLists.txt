@@ -37,6 +37,14 @@ set_target_properties(scfa_lobby_wire_tests PROPERTIES FOLDER "Tests/Net")
 add_test(NAME lobby_wire COMMAND scfa_lobby_wire_tests)
 set_tests_properties(lobby_wire PROPERTIES LABELS "Net")
 
+# A multiplayer save passed over the lobby link to a player who hasn't got it (moho/net/SessionSave.cpp, issue #576):
+# host and player in one process.
+add_executable(scfa_session_save_transfer_tests EXCLUDE_FROM_ALL net/SessionSaveTransferTests.cpp)
+target_link_libraries(scfa_session_save_transfer_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_session_save_transfer_tests PROPERTIES FOLDER "Tests/Net")
+add_test(NAME session_save_transfer COMMAND scfa_session_save_transfer_tests)
+set_tests_properties(session_save_transfer PROPERTIES LABELS "Net")
+
 # The game's TCP stream (moho/net/CNetTCPBuf.cpp), launcher link's link and a live replay's stream: what
 # a read takes straight from the socket counts; Linux runs the same file (cmake/ScfaPosix.cmake).
 add_executable(scfa_tcp_stream_tests EXCLUDE_FROM_ALL net/TcpStreamTests.cpp)
@@ -134,6 +142,14 @@ set_target_properties(scfa_renderscale_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME render_scale COMMAND scfa_renderscale_tests)
 set_tests_properties(render_scale PROPERTIES LABELS "Render")
 
+# Engine addition (issue #566): which graphics card a renderer draws on (src/gpg/gal/backends/common/AdapterPick.h).
+add_executable(scfa_adapter_pick_tests EXCLUDE_FROM_ALL gal/AdapterPickTests.cpp)
+target_include_directories(scfa_adapter_pick_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_adapter_pick_tests PRIVATE gtest_main)
+set_target_properties(scfa_adapter_pick_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME adapter_pick COMMAND scfa_adapter_pick_tests)
+set_tests_properties(adapter_pick PROPERTIES LABELS "Render")
+
 # Engine addition: the stable shadow box (ren_ShadowStable), pure maths with no device.
 add_executable(scfa_shadow_fit_tests EXCLUDE_FROM_ALL render/ShadowStableFitTests.cpp)
 target_include_directories(scfa_shadow_fit_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -198,6 +214,16 @@ set_target_properties(scfa_interp_buffer_tests PROPERTIES FOLDER "Tests/Headless
 add_test(NAME interp_buffer COMMAND scfa_interp_buffer_tests)
 set_tests_properties(interp_buffer PROPERTIES LABELS "Headless")
 
+# Engine addition (docs/CLIENT_SERVER.md "Own units on the client"): the server-mode client's prediction of its own
+# units against a scripted server; no engine needed.
+add_executable(scfa_own_unit_predictor_tests EXCLUDE_FROM_ALL remote/OwnUnitPredictorTests.cpp remote/WalkPhaseTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/remote/client/OwnUnitPredictor.cpp ${CMAKE_SOURCE_DIR}/src/remote/client/BeatSynthesis.cpp)
+target_include_directories(scfa_own_unit_predictor_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_own_unit_predictor_tests PRIVATE gtest_main)
+set_target_properties(scfa_own_unit_predictor_tests PROPERTIES FOLDER "Tests/Headless")
+add_test(NAME own_unit_predictor COMMAND scfa_own_unit_predictor_tests)
+set_tests_properties(own_unit_predictor PROPERTIES LABELS "Headless")
+
 # Engine addition: where UserDecal:SetOrientation puts a decal's corner so it stays centred.
 add_executable(scfa_scripted_decal_tests EXCLUDE_FROM_ALL scripted_decal/PlacementTests.cpp)
 target_include_directories(scfa_scripted_decal_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -232,7 +258,7 @@ set_tests_properties(texture_quality PROPERTIES LABELS "Existing")
 # that moves one result of the simulation's parity-sensitive arithmetic fails
 # the build. `scfa_sim_math_tests --generate <file>` rewrites the golden file
 # (only on Windows x64, see the source).
-add_executable(scfa_sim_math_tests sim_math/SimMathTests.cpp)
+add_executable(scfa_sim_math_tests sim_math/SimMathTests.cpp sim_math/SimKernelTests.cpp)
 target_link_libraries(scfa_sim_math_tests PRIVATE scfa_engine gtest)
 set_target_properties(scfa_sim_math_tests PROPERTIES FOLDER "Tests/Existing")
 set(_scfa_sim_math_golden "${CMAKE_CURRENT_SOURCE_DIR}/sim_math/golden.txt")
@@ -284,6 +310,27 @@ add_dependencies(scfa_replay_playback_tests headless)
 set_target_properties(scfa_replay_playback_tests PROPERTIES FOLDER "Tests/Replay")
 add_test(NAME replay_playback COMMAND scfa_replay_playback_tests)
 set_tests_properties(replay_playback PROPERTIES LABELS "Replay" TIMEOUT 7200)
+
+# docs/CLIENT_SERVER.md: the server program runs on Windows too (a player's game hosts it), so its seats, control
+# channel, replay log, army board and TCP listeners are tested here as on Linux (cmake/ScfaPosix.cmake).
+if(SCFA_SERVER_MODE)
+  add_executable(scfa_seat_tests EXCLUDE_FROM_ALL server/SeatTests.cpp server/ControlChannelTests.cpp
+    server/ReplayLogTests.cpp server/ArmyBoardTests.cpp server/ListenerLimitTests.cpp server/SaveVoteTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/server/SeatIntake.cpp ${CMAKE_SOURCE_DIR}/src/server/ArmyBoard.cpp
+    ${CMAKE_SOURCE_DIR}/src/server/ObserverListener.cpp ${CMAKE_SOURCE_DIR}/src/server/ControlChannel.cpp
+    ${CMAKE_SOURCE_DIR}/src/server/ControlListener.cpp ${CMAKE_SOURCE_DIR}/src/server/RestListener.cpp
+    ${CMAKE_SOURCE_DIR}/src/server/ReplayLog.cpp ${CMAKE_SOURCE_DIR}/src/server/LiveReplaySender.cpp
+    ${CMAKE_SOURCE_DIR}/src/server/RoomRelay.cpp ${CMAKE_SOURCE_DIR}/src/server/RoomScriptData.cpp
+    ${CMAKE_SOURCE_DIR}/src/server/RoomSignaller.cpp
+    # The lobby relay's client side (on Windows the game's own source, not scfa_sim's).
+    ${CMAKE_SOURCE_DIR}/src/remote/client/ServerRelayConnector.cpp)
+  target_include_directories(scfa_seat_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+  target_link_libraries(scfa_seat_tests PRIVATE scfa_sim scfa_netchannel scfa_monocypher gtest_main)
+  target_compile_definitions(scfa_seat_tests PRIVATE SCFA_SERVER_MODE=1)
+  set_target_properties(scfa_seat_tests PROPERTIES FOLDER "Tests/Server")
+  add_test(NAME server_seat COMMAND scfa_seat_tests)
+  set_tests_properties(server_seat PROPERTIES LABELS "Server")
+endif()
 
 # CZipFile reads entries whose data starts at or past 2 GiB, as the binary does (tests/zip, PR #291).
 add_executable(scfa_zip_offset_tests EXCLUDE_FROM_ALL zip/ZipOffsetTests.cpp)
@@ -835,7 +882,8 @@ endif()
 if(SCFA_PLATFORM_WINDOWS)
   # With the launcher's paths as text (issue #522); Linux and macOS: scfa_win32_shim_tests.
   add_executable(scfa_online_tests EXCLUDE_FROM_ALL online/OnlineTests.cpp online/LauncherPathTextTests.cpp
-    online/LauncherHandoffTests.cpp online/UpdateRulesTests.cpp online/GameFilesUpdateTests.cpp online/ResumableDownloadTests.cpp
+    online/LauncherHandoffTests.cpp online/DiscordPresenceTests.cpp online/HostedGameTests.cpp online/UpdateRulesTests.cpp
+    online/GameFilesUpdateTests.cpp online/ResumableDownloadTests.cpp
     ${CMAKE_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/UpdateRules.cpp
     ${CMAKE_SOURCE_DIR}/src/moho/misc/GameFilesUpdate.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/ResumableDownload.cpp)
   target_compile_options(scfa_online_tests PRIVATE /EHsc)
@@ -860,6 +908,14 @@ target_link_libraries(scfa_ui_cursor_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_ui_cursor_tests PROPERTIES FOLDER "Tests/UI")
 add_test(NAME ui_cursor COMMAND scfa_ui_cursor_tests)
 set_tests_properties(ui_cursor PROPERTIES LABELS "UI")
+
+# The window's mouse capture goes with the Maui event mapper that took it (moho/ui/CMauiEventMapper.cpp): a frame
+# replaced while the mouse is captured no longer leaves the window holding every mouse event.
+add_executable(scfa_ui_capture_tests EXCLUDE_FROM_ALL ui/MouseCaptureTests.cpp)
+target_link_libraries(scfa_ui_capture_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_ui_capture_tests PROPERTIES FOLDER "Tests/UI")
+add_test(NAME ui_capture COMMAND scfa_ui_capture_tests)
+set_tests_properties(ui_capture PROPERTIES LABELS "UI")
 
 # Planned factory ghost selection and pre-orders switch and state tests
 add_executable(scfa_planned_factory_preorders_tests EXCLUDE_FROM_ALL sim/PlannedFactoryPreOrdersTests.cpp)

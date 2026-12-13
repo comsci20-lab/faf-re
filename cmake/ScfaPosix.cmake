@@ -32,6 +32,12 @@ endif()
 #   SCFA_PGO_PROFILE=<file.profdata>    ThinLTO with those counts. Needs llvm-ar (package llvm-18).
 option(SCFA_PGO_GENERATE "Build headless to record a profile for SCFA_PGO_PROFILE" OFF)
 set(SCFA_PGO_PROFILE "" CACHE FILEPATH "Merged LLVM profile to optimise with")
+option(SCFA_THINLTO "With SCFA_PGO_PROFILE: ThinLTO as well (off measures the profile alone)" ON)
+option(SCFA_WHOLE_PROGRAM_VTABLES "With ThinLTO: devirtualize calls whose class has one implementation (-fwhole-program-vtables)" ON)
+option(SCFA_BOLT_RELOCS "Keep relocations in the linked binaries (-Wl,--emit-relocs), the input llvm-bolt needs" OFF)
+if(SCFA_BOLT_RELOCS)
+  add_link_options(-Wl,--emit-relocs)
+endif()
 if(SCFA_PGO_GENERATE AND SCFA_PGO_PROFILE)
   message(FATAL_ERROR "SCFA_PGO_GENERATE and SCFA_PGO_PROFILE exclude each other.")
 endif()
@@ -54,8 +60,19 @@ elseif(SCFA_PGO_PROFILE)
   set(CMAKE_AR "${SCFA_LLVM_AR}")
   set(CMAKE_RANLIB "${SCFA_LLVM_RANLIB}")
   # A profile from older source still applies to the functions that did not change.
-  add_compile_options(-flto=thin "-fprofile-use=${SCFA_PGO_PROFILE}" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin)
-  add_link_options(-flto=thin "-fprofile-use=${SCFA_PGO_PROFILE}")
+  add_compile_options("-fprofile-use=${SCFA_PGO_PROFILE}" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin)
+  add_link_options("-fprofile-use=${SCFA_PGO_PROFILE}")
+  if(SCFA_THINLTO)
+    add_compile_options(-flto=thin)
+    add_link_options(-flto=thin)
+    if(SCFA_WHOLE_PROGRAM_VTABLES)
+      # Calls through a virtual function with one implementation in the program become direct (and can inline). The
+      # headless and server binaries link everything statically, so hidden visibility hides nothing anyone uses.
+      # Every object needs -fsplit-lto-unit, the C ones too, or lld refuses to mix them.
+      add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwhole-program-vtables> -fsplit-lto-unit -fvisibility=hidden)
+      add_link_options(-fwhole-program-vtables)
+    endif()
+  endif()
 endif()
 
 # AddressSanitizer (the linux-clang-x64-asan preset, the asan workflow): every target is built to stop
@@ -370,6 +387,8 @@ if(TARGET scfa_mbedtls OR EXISTS "${SCFA_DEPENDENCIES_DIR}/mbedtls/library/ssl_t
   add_subdirectory("${PROJECT_SOURCE_DIR}/src/online" "${CMAKE_BINARY_DIR}/online" EXCLUDE_FROM_ALL)
   add_executable(scfa_online_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/online/OnlineTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/LauncherHandoffTests.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/DiscordPresenceTests.cpp"
+    "${PROJECT_SOURCE_DIR}/tests/online/HostedGameTests.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/UpdateRulesTests.cpp" "${PROJECT_SOURCE_DIR}/src/moho/app/UpdateRules.cpp"
     "${PROJECT_SOURCE_DIR}/tests/online/ResumableDownloadTests.cpp"
     "${PROJECT_SOURCE_DIR}/src/moho/app/ResumableDownload.cpp")
@@ -383,7 +402,8 @@ endif()
 # --- scfa_sim_math_tests (plan WPL.23) ---------------------------------------------------
 # The golden sim-math tests (tests/sim_math) on every scfa_sim object, as Windows runs
 # them on scfa_engine: every golden case, the pathfinder's and the random stream's too.
-add_executable(scfa_sim_math_tests "${PROJECT_SOURCE_DIR}/tests/sim_math/SimMathTests.cpp")
+add_executable(scfa_sim_math_tests "${PROJECT_SOURCE_DIR}/tests/sim_math/SimMathTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/sim_math/SimKernelTests.cpp")
 target_link_libraries(scfa_sim_math_tests PRIVATE scfa_sim gtest)
 target_compile_definitions(scfa_sim_math_tests PRIVATE
   SCFA_SIM_MATH_GOLDEN="${PROJECT_SOURCE_DIR}/tests/sim_math/golden.txt"
@@ -515,6 +535,7 @@ add_executable(scfa_seat_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/ser
   "${PROJECT_SOURCE_DIR}/tests/server/ReplayLogTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/server/ArmyBoardTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/server/ListenerLimitTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/server/SaveVoteTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/ArmyBoard.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/ObserverListener.cpp"
   "${PROJECT_SOURCE_DIR}/src/server/ControlChannel.cpp"
@@ -560,6 +581,10 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/r
   "${PROJECT_SOURCE_DIR}/tests/remote/CommandLaneTests.cpp"
   # The decals and sounds lanes: their framing, the server's per-army decal routes, the client's receiver.
   "${PROJECT_SOURCE_DIR}/tests/remote/DecalSoundLaneTests.cpp"
+  # The client's walk lead: a looping track moved on a pose's bones.
+  "${PROJECT_SOURCE_DIR}/tests/remote/AnimationTracksTests.cpp"
+  # Own shots made while their unit is shown ahead.
+  "${PROJECT_SOURCE_DIR}/tests/remote/ShotLeadTests.cpp"
   # Plan WP9.5: a beam's create parameters from the server's recorder, through the lane, into the client's beam.
   "${PROJECT_SOURCE_DIR}/src/server/EffectOpEncoder.cpp" "${PROJECT_SOURCE_DIR}/src/server/EffectOpRecorder.cpp")
 target_link_libraries(scfa_remote_tests PRIVATE scfa_sim gtest_main)
@@ -585,6 +610,11 @@ add_executable(scfa_lobby_wire_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tes
 target_link_libraries(scfa_lobby_wire_tests PRIVATE scfa_sim gtest_main)
 target_link_options(scfa_lobby_wire_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME lobby_wire COMMAND scfa_lobby_wire_tests)
+# A multiplayer save passed over the lobby link (moho/net/SessionSave.cpp, issue #576).
+add_executable(scfa_session_save_transfer_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/SessionSaveTransferTests.cpp")
+target_link_libraries(scfa_session_save_transfer_tests PRIVATE scfa_sim gtest_main)
+target_link_options(scfa_session_save_transfer_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
+add_test(NAME session_save_transfer COMMAND scfa_session_save_transfer_tests)
 # The game's TCP stream (launcher link's link, a live replay's stream) over loopback sockets, as Windows
 # runs it.
 add_executable(scfa_tcp_stream_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/TcpStreamTests.cpp")
@@ -715,6 +745,7 @@ function(_scfa_linux_portable_test target test)
   add_test(NAME ${test} COMMAND ${target})
 endfunction()
 _scfa_linux_portable_test(scfa_shadow_fit_tests shadow_stable_fit tests/render/ShadowStableFitTests.cpp)
+_scfa_linux_portable_test(scfa_adapter_pick_tests adapter_pick tests/gal/AdapterPickTests.cpp)
 _scfa_linux_portable_test(scfa_visual_preset_tests visual_preset
   tests/render/VisualPresetTests.cpp src/moho/render/VisualPreset.cpp)
 _scfa_linux_portable_test(scfa_scripted_decal_tests scripted_decal_placement tests/scripted_decal/PlacementTests.cpp)
@@ -726,6 +757,9 @@ _scfa_linux_portable_test(scfa_effect_op_encoder_tests effect_op_encoder
 _scfa_linux_portable_test(scfa_interp_buffer_tests interp_buffer
   tests/remote/InterpBufferTests.cpp src/remote/client/InterpBuffer.cpp src/remote/client/BeatSynthesis.cpp
   src/remote/client/DisplayModel.cpp src/remote/client/BeatClock.cpp)
+_scfa_linux_portable_test(scfa_own_unit_predictor_tests own_unit_predictor
+  tests/remote/OwnUnitPredictorTests.cpp tests/remote/WalkPhaseTests.cpp src/remote/client/OwnUnitPredictor.cpp
+  src/remote/client/BeatSynthesis.cpp)
 _scfa_linux_portable_test(scfa_texture_quality_tests texture_quality tests/image_codec/TextureQualityTests.cpp)
 _scfa_linux_portable_test(scfa_profiler_tests profiler_facade tests/profiling/ProfilerFacadeTests.cpp)
 _scfa_linux_portable_test(scfa_spirv_reflect_tests spirv_reflect

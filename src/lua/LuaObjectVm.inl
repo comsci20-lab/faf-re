@@ -1973,6 +1973,8 @@ retentry: // resuming: the frame is already set up
 }
 } // extern "C++"
 
+#include "LuaExecuteLean.inl"
+
 /**
  * Address: 0x00929C60 (FUN_00929C60, luaV_execute)
  *
@@ -1994,6 +1996,9 @@ TObject* luaV_execute(
   lua_State* L
 )
 {
+  if (moho::lua_LeanInterpreter) {
+    return moho::lua_LeanInterpreterCheck ? LuaExecuteLean<true>(L) : LuaExecuteLean<false>(L);
+  }
   return moho::lua_ThreadedDispatch ? LuaExecute<true>(L) : LuaExecute<false>(L);
 }
 
@@ -2446,6 +2451,9 @@ StkId luaD_precall(
   constexpr int kFrameCFunction = 3;
 
   const ptrdiff_t funcOffset = func - state->stack;
+  if (moho::lua_LeanInterpreterCheck) {
+    LuaLeanCheckFrame(state->ci, "call"); // the caller's savedpc
+  }
 
   if (!IsCallableTag(func->tt)) {
     func = tryFuncTM(func, state);
@@ -2480,8 +2488,16 @@ StkId luaD_precall(
     ci->reserved1 = 0;
     ci->reserved2 = 0;
 
-    for (; state->top < ci->top; ++state->top) {
-      state->top->tt = LUA_TNIL;
+    if (moho::lua_LeanInterpreter) {
+      // The same stores through a local pointer: the loop above writes `state->top` back on every
+      // slot, as the compiler cannot tell the tag store from it.
+      for (StkId slot = state->top; slot < ci->top; ++slot) {
+        slot->tt = LUA_TNIL;
+      }
+    } else {
+      for (; state->top < ci->top; ++state->top) {
+        state->top->tt = LUA_TNIL;
+      }
     }
 
     state->top = ci->top;
@@ -2754,6 +2770,106 @@ static void ForgetDeadRemovedKeys(
 }
 
 /**
+ * Engine addition (`lua_GcSideMarks`): `mark` (serial) with the marks in the side bitmap, step for
+ * step: roots, propagation, weak values, separated userdata re-marked, propagation, weak keys and
+ * values, dead removed keys.
+ */
+static size_t MarkWithSideMarks(
+  lua_State* const state
+)
+{
+  using namespace side_marks;
+  GCState st{};
+  st.g = state->l_G;
+  st.L = state;
+  GcDetailLaps lap; // SCFA_LUAGC_TIMING only
+  lists::Begin();   // lua_GcCleanLists
+  if (lists::sActive) {
+    leaf::Begin(); // lua_GcLeafSkip
+  }
+  lists::sDefaultMetatable = static_cast<const Table*>(state->l_G->_defaultmeta.value.p); // check-mode log
+
+  MarkRoot(&st, state);
+  lap("root");
+  Propagate(&st);
+  lap("propagate");
+
+  ClearTableValues(st.wkv);
+  ClearTableValues(st.wv);
+  GCObject* const weakKeyValueTables = st.wkv;
+  st.wkv = nullptr;
+  st.wv = nullptr;
+  lap("weak");
+
+  // luaC_separateudata with the bitmap's mark.
+  constexpr lu_byte kReachableMask = 0x11;
+  constexpr lu_byte kWantsFinaliserMask = 0x02;
+  global_State* const globalState = state->l_G;
+  GCObject** survivor = &globalState->rootudata;
+  GCObject* collected = nullptr;
+  GCObject** lastCollected = &collected;
+  size_t deadmem = 0;
+  // The walk follows the links; the userdata sweep's copy of the list (sweep_shadow) only says what
+  // to ask for ahead, as in that sweep.
+  const sweep_shadow::Shadow& udataShadow = sweep_shadow::tUdataShadow;
+  const std::vector<GCObject*>* const udataCopy = udataShadow.g == globalState ? &udataShadow.survivors : nullptr;
+  std::size_t udataPosition = 0;
+  for (GCObject* current = *survivor; current != nullptr; current = *survivor) {
+    if (udataCopy != nullptr && udataPosition < udataCopy->size() && (*udataCopy)[udataPosition] == current) {
+      ++udataPosition;
+      if (udataPosition + sweep_shadow::kAhead - 1u < udataCopy->size()) {
+        __builtin_prefetch((*udataCopy)[udataPosition + sweep_shadow::kAhead - 1u]);
+      }
+    } else {
+      __builtin_prefetch(current->gch.next);
+    }
+    const lu_byte marked = current->gch.marked;
+    if ((marked & kReachableMask) != 0 || (marked & kWantsFinaliserMask) == 0 || Test(current)) {
+      survivor = &current->gch.next;
+      continue;
+    }
+    deadmem += static_cast<size_t>(LuaX86PayloadSize(current->u.type));
+    *survivor = current->gch.next;
+    current->gch.next = nullptr;
+    *lastCollected = current;
+    lastCollected = &current->gch.next;
+  }
+  *lastCollected = globalState->tmudata;
+  globalState->tmudata = collected;
+  lap("separate");
+
+  for (GCObject* udata = st.g->tmudata; udata != nullptr; udata = udata->gch.next) {
+    udata->gch.marked &= static_cast<lu_byte>(~0x01u);
+    (void)TestAndSet(udata); // reallymarkobject marks without asking
+    Gray(&st, udata);
+  }
+  Propagate(&st);
+  lap("propagate");
+
+  ClearTableKeys(weakKeyValueTables);
+  ClearTableKeys(st.wk);
+  ClearTableValues(st.wv);
+  ClearTableKeys(st.wkv);
+  ClearTableValues(st.wkv);
+  lap("weak");
+
+  // ForgetDeadRemovedKeys with the bitmap's mark (a fixed string counts as marked).
+  for (Node* const node : tRemovedKeyNodes) {
+    const LuaPlus::TObject key = node->Key();
+    if (key.tt >= LUA_TSTRING) {
+      auto* const keyObject = static_cast<GCObject*>(key.value.p);
+      if ((keyObject->gch.marked & 0x11u) == 0u && !Test(keyObject)) {
+        node->SetKeyTag(LUA_TNONE);
+      }
+    }
+  }
+  tRemovedKeyNodes.clear();
+  leaf::End();
+  lists::End();
+  return deadmem;
+}
+
+/**
  * Address: 0x00915CC0 (FUN_00915CC0, mark)
  *
  * IDA signature:
@@ -2780,6 +2896,10 @@ static size_t mark(
   // Engine change (lua_ParallelMark): decided once, so a switch flipped mid-collection
   // cannot mix the paths.
   const bool parallel = parallel_mark::Enabled();
+  side_marks::sActive = false;                 // a collection that threw before its sweep left it set
+  if (!parallel && side_marks::Begin(state)) { // engine addition: lua_GcSideMarks
+    return MarkWithSideMarks(state);
+  }
   // This collection's weak tables, local to it: the user VM collects on the main thread while
   // the sim VM marks, so the two cannot share one set (see parallel_mark::WeakSets).
   parallel_mark::WeakSets weakSets;
@@ -2913,6 +3033,8 @@ static size_t mark(
   return deadmem;
 }
 
+#include "LuaGcReference.inl" // engine addition: lua_GcCheck
+
 /**
  * Address: 0x00915D90 (FUN_00915D90, luaC_collectgarbage)
  *
@@ -2943,10 +3065,18 @@ void luaC_collectgarbage(
   lua::GcEventLogCollection(state->l_G, state->l_G->nblocks, state->l_G->GCthreshold);
 
   lua::GcTimer timer(state->l_G, state->l_G->nblocks); // engine addition: SCFA_LUAGC_TIMING
+  gc_reference::Begin(state);                          // engine addition: lua_GcCheck
   const size_t deadmem = mark(state);
   timer.Lap(lua::GcTimer::kMark);
+  gc_reference::Finish(state, [](const GCObject* const object) {
+    if (side_marks::sActive) {
+      return side_marks::KeptBySweep(object);
+    }
+    return (object->gch.marked & 0xF9u) != 0u; // sweeplist's rule (weakgcmarkerFix mask)
+  });
 
   SweepForCollection(state); // engine change: lua_ParallelSweep, see there
+  side_marks::End();         // engine addition: lua_GcSideMarks
   timer.Lap(lua::GcTimer::kSweep);
 
   checkSizes(state, deadmem);
@@ -3271,6 +3401,20 @@ void luaC_link(
   sweep_boundaries::NoteLinked(
     globalState, sweep_boundaries::kListObjects, object
   ); // engine addition: lua_ParallelSweep
+  link_log::NoteLinked(globalState, object); // engine addition: lua_GcSweepSkipLive
+}
+
+/**
+ * Engine addition (lua_GcCleanLists, lua_GcLeafSkip): a table's first store since a collection
+ * traversed it. Marks it written and drops its leaf bit. Any thread (a store into the user state's
+ * tables never comes here: only a sim collection marks a table unwritten).
+ */
+extern "C" void LuaTableFirstWrite(
+  Table* const table
+) noexcept
+{
+  table->gcFlags |= 1u;
+  side_marks::leaf::Clear(table);
 }
 
 /**
@@ -3499,6 +3643,8 @@ int luaC_sweep(
   const int limit = all != 0 ? kSweepEverythingLimit : 0;
 
   sweep_boundaries::Forget(state->l_G); // engine addition: this frees lua_ParallelSweep boundaries
+  sweep_shadow::RootListChanged();      // engine addition: and lua_GcSweepSkipLive's copy
+  side_marks::leaf::Invalidate();       // engine addition: and lua_GcLeafSkip's bits
   (void)sweeplist(&state->l_G->rootudata, nullptr, state, limit);
   sweepstrings(state, limit);
   (void)sweeplist(&state->l_G->rootgc1, nullptr, state, limit);

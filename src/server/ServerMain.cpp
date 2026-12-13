@@ -11,8 +11,15 @@
 // The console is for whoever runs the server: state changes, a status line every so often, and the
 // sim's speed when it changes or comes close to -1. Everything else the engine says goes to the log.
 
+#include "platform/PlatformDefines.h"
+
 #include <Windows.h>
+#if SCFA_PLATFORM_WINDOWS
+#include <io.h>
+#include <psapi.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -25,6 +32,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <random>
 #include <charconv>
 #include <exception>
 #include <expected>
@@ -75,6 +83,7 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/LaunchInfoBuilder.h"
+#include "moho/net/SessionSave.h"
 #include "moho/sim/CWldMap.h"
 #include "remote/ServerClient.h"
 #include "remote/ViewAudit.h"
@@ -98,6 +107,7 @@
 #include "server/RoomSignaller.h"
 #include "server/Nftables.h"
 #include "server/ServerNet.h"
+#include "server/ServerSaveVote.h"
 #include "server/ServerViews.h"
 #include "remote/SpeedLimit.h"
 #include "remote/SyncRouting.h"
@@ -133,10 +143,11 @@ namespace
     "[--pose-tracks <0|1>] [--pose-still-first <0|1>] "
     "[--nftables-out <file> "
     "[--nftables-only] "
-    "[--unlisted-pps <n>] [--unlisted-total-pps <n>]] [--sync-policy <file>] [--unvalidated-policy] "
+    "[--unlisted-pps <n>] [--unlisted-total-pps <n>]] [--sync-policy <file>] [--unvalidated-policy] [--allow-sim-mods] "
     "[--control <ip:port> --control-key <file>] [--rest <ip:port> --rest-token-file <file> [--rest-cors-origin "
     "<origin>]] "
-    "[--checksum-period <beats>] [--digests <file>] [--state-digests <file>]\n";
+    "[--checksum-period <beats>] [--digests <file>] [--state-digests <file>] "
+    "[--save-at-beat <n>] [--restore <file.scfamp> | --restore-folder <dir>]\n";
 
   constexpr double kDefaultStatusMinutes = 10.0;
   // Plan WP13.7: how long a defeated player keeps their view with `DefeatedPlayerView = "disconnect"`: the defeat
@@ -203,7 +214,11 @@ namespace
 
     const std::time_t now = std::time(nullptr);
     std::tm local{};
+#if SCFA_PLATFORM_WINDOWS
+    (void)localtime_s(&local, &now);
+#else
     (void)localtime_r(&now, &local);
+#endif
     char stamp[32];
     (void)std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
     // As C strings: std::format prints a char array whole, its NULs and the bytes past the text included.
@@ -241,11 +256,21 @@ namespace
 
   [[nodiscard]] long ResidentMegabytes()
   {
+#if SCFA_PLATFORM_WINDOWS
+    // A player's game runs this server too (docs/CLIENT_SERVER.md): the working set is Windows' resident memory.
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    if (::GetProcessMemoryInfo(::GetCurrentProcess(), &counters, sizeof(counters)) == 0) {
+      return 0;
+    }
+    return static_cast<long>(counters.WorkingSetSize / (1024u * 1024u));
+#else
     std::ifstream file("/proc/self/statm");
     long totalPages = 0;
     long residentPages = 0;
     file >> totalPages >> residentPages;
     return residentPages * ::sysconf(_SC_PAGESIZE) / (1024 * 1024);
+#endif
   }
 
   void CrashSignal(
@@ -254,7 +279,11 @@ namespace
   {
     char text[64];
     const int length = std::snprintf(text, sizeof(text), "server: crash, signal %d\n", signalNumber);
+#if SCFA_PLATFORM_WINDOWS
+    (void)::_write(1, text, static_cast<unsigned int>(length));
+#else
     (void)!::write(STDOUT_FILENO, text, static_cast<std::size_t>(length));
+#endif
     std::_Exit(kExitCrash);
   }
 
@@ -514,6 +543,8 @@ namespace
       }
     }
     facts.gameMods = CountSimMods(config);
+    // A server started with --allow-sim-mods takes a launch with sim mods (the match's facts carry it).
+    facts.allowSimMods = moho::CFG_GetArgOption("--allow-sim-mods", 0, nullptr);
     return facts;
   }
 
@@ -1482,11 +1513,17 @@ namespace
         Say("Match rules: %s", said.c_str());
       }
     }
-    // A sim mod's Lua would run unchecked inside the server's sim; UI mods stay on the players' machines.
+    // A sim mod's Lua would run unchecked inside the server's sim; UI mods stay on the players' machines. A server
+    // whose operator trusts the mods (a player hosting on their own PC, with the mods they play with anyway) is
+    // started with --allow-sim-mods and runs them; its game data must hold them, and so must the players' games.
     if (const int simMods = CountSimMods(config); simMods > 0) {
-      end.error = "the match names " + std::to_string(simMods) + " sim mods, and a dedicated server runs none";
-      Say("Can't host: %s", end.error.c_str());
-      return kExitBadInput;
+      if (!moho::CFG_GetArgOption("--allow-sim-mods", 0, nullptr)) {
+        end.error = "the match names " + std::to_string(simMods) +
+          " sim mods, and a dedicated server runs none (--allow-sim-mods runs them)";
+        Say("Can't host: %s", end.error.c_str());
+        return kExitBadInput;
+      }
+      Say("Running the match's %d sim mods (--allow-sim-mods)", simMods);
     }
     std::vector<scfa::remote::net::IpAddress> allowedAddresses;
     if (auto read = ReadAddresses(state, allowedAddresses); !read) {
@@ -2582,12 +2619,25 @@ namespace
     }
     sessionInfo->mLaunchInfo->mCommandSources.mOriginalSource = -1;
 
-    const std::string replayPath = outDir + "/game.scfareplay";
-    std::unique_ptr<gpg::Stream> replay = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), moho::ELinkStreamMode::Write);
-    if (replay == nullptr) {
-      end.error = "cannot write " + replayPath;
-      Say("Can't host: %s", end.error.c_str());
-      return kExitBadInput;
+    // Issue #577: a game restored from a multiplayer save (`--restore`, or the host's lobby naming a save with
+    // `--restore-folder`) isn't recorded. Its replay would start a new game from the lobby's launch and play the
+    // restored game's orders into it; observers and a live replay, served from the replay, would watch that new game
+    // too.
+    std::string restoreGiven;
+    std::string restoreFolder;
+    const bool restoring = ReadOption("--restore", restoreGiven) ||
+      (ReadOption("--restore-folder", restoreFolder) && config["GameOptions"].IsTable() &&
+       config["GameOptions"]["ScfaRestoreSave"].IsString());
+    const std::string replayPath =
+      restoring ? std::string("(none: a restored game isn't recorded)") : outDir + "/game.scfareplay";
+    std::unique_ptr<gpg::Stream> replay;
+    if (!restoring) {
+      replay = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), moho::ELinkStreamMode::Write);
+      if (replay == nullptr) {
+        end.error = "cannot write " + replayPath;
+        Say("Can't host: %s", end.error.c_str());
+        return kExitBadInput;
+      }
     }
     // Plan WP13.1, WP15.3: with observers or a live replay, the replay goes through a tee into a log they're both
     // served from, header included, each byte `ObserverDelaySeconds` late.
@@ -2595,6 +2645,13 @@ namespace
     std::string liveText;
     const bool observeGiven = ReadOption("--observe", observeText);
     const bool liveGiven = ReadOption("--live-replay", liveText);
+    if (restoring && (observeGiven || liveGiven)) {
+      end.error =
+        "a game restored from a save has no observers or live replay: they watch the replay, which a restored "
+        "game doesn't have";
+      Say("Can't host: %s", end.error.c_str());
+      return kExitBadInput;
+    }
     std::shared_ptr<scfa::server::CReplayLog> replayLog;
     if (observeGiven || liveGiven) {
       replayLog = std::make_shared<scfa::server::CReplayLog>();
@@ -2666,7 +2723,41 @@ namespace
         return kExitBadInput;
       }
     }
-    moho::VCR_WriteReplayHeader(*replay, *sessionInfo);
+    if (replay) {
+      moho::VCR_WriteReplayHeader(*replay, *sessionInfo);
+    } else {
+      Say("No replay: a restored game's replay would start a new game, not the saved one");
+    }
+
+    // Issue #577: `--restore <file.scfamp>` starts the sim from a multiplayer save instead of a new game. Every saved
+    // player has to sit in their saved seat, as the match file names them (SESSIONSAVE_PrepareRestore stops otherwise).
+    std::string restorePath;
+    if (ReadOption("--restore", restorePath)) {
+      std::string why;
+      if (!moho::SESSIONSAVE_Arm(restorePath, {}, why)) {
+        end.error = "--restore: " + why;
+        Say("Can't host: %s", end.error.c_str());
+        return kExitBadInput;
+      }
+      moho::SESSIONSAVE_PrepareRestore(*sessionInfo);
+      Say("Restoring the multiplayer save %s", restorePath.c_str());
+    } else if (
+      std::string folder; ReadOption("--restore-folder", folder) && config["GameOptions"].IsTable() &&
+      config["GameOptions"]["ScfaRestoreSave"].IsString()
+    ) {
+      // A game hosted on a player's PC: the host's lobby restores one of the host's saves (restore.lua puts its id in
+      // the game options), and this server runs beside the host's game, so it reads the save from the host's folder.
+      const std::string id = config["GameOptions"]["ScfaRestoreSave"].GetString();
+      restorePath = moho::SESSIONSAVE_FindSave(folder, id);
+      std::string why = "it isn't in " + folder;
+      if (restorePath.empty() || !moho::SESSIONSAVE_ArmAsSeated(restorePath, why)) {
+        end.error = "the host's multiplayer save " + id + ": " + why;
+        Say("Can't host: %s", end.error.c_str());
+        return kExitBadInput;
+      }
+      moho::SESSIONSAVE_PrepareRestore(*sessionInfo);
+      Say("Restoring the host's multiplayer save %s", restorePath.c_str());
+    }
 
     // The issue thread only keeps `net_Lag` of beats ready past the last one taken, so what sets the
     // game's pace is when beats are taken: a client's frames, or this program's loop below.
@@ -2698,6 +2789,62 @@ namespace
       }
     } const stopNet{net.get()};
     Say("Map loaded in %.1f s", SecondsSince(loadStart));
+
+    // Issue #577: the server saves its own game (a multiplayer save, .scfamp) into --out, at a beat: `--save-at-beat N`
+    // or the control API's `save`. Each saved player is a seat of the match, connected or not.
+    const std::shared_ptr<moho::LaunchInfoBase> saveLaunch = moho::SESSIONSAVE_LaunchToKeep(sessionInfo->mLaunchInfo);
+    const std::string saveMap = sessionInfo->mMapName.c_str();
+    // The players' save vote (`ESeatMessage::SaveVote`); shared with a save's callback, which the driver may still run
+    // while it stops.
+    const auto saveVote = std::make_shared<scfa::server::CServerSaveVote>();
+    const auto serverSave = [&](const std::int32_t beat, std::string& why, const bool voted) {
+      moho::SMultiplayerSaveInfo info;
+      std::random_device random;
+      for (std::uint8_t& byte : info.saveId) {
+        byte = static_cast<std::uint8_t>(random());
+      }
+      info.unixTime = static_cast<std::int64_t>(std::time(nullptr));
+      info.map = saveMap;
+      info.sessionName = saveMap;
+      info.localPlayer = "server";
+      const auto& sources = saveLaunch->mCommandSources.mSrcs;
+      for (std::size_t source = 0; source < sources.size(); ++source) {
+        moho::SMultiplayerSavePlayer player;
+        player.name = sources[source].mName.c_str();
+        player.sourceIndex = static_cast<std::int32_t>(source);
+        player.connected = true;
+        player.army = -1;
+        for (std::size_t army = 0; army < end.players.size(); ++army) {
+          if (end.players[army].human && end.players[army].name == player.name) {
+            player.ownerId = end.players[army].uid;
+            player.army = static_cast<std::int32_t>(army);
+          }
+        }
+        info.players.push_back(std::move(player));
+      }
+      return moho::SESSIONSAVE_RequestSave(
+        *simDriver,
+        moho::SESSIONSAVE_LaunchHeader(saveLaunch, saveMap),
+        std::move(info),
+        beat,
+        outDir,
+        [saveVote, voted](const bool ok, const std::string& pathOrWhy) {
+        if (ok) {
+          Say("Game saved: %s", pathOrWhy.c_str());
+        } else {
+          Say("The save failed: %s", pathOrWhy.c_str());
+        }
+        if (voted) {
+          saveVote->Saved(ok, ok ? std::filesystem::path(pathOrWhy).filename().string() : pathOrWhy);
+        }
+      },
+        &why
+      );
+    };
+    std::int32_t saveAtBeat = -1;
+    if (std::string text; ReadOption("--save-at-beat", text)) {
+      saveAtBeat = std::atoi(text.c_str());
+    }
 
     const Clock::time_point playStart = Clock::now();
     const HANDLE syncAvailable = driver->GetSyncDataAvailableEvent();
@@ -2931,6 +3078,85 @@ namespace
         break;
       }
       sayNetNews();
+      if (saveAtBeat > 0 && started) {
+        std::string why;
+        if (!serverSave(saveAtBeat, why, false)) {
+          Say("The save at beat %d failed: %s", saveAtBeat, why.c_str());
+        } else {
+          Say("Saving the game at beat %d", saveAtBeat);
+        }
+        saveAtBeat = -1;
+      }
+      // Issue #577: the players' save vote. Voters are the humans whose seat is connected and whose army is still in
+      // the game; when all agree, the server saves a few beats ahead, as the control API's `save` does.
+      if (net) {
+        const double voteNow = SecondsSince(playStart);
+        for (const scfa::server::CServerNet::SMatchLobbyMessage& in : net->TakeSaveVotes()) {
+          const std::optional<scfa::remote::ESaveVoteKind> kind = scfa::remote::SaveVoteKind(in.message);
+          if (kind == scfa::remote::ESaveVoteKind::Answer) {
+            saveVote->Answer(in.from, scfa::remote::DecodeSaveVoteAnswer(in.message).value_or(false));
+            continue;
+          }
+          std::vector<scfa::server::CServerSaveVote::SVoter> voters;
+          const std::vector<scfa::server::CServerNet::SSeatState> seats = net->Seats();
+          for (std::size_t army = 0; army < end.players.size(); ++army) {
+            const SMatchPlayer& player = end.players[army];
+            if (!player.human || player.uid == 0 || armyBoard.IsOut(army)) {
+              continue;
+            }
+            for (const scfa::server::CServerNet::SSeatState& seat : seats) {
+              if (seat.uid == player.uid && seat.joined && !seat.lost && !seat.gone) {
+                voters.push_back(scfa::server::CServerSaveVote::SVoter{player.uid, player.name});
+              }
+            }
+          }
+          const std::size_t voterCount = voters.size();
+          std::optional<std::string> refused;
+          if (!started) {
+            refused = "The game hasn't started.";
+          } else {
+            refused = saveVote->Ask(in.from, std::move(voters), voteNow);
+          }
+          if (!refused) {
+            Say(
+              "Player %d asks to save the game (vote %u, %zu voters)",
+              static_cast<int>(in.from),
+              saveVote->State().id,
+              voterCount
+            );
+          } else if (
+            saveVote->State().phase == scfa::remote::ESaveVotePhase::Voting ||
+            saveVote->State().phase == scfa::remote::ESaveVotePhase::Saving
+          ) {
+            net->QueueView(in.from, scfa::remote::EncodeSaveVoteState(saveVote->State())); // the running vote
+          } else {
+            scfa::remote::SSaveVoteState refusal;
+            refusal.phase = scfa::remote::ESaveVotePhase::Failed;
+            refusal.text = "No save: " + *refused;
+            net->QueueView(in.from, scfa::remote::EncodeSaveVoteState(refusal));
+          }
+        }
+        if (saveVote->Tick(voteNow)) {
+          const std::int32_t beat = simDriver->DiagDispatchBeat() + 10;
+          std::string why;
+          if (!serverSave(beat, why, true)) {
+            saveVote->Saved(false, why);
+          } else {
+            Say("The players agreed to save; saving the game at beat %d", beat);
+          }
+        }
+        if (const std::optional<scfa::remote::SSaveVoteState> change = saveVote->TakeChange()) {
+          if (change->phase == scfa::remote::ESaveVotePhase::Failed) {
+            Say("Save vote %u: %s", change->id, change->text.c_str());
+          }
+          const std::vector<std::uint8_t> message = scfa::remote::EncodeSaveVoteState(*change);
+          for (const scfa::server::CServerNet::SSeatState& seat : net->Seats()) {
+            if (seat.joined && !seat.gone) {
+              net->QueueView(seat.uid, message);
+            }
+          }
+        }
+      }
       // Plan WP17.2: the control service's requests in the game. Pause and resume take the operator's path (SIGUSR1).
       if (control) {
         std::vector<scfa::server::SControlRequest> requests;
@@ -2956,6 +3182,18 @@ namespace
                 ",\"beat\":" + std::to_string(end.lastBeat) +
                 ",\"paused\":" + std::string(pausedBy != -1 ? "true" : "false") + waiting + "," + controlSeats()
             );
+          } else if (request.op == "save") {
+            // Issue #577: the game as it is a few beats from now, into --out.
+            const std::int32_t beat = simDriver->DiagDispatchBeat() + 10;
+            std::string why;
+            if (!started) {
+              control->Refuse(request.id, "the game hasn't started");
+            } else if (!serverSave(beat, why, false)) {
+              control->Refuse(request.id, why);
+            } else {
+              Say("The operator saves the game at beat %d", beat);
+              control->Reply(request.id, "\"beat\":" + std::to_string(beat));
+            }
           } else if (request.op == "armies") {
             control->Reply(request.id, armyBoard.Json(end.lastBeat, boardPlayers()));
           } else if (request.op == "pause" || request.op == "resume") {
@@ -3210,6 +3448,9 @@ namespace
         // Plan WP3.5, WP14.2. The reconnect window runs on meanwhile. A pause someone else ends or takes over isn't
         // renewed.
         for (const scfa::server::CServerNet::SPresence& change : net->TakePresence()) {
+          if (change.gone || change.away) {
+            saveVote->Left(change.uid); // issue #577: a vote they're in can't be unanimous
+          }
           if (change.gone) {
             controlLeft(change.uid);
           } else {
@@ -3613,15 +3854,28 @@ namespace
   }
 } // namespace
 
-// The command line as the engine reads it (src/platform/posix/Win32Shim.cpp sets them before main).
+#if SCFA_PLATFORM_POSIX
+// The command line as the engine reads it (src/platform/posix/Win32Shim.cpp sets them before main). The Windows C
+// runtime declares and sets its own.
 extern int __argc;
 extern char** __argv;
+#endif
 
 int main(
   int,
   char**
 )
 {
+#if SCFA_PLATFORM_WINDOWS
+  for (const int signalNumber : {SIGSEGV, SIGFPE, SIGILL, SIGABRT}) {
+    (void)std::signal(signalNumber, &CrashSignal);
+  }
+  for (const int signalNumber : {SIGINT, SIGTERM, SIGBREAK}) {
+    (void)std::signal(signalNumber, &StopSignal);
+  }
+  // No SIGUSR1 or SIGUSR2 here: the operator pauses and starts through the control channel and the REST API.
+  std::setvbuf(stdout, nullptr, _IONBF, 0); // Windows' C runtime has no line buffering
+#else
   for (const int signalNumber : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) {
     (void)std::signal(signalNumber, &CrashSignal);
   }
@@ -3631,6 +3885,7 @@ int main(
   (void)std::signal(SIGUSR1, &PauseSignal);
   (void)std::signal(SIGUSR2, &ForceStartSignal);
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
+#endif
 
   // `WinMain` / `CScApp::CScApp`, and `CScApp::Init` without the splash, fonts, UI manager and device.
   moho::APP_InitializeIdentity();

@@ -46,13 +46,21 @@
  */
 
 #if SCFA_PLATFORM_WINDOWS
+// Nothing reads the table entry below by name, so with ThinLTO the optimizer would drop it as unused and the
+// registration would never run (lld-link keeps .CRT$ sections only for what reaches the link): keep it explicitly.
+#if defined(__clang__)
+#define GPG_PREREGISTER_KEEP __attribute__((used))
+#else
+#define GPG_PREREGISTER_KEEP
+#endif
 #define GPG_PREREGISTER_INIT(TAG, FN)                                                                                  \
   static void __cdecl gGpgPreRegisterThunk_##TAG()                                                                     \
   {                                                                                                                    \
     (void)FN();                                                                                                        \
   }                                                                                                                    \
   __pragma(section(".CRT$XCL", read)) extern "C"                                                                       \
-    __declspec(allocate(".CRT$XCL")) void(__cdecl* const gGpgPreRegisterInit_##TAG)() = &gGpgPreRegisterThunk_##TAG;
+    __declspec(allocate(".CRT$XCL")) GPG_PREREGISTER_KEEP void(__cdecl* const gGpgPreRegisterInit_##TAG)() =           \
+      &gGpgPreRegisterThunk_##TAG;
 #else
 /*
  * Engine addition (dedicated-server plan WPL.5, WPL.18): the same phase on ELF. A

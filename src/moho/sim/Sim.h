@@ -144,6 +144,10 @@ namespace moho
 
 namespace moho
 {
+  /// Engine addition (`sim_LogfGate`): `Sim::Logf` tests whether the sync log wants text before the
+  /// variadic call, so a beat with no log open passes no arguments (same log, same sim).
+  extern bool sim_LogfGate;
+
   // Keep local id aliases visible even when transitive Entity typedef visibility
   // is disrupted during partial IntelliSense parses.
   using EntId = std::int32_t;
@@ -1123,7 +1127,23 @@ namespace moho
      * What it does:
      * Writes formatted text to the current sim log file when logging is enabled.
      */
-    void Logf(const char* fmt, ...);
+    void LogfAlways(const char* fmt, ...);
+
+    /**
+     * Engine addition (`sim_LogfGate`): the binary's `Logf` call sites. The formatted text goes only to
+     * the `/synclog` file and the recording desync recorder (`IsSyncLogOn`), so with neither the
+     * variadic call is skipped; the arguments are still evaluated, as before.
+     */
+    template <typename... Args>
+    void Logf(
+      const char* const fmt,
+      const Args... args
+    )
+    {
+      if (!sim_LogfGate || IsSyncLogOn()) {
+        LogfAlways(fmt, args...);
+      }
+    }
 
     /**
      * Engine addition (issue #216): whether sync-log text is wanted, by the `/synclog` file or the
@@ -1231,6 +1251,12 @@ namespace moho
      * Verifies save mode is allowed and serializes this `Sim` into the provided write archive.
      */
     void SaveState(gpg::WriteArchive* archive);
+    /**
+     * Engine addition (issue #578): true while `SaveState` would refuse, i.e. while a campaign cinematic plays
+     * (`/lua/cinematics.lua::IsOpEnded`: entering an NIS sets `ScenarioInfo.OpEnded` until it ends). False when the
+     * check itself fails.
+     */
+    [[nodiscard]] bool SaveRefusedNow();
 
     /**
      * Address: 0x007457F0 (FUN_007457F0, ?Shutdown@Sim@Moho@@QAEXXZ)

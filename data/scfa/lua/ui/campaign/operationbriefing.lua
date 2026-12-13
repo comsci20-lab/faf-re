@@ -1,0 +1,42 @@
+
+-- The single-player campaign (issue #573) on FAF's game data, whose briefing can't start an operation:
+-- * CreateUI makes the Launch button and disables it, and nothing enables it again (FAF plays its campaign through the
+--   co-op lobby). The 2007 briefing leaves it enabled, so it is enabled again here once the briefing is built.
+-- * /lua/ui/campaign/selectcampaign.lua opens operation 1 after the first-time timeline movie as
+--   CreateUI('X1CA_001', operationData), the old call shape; FAF's CreateUI takes (parent, scenarioPath) and stopped
+--   there with a gsub error. That call is turned into the one the operation list makes, CreateUI(nil, opMap).
+--   /lua/ui/campaign/campaignmanager.lua's LaunchBriefing (the next briefing after an operation) makes the same old
+--   call with the campaign's faction after it; the briefing starts from the profile's last faction, so that is set to
+--   it first. (The difficulty it also passes can't be preset: FAF's briefing reads 'campaign.difficulty' as a path
+--   into the campaign table, while SetToCurrentProfile stores that name as one key, so the briefing starts at Normal.)
+do
+    local scfaBriefingCreateUI = CreateUI
+
+    function CreateUI(parent, scenarioPath, campaignID)
+        if type(parent) == 'string' and type(scenarioPath) == 'table' and scenarioPath.opMap then
+            if type(campaignID) == 'string' then
+                Prefs.SetToCurrentProfile('last_faction', campaignID)
+            end
+            parent, scenarioPath = nil, scenarioPath.opMap
+        end
+
+        local createButtonStd = UIUtil.CreateButtonStd
+        local launchButton = nil
+        UIUtil.CreateButtonStd = function(buttonParent, filename, label, ...)
+            local button = createButtonStd(buttonParent, filename, label, unpack(arg))
+            if label == '<LOC opbrief_0003>Launch' then
+                launchButton = button
+            end
+            return button
+        end
+        local ok, err = pcall(scfaBriefingCreateUI, parent, scenarioPath)
+        UIUtil.CreateButtonStd = createButtonStd
+        if not ok then
+            error(err, 0)
+        end
+
+        if launchButton then
+            launchButton:Enable()
+        end
+    end
+end

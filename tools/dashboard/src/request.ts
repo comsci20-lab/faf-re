@@ -107,6 +107,7 @@ function followed(): Followed | null {
 let followTimer: number | undefined;
 
 const STATE_TEXT: Record<string, [string, string, string]> = {
+  downloading: ["Getting the map", "info", "The server doesn't have this map yet: it is downloading it from FAF's map vault and keeps it for later games. Your game is placed as soon as it is in."],
   queued: ["Waiting in the queue", "warn", "Every game place is taken: yours starts by itself when one is free. Keep this page open, or come back to it."],
   starting: ["Starting your server", "info", "The server is starting your lobby; the join lines come in a moment."],
   lobby: ["Your lobby is open", "ok", "Start the game with your join line and launch it from your lobby screen. Hand the other lines to your friends."],
@@ -118,7 +119,7 @@ const STATE_TEXT: Record<string, [string, string, string]> = {
 
 function renderRequest(request: GameRequest, follow: Followed): void {
   const [title, tone, text] = STATE_TEXT[request.state] ?? [request.state, "neutral", ""];
-  const live = ["queued", "starting", "lobby"].includes(request.state);
+  const live = ["downloading", "queued", "starting", "lobby"].includes(request.state);
   const cancel = h("button", { type: "button", class: "btn danger" }, "Cancel my request…");
   cancel.addEventListener("click", () => void cancelRequest(follow, cancel));
   const again = h("button", { type: "button", class: "btn primary" }, icon("plus", "icon"), "Ask for another game");
@@ -137,7 +138,8 @@ function renderRequest(request: GameRequest, follow: Followed): void {
         { class: `card request-state tone-${tone}` },
         h("p", { class: "eyebrow" }, `Request ${request.id}${typeof request.player === "string" ? ` · ${request.player}` : ""}`),
         follow.summary === undefined ? null : h("div", { class: "asked" }, askedArt(follow.map), h("span", {}, h("span", { class: "dim small" }, "You asked for "), h("b", {}, follow.summary))),
-        h("h1", { class: "state-title" }, request.state === "queued" || request.state === "starting" ? h("span", { class: "spinner", "aria-hidden": "true" }) : null, title),
+        h("h1", { class: "state-title" }, request.state === "downloading" || request.state === "queued" || request.state === "starting" ? h("span", { class: "spinner", "aria-hidden": "true" }) : null, title),
+        request.state === "downloading" && request.download ? h("p", { class: "queue-position" }, h("span", { class: "big-number" }, `${(request.download.done / 1048576).toFixed(1)} MB`), h("span", { class: "dim" }, request.download.total > 0 ? ` of ${(request.download.total / 1048576).toFixed(1)} MB` : " so far")) : null,
         request.state === "queued" && isNumber(request.position) ? h("p", { class: "queue-position" }, h("span", { class: "big-number" }, `#${request.position}`), h("span", { class: "dim" }, request.position === 1 ? " next in the queue" : ` in the queue: ${request.position - 1} ${request.position === 2 ? "game" : "games"} before yours`)) : null,
         text === "" ? null : h("p", {}, text),
         request.reason ? h("p", { class: "form-error" }, request.reason) : null,
@@ -171,7 +173,7 @@ async function follow(state: Followed): Promise<void> {
   try {
     const request = await api.get(state.id, state.key, AbortSignal.timeout(8000));
     renderRequest(request, state);
-    if (["queued", "starting", "lobby", "game"].includes(request.state)) followTimer = window.setTimeout(() => void follow(state), FOLLOW_MS);
+    if (["downloading", "queued", "starting", "lobby", "game"].includes(request.state)) followTimer = window.setTimeout(() => void follow(state), FOLLOW_MS);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       writeStore(STORE_KEY, null);

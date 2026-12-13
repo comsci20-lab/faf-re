@@ -48,6 +48,14 @@ namespace scfa::server
     /** `{"beat":..,"armies":[..]}` without braces around it, for a control reply; `players` by army (0-based). */
     [[nodiscard]] std::string Json(int beat, const std::vector<SPlayer>& players) const;
 
+    /** Issue #577: the army (0-based) is out of the game or reported defeated; false for one not seen yet. */
+    [[nodiscard]] bool IsOut(
+      const std::size_t army
+    ) const
+    {
+      return army < mArmies.size() && (mArmies[army].outOfGame || mArmies[army].defeated);
+    }
+
     /** For the tests. */
     [[nodiscard]] std::size_t Armies() const
     {

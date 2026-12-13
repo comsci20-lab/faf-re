@@ -8,6 +8,7 @@
 #include "moho/misc/FileWriteExact.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/misc/OfflineTranslation.h"
+#include "moho/net/SessionSave.h"
 
 #include <Windows.h>
 
@@ -1452,6 +1453,58 @@ namespace moho
    * Initializes one save request object, opens `<savePath>.NEW`, writes the
    * placeholder file header block, and serializes `SSavedGameHeader`.
    */
+  SSavedGameHeader SESSION_BuildSavedGameHeader(
+    CWldSession* const session
+  )
+  {
+    return BuildSavedGameHeader(session);
+  }
+
+  namespace
+  {
+    // Engine addition (issue #575): the save module is linked by headless and the server too, which have neither.
+    struct SSessionSaveHooks
+    {
+      SSessionSaveHooks()
+      {
+        gSessionSaveFolder = []() {
+          return std::string(USER_GetSaveGameDir().c_str());
+        };
+        gSessionSaveWorld = [](SSessionSaveWorld& out) {
+          ISTIDriver* const driver = WLD_GetDriver();
+          CWldSession* const session = WLD_GetActiveSession();
+          if (driver == nullptr || session == nullptr) {
+            return false;
+          }
+          out.driver = dynamic_cast<CSimDriver*>(driver);
+          out.manager = driver->GetClientManager();
+          out.launch = session->mLaunchInfo.get();
+          out.map = session->mMapName.c_str();
+          const std::size_t sources = out.launch != nullptr ? out.launch->mCommandSources.mSrcs.size() : 0u;
+          for (const UserArmy* const army : session->userArmies) {
+            SSessionSaveArmy entry;
+            if (army != nullptr) {
+              entry.outOfGame = army->mVarDat.mIsOutOfGame != 0u;
+              for (std::size_t source = 0; source < sources; ++source) {
+                if (army->mVarDat.mValidCommandSources.Contains(static_cast<unsigned int>(source))) {
+                  entry.sources.push_back(static_cast<std::uint32_t>(source));
+                }
+              }
+            }
+            out.armies.push_back(std::move(entry));
+          }
+          out.header = [session](SSavedGameHeader& header) {
+            header = BuildSavedGameHeader(session);
+            header.mLaunchInfo = SESSIONSAVE_LaunchToKeep(header.mLaunchInfo);
+            return true;
+          };
+          return out.driver != nullptr && out.manager != nullptr;
+        };
+      }
+    };
+    SSessionSaveHooks gSessionSaveHooks;
+  } // namespace
+
   CSaveGameRequestImpl::CSaveGameRequestImpl(
     const gpg::StrArg savePath,
     const gpg::StrArg sessionName,

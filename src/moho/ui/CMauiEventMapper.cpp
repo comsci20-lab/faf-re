@@ -24,6 +24,14 @@ namespace
 moho::CMauiEventMapper::~CMauiEventMapper()
 {
   gMouseOverControl.ResetFromObject(nullptr);
+  // Engine fix: the binary only clears the flag (0x007A4913 `mov byte ptr [0x10a63ef], dl`), so a capture taken by a
+  // press (every Maui Button posts a dragger: func_PostDragger) and not yet let go by a mouse move outlives the frame:
+  // the next frame's mapper thinks nothing is captured and never releases it, and the window keeps every mouse event,
+  // its title bar and close button included. The in-game launcher's switch to a game's lobby (CUIManager::
+  // SetNewLuaState destroys the frames) does that when the mouse stays still after Create game.
+  if (sMouseIsCaptured != 0) {
+    (void)::ReleaseCapture();
+  }
   sMouseIsCaptured = 0;
 }
 namespace

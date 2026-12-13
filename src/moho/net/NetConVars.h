@@ -15,6 +15,10 @@ namespace moho
   extern int32_t net_PeerFeatures;       // engine addition (issue #285), off by default
   extern int32_t net_LobbyPeerFeatures;  // engine addition, on by default
   extern int32_t net_RejoinAccept;       // engine addition (issue #275), off by default
+  extern int32_t net_SessionSave;        // engine addition (issue #575), on by default
+  extern int32_t net_SessionSaveTestAsk; // test switch (issue #575): ask for a save at this beat
+  extern int32_t net_SessionSaveTestAnswer; // test switch (issue #575): -1 none, 0 no, 1 yes
+  extern int32_t net_SessionSaveTestRehost; // test switch (issue #580): 1 asks to save and rehost once a player drops
   extern int32_t net_RejoinSendRate;     // engine addition (issue #275)
   extern int32_t net_RejoinKeyframes;    // engine addition (issue #275)
   extern int32_t net_RejoinWindow;       // engine addition (issue #275)
