@@ -7,6 +7,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <utility>
 
 #include "moho/audio/AudioEngine.h"
 
@@ -183,6 +184,23 @@ namespace moho
       return result;
     }
 
+    // The driver may block even in GetState after the device disappears. Transfer only the
+    // native cue to the rebuild worker. The game keeps this wrapper and can still stop or delete it.
+    [[nodiscard]] IXACTCue* TakeForRebuild()
+    {
+      return std::exchange(mCue, nullptr);
+    }
+
+    static bool DestroyNative(
+      IXACTCue* cue
+    )
+    {
+      std::int32_t state = 0;
+      const bool stopped = cue->GetState(&state) >= 0 && (state & (kStopping | kStopped)) != 0;
+      (void)cue->Destroy();
+      return stopped;
+    }
+
     /**
      * Destroys the XACT cue, before its engine goes. A cue that had stopped, or was stopping,
      * stays stopped. With `final` (its engine is destroyed for good) it also leaves the registry,
@@ -192,14 +210,8 @@ namespace moho
       const bool final = false
     )
     {
-      if (mCue != nullptr) {
-        std::int32_t state = 0;
-        if (mCue->GetState(&state) >= 0 && (state & (kStopping | kStopped)) != 0) {
-          mStopped = true;
-          mPlayRequested = false;
-        }
-        (void)mCue->Destroy();
-        mCue = nullptr;
+      if (mCue != nullptr && DestroyNative(TakeForRebuild())) {
+        Abandon();
       }
       if (final) {
         // Called with the registry's lock held, by the engine that owns the registry.

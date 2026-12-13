@@ -6,9 +6,56 @@
 
 #if SCFA_PLATFORM_WINDOWS
 #include <cstdint>
+#include <memory>
+#include <string_view>
 
 namespace moho
 {
+  struct SoundConfiguration;
+  struct AudioEngineImpl;
+  class AudioEngine;
+
+  /** A removal can arrive without a new default, including on a multimedia-only endpoint. */
+  [[nodiscard]] inline bool IsWatchedOutput(
+    const std::wstring_view id,
+    const std::wstring_view console,
+    const std::wstring_view multimedia
+  )
+  {
+    return !id.empty() && (id == console || id == multimedia);
+  }
+
+  /** Main-thread ownership of at most one XACT rebuild, even if the old driver never returns. */
+  class AudioOutputRebuilder
+  {
+  public:
+    using Rebuild = bool (*)(AudioEngineImpl&, SoundConfiguration&, bool);
+
+    AudioOutputRebuilder() = default;
+    AudioOutputRebuilder(const AudioOutputRebuilder&) = delete;
+    AudioOutputRebuilder& operator=(const AudioOutputRebuilder&) = delete;
+    ~AudioOutputRebuilder();
+    [[nodiscard]] bool Pending() const
+    {
+      return mJob != nullptr;
+    }
+    void Forget(const AudioEngine* owner);
+    void
+    Update(SoundConfiguration& configuration, std::uint64_t now, std::uint32_t changes, bool lost, Rebuild rebuild);
+
+  private:
+    struct Job;
+    std::shared_ptr<Job> mJob;
+    std::uint32_t mChanges = 0;
+    std::uint64_t mStartAfter = 0;
+    bool mRunning = false;
+    bool mPending = false;
+    bool mAll = false;
+  };
+
+  /** A new sound must not permanently cache a missing bank while engines are detached. */
+  [[nodiscard]] bool SND_OutputRecovering();
+
   /**
    * Engine addition, not in the shipped binary: counts changes of Windows' default sound output
    * (the default render endpoint for games and media changed, or the one in use was disabled or

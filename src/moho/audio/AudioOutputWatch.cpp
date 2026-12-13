@@ -154,7 +154,7 @@ namespace moho
         }
         {
           const std::lock_guard<std::mutex> guard(mLock);
-          if (mDefaultId != id) {
+          if (!IsWatchedOutput(id, mDefaultId, mMultimediaId)) {
             return;
           }
         }

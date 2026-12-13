@@ -5,11 +5,17 @@
 // bank stand in for XACT.
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <map>
+#include <semaphore>
 #include <set>
+#include <thread>
 #include <vector>
 
+#include "moho/audio/AudioOutputWatch.h"
+#include "moho/audio/CSndParams.h"
 #include "moho/audio/RecoverableCue.h"
 
 namespace
@@ -155,6 +161,136 @@ namespace
     return state;
   }
 } // namespace
+
+TEST(
+  AudioCueRecovery,
+  DetachedNativeCueOutlivesWrapperWithoutCallingDriverOnDetach
+)
+{
+  std::set<RecoverableCue*> registry;
+  CueLog log;
+  auto* cue = new RecoverableCue(registry, nullptr, new FakeCue(log, RecoverableCue::kStopped), 0u, 1u, true);
+  auto* native = cue->TakeForRebuild();
+  ASSERT_NE(native, nullptr);
+  EXPECT_EQ(StateOf(cue), RecoverableCue::kPlaying);
+  cue->Stop(0);
+  EXPECT_EQ(StateOf(cue), RecoverableCue::kStopped);
+  (void)cue->Destroy();
+  EXPECT_TRUE(registry.empty());
+  EXPECT_EQ(log.stops, 0);
+  EXPECT_EQ(log.destroys, 0);
+  EXPECT_TRUE(RecoverableCue::DestroyNative(native));
+  EXPECT_EQ(log.destroys, 1);
+}
+
+#if SCFA_PLATFORM_WINDOWS
+TEST(
+  AudioOutputRecovery,
+  RecognizesEitherPlaybackRole
+)
+{
+  EXPECT_TRUE(moho::IsWatchedOutput(L"headset", L"speakers", L"headset"));
+  EXPECT_TRUE(moho::IsWatchedOutput(L"speakers", L"speakers", L"headset"));
+  EXPECT_FALSE(moho::IsWatchedOutput(L"mic", L"speakers", L"headset"));
+  EXPECT_FALSE(moho::IsWatchedOutput(L"", L"", L""));
+}
+
+TEST(
+  AudioOutputRecovery,
+  FramesContinueWhileDriverStallsAndReconnectReplacesStaleOutput
+)
+{
+  using namespace std::chrono_literals;
+  // No global configuration: the real wrapper and impl are created without opening XACT.
+  ASSERT_FALSE(moho::sSoundConfiguration);
+  moho::SoundConfiguration config;
+  auto engine = std::make_shared<moho::AudioEngine>("");
+  config.mEngines.push_back(engine);
+  auto* original = engine->mImpl;
+  ASSERT_NE(original, nullptr);
+  moho::AudioOutputRebuilder recovery;
+  static std::binary_semaphore started{0}, resume{0};
+  static std::atomic<int> calls;
+  static std::atomic<bool> timedOut;
+  calls = 0;
+  timedOut = false;
+  const auto rebuild = [](moho::AudioEngineImpl&, moho::SoundConfiguration&, bool) {
+    if (++calls == 1) {
+      started.release();
+      timedOut = !resume.try_acquire_for(5s);
+    }
+    return true;
+  };
+
+  recovery.Update(config, 0, 1, false, rebuild);
+  EXPECT_EQ(engine->mImpl, nullptr);
+  moho::AudioEngine::Calculate3D(nullptr, engine.get(), nullptr);
+  EXPECT_FALSE(engine->IsStopped(nullptr));
+  moho::IXACTCue* missing = nullptr;
+  EXPECT_LT(moho::AudioEngine::Play(0, &missing, engine.get(), 0, 0), 0);
+  EXPECT_EQ(missing, nullptr);
+  moho::sSoundConfiguration = std::make_unique<moho::SoundConfiguration>();
+  moho::sSoundConfiguration->mEngines.push_back(engine);
+  moho::CSndParams sound("test", "loop", nullptr, nullptr, engine);
+  const auto unresolved = sound.mResolvePolicy;
+  std::shared_ptr<moho::AudioEngine> resolved;
+  sound.GetEngine(&resolved);
+  EXPECT_FALSE(resolved);
+  EXPECT_EQ(sound.mResolvePolicy, unresolved);
+  moho::sSoundConfiguration.reset();
+  recovery.Update(config, 250, 2, false, rebuild);
+  recovery.Update(config, 500, 2, false, rebuild);
+  EXPECT_EQ(calls.load(), 0);
+  recovery.Update(config, 550, 2, false, rebuild);
+  ASSERT_TRUE(started.try_acquire_for(5s));
+  for (std::uint64_t frame = 0; frame < 120; ++frame) {
+    recovery.Update(config, 600 + frame * 16, 3, false, rebuild);
+    EXPECT_EQ(engine->mImpl, nullptr);
+  }
+  EXPECT_EQ(calls.load(), 1);
+  resume.release();
+  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  while (!engine->mImpl && std::chrono::steady_clock::now() < deadline) {
+    recovery.Update(config, 3000, 3, false, rebuild);
+    std::this_thread::yield();
+  }
+  EXPECT_FALSE(timedOut.load());
+  EXPECT_EQ(calls.load(), 2);
+  EXPECT_EQ(engine->mImpl, original);
+}
+
+TEST(
+  AudioOutputRecovery,
+  MissingOutputRetriesWithoutReattachingFailedEngine
+)
+{
+  using namespace std::chrono_literals;
+  ASSERT_FALSE(moho::sSoundConfiguration);
+  moho::SoundConfiguration config;
+  auto engine = std::make_shared<moho::AudioEngine>("");
+  config.mEngines.push_back(engine);
+  moho::AudioOutputRebuilder recovery;
+  static std::atomic<int> calls;
+  calls = 0;
+  const auto rebuild = [](moho::AudioEngineImpl&, moho::SoundConfiguration&, bool) {
+    return ++calls == 2;
+  };
+  recovery.Update(config, 0, 0, true, rebuild);
+  EXPECT_FALSE(engine->mImpl);
+  auto deadline = std::chrono::steady_clock::now() + 5s;
+  std::uint64_t now = 300;
+  while (recovery.Pending() && std::chrono::steady_clock::now() < deadline) {
+    recovery.Update(config, now++, 0, false, rebuild);
+    if (calls.load() == 1) {
+      EXPECT_FALSE(engine->mImpl);
+    }
+    std::this_thread::yield();
+  }
+  EXPECT_GE(now, 2300u);
+  EXPECT_EQ(calls.load(), 2);
+  EXPECT_TRUE(engine->mImpl);
+}
+#endif
 
 TEST(
   AudioCueRecovery,

@@ -15,11 +15,13 @@
 #include <map>
 #include <mutex>
 #include <new>
+#include <semaphore>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <Windows.h>
 #include <mmreg.h>
@@ -1078,12 +1080,13 @@ namespace
     OutputRecovery()[engine].mSoundBankFiles[loader].assign(begin, end);
   }
 
-  // Held around `SND_Frame`'s DoWork calls, which loading threads make too
-  // (`SND_FrameExtraDoWorkTick`), and by the rebuild, so no DoWork reaches an engine being replaced.
+  // Serialize frame and loader DoWork calls with ownership transfers. The recovery worker
+  // never holds this lock, even if XACT blocks indefinitely.
   std::mutex sAudioWorkLock;
 
   // Set by `SND_Frame` when a DoWork result says the output is gone; read by `SND_RecoverOutput`.
   std::atomic<bool> sOutputLost{false};
+  moho::AudioOutputRebuilder sRebuilder;
 
   // XACT's "no audio device" (XACTENGINE_E_NOAUDIODEVICE) and WASAPI's AUDCLNT_E_DEVICE_INVALIDATED.
   [[nodiscard]] bool IsOutputLostResult(
@@ -1175,7 +1178,7 @@ namespace moho
 #endif
   }
 
-  void func_RetreiveXACTCOMInterface(AudioEngineImpl* impl);
+  void func_RetreiveXACTCOMInterface(AudioEngineImpl* impl, bool audition);
   void func_LoadSoundPath(AudioEngineImpl* impl, gpg::StrArg voicePath);
   fa::string SND_GetVariableName(int variableId);
 
@@ -1321,7 +1324,8 @@ namespace moho
    * the engine COM instance, and throws `XAudioError` on failure.
    */
   void func_RetreiveXACTCOMInterface(
-    AudioEngineImpl* const impl
+    AudioEngineImpl* const impl,
+    const bool audition
   )
   {
     if (impl == nullptr) {
@@ -1331,7 +1335,7 @@ namespace moho
     std::uint32_t mode = 0u;
     if (CFG_GetArgOption("/xactdebug", 0, nullptr)) {
       mode = 2u;
-    } else if (sSoundConfiguration && sSoundConfiguration->mAudition != 0u) {
+    } else if (audition) {
       mode = 1u;
     }
 
@@ -1686,23 +1690,24 @@ namespace moho
      * Size mSettings from the real output channel count from GetFinalMixFormat.
      */
     void ConfigureEngineForOutput(
-      AudioEngineImpl& impl
+      AudioEngineImpl& impl,
+      const SoundConfiguration& configuration,
+      const bool retailSpatial
     )
     {
       WAVEFORMATEXTENSIBLE finalMixFormat{};
       if (impl.mInstance->GetFinalMixFormat(&finalMixFormat) >= 0) {
         const std::uint32_t realDstChannels = finalMixFormat.Format.nChannels;
         // Issue #488: which case of snd_RetailSpatial a player's output is in (once per output).
-        static std::uint32_t sLoggedChannels = 0u;
-        if (realDstChannels != sLoggedChannels) {
-          sLoggedChannels = realDstChannels;
-          const std::uint32_t settingChannels = ResolveDstChannelCount(sSoundConfiguration.get());
+        static std::atomic<std::uint32_t> sLoggedChannels{0u};
+        if (realDstChannels != sLoggedChannels.exchange(realDstChannels)) {
+          const std::uint32_t settingChannels = ResolveDstChannelCount(&configuration);
           gpg::Logf(
             "SND: output has %u channels (mask 0x%X), the speaker setting %u%s",
             realDstChannels,
             static_cast<unsigned>(finalMixFormat.dwChannelMask),
             settingChannels,
-            settingChannels != realDstChannels && RetailSpatialOn()
+            settingChannels != realDstChannels && retailSpatial
               ? "; 3D sound plays without the distance fade, as in the original (snd_RetailSpatial)"
               : ""
           );
@@ -1958,16 +1963,19 @@ namespace moho
    */
   void SND_Frame()
   {
+#if SCFA_PLATFORM_WINDOWS
+    // A loader can also tick XACT. Skip a busy frame instead of queueing behind a driver call.
+    const std::unique_lock<std::mutex> workGuard(sAudioWorkLock, std::try_to_lock);
+    if (!workGuard || sOutputLost.load(std::memory_order_acquire)) {
+      return;
+    }
+#endif
     SND_UpdateMute(std::chrono::steady_clock::now()); // engine addition: a lifted mute (SND_LiftMute) comes back
     SoundConfiguration* configuration = GetSoundConfigurationSingletonB();
     if (configuration == nullptr) {
       return;
     }
 
-#if SCFA_PLATFORM_WINDOWS
-    // Engine addition (output recovery): no DoWork while SND_RecoverOutput replaces an engine.
-    const std::lock_guard<std::mutex> workGuard(sAudioWorkLock);
-#endif
     for (std::uint32_t index = 0;; ++index) {
       if (index >= configuration->EngineCount()) {
         break;
@@ -1980,6 +1988,7 @@ namespace moho
 #if SCFA_PLATFORM_WINDOWS
         if (IsOutputLostResult(workResult)) {
           sOutputLost.store(true, std::memory_order_release);
+          break;
         }
 #else
         (void)workResult;
@@ -2270,7 +2279,7 @@ namespace moho
       return;
     }
 
-    func_RetreiveXACTCOMInterface(mImpl);
+    func_RetreiveXACTCOMInterface(mImpl, configuration->mAudition != 0u);
     if (mImpl->mInstance == nullptr) {
       return;
     }
@@ -2306,7 +2315,7 @@ namespace moho
 
     // The 3D settings sized for the real output, and the notifications (the size is a deliberate
     // change from retail, see ConfigureEngineForOutput).
-    ConfigureEngineForOutput(*mImpl);
+    ConfigureEngineForOutput(*mImpl, *configuration, RetailSpatialOn());
 
     gpg::Logf("MEM: %i bytes SND", 0);
     func_LoadSoundPath(mImpl, voicePath);
@@ -2377,6 +2386,10 @@ namespace moho
     AudioEngineImpl* const impl = mImpl;
     mImpl = nullptr;
     if (impl == nullptr) {
+#if SCFA_PLATFORM_WINDOWS
+      // A language change can replace a voice engine while its output is detached.
+      sRebuilder.Forget(this);
+#endif
       return;
     }
 
@@ -2554,6 +2567,10 @@ namespace moho
   )
   {
     if (engine == nullptr || engine->mImpl == nullptr || engine->mImpl->mInstance == nullptr) {
+      if (outCue != nullptr) {
+        *outCue = nullptr;
+        return kHresultPointer;
+      }
       return 1;
     }
 
@@ -2938,8 +2955,8 @@ namespace moho
     IXACTCue* const cue
   )
   {
-    AudioEngineImpl* const impl = engine->mImpl;
-    if (impl->mInstance == nullptr) {
+    AudioEngineImpl* const impl = engine != nullptr ? engine->mImpl : nullptr;
+    if (impl == nullptr || impl->mInstance == nullptr) {
       return;
     }
 
@@ -3005,7 +3022,7 @@ namespace moho
     // The original push ecx reserves this output local; it is not a
     // pointer-valued cue state. Successful GetState calls overwrite it.
     int cueState = 0;
-    if (mImpl->mInstance == nullptr || cue == nullptr) {
+    if (mImpl == nullptr || mImpl->mInstance == nullptr || cue == nullptr) {
       return false;
     }
 
@@ -3031,50 +3048,15 @@ namespace moho
 
     AudioOutputWatch* sOutputWatch = nullptr;
     bool sOutputWatchTried = false;
-    std::uint32_t sOutputChangesSeen = 0u;
-    bool sRebuildPending = false;
-    bool sRebuildAll = false; // false: a retry, only for engines a failed rebuild left without one
-    ULONGLONG sRebuildAt = 0u;
 
-    // Makes the XACT instance on a thread in the multithreaded apartment, as the startup does
-    // (USER_StartSoundEarly); the main thread's apartment is single-threaded (WinApp.cpp).
-    void CreateXactInstance(
-      AudioEngineImpl& impl
-    )
-    {
-      std::thread creator([&impl] {
-        (void)::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        try {
-          func_RetreiveXACTCOMInterface(&impl);
-        } catch (const XAudioError& error) {
-          gpg::Warnf("%s", error.what());
-          impl.mInstance = nullptr;
-        }
-      });
-      creator.join();
-    }
-
-    /**
-     * Brings one engine back on the current default output: destroys its cues' XACT cues, its
-     * banks and its XACT instance, makes a new instance, sets it up as the constructor does, and
-     * makes the wave banks and sound banks again from the files and buffers their loaders kept.
-     * Volumes, paused categories and global variables are set again. The cues come back over the
-     * next frames (RestoreCues). False when it failed: the engine then has no instance, which
-     * every caller checks, and plays nothing until a later try works.
-     */
+    // Only the MTA worker can reach this detached implementation. No frame or registry
+    // lock may span calls to a driver that has just lost its device.
     bool RebuildEngineForOutput(
       AudioEngineImpl& impl,
-      SoundConfiguration& configuration
+      SoundConfiguration& configuration,
+      const bool retailSpatial
     )
     {
-      {
-        const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
-        if (const auto found = OutputRecovery().find(&impl); found != OutputRecovery().end()) {
-          for (RecoverableCue* const cue : found->second.mCues) {
-            cue->Detach();
-          }
-        }
-      }
       for (std::size_t index = 0; index < impl.mBanks.size(); ++index) {
         auto* const loader = static_cast<AudioSoundBankLoader*>(impl.mBanks.begin()[index]);
         if (loader != nullptr && loader->mBank != nullptr) {
@@ -3095,7 +3077,12 @@ namespace moho
         impl.mInstance = nullptr;
       }
 
-      CreateXactInstance(impl);
+      try {
+        func_RetreiveXACTCOMInterface(&impl, configuration.mAudition != 0u);
+      } catch (const XAudioError& error) {
+        gpg::Warnf("%s", error.what());
+        impl.mInstance = nullptr;
+      }
       if (impl.mInstance == nullptr) {
         return false;
       }
@@ -3115,7 +3102,7 @@ namespace moho
       if (audio3dResult < 0) {
         gpg::Warnf("SND: Error initializing 3D audio.\n%s", func_SoundErrorCodeToMsg(audio3dResult));
       }
-      ConfigureEngineForOutput(impl);
+      ConfigureEngineForOutput(impl, configuration, retailSpatial);
 
       // Wave banks first, then sound banks, the order func_LoadSoundPath loads them in.
       for (std::size_t index = 0; index < impl.mHandles.size(); ++index) {
@@ -3209,13 +3196,14 @@ namespace moho
           (void)impl.mInstance->Pause(categoryId, 1);
         }
       }
-      const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
-      AudioOutputRecovery& recovery = OutputRecovery()[&impl];
-      for (const auto& [variable, value] : recovery.mGlobalVariables) {
+      std::map<std::uint16_t, float> variables;
+      {
+        const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+        variables = OutputRecovery()[&impl].mGlobalVariables;
+      }
+      for (const auto& [variable, value] : variables) {
         (void)impl.mInstance->SetGlobalVariable(variable, value);
       }
-      recovery.mCuesPending = !recovery.mCues.empty();
-      recovery.mCuesPendingSince = ::GetTickCount64();
       return true;
     }
 
@@ -3256,6 +3244,243 @@ namespace moho
     }
   } // namespace
 
+  // A hung driver must retain its banks, mapped files, streams and settings until its last
+  // call returns. The worker owns them through the detached impl, never through the live game.
+  struct AudioOutputRebuilder::Job
+  {
+    struct Cue
+    {
+      RecoverableCue* wrapper; // identity only, checked against the live registry on return
+      IXACTCue* native;
+      bool stopped = false;
+    };
+    struct Engine
+    {
+      std::shared_ptr<AudioEngine> owner;
+      std::unique_ptr<AudioEngineImpl> impl;
+      std::vector<Cue> cues;
+      bool muted;
+      bool rebuilt = false;
+    };
+
+    SoundConfiguration settings;
+    std::vector<Engine> engines;
+    std::atomic<bool> done{false};
+    std::binary_semaphore published{0};
+
+    explicit Job(
+      const SoundConfiguration& configuration
+    )
+    {
+      // Keep the storage behind pGlobalSettingsBuffer alive even if the game exits.
+      settings.mGlobalSettingsBuffer = configuration.mGlobalSettingsBuffer;
+      settings.mRuntimeParams = configuration.mRuntimeParams;
+      settings.mSpeakerConfiguration = configuration.mSpeakerConfiguration;
+      settings.mAudition = configuration.mAudition;
+    }
+
+    void Take(
+      SoundConfiguration& configuration
+    )
+    {
+      const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+      for (const auto& owner : configuration.mEngines) {
+        if (!owner || !owner->mImpl) {
+          continue;
+        }
+        // Withdraw immediately, including during the settle time. DoWork and game-side cue
+        // calls must not keep entering the lost endpoint during the notification burst.
+        auto& entry = engines.emplace_back(
+          Engine{owner, std::unique_ptr<AudioEngineImpl>(std::exchange(owner->mImpl, nullptr)), {}, sMuteApplied}
+        );
+        auto& recovery = OutputRecovery()[entry.impl.get()];
+        for (auto* cue : recovery.mCues) {
+          if (auto* native = cue->TakeForRebuild()) {
+            entry.cues.push_back({cue, native});
+          }
+        }
+      }
+    }
+
+    void Run(
+      Rebuild rebuild,
+      const bool retailSpatial
+    )
+    {
+      const HRESULT apartment = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+      for (auto& entry : engines) {
+        for (auto& cue : entry.cues) {
+          if (cue.native != nullptr) {
+            cue.stopped = RecoverableCue::DestroyNative(cue.native);
+            cue.native = nullptr;
+          }
+        }
+        try {
+          entry.rebuilt = SUCCEEDED(apartment) && rebuild(*entry.impl, settings, retailSpatial);
+        } catch (const std::exception& error) {
+          gpg::Warnf("SND: rebuilding the sound output failed: %s", error.what());
+          entry.rebuilt = false;
+        }
+      }
+
+      done.store(true, std::memory_order_release);
+      // Only the worker waits. The frame takes back the live engines and leaves obsolete
+      // ones here so their native ShutDown and Release cannot block the game either.
+      published.acquire();
+      engines.clear();
+      if (SUCCEEDED(apartment)) {
+        ::CoUninitialize();
+      }
+    }
+
+    void Publish(
+      SoundConfiguration& configuration,
+      const std::uint64_t now,
+      AudioOutputRebuilder& next
+    )
+    {
+      unsigned rebuilt = 0;
+      unsigned failed = 0;
+      const bool stale = next.mPending;
+      for (auto& entry : engines) {
+        const auto& current = configuration.mEngines;
+        if (
+          !entry.owner || std::find(current.begin(), current.end(), entry.owner) == current.end() ||
+          entry.owner->mImpl != nullptr
+        ) {
+          // No more calls into these wrappers from the worker, even during impl destruction.
+          const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+          auto& recovery = OutputRecovery()[entry.impl.get()];
+          for (auto* cue : recovery.mCues) {
+            cue->Detach(true);
+          }
+          recovery.mCues.clear();
+          continue;
+        }
+        if (stale || !entry.rebuilt) {
+          // Retain the original mute state through retries. No game code can see a failed
+          // instance, or one that was built for an output already superseded.
+          if (!next.mJob) {
+            next.mJob = std::make_shared<Job>(configuration);
+          }
+          next.mJob->engines.push_back(std::move(entry));
+          ++failed;
+          continue;
+        }
+        auto* impl = entry.impl.release();
+        entry.owner->mImpl = impl;
+        {
+          const std::lock_guard<std::mutex> guard(sOutputRecoveryLock);
+          auto& recovery = OutputRecovery()[impl];
+          for (const auto& cue : entry.cues) {
+            if (cue.stopped && recovery.mCues.contains(cue.wrapper)) {
+              cue.wrapper->Abandon();
+            }
+          }
+          recovery.mCuesPending = !recovery.mCues.empty();
+          recovery.mCuesPendingSince = now;
+        }
+        if (sMuteApplied != entry.muted) {
+          ApplyGlobalMuteToEngine(*impl, sMuteApplied);
+        }
+        ++rebuilt;
+      }
+      if (!stale) {
+        if (failed != 0) {
+          next.mPending = true;
+          next.mStartAfter = now + kOutputRetryMs;
+        }
+        if (next.mAll || failed == 0) {
+          gpg::Logf("SND: output recovery completed, %u engines rebuilt, %u failed", rebuilt, failed);
+        }
+        next.mAll = false;
+      }
+    }
+  };
+
+  AudioOutputRebuilder::~AudioOutputRebuilder()
+  {
+    if (mRunning) {
+      mJob->published.release();
+    }
+  }
+
+  bool SND_OutputRecovering()
+  {
+    return sRebuilder.Pending();
+  }
+
+  void AudioOutputRebuilder::Forget(
+    const AudioEngine* owner
+  )
+  {
+    if (mJob) {
+      for (auto& entry : mJob->engines) {
+        if (entry.owner.get() == owner) {
+          entry.owner.reset();
+        }
+      }
+    }
+  }
+
+  void AudioOutputRebuilder::Update(
+    SoundConfiguration& configuration,
+    const std::uint64_t now,
+    const std::uint32_t changes,
+    const bool lost,
+    Rebuild rebuild
+  )
+  {
+    if (changes != mChanges || lost) {
+      mChanges = changes;
+      mPending = true;
+      mAll = true;
+      mStartAfter = now + kOutputSettleMs;
+    }
+    if (mRunning) {
+      if (!mJob->done.load(std::memory_order_acquire)) {
+        return;
+      }
+      mRunning = false;
+      auto finished = std::move(mJob);
+      finished->Publish(configuration, now, *this);
+      finished->published.release();
+    }
+    if (!mPending) {
+      return;
+    }
+    if (!mJob) {
+      mJob = std::make_shared<Job>(configuration);
+    }
+    if (mAll) {
+      mJob->Take(configuration);
+    }
+    if (now < mStartAfter) {
+      return;
+    }
+    if (mJob->engines.empty()) {
+      mJob.reset();
+      mPending = false;
+      return;
+    }
+    mJob->done.store(false, std::memory_order_relaxed);
+    try {
+      // Never join on a frame. A stuck audio driver leaves just this one job outstanding and
+      // the match running silently. New notifications are coalesced until the worker returns.
+      if (mAll) {
+        gpg::Logf("SND: rebuilding audio on a worker after an output change");
+      }
+      std::thread([job = mJob, rebuild, retail = RetailSpatialOn()] {
+        job->Run(rebuild, retail);
+      }).detach();
+      mRunning = true;
+      mPending = false;
+    } catch (const std::system_error& error) {
+      gpg::Warnf("SND: cannot start output recovery: %s", error.what());
+      mStartAfter = now + kOutputRetryMs;
+    }
+  }
+
   void SND_RecoverOutput()
   {
     SoundConfiguration* const configuration = sSoundConfiguration.get();
@@ -3265,56 +3490,20 @@ namespace moho
     if (!sOutputWatchTried) {
       sOutputWatchTried = true;
       sOutputWatch = AudioOutputWatch::Start();
-      if (sOutputWatch != nullptr) {
-        sOutputChangesSeen = sOutputWatch->Changes();
-      }
     }
 
-    const ULONGLONG now = ::GetTickCount64();
-    if (sOutputWatch != nullptr && sOutputWatch->Changes() != sOutputChangesSeen) {
-      sOutputChangesSeen = sOutputWatch->Changes();
-      sRebuildPending = true;
-      sRebuildAll = true;
-      sRebuildAt = now + kOutputSettleMs;
+    const std::unique_lock<std::mutex> workGuard(sAudioWorkLock, std::try_to_lock);
+    if (!workGuard) {
+      return;
     }
-    if (sOutputLost.exchange(false, std::memory_order_acq_rel) && !sRebuildPending) {
-      sRebuildPending = true;
-      sRebuildAll = true;
-      sRebuildAt = now;
-    }
-
-    const std::lock_guard<std::mutex> workGuard(sAudioWorkLock);
-    if (sRebuildPending && now >= sRebuildAt) {
-      sRebuildPending = false;
-      std::size_t rebuilt = 0;
-      std::size_t failed = 0;
-      for (std::uint32_t index = 0; index < configuration->EngineCount(); ++index) {
-        AudioEngineImpl* const impl = configuration->EngineImplAt(index);
-        if (impl == nullptr || (!sRebuildAll && impl->mInstance != nullptr)) {
-          continue;
-        }
-        if (RebuildEngineForOutput(*impl, *configuration)) {
-          ++rebuilt;
-        } else {
-          ++failed;
-        }
-      }
-      const bool retrying = !sRebuildAll;
-      if (failed != 0) {
-        sRebuildPending = true;
-        sRebuildAll = false;
-        sRebuildAt = now + kOutputRetryMs;
-      }
-      // A retry that failed again isn't logged: with no output left it fails every 2 s.
-      if (!retrying || failed == 0) {
-        gpg::Logf(
-          "SND: the sound output changed; %u audio engines rebuilt on the default output, %u failed%s",
-          static_cast<unsigned>(rebuilt),
-          static_cast<unsigned>(failed),
-          failed != 0 ? " (trying again every 2 s)" : ""
-        );
-      }
-    }
+    const auto changes = sOutputWatch != nullptr ? sOutputWatch->Changes() : 0u;
+    sRebuilder.Update(
+      *configuration,
+      ::GetTickCount64(),
+      changes,
+      sOutputLost.exchange(false, std::memory_order_acq_rel),
+      &RebuildEngineForOutput
+    );
     for (std::uint32_t index = 0; index < configuration->EngineCount(); ++index) {
       if (AudioEngineImpl* const impl = configuration->EngineImplAt(index); impl != nullptr) {
         RestoreCues(*impl);
