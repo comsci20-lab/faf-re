@@ -409,7 +409,7 @@ local function MakeSlotRow(view, parent, slot, layout)
     parts.mark = mark
 
     -- Clicks: the team, faction and colour pickers and the ready box where FAF's control for them is enabled; a
-    -- right click anywhere, or a left click on an empty slot, opens the slot's menu.
+    -- right click on a native link offers Reconnect. Other right clicks open the slot's menu.
     local function Clickable(control, key, onPress)
         Theme.HitArea(control, function(self, event)
             if event.Type == 'MouseEnter' then
@@ -442,6 +442,10 @@ local function MakeSlotRow(view, parent, slot, layout)
             view:PaintSlot(row)
         elseif event.Type == 'ButtonPress' and (event.Modifiers.Right or (event.Modifiers.Left and not row.player)) then
             Theme.ClickSound()
+            if event.Modifiers.Right and parts.link and event.MouseX >= parts.link.Left()
+                and event.MouseX < parts.link.Left() + Scale(Column(layout, 'link').width) and view:OpenLinkMenu(row) then
+                return true
+            end
             view:OpenSlotMenu(slot, row)
             return true
         end
@@ -657,6 +661,30 @@ local function OpenAiFillMenu(api, anchor)
             end
         end
     end, { width = 260, maxRows = 16 })
+end
+
+--- Reconnect the displayed peer, even when the link is still negotiating or has failed.
+function LobbyView:OpenLinkMenu(row)
+    local player = row.player
+    local api = self.api
+    if not player or not player.Human or player.OwnerID == api.LocalPlayerID() or api.IsSinglePlayer()
+        or not self.links or self.links.mode ~= 'native' or not rawget(_G, 'ScfaNet_ReconnectPeer') then
+        return false
+    end
+    local _, _, link = self:LinkOf(player)
+    if not link then return false end
+
+    local slot, owner, peerId = row.slot, player.OwnerID, link.id
+    Widgets.Dropdown(row.parts.link, { { 'Reconnect' } }, function()
+        -- Seats can change while the menu is open. Never redirect a click to a replacement player.
+        local current = api.GameInfo().PlayerOptions[slot]
+        if current and current.Human and current.OwnerID == owner and ScfaNet_ReconnectPeer(peerId) then
+            self:AddChat(nil, 'Reconnecting to ' .. current.PlayerName .. '...')
+        else
+            self:AddChat(nil, 'That player link is no longer available.', C.warn)
+        end
+    end, { width = 144 })
+    return true
 end
 
 --- The slot's menu, as FAF's name control offers it (GetSlotMenuTables), run through DoSlotBehavior.

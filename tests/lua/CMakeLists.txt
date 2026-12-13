@@ -26,6 +26,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLauncherUpdatesTests.cpp
   LuaLauncherDownloadsTests.cpp
   LuaLauncherNotifyTests.cpp
+  RoomViewTests.cpp
   LuaPrefsMoveTests.cpp
   LuaBuildModeHookTests.cpp
   LuaVisualPresetHookTests.cpp
