@@ -5,6 +5,7 @@
 // (moho/net/PeerFeatures.h, issue #285) and the seat key that proves a rejoining player (moho/net/RejoinKey.h,
 // issue #275). Expectations for recovered functions are read from the retail function at the address named.
 
+#include "moho/net/CHostManager.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CMessageStream.h"
 #include "moho/net/Common.h"
@@ -12,6 +13,7 @@
 #include "moho/net/PeerFeatures.h"
 #include "moho/net/RejoinKey.h"
 #include "moho/misc/StartupHelpers.h"
+#include "netlink/EngineLinks.h"
 
 #include <gtest/gtest.h>
 
@@ -117,6 +119,19 @@ TEST(
   for (const std::uint32_t address : {0x7F000001u, 0xFFFFFFFFu, 0x01020304u}) {
     EXPECT_EQ(moho::NET_GetUInt32FromDottedOcted(moho::NET_GetDottedOctetFromUInt32(address)), address);
   }
+}
+
+TEST(
+  NetCore,
+  NativePeerAddressesBypassHostLookup
+)
+{
+  moho::CHostManager hosts;
+  EXPECT_EQ(Str(hosts.GetHostName(0xF0000000u)), "240.0.0.0");
+  EXPECT_EQ(Str(hosts.GetHostName(scfa::netlink::EngineAddressFor(0x010203).addrHost)), "240.1.2.3");
+  EXPECT_EQ(Str(hosts.GetHostName(0xF0FFFFFFu)), "240.255.255.255");
+  // Even a failed reverse lookup would have populated the cache.
+  EXPECT_TRUE(hosts.mHosts.empty());
 }
 
 // The peer features announcement: kind 0, a format byte, the mask, then this build's name; anything shorter or of

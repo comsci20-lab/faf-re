@@ -193,6 +193,12 @@ fa::string CHostManager::GetHostName(
   const std::uint32_t host
 )
 {
+  // EngineAddressFor encodes native player IDs as 240.x.y.z. Reverse DNS for these
+  // synthetic addresses can block the lobby for seconds per peer while logging.
+  if ((host >> 24) == 240u) {
+    return NET_GetDottedOctetFromUInt32(host);
+  }
+
   {
     std::lock_guard<std::mutex> lock(mLock);
     const auto it = mHosts.find(host);
