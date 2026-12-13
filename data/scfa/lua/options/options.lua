@@ -765,6 +765,7 @@ do
                             end
                             table.insert(items, index, {
                                 title = "Pre-game menu scale",
+                                tip = "Resize the launcher and lobby. The layout shrinks if needed to fit the window.",
                                 key = 'menu_scale',
                                 type = 'toggle',
                                 default = 1,
@@ -773,6 +774,7 @@ do
                             })
                             table.insert(items, index + 1, {
                                 title = "Pre-game text size",
+                                tip = "Match the menu scale or choose a separate text size for the launcher and lobby.",
                                 key = 'menu_text_scale',
                                 type = 'toggle',
                                 default = 0,
@@ -911,6 +913,39 @@ do
             end
         end
     end
+end
+
+-- Keep these in FAF's per-profile options so Apply, Revert and Defaults work like other controls.
+-- The new launcher groups them with the existing menu settings on its own tab.
+do
+    local items = options.ui and options.ui.items
+    local function Toggle(key, title, tip, default)
+        if items and not HasOptionKey(items, key) then
+            table.insert(items, {
+                key = key, title = title, tip = tip, type = 'toggle', default = default,
+                custom = { states = {
+                    { text = '<LOC _On>', key = true },
+                    { text = '<LOC _Off>', key = false },
+                } },
+            })
+        end
+    end
+    Toggle('scfa_menu_toasts', 'Menu notification pop-ups',
+        'Show pop-ups in the corner of the launcher. The bell still keeps notices when this is off.', true)
+    if rawget(_G, 'FafOnline_DesktopNotice') then
+        Toggle('scfa_menu_desktop', 'Windows notifications',
+            'Show alerts when another app has focus. Message text stays in FAF RE. Requires the network tray icon.', true)
+    end
+    Toggle('scfa_menu_match_sound', 'Match found sound',
+        'Play a chime when matchmaking finds a game, even when the launcher is minimised.', true)
+    Toggle('scfa_menu_message_notices', 'Private messages and mentions',
+        'Notify me about direct messages and chat mentions outside the conversation I am reading.', true)
+    Toggle('scfa_menu_party_notices', 'Party invitations',
+        'Notify me when someone invites me to join a matchmaking party.', true)
+    Toggle('scfa_menu_friend_notices', 'Friend status changes',
+        'Notify me when friends come online or go offline.', true)
+    Toggle('scfa_menu_ice_debug', 'Auto-open ICE debug panel',
+        'Show network connections and the log when a multiplayer lobby opens. Press Ctrl+Shift+F11 to toggle the panel.', false)
 end
 
 -- Distant 3D sounds (`snd_DistantSounds`): 3D sounds stay audible at any zoom, still only where the

@@ -110,6 +110,52 @@ local function StateText(item, value)
     return tostring(value)
 end
 
+-- Keep the shared options table intact for the classic dialog. Reuse the actual option
+-- objects so the existing scale callbacks, saved values and previews still apply.
+function LauncherSections(data)
+    if not data.ui then return data end
+    local groups = {
+        { 'Menu and lobby size', 'menu_scale', 'menu_text_scale' },
+        { 'Network diagnostics', 'scfa_menu_ice_debug' },
+        { 'Notifications', 'scfa_menu_toasts', 'scfa_menu_desktop', 'scfa_menu_match_sound',
+            'scfa_menu_message_notices', 'scfa_menu_party_notices', 'scfa_menu_friend_notices' },
+        { 'Appearance and sound', 'scfa_reduce_motion', 'scfa_menu_battle', 'scfa_menu_battle_sound' },
+        { 'Updates', 'scfa_auto_update' },
+    }
+    local byKey = {}
+    for _, item in data.ui.items do
+        if item.key then byKey[item.key] = item end
+    end
+    local menu = { title = 'Menu Settings', items = {} }
+    local moved = {}
+    for _, group in groups do
+        local heading = group[1]
+        for i = 2, table.getn(group) do
+            local item = byKey[group[i]]
+            if item then
+                if heading then
+                    table.insert(menu.items, { type = 'header', title = heading })
+                    heading = nil
+                end
+                table.insert(menu.items, item)
+                moved[item.key] = true
+            end
+        end
+    end
+    if table.getn(menu.items) == 0 then return data end
+    local sections = CopyTable(data)
+    sections.menu = menu
+    sections.ui = CopyTable(data.ui)
+    sections.ui.items = {}
+    for _, item in data.ui.items do
+        if not moved[item.key] then table.insert(sections.ui.items, item) end
+    end
+    return sections
+end
+
+-- Applying a menu scale can rebuild the launcher while this tab is open.
+local lastTab
+
 function Build(launcher, page)
     local view = { tab = nil, rows = {}, top = 1, entries = {} }
     launcher.optionsView = view
@@ -119,18 +165,23 @@ function Build(launcher, page)
     view.sections = {}
     local tabs = {}
     local ok, data = pcall(Logic().GetOptionsData)
-    view.data = ok and data or {}
+    view.data = LauncherSections(ok and data or {})
     local ordered = import('/lua/options/options.lua').optionsOrder or {}
     for _, key in ordered do
         if view.data[key] then
             table.insert(tabs, { key, Text(view.data[key].title) })
             table.insert(view.sections, key)
+            if key == 'ui' and view.data.menu then
+                table.insert(tabs, { 'menu', view.data.menu.title })
+                table.insert(view.sections, 'menu')
+            end
         end
     end
     table.insert(tabs, { 'keys', 'Key bindings' })
     table.insert(tabs, { 'profile', 'Profile' })
-    view.tab = view.sections[1] or 'profile'
+    view.tab = lastTab or view.sections[1] or 'profile'
     view.tabs = Widgets.Tabs(page, tabs, function(key)
+        lastTab = key
         view.tab = key
         view.top = 1
         view.search.edit:SetText('')
@@ -139,6 +190,27 @@ function Build(launcher, page)
     view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
     LayoutHelpers.AtTopIn(view.tabs, page, 0)
     view.tabs.Right:Set(page.Right)
+    -- Keep every tab reachable with a large text scale or a narrow window. Give the
+    -- tabs the title's space first, then reduce only their font if still necessary.
+    local function FitTabs()
+        local width = page.Width()
+        if view.tabWidth == width then return end
+        view.tabWidth = width
+        local items = view.tabs.items
+        local last = items[table.getn(items)]
+        view.tabs.Left:Set(page.Left)
+        for size = 13, 8, -1 do
+            for _, tab in items do
+                tab.label:SetFont(Theme.Fonts.bold, size)
+            end
+            if last.Right() <= page.Right() then break end
+        end
+        local room = last.Right() + title.Width() + Scale(40) <= page.Right()
+        Theme.SetVisible(title, room)
+        if room then
+            view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
+        end
+    end
     local divider = Theme.Rect(page, C.line)
     divider.Left:Set(page.Left)
     divider.Right:Set(page.Right)
@@ -646,6 +718,7 @@ function Build(launcher, page)
         if not self.pending then
             self:Load()
         end
+        FitTabs()
         self.tabs:Set(self.tab, {})
         self.search:Refresh()
         -- Key bindings: their own view in place of the options' rows and Apply, Revert and Defaults.

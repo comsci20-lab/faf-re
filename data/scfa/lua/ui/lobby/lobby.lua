@@ -115,7 +115,7 @@ do
         local hint = UIUtil.CreateText(content, 'Release the slider to apply the new scale.', 12, 'Arial', true)
         Layout.AtLeftTopIn(hint, content, 20, 305)
         Tooltip.AddControlTooltipManual(label, 'Lobby / menu scale',
-            'Scales the pre-game menu and lobby. Set text size separately in Options > Interface.')
+            'Scales the pre-game menu and lobby. Set text size separately in Options > Menu Settings.')
     end
 end
 
@@ -732,6 +732,10 @@ function CreateUI(maxPlayers)
     if singlePlayer then return end
     ShowColourPreferences()
     if rebuildingLobbyForScale then return end
+    -- A manual Ctrl+Shift+F11 change should survive a layout rebuild.
+    if Prefs.GetOption('scfa_menu_ice_debug') == true then
+        ConExecute('net_ShowPanel 1')
+    end
     ApplyPreferredColour()
 
     -- The lobby can load before selected UI mods are active as script hooks.

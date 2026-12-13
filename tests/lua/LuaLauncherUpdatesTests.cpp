@@ -689,6 +689,39 @@ namespace
 
   TEST_F(
     LuaLauncherFiles,
+    MenuSettingsReuseProfileOptionsWithoutChangingClassicSections
+  )
+  {
+    Run(R"(
+      function GetDisplayScale() return 1 end
+      function FafOnline_DesktopNotice() end
+      function import(path) return { OnMenuChosen = menuChanged } end
+      function menuChanged() end
+      options = { ui = { items = { { key = 'ui_scale', custom = { states = {} } } } } }
+    )");
+    for (const char* file : {"/../../../../lua/options/options.lua", "/optionspage.lua"}) {
+      std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + file, std::ios::binary);
+      ASSERT_TRUE(in.good()) << file;
+      Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+    }
+    Run(R"(
+      view = LauncherSections(options)
+      menu = {}
+      for _, item in view.menu.items do
+        if item.key then menu[item.key] = item end
+      end
+    )");
+    EXPECT_TRUE(Bool("return options.menu == nil and view.ui ~= options.ui"));
+    EXPECT_TRUE(Bool("return view.ui.items[1].key == 'ui_scale' and view.ui.items[2].key == 'ui_scale_auto'"));
+    EXPECT_EQ(Num("return table.getn(view.ui.items)"), 2.0);
+    EXPECT_TRUE(Bool("return menu.menu_scale == options.ui.items[1] and menu.menu_text_scale.set == menuChanged"));
+    EXPECT_TRUE(Bool("return menu.scfa_menu_ice_debug.default == false"));
+    EXPECT_TRUE(Bool("return menu.scfa_menu_toasts.default and menu.scfa_menu_desktop.default"));
+    EXPECT_TRUE(Bool("return menu.scfa_menu_battle and menu.scfa_auto_update and menu.scfa_reduce_motion ~= nil"));
+  }
+
+  TEST_F(
+    LuaLauncherFiles,
     TheOptionsFileCompiles
   )
   {

@@ -26,7 +26,9 @@ namespace
         function LOG() end
         function WARN() end
         function GetSystemTimeSeconds() return 0 end
+        prefs = {}
         function import(path)
+          if path == '/lua/user/prefs.lua' then return prefs end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Colors = {}, Scale = function(n) return n end }
           end
@@ -77,6 +79,50 @@ namespace
     EXPECT_EQ(Str("return desktop[2].body"), "Open FAF RE to read the message.");
     EXPECT_EQ(Str("return desktop[3].body"), "Join Ada");
     EXPECT_EQ(Str("return notifier.notices[3].text"), "private text");
+  }
+
+  TEST_F(
+    LuaLauncherNotify,
+    MenuSettingsControlEachDeliveryMethodWithoutLosingBellHistory
+  )
+  {
+    Run(R"(
+      options = { scfa_menu_toasts = false, scfa_menu_match_sound = false }
+      function prefs.GetOption(key) return options[key] end
+      desktop, toasts = 0, 0
+      function FafOnline_DesktopNotice() desktop = desktop + 1 end
+      function notifier:Toast() toasts = toasts + 1 end
+      queues.foundCount = 1
+      notifier:PollMatch()
+    )");
+    EXPECT_EQ(Num("return desktop"), 1.0);
+    EXPECT_EQ(Num("return toasts"), 0.0);
+    EXPECT_EQ(Num("return table.getn(sounds)"), 0.0);
+    Run("options = { scfa_menu_desktop = false } queues.foundCount = 2 notifier:PollMatch()");
+    EXPECT_EQ(Num("return desktop"), 1.0);
+    EXPECT_EQ(Num("return toasts"), 1.0);
+    EXPECT_EQ(Num("return table.getn(sounds)"), 1.0);
+    EXPECT_EQ(Num("return notifier.unseen"), 2.0);
+    EXPECT_EQ(Num("return table.getn(notifier.notices)"), 2.0);
+  }
+
+  TEST_F(
+    LuaLauncherNotify,
+    MutedCategoriesSkipTheBellAndBothPopups
+  )
+  {
+    Run(R"(
+      options = { scfa_menu_friend_notices = false, scfa_menu_message_notices = false, scfa_menu_party_notices = false }
+      function prefs.GetOption(key) return options[key] end
+      function FafOnline_DesktopNotice() error('Unexpected desktop notice') end
+      function notifier:Toast() error('Unexpected toast') end
+      notifier:Add('friend', 'Online')
+      notifier:Add('message', 'Message')
+      notifier:Add('mention', 'Mention')
+      notifier:Add('party', 'Invite')
+    )");
+    EXPECT_EQ(Num("return notifier.unseen"), 0.0);
+    EXPECT_EQ(Num("return table.getn(notifier.notices)"), 0.0);
   }
 
   // match_found and game_launch between two looks: the state is idle again, the count tells.
