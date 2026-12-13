@@ -1966,7 +1966,7 @@ function Launcher:Refresh()
     -- on, and the top bar, the status bar and every page read them from here.
     if Online() then
         self.lastStatus = FafOnline_Status()
-        self:TakeDiscordJoin()
+        self:TakePendingJoin()
     end
     -- Only the page on screen: a page's refresh shows its own pieces, and a piece shown under a hidden page still
     -- draws over the one on screen.
@@ -2342,20 +2342,32 @@ function Launcher:JoinSelected()
     end
 end
 
---- A friend's Join click in Discord (issue #561; the engine's Discord status gives the game's uid): that FAF game
---- joined through the list's own Join, which asks for its password, puts newer game files in place and restarts on
---- another featured mod. Taken only once FAF's lobby is up, so the game list is there to find it in.
-function Launcher:TakeDiscordJoin()
+--- A confirmed switch from our room or a Discord click (#561). Recheck the game and use the
+--- list's normal Join for passwords, game files and featured mods.
+function Launcher:TakePendingJoin()
     local status = self.lastStatus
-    if self.takingDiscordJoin or not status or status.lobby ~= 'signedin' or
-        not rawget(_G, 'FafOnline_TakeDiscordJoin') then
+    if self.takingJoin or not status or status.lobby ~= 'signedin' then
         return
     end
-    local uid = FafOnline_TakeDiscordJoin()
+    if not self.checkedRoomJoin then
+        self.checkedRoomJoin = true
+        local ok, pending = pcall(GetFrontEndData, 'scfaHostedRoomJoin')
+        if ok and type(pending) == 'string' and pending ~= '' then
+            SetFrontEndData('scfaHostedRoomJoin', false)
+            self.roomJoin = pending
+        end
+    end
+    local uid, source = self.roomJoin, 'lobby'
+    if uid then
+        if status.match == 'running' or status.match == 'ending' then return end
+        self.roomJoin = nil
+    elseif rawget(_G, 'FafOnline_TakeDiscordJoin') then
+        uid, source = FafOnline_TakeDiscordJoin(), 'Discord'
+    end
     if not uid then
         return
     end
-    self.takingDiscordJoin = true
+    self.takingJoin = true
     local found = false
     for _, game in FafOnline_Games() do
         if game.uid == uid then
@@ -2375,15 +2387,15 @@ function Launcher:TakeDiscordJoin()
         end
     end
     if why then
-        LOG('LAUNCHER: a Join from Discord for game ' .. uid .. ' refused: ' .. why)
+        LOG('LAUNCHER: a Join from ' .. source .. ' for game ' .. uid .. ' refused: ' .. why)
         if self.notify then
-            self.notify:Add('discord', 'Could not join from Discord', why)
+            self.notify:Add(source == 'Discord' and 'discord' or 'game', 'Could not join from ' .. source, why)
         end
     else
-        LOG('LAUNCHER: joining game ' .. uid .. ' from Discord')
+        LOG('LAUNCHER: joining game ' .. uid .. ' from ' .. source)
         self:JoinGame(found)
     end
-    self.takingDiscordJoin = false
+    self.takingJoin = false
 end
 
 --- Joins a game of the list, asking for its password first; nothing for one that can't be joined now.

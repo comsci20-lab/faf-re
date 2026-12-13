@@ -1283,6 +1283,23 @@ function LobbyView:Build()
         LayoutHelpers.AtTopIn(self.fillAI, root, 16)
         firstButton = self.fillAI
     end
+    -- Only the in-process FAF host has a live list and a launcher to return to.
+    local status = withPresets and rawget(_G, 'FafOnline_Status') and FafOnline_Status()
+    if status and status.match == 'running' and status.matchGame and status.matchGame ~= ''
+        and not status.serverGame and rawget(_G, 'FafOnline_Games') then
+        local nextButton = firstButton
+        local browse = Theme.Button(root, 'Browse games', function()
+            import('/scfa/modules/lua/ui/room/hostbrowser.lua').Open(view)
+        end, 'primary', { width = 146 })
+        browse.Right:Set(function() return nextButton.Left() - Scale(10) end)
+        LayoutHelpers.AtTopIn(browse, root, 16)
+        firstButton = browse
+        self.title:SetClipToWidth(true)
+        self.title.Width:Set(function()
+            return math.max(1, math.min(view.title:GetStringAdvance(view.title.shown or '') + Scale(3),
+                browse.Left() - view.title.Left() - Scale(12)))
+        end)
+    end
     self.headerEnd = function()
         return firstButton.Left() - Scale(12)
     end
@@ -1571,6 +1588,9 @@ function LobbyView:Build()
         if self.elapsed >= kRefreshSeconds then
             self.elapsed = 0
             view:Refresh()
+            if view.browser and not IsDestroyed(view.browser) then
+                view.browser.RefreshGames()
+            end
         end
     end
 end
@@ -1977,6 +1997,10 @@ function OnClosed(text, leave)
         return false
     end
     LOG('scfa-re lobby: closed: ' .. tostring(text))
+    if view.browser then
+        view.browser:Destroy()
+        view.browser = nil
+    end
     local cover = Widgets.Modal(view.root, 540, 210)
     local panel = cover.panel
     local head = Theme.Title(panel, 'Lobby closed', 16, C.text)
