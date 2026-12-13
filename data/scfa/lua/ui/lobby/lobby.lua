@@ -362,6 +362,7 @@ do
 end
 
 
+local RatedSlotOrder -- shared by the classic hook and ScfaLobbyApi below
 do
 -- Append-only engine hook; do not modify FAF's downloaded lobby files.
 local ConnectionTest = import('/scfa/lua/ui/lobby/connectiontest.lua')
@@ -454,16 +455,14 @@ local function ApplyPreferredColour()
     end
 end
 
-local originalColourUpdate = UpdateGame
--- Sort only the classic lobby's visual rows. FAF still indexes each row,
--- its controls and its map start position by the original slot number.
-local function SortClassicLobbyRows(updateSeats)
-    if not GUI.labelGroup or not GUI.slots or not gameInfo or not gameInfo.PlayerOptions then return end
+-- Both lobby views keep the original slot for map positions and player actions.
+-- Only the classic view has extra rows hidden beyond the map's playable slots.
+RatedSlotOrder = function(count, classicRows)
     local order = {}
-    for index, row in ipairs(GUI.slots) do
+    for index = 1, count do
         local player = gameInfo.PlayerOptions[index]
         local group = 4
-        if not row:IsHidden() then
+        if not classicRows or not classicRows[index]:IsHidden() then
             if player then
                 group = player.Human and 1 or 2
             else
@@ -481,6 +480,13 @@ local function SortClassicLobbyRows(updateSeats)
         end
         return a.slot < b.slot
     end)
+    return order
+end
+
+local originalColourUpdate = UpdateGame
+local function SortClassicLobbyRows(updateSeats)
+    if not GUI.labelGroup or not GUI.slots or not gameInfo or not gameInfo.PlayerOptions then return end
+    local order = RatedSlotOrder(table.getn(GUI.slots), GUI.slots)
     -- Only the host can move real seats. Sort once per roster/rating change so
     -- an ordinary redraw or a host's later manual swap does not unready players.
     if updateSeats and not singlePlayer and lobbyComm and lobbyComm:IsHost()
@@ -970,6 +976,7 @@ do
     api.IsSinglePlayer = function() return singlePlayer end
     api.GameName = function() return gameName or '' end
     api.NumSlots = function() return numOpenSlots end
+    api.RatedSlotOrder = function() return RatedSlotOrder(numOpenSlots) end
     api.GUI = function() return GUI end
     api.IsColorFree = function(index, slot) return IsColorFree(index, slot) end
     api.ShowMapPositions = function(control, scenario) ShowMapPositions(control, scenario) end

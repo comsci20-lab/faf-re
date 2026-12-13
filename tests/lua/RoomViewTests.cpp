@@ -96,6 +96,29 @@ TEST_F(
 
 TEST_F(
   RoomView,
+  RatingChangesMoveRowsButKeepLinkActionsOnTheirOriginalSlot
+)
+{
+  Run(R"(
+    view.rows, view.rowsEnd, view.frameHeight, view.layout = {}, import('').Panel(), 900, 'wide'
+    view.api.NumSlots = function() return 2 end
+    view.api.RatedSlotOrder = function() return {{slot = 2}, {slot = 1}} end
+    view.PaintSlot = function(self, row) row.player = players[row.slot] end
+    view:RefreshRows()
+    local guest = view.rows[2]
+    assert(guest.displayPosition == 1 and view.rows[1].displayPosition == 2)
+    function ScfaNet_ReconnectPeer(id) requested = id; return true end
+    assert(guest:hit({Type = 'ButtonPress', MouseX = 110, Modifiers = {Right = true}}))
+    view.api.RatedSlotOrder = function() return {{slot = 1}, {slot = 2}} end
+    view:RefreshRows()
+    assert(view.rows[2] == guest and guest.displayPosition == 2 and guest.slot == 2)
+    menu.pick(menu.items[1])
+    assert(requested == '42')
+  )");
+}
+
+TEST_F(
+  RoomView,
   OtherClicksKeepSlotBehaviour
 )
 {

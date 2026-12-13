@@ -1591,7 +1591,12 @@ function LobbyView:BuildRows()
         local row = MakeSlotRow(self, column, slot, self.layout)
         row.Left:Set(column.Left)
         row.Right:Set(column.Right)
-        row.Top:Set(function() return top.Bottom() + Scale(6) + (slot - 1) * Scale(rowHeight + 3) end)
+        row.SetDisplayPosition = function(position)
+            if row.displayPosition == position then return end
+            row.displayPosition = position
+            row.Top:Set(function() return top.Bottom() + Scale(6) + (position - 1) * Scale(rowHeight + 3) end)
+        end
+        row.SetDisplayPosition(slot)
         row.Height:Set(Scale(rowHeight))
         row.Width:Set(function() return row.Right() - row.Left() end)
         self.rows[slot] = row
@@ -1600,6 +1605,20 @@ function LobbyView:BuildRows()
     self.rowsEnd.Top:Set(function()
         return top.Bottom() + Scale(6) + count * Scale(rowHeight + 3) - Scale(3)
     end)
+end
+
+function LobbyView:RefreshRows()
+    if self.api.NumSlots() ~= self.builtSlots then
+        self:BuildRows()
+        Theme.RepaintAll()
+    end
+    -- Only move the display row. The host's existing lobby logic owns any real seat swaps.
+    for position, entry in ipairs(self.api.RatedSlotOrder()) do
+        self.rows[entry.slot].SetDisplayPosition(position)
+    end
+    for _, row in self.rows do
+        self:PaintSlot(row)
+    end
 end
 
 function LobbyView:SetClassic(classic)
@@ -1823,13 +1842,7 @@ function LobbyView:Refresh()
         self.links = rawget(_G, 'ScfaNet_Links') and ScfaNet_Links() or nil
         self:RefreshNetwork(info)
 
-        if api.NumSlots() ~= self.builtSlots then
-            self:BuildRows()
-            Theme.RepaintAll()
-        end
-        for _, row in self.rows do
-            self:PaintSlot(row)
-        end
+        self:RefreshRows()
         self:RefreshMap()
 
         -- Mods and restrictions.

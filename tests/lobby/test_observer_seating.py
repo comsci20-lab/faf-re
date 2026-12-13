@@ -95,6 +95,29 @@ class ObserverSeatingTests(unittest.TestCase):
         self.lua = LuaRuntime()
         self.lua.execute(LOBBY + HOOK.read_text())
 
+    def test_room_uses_rating_order_without_moving_players(self):
+        self.lua.execute("""
+            numOpenSlots = 6
+            local players = gameInfo.PlayerOptions
+            players[2] = {Human = false, PL = 2000}
+            players[3] = {Human = true, PL = '900'}
+            players[4] = {Human = true, PL = 1200}
+            players[5] = {Human = true}
+            players[6] = {Human = true, PL = 1200}
+            local function order()
+                local slots = {}
+                for _, entry in ipairs(ScfaLobbyApi.RatedSlotOrder()) do
+                    table.insert(slots, entry.slot)
+                end
+                return table.concat(slots, ',')
+            end
+            assert(order() == '4,6,3,5,2,1')
+            players[3].PL = 1500
+            players[6] = nil
+            assert(order() == '3,4,5,2,1,6')
+            assert(not players[1] and not players[2].Human and players[3].PL == 1500)
+        """)
+
     def test_first_playable_slot_on_observer_added(self):
         self.lua.execute("""
             gameInfo.PlayerOptions[1] = {Human = true, OwnerID = hostID}
