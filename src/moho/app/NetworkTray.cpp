@@ -33,6 +33,7 @@ namespace moho
 #include <cstdio>
 #include <ctime>
 #include <mutex>
+#include <utility>
 #include <string>
 #include <thread>
 #include <vector>
@@ -47,6 +48,12 @@ namespace moho
 {
   namespace
   {
+    bool InBackground()
+    {
+      DWORD process = 0;
+      return ::GetWindowThreadProcessId(::GetForegroundWindow(), &process) && process != ::GetCurrentProcessId();
+    }
+
     constexpr UINT kCallbackMessage = WM_APP + 1;
     constexpr UINT kIconId = 1;
     constexpr UINT_PTR kTimerId = 1;
@@ -297,6 +304,18 @@ namespace moho
         });
       }
 
+      void QueueNotice(
+        const std::string& title,
+        const std::string& text
+      )
+      {
+        Start();
+        std::lock_guard lock(mMutex);
+        if (!mStop && mNotices.size() < 16) {
+          mNotices.emplace_back(title, text);
+        }
+      }
+
       void Stop()
       {
         HWND hwnd = nullptr;
@@ -306,6 +325,7 @@ namespace moho
             return;
           }
           mStop = true;
+          mNotices.clear();
           hwnd = mHwnd;
         }
         if (hwnd != nullptr) {
@@ -343,9 +363,20 @@ namespace moho
           return 0;
         }
         switch (msg) {
-        case WM_TIMER:
+        case WM_TIMER: {
           Update(hwnd);
+          decltype(mNotices) notices;
+          {
+            std::lock_guard lock(mMutex);
+            notices.swap(mNotices);
+          }
+          for (const auto& [title, text] : notices) {
+            if (InBackground()) {
+              Notify(hwnd, title, text);
+            }
+          }
           return 0;
+        }
         case kCallbackMessage:
           if (lp == WM_LBUTTONUP || lp == WM_RBUTTONUP) {
             ShowMenu(hwnd);
@@ -568,6 +599,7 @@ namespace moho
       }
 
       std::mutex mMutex;
+      std::vector<std::pair<std::string, std::string>> mNotices;
       std::thread mThread;
       bool mStop = false;
       HWND mHwnd = nullptr;
@@ -612,6 +644,16 @@ namespace moho
     return CopyToClipboard(static_cast<HWND>(owner), text);
   }
 
+  void NETTRAY_LauncherNotice(
+    const std::string& title,
+    const std::string& text
+  )
+  {
+    if (net_TrayIcon && InBackground()) {
+      TheTray().QueueNotice(title, text);
+    }
+  }
+
   void NETTRAY_Start()
   {
     TheTray().Start();
@@ -627,6 +669,11 @@ namespace moho
 
 namespace moho
 {
+  void NETTRAY_LauncherNotice(
+    const std::string&,
+    const std::string&
+  )
+  {}
   void NETTRAY_Start() {}
   void NETTRAY_Stop() {}
   std::string NETDIAG_OpenLogFolder(

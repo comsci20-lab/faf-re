@@ -30,6 +30,9 @@ namespace moho
   // Idempotent. Any thread.
   void NETTRAY_Start();
 
+  // Forward launcher notices only while another application has focus.
+  void NETTRAY_LauncherNotice(const std::string& title, const std::string& text);
+
   // Removes the icon. Any thread but the icon's own.
   void NETTRAY_Stop();
 } // namespace moho

@@ -28,6 +28,14 @@ function Notifier:Add(kind, title, text, action)
     end
     self.unseen = self.unseen + 1
     LOG('LAUNCHER: notice: ' .. kind .. ': ' .. title .. (text and text ~= '' and (' - ' .. text) or ''))
+    if rawget(_G, 'FafOnline_DesktopNotice') then
+        -- The Windows notification history can be visible on the lock screen.
+        local body = notice.text
+        if kind == 'message' or kind == 'mention' then
+            body = 'Open FAF RE to read the message.'
+        end
+        FafOnline_DesktopNotice('FAF RE - ' .. title, body)
+    end
     self:Toast(notice)
     self:PaintBell()
 end

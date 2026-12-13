@@ -57,6 +57,28 @@ namespace
     EXPECT_EQ(Str("return notifier.notices[1].title"), "Match found");
   }
 
+  TEST_F(
+    LuaLauncherNotify,
+    DesktopNoticesKeepChatBodiesInTheLauncher
+  )
+  {
+    Run(R"(
+      desktop = {}
+      function FafOnline_DesktopNotice(title, body)
+        table.insert(desktop, { title = title, body = body })
+      end
+      notifier:Add('message', 'Message from Ada', 'private text')
+      notifier:Add('mention', 'Mention in chat', 'channel text')
+      notifier:Add('party', 'Party invite', 'Join Ada')
+    )");
+    EXPECT_EQ(Num("return table.getn(desktop)"), 3.0);
+    EXPECT_EQ(Str("return desktop[1].title"), "FAF RE - Message from Ada");
+    EXPECT_EQ(Str("return desktop[1].body"), "Open FAF RE to read the message.");
+    EXPECT_EQ(Str("return desktop[2].body"), "Open FAF RE to read the message.");
+    EXPECT_EQ(Str("return desktop[3].body"), "Join Ada");
+    EXPECT_EQ(Str("return notifier.notices[3].text"), "private text");
+  }
+
   // match_found and game_launch between two looks: the state is idle again, the count tells.
   TEST_F(
     LuaLauncherNotify,

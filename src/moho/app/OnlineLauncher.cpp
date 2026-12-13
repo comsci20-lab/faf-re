@@ -31,6 +31,7 @@
 #include "gpg/core/utils/Logging.h"
 #include "lua/LuaObject.h"
 #include "moho/app/LauncherPaths.h"
+#include "moho/app/NetworkTray.h"
 #include "moho/audio/AudioEngine.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -1734,6 +1735,16 @@ namespace
     return 2;
   }
 
+  int DesktopNoticeBody(
+    lua_State* const L
+  )
+  {
+    if (lua_isstring(L, 1) && lua_isstring(L, 2)) {
+      moho::NETTRAY_LauncherNotice(lua_tostring(L, 1), lua_tostring(L, 2));
+    }
+    return 0;
+  }
+
   /** FafChat_Private(nick): a private conversation with that player among the chat's channels (Leave closes it). */
   int ChatPrivateBody(
     lua_State* const L
@@ -3434,6 +3445,14 @@ namespace
       nullptr,
       "<global>",
       "FafChat_Private(nick) - a private conversation with that player among the channels."
+    );
+    static CScrLuaBinder desktopNotice(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_DesktopNotice",
+      &Binding<&DesktopNoticeBody>,
+      nullptr,
+      "<global>",
+      "FafOnline_DesktopNotice(title, text) - show a launcher notification while another application has focus."
     );
     static CScrLuaBinder queues(
       moho::SCR_UserLuaInitSet(),
