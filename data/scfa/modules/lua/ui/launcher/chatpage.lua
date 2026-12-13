@@ -262,6 +262,9 @@ function Build(launcher, page)
         local online = launcher.lastStatus or {}
         local server = online.server == 'test' and 'FAF test server\'s chat' or 'FAF\'s chat'
         local joined = status.state == 'joined'
+        if online.signIn ~= 'signedin' then
+            self.autoTried = nil -- signed out (#596): the next account's sign-in joins the chat by itself again
+        end
         if not joined and status.state ~= 'connecting' and Prefs.GetFromCurrentProfile(kAutoStart) and
             online.signIn == 'signedin' and not self.autoTried then
             self.autoTried = true -- once a showing; a failure waits for the button

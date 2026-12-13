@@ -18,6 +18,11 @@ local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 
+-- The network panel's key and what it holds (#587), in the tip over the lobby's network line.
+local kNetworkPanelTip = 'Ctrl+Shift+F11 (or a click here) opens the network panel: this game\'s links, their ping ' ..
+    'and loss, and the network log. Click a player there to reconnect them. Copy diagnostics at its top copies it ' ..
+    'all for a bug report.'
+
 -- The player's FAF friends (FafOnline_Social), read again at most every 2 s (each slot asks on each paint).
 local socialCache = nil
 local socialAt = 0
@@ -1317,6 +1322,23 @@ function LobbyView:Build()
     LayoutHelpers.AtTopIn(self.networkNote, leftCol, 0)
     self.networkIcon.Right:Set(function() return view.networkNote.Left() - Scale(6) end)
     self.networkIcon.Top:Set(function() return view.networkNote.Top() - Scale(1) end)
+    -- The network panel from here (#587): its key is in the tip, a click opens it. Not for a game on this computer
+    -- alone, which has no links to show.
+    self.networkTip = Theme.Tip(root, 340)
+    self.networkHit = Theme.HitArea(self.networkNote, function(control, event)
+        if view.api.IsSinglePlayer() then
+            return false
+        elseif event.Type == 'MouseEnter' then
+            view.networkTip:Say(kNetworkPanelTip, C.text, view.networkNote)
+        elseif event.Type == 'MouseExit' then
+            view.networkTip:Quiet()
+        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            Theme.ClickSound()
+            ConExecute('net_ShowPanel true')
+            return true
+        end
+        return false
+    end)
     self.teamsNote = Theme.Cell(leftCol, 11, C.muted)
     self.teamsNote.Left:Set(function() return playersCaption.Right() + Scale(16) end)
     self.teamsNote.Right:Set(function() return view.networkIcon.Left() - Scale(16) end)
@@ -1666,7 +1688,8 @@ function LobbyView:RefreshNetwork(info)
                 elseif text == 'direct' and before == 'relay' then
                     self:AddChat(nil, player.PlayerName .. ' is linked directly now')
                 elseif text == 'failed' then
-                    self:AddChat(nil, 'The link to ' .. player.PlayerName .. ' failed')
+                    self:AddChat(nil, 'The link to ' .. player.PlayerName .. ' failed. Ctrl+Shift+F11 opens the ' ..
+                        'network panel: click the player there for Reconnect or Relay only')
                 end
             end
         end
@@ -1990,6 +2013,17 @@ function TestSteps(step)
         return api.GameInfo()
     end
     return {
+        function()
+            -- The network line (#587): its tip names the panel's key, a click opens the panel (it stays open on the
+            -- end state's screen).
+            local hit = view.networkHit
+            hit.HandleEvent(hit, { Type = 'MouseEnter', Modifiers = {} })
+            step('lobby: network line "' .. tostring(view.networkNote:GetText()) .. '", tip shown ' ..
+                tostring(view.networkTip.saying))
+            hit.HandleEvent(hit, { Type = 'MouseExit', Modifiers = {} })
+            local opened = hit.HandleEvent(hit, { Type = 'ButtonPress', Modifiers = { Left = true } })
+            step('lobby: network line click taken ' .. tostring(opened))
+        end,
         function()
             local keys, strings = api.SlotMenu(2)
             step('lobby: slot 2 menu ' .. table.concat(keys or {}, ','))

@@ -71,6 +71,7 @@ Effects are made when their view arrives, which is about the buffer's depth befo
 | `net_ClientPredictPoses` | 1 | 0 leaves own units' bodies and animation on the display's beat (only their position leads) |
 | `net_ClientPredictWalk` | 1 | 0 leaves led units' legs as the data's bones have them (needs `net_ClientPredictPoses` 1) |
 | `net_ClientPredictShotsMs` | 300 | how long an own shot's start at its led unit fades; 0 shows shots where the server has them |
+| `net_ClientPredictTrace` | 0 | an own unit's entity id: its prediction is logged every display tick (`PREDLOG`), for diagnosis |
 
 Every 600 views the game log has a line `server driver: own units: ...` with the moves predicted, the lead, the reaction (beats, and how many orders measured it), how many places were shown ahead and past the newest view, the corrections (count, mean and largest length), how many snapped, and how many poses were placed with the led units (and of them, with the bones of a view ahead of the display), how many of those had their walk clip moved (and of those, while the data's bones still stood), and how many own shots started at a led unit.
 

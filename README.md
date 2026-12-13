@@ -194,6 +194,18 @@ Each package carries an `INSTALL.txt` with the steps.
 
 If the game crashes, it writes `scfa_crash_<date>.txt` next to the exe, beside the log from `/log`.
 
+## Report multiplayer connection problems
+
+1. **Open the network panel** with **Ctrl+Shift+F11**, in the lobby or in the game. In the launcher's lobby, a click on the network line above the player list opens it too. In a player-to-player game started from the launcher, the panel lists every other player: whether the link is up, direct or relayed, its round trip, loss and resends. In a game on our server it shows the link to the server. The Log tab has the latest network log lines.
+2. **Click Copy diagnostics** at the top right of the panel (Windows). It copies the game version, the state of each link and the latest network log lines.
+3. **Paste it into an issue** on [Draiget/scfa-re](https://github.com/Draiget/scfa-re/issues), and say which player never connected.
+
+On Windows, while the game runs its own player-to-player links, it also has an icon in the tray next to the clock. Its menu shows each player's link and has the panel, Reconnect, Copy diagnostics and Open log folder.
+
+**Click a player's row** in the panel for **Reconnect**, **Relay only** and **No relay** on that player. If one player's link stays down, try Reconnect or Relay only. Tell us whether that brought the link up: it narrows the cause down a lot.
+
+Copy the diagnostics before you quit: the network log lines in them are kept only while the game runs. The full log is in the file the game writes with `/log`. Setup's Windows shortcut writes it to `logs\main_x64.log` in FAF's data folder, usually `C:\ProgramData\FAForever` (`main.log` for x86), and the panel's Log folder button opens it. On Linux, Copy diagnostics, Log folder and the tray icon aren't there yet: attach the log file instead. A game started from FAF's own client links through FAF's ICE adapter, and the panel can only show that the adapter holds the links. More on the panel and the tray: [docs/LAUNCHER_NATIVE_NETWORK.md](docs/LAUNCHER_NATIVE_NETWORK.md).
+
 ## Build
 
 Windows, with CMake and clang-cl, for x64 and x86. The C/C++ runtime is linked statically, so the executables need no MSVC runtime DLLs.

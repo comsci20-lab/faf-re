@@ -1406,22 +1406,48 @@ namespace
     return 0;
   }
 
+  /**
+   * ok, why = FafOnline_SignOut([forgetBrowser]): forgets this server's kept sign-in and starts the online service
+   * again, signed out (as a server switch does: FAF's lobby, the chat, our control services, a hosted game and the
+   * library's searches all held the old account). With forgetBrowser, FAF's sign-out page opens in the browser too:
+   * the device-code page otherwise approves the account the browser is still signed in to, so another account can't
+   * be picked (#596). False and why during a match, and when the sign-in came from outside the game.
+   */
   int SignOutBody(
     lua_State* const L
   )
   {
-    (void)L;
+    const bool forgetBrowser = lua_toboolean(L, 1) != 0;
     Service& s = TheService();
-    s.lobby.Disconnect();
-    s.lobbyStarted = false;
-    s.lobbyRetryAt = {};
-    s.lobbyFailures = 0;
-    s.haveMe = false;
-    s.auth.Logout();
-    s.accountWritten.clear();
+    if (s.match != MatchState::Idle && s.match != MatchState::Failed) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, "leave the game first");
+      return 2;
+    }
+    if (s.OutsideToken()) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, "this game took its FAF sign-in from the program that started it; sign out there");
+      return 2;
+    }
+    const std::string logoutUrl = s.auth.Endpoints().oauthUrl + "/oauth2/sessions/logout";
+    s.auth.Logout(); // empties this server's token file
     std::error_code ignored;
     std::filesystem::remove(DataFolder() / CurrentServer().accountFile, ignored);
-    return 0;
+    LogLine("signed out of FAF");
+    moho::LIBRARY_Shutdown(); // its searches and downloads sign in with the old account
+    gService.reset();         // the next call makes it again, signed out
+    if (forgetBrowser) {
+      LogLine("opening FAF's sign-out page in the browser");
+      std::thread([logoutUrl] {
+        const auto opened = platform::process::OpenInBrowser(logoutUrl);
+        const std::string line = opened ? std::string("the browser took FAF's sign-out page")
+                                        : "FAF's sign-out page didn't open: " + opened.error();
+        LogLine(line.c_str());
+      }).detach();
+    }
+    lua_pushboolean(L, 1);
+    lua_pushnil(L);
+    return 2;
   }
 
   /** Connects to FAF's lobby again after it failed (its last message stays until the new try reports). */
@@ -3692,7 +3718,8 @@ namespace
       &Binding<&SignOutBody>,
       nullptr,
       "<global>",
-      "FafOnline_SignOut() - leaves FAF's lobby and forgets the kept sign-in."
+      "FafOnline_SignOut([forgetBrowser]) - forgets the kept sign-in and leaves FAF's lobby; with forgetBrowser also "
+      "opens FAF's sign-out page in the browser. Returns ok, why."
     );
     static CScrLuaBinder page(
       moho::SCR_UserLuaInitSet(),

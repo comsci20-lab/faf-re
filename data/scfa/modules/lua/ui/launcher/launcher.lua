@@ -2633,6 +2633,26 @@ function Launcher:SetServer(name)
     self:ShowPage('online')
 end
 
+--- Signs out of FAF (FafOnline_SignOut) and shows the Multiplayer page's sign-in. For another account, FAF's sign-out
+--- page opens in the browser as well: the next sign-in then asks FAF for a name and password instead of approving the
+--- account the browser remembers.
+function Launcher:SignOut(anotherAccount)
+    local ok, why = FafOnline_SignOut(anotherAccount)
+    if not ok then
+        Message(self.root, 'Sign out', 'Still signed in: ' .. tostring(why) .. '.')
+        return
+    end
+    LOG('LAUNCHER: signed out of FAF' .. (anotherAccount and ', the browser asked to sign out too' or ''))
+    self.profileLogin = nil
+    self.lastStatus = FafOnline_Status() -- the new service's, signed out
+    self:ShowPage('online')
+    if anotherAccount then
+        Message(self.root, 'Use another FAF account', 'Signed out. Your browser opens FAF\'s sign-out page: confirm ' ..
+            'it there, then press Sign in with FAF and sign in with the other account. If FAF\'s page still shows ' ..
+            'the old account, sign in from a private browser window.')
+    end
+end
+
 --- A FAF player's profile over the launcher (profile.lua): ratings, rating history, maps, previous names, clan.
 function Launcher:ShowProfile(login)
     local ok, err = pcall(function()
@@ -2644,9 +2664,9 @@ function Launcher:ShowProfile(login)
     end
 end
 
---- The profiles in a menu under `anchor`: the player's own FAF profile, each game profile to switch to (the one in
---- use marked), and FAF's profile manager.
-function Launcher:ProfileMenu(anchor)
+--- The account menu's items: the player's own FAF profile, the other FAF server, each game profile to switch to (the
+--- one in use marked), FAF's profile manager, and signing out. Also the index of the profile in use.
+function Launcher:ProfileMenuItems()
     local items = {}
     local status = self.lastStatus or {}
     if status.login and status.login ~= '' then
@@ -2669,10 +2689,25 @@ function Launcher:ProfileMenu(anchor)
             color = index == current and C.accent or C.text })
     end
     table.insert(items, { 'Manage profiles...', key = 'manage', color = C.muted })
+    -- Signing out (#596): "another account" also signs the browser out of FAF, else FAF's page approves the account
+    -- the browser still remembers.
+    if status.signIn == 'signedin' and rawget(_G, 'FafOnline_SignOut') then
+        table.insert(items, { 'Use another FAF account', key = 'switchAccount', color = C.text })
+        table.insert(items, { 'Sign out of FAF', key = 'signOut', color = C.warn })
+    end
+    return items, current
+end
+
+--- The account menu under `anchor` (ProfileMenuItems).
+function Launcher:ProfileMenu(anchor)
+    local status = self.lastStatus or {}
+    local items, current = self:ProfileMenuItems()
     local launcher = self
     return Widgets.Dropdown(anchor, items, function(item)
         if item.key == 'faf' then
             launcher:ShowProfile(status.login)
+        elseif item.key == 'signOut' or item.key == 'switchAccount' then
+            launcher:SignOut(item.key == 'switchAccount')
         elseif type(item.key) == 'string' and string.sub(item.key, 1, 7) == 'server:' then
             launcher:SetServer(string.sub(item.key, 8))
         elseif item.key == 'manage' then
@@ -5047,6 +5082,52 @@ function TestWalk()
             Wait(3)
             Step('page again: ' .. FafOnline_Status().pageOpen)
             FafOnline_CancelSignIn()
+            Step('done')
+            ExitApplication()
+            return
+        end
+        -- /launchersignouttest (#596): sign in, the account menu's items, Use another FAF account, sign in again,
+        -- Sign out of FAF, sign in again. The test run points the sign-in at a stand-in (SCFA_ONLINE_OAUTH) that
+        -- approves the account its "browser" is signed in to, and forgets it when the browser opens the sign-out page.
+        if GetCommandLineArg('/launchersignouttest', 0) and Online() then
+            local function SignInAndWait(what)
+                current:ShowPage('online')
+                local view = current.online
+                view.signButton.onClick(view.signButton)
+                local status = FafOnline_Status()
+                for i = 1, 60 do
+                    status = FafOnline_Status()
+                    if status.signIn == 'signedin' and (status.login or '') ~= '' then
+                        break
+                    end
+                    Wait(0.5)
+                end
+                Wait(2) -- the launcher's refresh: the game profile follows the FAF login
+                local profile = Profiles()[CurrentProfileIndex()]
+                Step(what .. ': ' .. tostring(status.signIn) .. ' as ' .. tostring(status.login) .. ', game profile ' ..
+                    tostring(profile and profile.Name))
+            end
+            local function MenuItems()
+                current:Refresh()
+                local labels = {}
+                for _, item in current:ProfileMenuItems() do
+                    table.insert(labels, item[1])
+                end
+                Step('account menu: ' .. table.concat(labels, ' | '))
+            end
+            SignInAndWait('first sign-in')
+            MenuItems()
+            current:SignOut(true)
+            local status = FafOnline_Status()
+            Step('after Use another FAF account: ' .. tostring(status.signIn) .. ', login "' ..
+                tostring(status.login) .. '", page ' .. tostring(current.page))
+            MenuItems()
+            Wait(3) -- the browser's visit to the sign-out page
+            SignInAndWait('second sign-in')
+            current:SignOut(false)
+            Step('after Sign out of FAF: ' .. tostring(FafOnline_Status().signIn))
+            Wait(2)
+            SignInAndWait('third sign-in')
             Step('done')
             ExitApplication()
             return

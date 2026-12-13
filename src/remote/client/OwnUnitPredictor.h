@@ -143,6 +143,22 @@ namespace scfa::remote::client
       return mUnits.contains(id);
     }
 
+    /** The ground point of `id`'s newest order goal; false: none. For `net_ClientPredictTrace`. */
+    [[nodiscard]] bool NewestGoal(
+      const std::uint32_t id,
+      float& x,
+      float& z
+    ) const
+    {
+      const auto found = mUnits.find(id);
+      if (found == mUnits.end() || found->second.goals.empty()) {
+        return false;
+      }
+      x = found->second.goals.back().x;
+      z = found->second.goals.back().z;
+      return true;
+    }
+
     /** Where `id` stands at `beat` with what the client knows now (no offset); false: unknown. For the tests. */
     [[nodiscard]] bool RawAt(std::uint32_t id, std::int32_t beat, SSynthTransform& out) const;
 
@@ -186,6 +202,9 @@ namespace scfa::remote::client
       std::int32_t beat = 0; // the beat it goes in: the answer's, else the driver's estimate
       bool answered = false;
       bool reactionSeen = false; // its start in the data was measured (ReactionBeats)
+      // One unit of a group moved together: the point is a guess at its place in the formation the sim lays out
+      // around the target, so once the data shows the unit acting on the order, the data's motion leads, not the point.
+      bool guessed = false;
     };
     struct SUnit
     {
@@ -230,7 +249,7 @@ namespace scfa::remote::client
     SPredictConfig mConfig;
     HeightAt mHeights;
     std::unordered_map<std::uint32_t, SUnit> mUnits;
-    std::deque<SPending> mPending; // sent and not answered, oldest first
+    std::deque<SPending> mPending;       // sent and not answered, oldest first
     std::deque<std::int32_t> mReactions; // the last orders' starts in the data, beats after they went in
     std::int32_t mReactionBeats = 2;     // their median; 2 before any was measured
     std::uint64_t mSent = 0;

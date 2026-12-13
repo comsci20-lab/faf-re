@@ -34,6 +34,14 @@ namespace scfa::remote::client
     constexpr std::int32_t kMostPredictedBeats = 32;
     /** World units between members of a group moved together, for the radius its shape is pulled into. */
     constexpr float kGroupSpacing = 2.5f;
+    /**
+     * How much a correction may lengthen the step a display tick draws: this share of the prediction's own step, and
+     * at least `kLeastCorrectionStep` world units or `kCorrectionErrorShare` of the correction (a unit standing still
+     * settles, a large correction doesn't linger).
+     */
+    constexpr float kCorrectionStepShare = 0.5f;
+    constexpr float kLeastCorrectionStep = 0.03f;
+    constexpr float kCorrectionErrorShare = 0.1f;
 
     struct SQuat
     {
@@ -294,6 +302,7 @@ namespace scfa::remote::client
         goal.y = command.y;
         goal.z = command.z + oz;
         goal.beat = command.expectedBeat;
+        goal.guessed = group.size() > 1u;
         unit->goals.push_back(goal);
       }
     }
@@ -414,9 +423,36 @@ namespace scfa::remote::client
         unit.eq = SSynthTransform{};
       } else {
         const float keep = mConfig.smoothSeconds > 0.0f ? std::exp(-mConfig.beatSeconds / mConfig.smoothSeconds) : 0.0f;
-        unit.ex *= keep;
-        unit.ey *= keep;
-        unit.ez *= keep;
+        // A large correction faded this way drew half of itself in one tick: where it went the way the unit moves (the
+        // prediction switching from an order's start to the data's motion, two views in one) that tick showed as a
+        // jump. The share that lengthens the drawn step is held to half of the step the prediction takes (and a little
+        // more, so a unit standing still settles); a share that shortens it is drawn as before, as holding that back
+        // too stopped units that were getting going or braking.
+        float release = 1.0f - keep; // the share of the correction this tick draws
+        if (release > 0.0f) {
+          const float sx = raw.px + unit.ex - unit.shownAt.px; // the step drawn with none of it
+          const float sz = raw.pz + unit.ez - unit.shownAt.pz;
+          const float step = PlaneLength(sx, sz);
+          const float errorFlat = PlaneLength(unit.ex, unit.ez);
+          const float most = std::max(
+            (1.0f + kCorrectionStepShare) * step,
+            step + std::max(kLeastCorrectionStep, kCorrectionErrorShare * errorFlat)
+          );
+          const float dx = sx - release * unit.ex;
+          const float dz = sz - release * unit.ez;
+          if (errorFlat > 1e-6f && PlaneLength(dx, dz) > most) {
+            // The largest share whose drawn step stays within `most`: |s - t e| = most, the root above 0.
+            const float ee = errorFlat * errorFlat;
+            const float se = sx * unit.ex + sz * unit.ez;
+            const float rest = step * step - most * most; // <= 0
+            const float t = (se + std::sqrt(std::max(0.0f, se * se - ee * rest))) / ee;
+            release = std::clamp(t, 0.0f, release);
+          }
+        }
+        const float keepPlace = 1.0f - release;
+        unit.ex *= keepPlace;
+        unit.ey *= keepPlace;
+        unit.ez *= keepPlace;
         SetQuat(unit.eq, Fade(QuatOf(unit.eq), keep));
       }
     }
@@ -576,8 +612,13 @@ namespace scfa::remote::client
     // of carrying the unit straight on from the newest view. Carried on, a unit already walking showed its turn only
     // once the server's came, as late as with no prediction at all.
     std::int32_t from = mNewest;
+    // A group's unit turns into its formation slowly, and its data's small changes of pace and heading crossed the
+    // reaction thresholds one beat and not the next: the prediction switched between running from the order's beat and
+    // carrying the data on every few ticks. For it, the first beat the data showed it acting (`reactionSeen`) holds.
+    const bool reacted = destination != nullptr &&
+      (destination->guessed ? destination->reactionSeen : ReactedSince(unit, destination->beat));
     const bool sinceOrder = destination != nullptr && unit.motion.maxSpeed > 0.0f &&
-      mNewest - destination->beat < kStartGraceBeats && !ReactedSince(unit, destination->beat);
+      mNewest - destination->beat < kStartGraceBeats && !reacted;
     if (sinceOrder) {
       from = destination->beat - 1;
     }
@@ -627,6 +668,17 @@ namespace scfa::remote::client
         const float most = motion.turnRateDegrees > 0.0f ? motion.turnRateDegrees * (kPi / 180.0f) * dt : kPi;
         stepTurn = std::clamp(WrapAngle(std::atan2(vx, vz) - std::atan2(ux, uz)), -most, most);
         stepGain = stepLength - lastLength;
+        if (destination != nullptr && destination->guessed) {
+          // A unit moving in a formation changes its pace a little from beat to beat to keep its place: carried on
+          // every beat ahead, one beat's change moved the prediction back and forth by several steps. A change counts
+          // when the beat before changed the pace the same way (braking, getting going).
+          SSynthTransform before3 = before2;
+          (void)AuthAt(unit, from - 3, before3);
+          const float earlierLength = PlaneLength(before2.px - before3.px, before2.pz - before3.pz);
+          if (Distance(before3, before2) > kMaxSynthStep || stepGain * (lastLength - earlierLength) <= 0.0f) {
+            stepGain = 0.0f;
+          }
+        }
       }
     }
     float carryX = vx;
@@ -661,8 +713,10 @@ namespace scfa::remote::client
         const float distance = GroundDistance(x, z, goal->x, goal->z);
         // An order the data doesn't hold yet, one it holds that the unit doesn't act on in it yet, or one it holds
         // that the data shows the unit going for.
+        // A group's guessed point isn't steered at once the data shows the unit on its way: the sim sends it to its
+        // own place in the formation, and the data's motion goes there.
         following = inData && !(sinceOrder && goal == destination) && goal == destination && forDestination &&
-          distance > kArrived;
+          distance > kArrived && !goal->guessed;
         steer = !inData || (sinceOrder && goal == destination) || following;
       }
       if (steer) {
@@ -706,7 +760,7 @@ namespace scfa::remote::client
         if (carried > 1e-6f) {
           const float current = std::atan2(carryX, carryZ);
           float turned = current + stepTurn;
-          if (destination != nullptr) {
+          if (destination != nullptr && !destination->guessed) {
             // A turn towards the destination ends once the step points at it (the end of a turn on an order).
             const float toward = WrapAngle(std::atan2(destination->x - x, destination->z - z) - current);
             if (toward * stepTurn > 0.0f && std::abs(stepTurn) > std::abs(toward)) {
@@ -719,7 +773,7 @@ namespace scfa::remote::client
         }
         float sx = carryX;
         float sz = carryZ;
-        if (destination != nullptr) {
+        if (destination != nullptr && !destination->guessed) {
           const float distance = GroundDistance(x, z, destination->x, destination->z);
           const float stepLength = PlaneLength(sx, sz);
           if (stepLength > distance && stepLength > 1e-6f) {
