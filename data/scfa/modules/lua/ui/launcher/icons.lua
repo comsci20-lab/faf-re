@@ -97,6 +97,8 @@ Icons = {
     chevronDown = '<path d="m6 9 6 6 6-6" />',
     -- Lucide `chevron-up`.
     chevronUp = '<path d="m18 15-6-6-6 6" />',
+    sortUp = '<path d="M6 20V4M2 8l4-4 4 4M13 6h3M13 12h5M13 18h8" />',
+    sortDown = '<path d="M6 4v16M2 16l4 4 4-4M13 6h8M13 12h5M13 18h3" />',
     -- Lucide `panel-right`.
     panelRight = '<rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" />',
     -- Lucide `activity`.

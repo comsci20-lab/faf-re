@@ -1017,22 +1017,24 @@ function SortState(name)
         sort.column = kept.column
         sort.down = kept.down and true or false
     end
-    --- A click on a column's title: up, then down, then the list's own order again.
-    sort.Click = function(self, column)
-        if self.column ~= column then
-            self.column = column
-            self.down = false
-        elseif not self.down then
-            self.down = true
-        else
-            self.column = nil
-            self.down = false
-        end
+    sort.Set = function(self, column, down)
+        self.column = column
+        self.down = down and true or false
         if pref then
             Prefs.SetToCurrentProfile(pref, { column = self.column or false, down = self.down })
             if rawget(_G, 'SavePreferences') then
                 SavePreferences()
             end
+        end
+    end
+    --- A click on a column's title: up, then down, then the list's own order again.
+    sort.Click = function(self, column)
+        if self.column ~= column then
+            self:Set(column, false)
+        elseif not self.down then
+            self:Set(column, true)
+        else
+            self:Set(nil, false)
         end
     end
     return sort
