@@ -395,6 +395,7 @@ function Build(launcher, page)
 
     --- The selected mod's next step: install it (vault), or turn it on or off.
     function view:Act()
+        if launcher.hosted then return end
         local item = self.selected
         if not item then
             return
@@ -568,7 +569,11 @@ function Build(launcher, page)
                 note = 'Installed, off.'
             end
         end
-        Theme.SetVisible(self.remove, installed ~= nil and FolderOf(installed) ~= nil)
+        if launcher.hosted then
+            self.action:SetEnabled(false)
+            note = 'Close your lobby before changing mods.'
+        end
+        Theme.SetVisible(self.remove, not launcher.hosted and installed ~= nil and FolderOf(installed) ~= nil)
         Theme.SetVisible(self.uploadButton, self.tab == 'local' and installed ~= nil and FolderOf(installed) ~= nil and
             rawget(_G, 'FafLibrary_Upload') ~= nil)
         self.detailNote:SetText(note, C.muted)

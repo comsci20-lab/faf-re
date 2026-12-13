@@ -1288,7 +1288,7 @@ function LobbyView:Build()
     if status and status.match == 'running' and status.matchGame and status.matchGame ~= ''
         and not status.serverGame and rawget(_G, 'FafOnline_Games') then
         local nextButton = firstButton
-        local browse = Theme.Button(root, 'Browse games', function()
+        local browse = Theme.Button(root, 'Main menu', function()
             import('/scfa/modules/lua/ui/room/hostbrowser.lua').Open(view)
         end, 'primary', { width = 146 })
         browse.Right:Set(function() return nextButton.Left() - Scale(10) end)
@@ -1665,6 +1665,7 @@ function LobbyView:RefreshRows()
 end
 
 function LobbyView:SetClassic(classic)
+    if classic and self.browser then self.browser.Back() end
     self.classic = classic
     Prefs.SetToCurrentProfile('scfa_lobby_classic', classic)
     Theme.SetVisible(self.root, not classic)
@@ -1998,8 +1999,7 @@ function OnClosed(text, leave)
     end
     LOG('scfa-re lobby: closed: ' .. tostring(text))
     if view.browser then
-        view.browser:Destroy()
-        view.browser = nil
+        view.browser.Back()
     end
     local cover = Widgets.Modal(view.root, 540, 210)
     local panel = cover.panel

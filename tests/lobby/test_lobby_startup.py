@@ -11,6 +11,45 @@ UI = SCFA / "modules/lua/ui"
 
 
 class LobbyStartupTests(unittest.TestCase):
+    def test_hosted_launcher_keeps_room_and_routes_switches_through_confirmation(self):
+        lua = LuaRuntime()
+        lua.execute("""
+            function import(path)
+                if path:find('gamecards.lua', 1, true) then
+                    return {WhyNotJoinable = function(g) if g.full then return 'Full' end end}
+                end
+                return {Message = function() end}
+            end
+            function FafOnline_Status() return {match='running', matchGame='1', lobby='signedin'} end
+            function FafOnline_Games() return {{uid='2', password=true}} end
+            function FafOnline_ServerGames() return {{key='2', name='Server game', state='lobby'}} end
+            function LOG() end
+        """)
+        lua.execute((UI / 'launcher/launcher.lua').read_text(encoding='utf-8') + """
+            local returned, switched = 0, 0
+            -- Stub only the window construction and painting. Use the launcher's real selection and join handlers.
+            Build = function(menu)
+                assert(menu.hosted and menu.root)
+                menu.online = {}
+                menu.ShowPage = function(self, page) self.page = page; self:Refresh() end
+            end
+            RefreshOnline = function(menu) assert(menu.hosted) end
+            Launcher.TakePendingJoin = function() error('must not consume a join while hosting') end
+            local menu = OpenHostedMenu({}, function() returned = returned + 1 end,
+                function(game) assert(game.uid == '2'); switched = switched + 1 end)
+            assert(menu.page == 'online' and menu.lastStatus.match == 'running')
+            assert(not menu:WatchReplay('example') and not menu:HostRequest({}))
+            menu:JoinGame({uid='3', full=true})
+            assert(switched == 0 and returned == 0)
+            menu.online.selected = FindListedGame('2', false)
+            assert(menu.online.selected.password)
+            menu:JoinSelected()
+            menu:JoinGame(FindListedGame('2', true))
+            assert(switched == 2 and returned == 0)
+            menu:JoinGame({uid='1'})
+            assert(returned == 1)
+        """)
+
     def test_only_an_accepted_peer_join_prepares_the_room(self):
         lua = LuaRuntime()
         lua.execute("""

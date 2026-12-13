@@ -372,6 +372,7 @@ function Build(launcher, page)
             return
         end
         if map.isLocal or self:Installed(map) then
+            if launcher.hosted then return end
             if not rawget(_G, 'FafLibrary_RemoveMap') then
                 return
             end
@@ -563,7 +564,8 @@ function Build(launcher, page)
         self.bigFrame:SetLoading(map ~= nil and not installed and thumb == nil and map.thumbnail ~= nil and
             self:ThumbsBusy())
         self.action:SetLabel(installed and 'Remove' or 'Download')
-        self.action:SetEnabled(map ~= nil and (installed or map.url ~= nil) and not self.jobs.install)
+        self.action:SetEnabled(map ~= nil and (installed or map.url ~= nil) and not self.jobs.install and
+            not (launcher.hosted and installed))
         Theme.SetVisible(self.action, map ~= nil and not (map.isLocal and not self:FromVault(map)))
         local reviewable = map ~= nil and not map.isLocal and map.id ~= nil
         Theme.SetVisible(self.reviewsButton, reviewable)
@@ -575,7 +577,7 @@ function Build(launcher, page)
             self.name.Right:Set(beside and function() return beside.Left() - Scale(12) end or self.text.Right)
         end
         local status = launcher.lastStatus or {}
-        self.host:SetEnabled(map ~= nil and installed and status.lobby == 'signedin')
+        self.host:SetEnabled(not launcher.hosted and map ~= nil and installed and status.lobby == 'signedin')
         Theme.SetText(self.status, self.statusText or '')
     end
 

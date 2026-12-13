@@ -589,7 +589,7 @@ function DetailsPanel(parent, launcher, opts)
         roster:Paint()
 
         local why = WhyNotJoinable(game, status)
-        local busy = status.match == 'preparing' or status.match == 'running'
+        local busy = status.match == 'preparing' or (status.match == 'running' and not launcher.hosted)
         join:SetEnabled(why == nil and not busy)
         Theme.SetText(note, why or (busy and 'A game is starting.' or opts.joinHint or 'Or double-click its card.'))
         Theme.SetColor(note, why and C.warn or C.subtle)

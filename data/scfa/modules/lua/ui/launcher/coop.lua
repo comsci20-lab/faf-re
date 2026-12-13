@@ -494,10 +494,12 @@ function Build(launcher, page)
         if self.tab == 'game' then
             self.gamePanel:ShowGame(self.game, status, self.gameKey and 'That game has started or closed.' or nil)
         end
-        self.hostButton:SetEnabled(mission ~= nil and status.lobby == 'signedin')
+        self.hostButton:SetEnabled(not launcher.hosted and mission ~= nil and status.lobby == 'signedin')
         -- What is going on: a game starting, why a join or a host didn't go.
         local line, color = self.statusText or '', self.statusColor or C.muted
-        if status.match == 'preparing' or status.match == 'running' then
+        if launcher.hosted then
+            line, color = 'Your lobby stays open. Switching games requires confirmation.', C.accent
+        elseif status.match == 'preparing' or status.match == 'running' then
             line, color = status.matchMessage ~= '' and status.matchMessage or 'Starting the game', C.accent
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
             line, color = status.matchMessage, C.bad

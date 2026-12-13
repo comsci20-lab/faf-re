@@ -689,13 +689,13 @@ function Build(launcher, page)
                 Theme.SetColor(row.title, entry.current and C.accent or C.text)
                 row.back:SetSolidColor(C.clear)
                 row.use:SetLabel('Use')
-                row.use:SetEnabled(not entry.current)
+                row.use:SetEnabled(not launcher.hosted and not entry.current)
             elseif kind == 'manage' then
                 Theme.SetText(row.title, entry.title)
                 Theme.SetColor(row.title, C.muted)
                 row.back:SetSolidColor(C.clear)
                 row.use:SetLabel('Manage profiles')
-                row.use:SetEnabled(true)
+                row.use:SetEnabled(not launcher.hosted)
             end
         end
         for i = shown + 1, table.getn(self.rows) do
