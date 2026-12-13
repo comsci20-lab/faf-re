@@ -26,6 +26,8 @@ namespace
         function SessionIsActive() return active end
         function GetNumRootFrames() return 0 end
         function LOG() end
+        -- LayoutHelpers.ScaleNumber rounds down after applying the layout scale.
+        function PointSize(points) return math.floor(layout * FontSize(points)) end
         function import(path)
           if path == '/lua/user/prefs.lua' then
             return {
@@ -53,7 +55,7 @@ namespace
   )
   {
     EXPECT_EQ(Num("return options.menu_scale"), 1.25);
-    EXPECT_EQ(Num("return layout * FontSize(16)"), 20);
+    EXPECT_EQ(Num("return PointSize(16)"), 20);
     Run("options.ui_scale = 1");
     EXPECT_EQ(Num("return StartupScale()"), 1.25);
     Run("active = true");
@@ -66,11 +68,11 @@ namespace
   )
   {
     Run("active = true options.menu_text_scale = 1.5 BeginScreen(true)");
-    EXPECT_EQ(Num("return layout * FontSize(14)"), 21);
+    EXPECT_EQ(Num("return PointSize(14)"), 21);
     Run("BeginScreen(false)");
-    EXPECT_EQ(Num("return layout * FontSize(14)"), 17.5);
+    EXPECT_EQ(Num("return PointSize(14)"), 17);
     Run("BeginScreen(true)");
-    EXPECT_EQ(Num("return layout * FontSize(14)"), 21);
+    EXPECT_EQ(Num("return PointSize(14)"), 21);
   }
 
   TEST_F(
@@ -79,9 +81,9 @@ namespace
   )
   {
     Run("options.menu_scale = 1 options.menu_text_scale = 2 BeginScreen(true)");
-    EXPECT_EQ(Num("return layout * FontSize(14)"), 21);
+    EXPECT_EQ(Num("return PointSize(14)"), 21);
     Run("options.menu_text_scale = 0 BeginScreen(true)");
-    EXPECT_EQ(Num("return layout * FontSize(14)"), 14);
+    EXPECT_EQ(Num("return PointSize(14)"), 14);
     EXPECT_EQ(Num("return options.ui_scale"), 1.25);
   }
 } // namespace
