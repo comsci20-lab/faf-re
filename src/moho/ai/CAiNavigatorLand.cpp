@@ -10,6 +10,7 @@
 #include "gpg/core/containers/ArchiveSerialization.h"
 #include "moho/ai/IAiSteering.h"
 #include "moho/ai/NavRangeStop.h"
+#include "moho/task/CTaskThread.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/entity/Entity.h"
 #include "moho/sim/CArmyImpl.h"
@@ -522,7 +523,33 @@ int CAiNavigatorLand::Execute()
     return 1;
   }
 
+#if SCFA_ARCH_64BIT
+  // Engine addition (sim_TaskSleepCheck): a navigator that asked to sleep runs again only after a wake
+  // (ApplyGoalAndStartPathing); one found moving without it means a wake is missing.
+  if (
+    mOwnerThread != nullptr && mOwnerThread->mCheckAsleep && mStatus >= AINAVSTATUS_Thinking &&
+    mStatus <= AINAVSTATUS_Steering
+  ) {
+    static int sReported = 0;
+    if (++sReported <= 20) {
+      gpg::Warnf(
+        "TASKSLEEP-CHECK: land navigator of unit 0x%08x is %d without a wake",
+        static_cast<unsigned>(mUnit->GetEntityId()),
+        static_cast<int>(mStatus)
+      );
+    }
+    mOwnerThread->mCheckAsleep = false;
+  }
+#endif
+
   if (mStatus < AINAVSTATUS_Thinking || mStatus > AINAVSTATUS_Steering) {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_TaskSleep): idle, every run until a goal (ApplyGoalAndStartPathing) returns here and
+    // changes nothing, so the thread leaves the walk. Not while the sync log is on: each run writes its line there.
+    if (mUnit->SimulationRef != nullptr && !mUnit->SimulationRef->IsSyncLogOn()) {
+      TaskSleepRequest(mOwnerThread);
+    }
+#endif
     return 1;
   }
 
@@ -602,6 +629,9 @@ void CAiNavigatorLand::ApplyGoalAndStartPathing(
 )
 {
   mGoal = goal;
+#if SCFA_ARCH_64BIT
+  TaskSleepWake(mOwnerThread); // engine addition (sim_TaskSleep): the status leaves idle below
+#endif
 
   if (mPathNavigator) {
     mPathNavigator->ResetPathState();

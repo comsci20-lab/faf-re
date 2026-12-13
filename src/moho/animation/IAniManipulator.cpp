@@ -748,6 +748,9 @@ namespace moho
   {
     mEnabled = true;
     RegisterWithOwnerActorOrderList(ownerActor, this);
+#if SCFA_ARCH_64BIT
+    POSE_WakeActor(ownerActor); // engine addition (sim_PoseSleep): a new manipulator runs at the next update
+#endif
   }
 
   bool IAniManipulator::ManipulatorUpdate()

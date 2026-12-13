@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
+#include <vector>
 
 #include "gpg/core/reflection/Reflection.h"
 #include "platform/PlatformDefines.h"
@@ -40,6 +41,15 @@ namespace moho
     // walk. Only the prefetch instruction gets them, so it does not matter whether they still exist.
     const void* mAheadThread = nullptr;
     const void* mAheadTask = nullptr;
+
+    // Engine addition (sim_TaskSleep, 64-bit): the thread's place in its stage's walk (the main list is always in
+    // this order), and whether it left the walk.
+    std::uint64_t mOrderKey = 0;
+    std::uint32_t mSleepIndex = 0; // its slot in the stage's sleepers while asleep
+    bool mAsleep = false;          // out of the walk until a wake
+    bool mRejoin = false;          // woken, waiting to rejoin the walk at its place
+    bool mSleepRequest = false;    // set by its task's run: every run until a wake would do nothing
+    bool mCheckAsleep = false;     // sim_TaskSleepCheck: it would be asleep (the walk still runs it)
 
     /// Engine addition (sim_TaskThreadPool, 64-bit): threads come from one dense pool of cache-line blocks, so the
     /// stage walk, which visits every thread each step, reads a few packed pages instead of blocks spread over the
@@ -186,6 +196,26 @@ namespace moho
     bool mActive{true};                         // 0x10
     // 0x11..0x13: layout alignment bytes (no direct task-path field accesses recovered).
     std::uint8_t mAlignmentPad11[3]{};
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_TaskSleep): threads whose task's runs would do nothing until something wakes them leave the
+    // walk; a woken one rejoins it at its own place, so every run that happens comes in the order and frame it
+    // would without them leaving.
+    std::uint64_t mNextOrderKey = 1;
+    std::uint64_t mWalkKey = 0;            // the place of the thread the walk is at
+    bool mWalking = false;                 // in UserFrame
+    std::vector<CTaskThread*> mSleepers;   // asleep, any order
+    std::vector<CTaskThread*> mRejoinNow;  // woken behind the walk's place: rejoin this walk (min-heap by place)
+    std::vector<CTaskThread*> mRejoinNext; // woken otherwise: rejoin the next walk
+
+    /// Links a thread at the end of the main list with the next place.
+    void LinkLast(CTaskThread* thread) noexcept;
+    /// A sleeping thread rejoins the walk at its place (this walk if the walk has not passed it, else the next).
+    void Wake(CTaskThread* thread);
+    /// Every sleeping and woken thread back in the main list at its place (before a save, a teardown, the switch off).
+    void FlushSleepers();
+    /// A thread being deleted leaves the stage's sleep lists.
+    void ForgetSleeper(CTaskThread* thread) noexcept;
+#endif
 
     /**
      * Address: 0x00409910 (FUN_00409910, ??0CTaskStage@Moho@@QAE@@Z)
@@ -295,6 +325,42 @@ namespace moho
    * Materializes the startup `CTaskStageTypeInfo` descriptor.
    */
   void register_CTaskStageTypeInfo();
+#if SCFA_ARCH_64BIT
+  extern bool sim_TaskSleep;
+  extern bool sim_TaskSleepCheck;
+
+  /// Engine addition (sim_TaskSleep): a thread that left the walk comes back (a no-op for one in the walk), and in
+  /// check mode the thread no longer counts as asleep.
+  inline void TaskSleepWake(
+    CTaskThread* const thread
+  )
+  {
+    if (thread == nullptr) {
+      return;
+    }
+    thread->mCheckAsleep = false;
+    if (thread->mAsleep && thread->mStage != nullptr) {
+      thread->mStage->Wake(thread);
+    }
+  }
+
+  /// Engine addition (sim_TaskSleep): the running task's next runs, until a TaskSleepWake, would do nothing: the
+  /// thread leaves the walk after this run (in check mode it stays and the task checks it).
+  inline void TaskSleepRequest(
+    CTaskThread* const thread
+  ) noexcept
+  {
+    if (thread == nullptr) {
+      return;
+    }
+    if (sim_TaskSleepCheck) {
+      thread->mCheckAsleep = true;
+    } else if (sim_TaskSleep) {
+      thread->mSleepRequest = true;
+    }
+  }
+#endif
+
   /**
    * Engine addition: lets a staged or sleeping thread run again on the next tick.
    */
@@ -305,6 +371,9 @@ namespace moho
     if (ownerThread == nullptr) {
       return;
     }
+#if SCFA_ARCH_64BIT
+    TaskSleepWake(ownerThread);
+#endif
 
     ownerThread->mPendingFrames = 0;
     if (ownerThread->mStaged) {

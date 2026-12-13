@@ -227,6 +227,12 @@ namespace
       return nullptr;
     }
 
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    moho::POSE_WakeActor(
+      static_cast<moho::IAniManipulator*>(static_cast<moho::CSlideManipulator*>(upcast.mObj))->mOwnerActor
+    );
+#endif
     return static_cast<moho::CSlideManipulator*>(upcast.mObj);
   }
 

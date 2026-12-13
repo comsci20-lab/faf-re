@@ -89,6 +89,7 @@ type Lobby struct {
 	Beat           int            `json:"beat"`
 	Exit           string         `json:"exit"`
 	Dir            string         `json:"dir"`
+	Recoveries     int            `json:"recoveries"` // issue #196: times its game went on in a new server after its server stopped
 
 	restPort   int
 	lastTicks  uint64
@@ -97,6 +98,8 @@ type Lobby struct {
 	proc       *os.Process
 	stopAsked  bool
 	done       chan struct{}
+	args       []string // its server's, for a recovery
+	outDir     string   // where its current server writes its replay and autosaves
 }
 
 // CreateRequest is POST /api/v1/lobbies's body.
@@ -154,6 +157,9 @@ type config struct {
 	portFirst   int
 	portLast    int
 	maxLobbies  int
+	// Issue #196: every lobby's server saves its game every autosaveBeats beats (0: never), and a server that stops on its
+	// own in the game is started again once, going on from the newest save and the game's replay.
+	autosaveBeats int
 }
 
 type manager struct {
@@ -852,6 +858,9 @@ func (m *manager) start(req CreateRequest, o startOpts) (*Lobby, int, string, er
 	if req.StartWhenReady > 0 {
 		args = append(args, "--start-when-ready", strconv.FormatFloat(req.StartWhenReady, 'f', -1, 64))
 	}
+	if m.cfg.autosaveBeats > 0 {
+		args = append(args, "--autosave-beats", strconv.Itoa(m.cfg.autosaveBeats))
+	}
 	args = append(args, m.cfg.engineArgs...)
 	if len(cpuList) >= 2 {
 		args = append(args, "/simworkers", strconv.Itoa(len(cpuList)-1))
@@ -874,32 +883,115 @@ func (m *manager) start(req CreateRequest, o startOpts) (*Lobby, int, string, er
 	l.proc = cmd.Process
 	l.PID = cmd.Process.Pid
 	l.CPUsAllowed = allowedCPUs(l.PID)
+	l.args, l.outDir = args, filepath.Join(l.Dir, "out")
 	m.mu.Lock()
 	m.lobbies[id] = l
 	m.mu.Unlock()
-	go func() {
-		err := cmd.Wait()
-		logf.Close()
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		switch {
-		case l.stopAsked:
-			l.State = "stopped"
-		case err == nil:
-			l.State = "ended"
-		default:
-			l.State = "failed"
-		}
-		if err != nil {
-			l.Exit = err.Error()
-		} else {
-			l.Exit = "exit 0"
-		}
-		m.lobbyEnded(l)
-		close(l.done)
-	}()
+	go m.wait(l, cmd, logf)
 	go m.watch(l)
 	return m.locked(l), http.StatusOK, "", nil
+}
+
+// wait follows a lobby's server until it ends; when it stopped on its own in the game, a new one goes on with the game
+// (issue #196), and wait follows that one.
+func (m *manager) wait(l *Lobby, cmd *exec.Cmd, logf *os.File) {
+	err := cmd.Wait()
+	logf.Close()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.shouldRecover(l, err) {
+		rerr := m.recoverLocked(l, err)
+		if rerr == nil {
+			return
+		}
+		l.Warnings = append(l.Warnings, Warning{Code: "recovery_failed", Severity: "error",
+			Text: fmt.Sprintf("its server stopped (%v) at beat %d and couldn't be started again: %v", err, l.Beat, rerr)})
+	}
+	switch {
+	case l.stopAsked:
+		l.State = "stopped"
+	case err == nil:
+		l.State = "ended"
+	default:
+		l.State = "failed"
+	}
+	if err != nil {
+		l.Exit = err.Error()
+	} else {
+		l.Exit = "exit 0"
+	}
+	m.lobbyEnded(l)
+	close(l.done)
+}
+
+// shouldRecover: the server stopped on its own (a crash or a signal not sent from here; not the server's own ends:
+// exit 0, 2 nobody came, 4 bad input, 5 stopped) after its game began, the game was saved at least once and hadn't ended
+// (no result.json: the server writes it when the game ends), and it wasn't recovered already: a game that brings its
+// server down again on the same beat would only do it again. The caller holds mu.
+func (m *manager) shouldRecover(l *Lobby, err error) bool {
+	if m.cfg.autosaveBeats <= 0 || l.stopAsked || err == nil || l.Phase != "game" || l.Recoveries > 0 {
+		return false
+	}
+	if _, rerr := os.Stat(filepath.Join(l.outDir, "result.json")); rerr == nil {
+		return false
+	}
+	if saves, _ := filepath.Glob(filepath.Join(l.outDir, "autosave", "*.scfamp")); len(saves) == 0 {
+		return false
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	switch exit.ExitCode() {
+	case 0, 2, 4, 5:
+		return false
+	}
+	return true
+}
+
+// recoverArgs are the arguments of a server that goes on with a game (issue #196): its first server's, past the lobby,
+// from that server's out folder (`--recover`) into a new one.
+func recoverArgs(args []string, from, to string) []string {
+	out := make([]string, 0, len(args)+4)
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--lobby-seconds", "--start-when-ready", "--out", "--recover":
+			i++
+			continue
+		}
+		out = append(out, args[i])
+	}
+	return append(out, "--recover", from, "--out", to)
+}
+
+// recoverLocked starts the server that goes on with l's game, on the same ports and CPUs; the players come back to it
+// as to a server they lost. The caller holds mu.
+func (m *manager) recoverLocked(l *Lobby, stopped error) error {
+	to := filepath.Join(l.Dir, fmt.Sprintf("out-r%d", l.Recoveries+1))
+	if err := os.MkdirAll(to, 0o755); err != nil {
+		return err
+	}
+	logf, err := os.Create(filepath.Join(l.Dir, fmt.Sprintf("server-r%d.log", l.Recoveries+1)))
+	if err != nil {
+		return err
+	}
+	args := recoverArgs(l.args, l.outDir, to)
+	cmd := exec.Command(m.cfg.serverBin, args...)
+	cmd.Dir = l.Dir
+	cmd.Stdout, cmd.Stderr = logf, logf
+	if _, err := startPinned(cmd, l.CPUs, l.Nodes); err != nil {
+		logf.Close()
+		return fmt.Errorf("starting the server: %w", err)
+	}
+	l.Recoveries++
+	l.Warnings = append(l.Warnings, Warning{Code: "recovered", Severity: "warn",
+		Text: fmt.Sprintf("its server stopped (%v) at beat %d; a new one goes on from the game's newest autosave", stopped, l.Beat)})
+	l.proc = cmd.Process
+	l.PID = cmd.Process.Pid
+	l.CPUsAllowed = allowedCPUs(l.PID)
+	l.args, l.outDir = args, to
+	go m.wait(l, cmd, logf)
+	return nil
 }
 
 // watch reads the lobby's status from its own REST API until the process ends: every 0.5 s while it is
@@ -913,7 +1005,10 @@ func (m *manager) watch(l *Lobby) {
 		case <-time.After(wait):
 		}
 		phase, beat, ok := m.childStatus(l)
-		ticks, rssKB, pok := procTicks(m.procDir, l.PID)
+		m.mu.Lock()
+		pid := l.PID // a recovery (issue #196) changes it
+		m.mu.Unlock()
+		ticks, rssKB, pok := procTicks(m.procDir, pid)
 		now := time.Now()
 		m.mu.Lock()
 		if pok {

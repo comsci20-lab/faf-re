@@ -144,7 +144,7 @@ namespace scfa::remote
       }
       return false;
     }
-    if (mEjectPending || mEjected) {
+    if (mEjectPending || mEjected || mHoldLive.load(std::memory_order_relaxed)) {
       return false;
     }
     CClientBase::Process(message);

@@ -53,6 +53,7 @@ func main() {
 	gameIP := flag.String("game-ip", "0.0.0.0", "address each lobby's server listens on for players")
 	ports := flag.String("ports", "27200-27299", "game ports the lobbies take, first-last")
 	maxLobbies := flag.Int("max-lobbies", 32, "most lobbies running at once")
+	autosaveBeats := flag.Int("autosave-beats", 3000, "each game is saved every this many beats (3000: 5 minutes of game time), and a server that stops on its own in the game is started again once from the newest save; 0: off")
 	rttEchoFlag := flag.String("rtt-echo", "", "UDP address answering players' RTT probes: empty for the --listen port number on --game-ip, a port, host:port, or off")
 	control := flag.String("control", "", "a control service to register with (its root URL); needs --control-key-file, --control-name, --control-url and --control-region")
 	controlKeyFile := flag.String("control-key-file", "", "file holding the operator key the control service gave")
@@ -163,7 +164,8 @@ func main() {
 	}
 
 	m := newManager(config{serverBin: *serverBin, engineArgs: strings.Fields(*engineArgs), runsDir: *runs, publicHost: *publicHost,
-		observeHost: observeHost, listenIP: *gameIP, portFirst: pf, portLast: pl, maxLobbies: *maxLobbies}, listMaps, smp.cpus)
+		observeHost: observeHost, listenIP: *gameIP, portFirst: pf, portLast: pl, maxLobbies: *maxLobbies,
+		autosaveBeats: *autosaveBeats}, listMaps, smp.cpus)
 	m.links = links.get
 	if vault != nil {
 		m.vault, m.mapsChanged = vault, mapsChanged

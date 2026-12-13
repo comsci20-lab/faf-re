@@ -559,6 +559,10 @@ CTaskEvent::~CTaskEvent()
   }
 }
 
+#if SCFA_ARCH_64BIT
+void (*moho::gTaskEventWaitAdded)(moho::CTaskEvent* event) = nullptr;
+#endif
+
 /**
  * Address: 0x00406E20 (FUN_00406E20, ?EventWait@CTaskEvent@Moho@@QAEPAUSTaskEventLinkage@2@PAVCTaskThread@2@@Z)
  *
@@ -581,6 +585,11 @@ STaskEventLinkage* CTaskEvent::EventWait(
   auto* const linkage = new STaskEventLinkage();
   linkage->mThreadRef.ResetFromObject(thread);
   linkage->ListLinkBefore(&mWaitLinks);
+#if SCFA_ARCH_64BIT
+  if (gTaskEventWaitAdded != nullptr) {
+    gTaskEventWaitAdded(this); // engine addition (sim_PoseSleep): a manipulator's steady test reads its waiters
+  }
+#endif
   return linkage;
 }
 

@@ -142,6 +142,12 @@ namespace scfa::server
     }
 
     /** Binds the socket and starts the thread. */
+    /**
+     * Issue #196: this server goes on with a game another one ran (`--recover`). Every player was in it and loaded the
+     * map long ago: each seat counts as lost from the start (the reconnect window applies), and a player's first join
+     * is a return, with the view sent whole. Before Start.
+     */
+    void PrepareRecovery();
     [[nodiscard]] std::expected<void, std::string> Start();
     /** Stops the thread; no seat is touched after this returns. */
     void Stop();
@@ -450,6 +456,7 @@ namespace scfa::server
     std::uint64_t mNowUs = 0;
     std::uint64_t mNextLinkStatsUs = 0; // issue #529, `--link-stats`
     bool mJoinWaitOver = false;
+    bool mRecovering = false;            // issue #196: PrepareRecovery
     std::vector<std::int32_t> mGone;     // under mNewsLock
     std::vector<std::int32_t> mReturned; // likewise
     std::vector<SPresence> mPresence;    // likewise

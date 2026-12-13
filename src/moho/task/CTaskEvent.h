@@ -378,4 +378,8 @@ namespace moho
    * Materializes the startup `CTaskEventTypeInfo` descriptor.
    */
   void register_CTaskEventTypeInfo();
+#if SCFA_ARCH_64BIT
+  /// Engine addition (sim_PoseSleep): told when a thread starts waiting on an event (set by the animation code).
+  extern void (*gTaskEventWaitAdded)(CTaskEvent* event);
+#endif
 } // namespace moho

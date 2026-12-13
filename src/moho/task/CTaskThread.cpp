@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "CTaskThread.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -510,6 +511,22 @@ namespace moho
     &task_WalkAheadWider
   );
 
+  bool sim_TaskSleep = false;
+  TConVar<bool> gTConVar_sim_TaskSleep(
+    "sim_TaskSleep",
+    "A task whose next runs would do nothing (an idle land navigator) leaves its stage's walk until something wakes "
+    "it, and rejoins the walk at its own place (same order, same results).",
+    &sim_TaskSleep
+  );
+
+  bool sim_TaskSleepCheck = false;
+  TConVar<bool> gTConVar_sim_TaskSleepCheck(
+    "sim_TaskSleepCheck",
+    "Check mode for sim_TaskSleep: no task leaves the walk; a task that would be asleep and runs as if woken without a "
+    "wake is logged (TASKSLEEP-CHECK).",
+    &sim_TaskSleepCheck
+  );
+
   bool sim_TaskThreadPool = true;
   TConVar<bool> gTConVar_sim_TaskThreadPool(
     "sim_TaskThreadPool",
@@ -712,7 +729,11 @@ CTaskThread::CTaskThread(
   , mPendingFrames(0)
   , mStaged(false)
 {
+#if SCFA_ARCH_64BIT
+  stage->LinkLast(this);
+#else
   ListLinkBefore(&stage->mThreads);
+#endif
 }
 
 /**
@@ -742,6 +763,11 @@ CTaskThread::CTaskThread()
  */
 CTaskThread::~CTaskThread()
 {
+#if SCFA_ARCH_64BIT
+  if ((mAsleep || mRejoin) && mStage != nullptr) {
+    mStage->ForgetSleeper(this);
+  }
+#endif
   PopTaskStack(this);
 #if SCFA_ARCH_64BIT
   WalkTrail::Forget(this);
@@ -758,6 +784,9 @@ CTaskThread::~CTaskThread()
  */
 CTaskStage* CTaskThread::Destroy() noexcept
 {
+#if SCFA_ARCH_64BIT
+  TaskSleepWake(this); // no task left: the walk deletes it at its place
+#endif
   PopTaskStack(this);
   mPendingFrames = 0;
 
@@ -780,6 +809,11 @@ void CTaskThread::Stage()
     return;
   }
 
+#if SCFA_ARCH_64BIT
+  if (mAsleep || mRejoin) {
+    mStage->ForgetSleeper(this); // the staged list holds it now
+  }
+#endif
   ListLinkBefore(&mStage->mStagedThreads);
   mStaged = true;
 }
@@ -792,11 +826,18 @@ void CTaskThread::Stage()
  */
 void CTaskThread::Unstage()
 {
+#if SCFA_ARCH_64BIT
+  TaskSleepWake(this);
+#endif
   if (!mStaged) {
     return;
   }
 
+#if SCFA_ARCH_64BIT
+  mStage->LinkLast(this);
+#else
   ListLinkBefore(&mStage->mThreads);
+#endif
   mStaged = false;
 }
 
@@ -833,9 +874,117 @@ CTaskStage::~CTaskStage()
  * What it does:
  * Marks stage inactive and destroys all thread nodes from both lists.
  */
+#if SCFA_ARCH_64BIT
+namespace
+{
+  /// Min-heap order for CTaskStage::mRejoinNow: the smallest place on top.
+  struct LaterPlace
+  {
+    bool operator()(
+      const CTaskThread* const a,
+      const CTaskThread* const b
+    ) const noexcept
+    {
+      return a->mOrderKey > b->mOrderKey;
+    }
+  };
+} // namespace
+
+void CTaskStage::LinkLast(
+  CTaskThread* const thread
+) noexcept
+{
+  thread->ListLinkBefore(&mThreads);
+  thread->mOrderKey = mNextOrderKey++;
+}
+
+void CTaskStage::Wake(
+  CTaskThread* const thread
+)
+{
+  if (!thread->mAsleep) {
+    return;
+  }
+  // Out of the sleepers (swap with the last one).
+  CTaskThread* const last = mSleepers.back();
+  mSleepers[thread->mSleepIndex] = last;
+  last->mSleepIndex = thread->mSleepIndex;
+  mSleepers.pop_back();
+  thread->mAsleep = false;
+  thread->mRejoin = true;
+  if (mWalking && thread->mOrderKey > mWalkKey) {
+    mRejoinNow.push_back(thread); // the walk has not reached its place: it runs in this walk, as it would have
+    std::push_heap(mRejoinNow.begin(), mRejoinNow.end(), LaterPlace{});
+  } else {
+    mRejoinNext.push_back(thread); // its place is behind the walk (or no walk runs): the next walk
+  }
+}
+
+void CTaskStage::ForgetSleeper(
+  CTaskThread* const thread
+) noexcept
+{
+  if (thread->mAsleep) {
+    CTaskThread* const last = mSleepers.back();
+    mSleepers[thread->mSleepIndex] = last;
+    last->mSleepIndex = thread->mSleepIndex;
+    mSleepers.pop_back();
+    thread->mAsleep = false;
+  }
+  if (thread->mRejoin) {
+    // A heap stays a heap when an element is replaced by a larger key and sifted; simpler: drop and rebuild.
+    for (std::vector<CTaskThread*>* const queue : {&mRejoinNow, &mRejoinNext}) {
+      const auto found = std::find(queue->begin(), queue->end(), thread);
+      if (found != queue->end()) {
+        queue->erase(found);
+      }
+    }
+    std::make_heap(mRejoinNow.begin(), mRejoinNow.end(), LaterPlace{});
+    thread->mRejoin = false;
+  }
+}
+
+void CTaskStage::FlushSleepers()
+{
+  std::vector<CTaskThread*> back;
+  back.reserve(mSleepers.size() + mRejoinNow.size() + mRejoinNext.size());
+  for (CTaskThread* const thread : mSleepers) {
+    thread->mAsleep = false;
+    back.push_back(thread);
+  }
+  for (std::vector<CTaskThread*>* const queue : {&mRejoinNow, &mRejoinNext}) {
+    for (CTaskThread* const thread : *queue) {
+      thread->mRejoin = false;
+      back.push_back(thread);
+    }
+  }
+  mSleepers.clear();
+  mRejoinNow.clear();
+  mRejoinNext.clear();
+  if (back.empty()) {
+    return;
+  }
+  std::sort(back.begin(), back.end(), [](const CTaskThread* a, const CTaskThread* b) {
+    return a->mOrderKey < b->mOrderKey;
+  });
+  // Merge into the main list, which is in place order.
+  auto* const sentinel = static_cast<TDatListItem<CTaskThread, void>*>(&mThreads);
+  auto* node = mThreads.mNext;
+  for (CTaskThread* const thread : back) {
+    while (node != sentinel && static_cast<CTaskThread*>(node)->mOrderKey < thread->mOrderKey) {
+      node = node->mNext;
+    }
+    thread->ListLinkBefore(node);
+  }
+}
+#endif
+
 void CTaskStage::Teardown()
 {
   mActive = false;
+#if SCFA_ARCH_64BIT
+  FlushSleepers();
+#endif
 
   while (!mThreads.ListIsSingleton()) {
     auto* const thread = static_cast<CTaskThread*>(mThreads.mNext);
@@ -864,23 +1013,72 @@ void CTaskStage::UserFrame()
 #if SCFA_ARCH_64BIT
   WalkTrail trail;
 #endif
-  auto* stageNode = mThreads.mNext;
-  while (stageNode != stageSentinel) {
-    auto* const thread = static_cast<CTaskThread*>(stageNode);
 #if SCFA_ARCH_64BIT
+  if (!sim_TaskSleep && !mSleepers.empty()) {
+    FlushSleepers(); // the switch went off: everyone back at their places
+  }
+  // Threads woken since the last walk rejoin at their places in this one.
+  for (CTaskThread* const thread : mRejoinNext) {
+    mRejoinNow.push_back(thread);
+    std::push_heap(mRejoinNow.begin(), mRejoinNow.end(), LaterPlace{});
+  }
+  mRejoinNext.clear();
+  mWalking = true;
+  mWalkKey = 0;
+#endif
+  auto* stageNode = mThreads.mNext;
+  while (true) {
+#if SCFA_ARCH_64BIT
+    CTaskThread* thread = nullptr;
+    if (
+      !mRejoinNow.empty() &&
+      (stageNode == stageSentinel || mRejoinNow.front()->mOrderKey < static_cast<CTaskThread*>(stageNode)->mOrderKey)
+    ) {
+      std::pop_heap(mRejoinNow.begin(), mRejoinNow.end(), LaterPlace{});
+      thread = mRejoinNow.back();
+      mRejoinNow.pop_back();
+      thread->mRejoin = false;
+    } else if (stageNode != stageSentinel) {
+      thread = static_cast<CTaskThread*>(stageNode);
+    } else {
+      break;
+    }
+    mWalkKey = thread->mOrderKey;
+    thread->mSleepRequest = false;
     trail.Visit(thread);
+#else
+    if (stageNode == stageSentinel) {
+      break;
+    }
+    auto* const thread = static_cast<CTaskThread*>(stageNode);
 #endif
     thread->ListLinkBefore(&processed);
 
     const int stepResult = RunThreadUserFrameStep(thread);
     if (stepResult == -2) {
+#if SCFA_ARCH_64BIT
+      LinkLast(thread);
+#else
       thread->ListLinkBefore(&mThreads);
+#endif
     } else if (stepResult == -1) {
       delete thread;
     }
+#if SCFA_ARCH_64BIT
+    else if (thread->mSleepRequest && stepResult == 0 && !thread->mStaged && thread->mPendingFrames == 1) {
+      // Its task asked to sleep and the step left it waiting one frame (it ran and returned 1): out of the walk.
+      thread->ListUnlink();
+      thread->mAsleep = true;
+      thread->mSleepIndex = static_cast<std::uint32_t>(mSleepers.size());
+      mSleepers.push_back(thread);
+    }
+#endif
 
     stageNode = mThreads.mNext;
   }
+#if SCFA_ARCH_64BIT
+  mWalking = false;
+#endif
 
   auto* const localHead = processed.mNext;
   if (localHead != processedSentinel) {
@@ -909,6 +1107,9 @@ void CTaskStage::SerializeThreads(
   gpg::WriteArchive* const archive
 ) const
 {
+#if SCFA_ARCH_64BIT
+  const_cast<CTaskStage*>(this)->FlushSleepers(); // a save holds every thread at its place
+#endif
   const gpg::RRef nullOwner{};
   for (const CTaskThread* const node : mThreads.owners()) {
     const gpg::RRef threadRef = SerializeTaskThreadPointer(node);
@@ -940,7 +1141,11 @@ void CTaskStage::DeserializeThreads(
   const gpg::RRef nullOwner{};
 
   while (CTaskThread* const thread = ReadOwnedTaskThreadPointer(archive, nullOwner)) {
+#if SCFA_ARCH_64BIT
+    LinkLast(thread);
+#else
     thread->ListLinkBefore(&mThreads);
+#endif
   }
 
   while (CTaskThread* const thread = ReadOwnedTaskThreadPointer(archive, nullOwner)) {

@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/animation/PoseJobs.h"
 
+#include <cstring>
 #include <cstdint>
 #include <typeinfo>
 #include <vector>
@@ -361,6 +362,37 @@ namespace moho
   )
   {
     CAniActor* const actor = unit.AniActor;
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): the last update was skipped as steady; while the world transform, the pose
+    // (watched), the unit's dead/stunned/being-built bits and everything that wakes it (manipulators, scripts, the
+    // weapon's target) stay as they were, this one would be skipped too: no steady test, no job.
+    const std::uint8_t sleepBits =
+      POSE_SleepUnitBits(unit.IsDead(), unit.mUnitVarDat.mStunTicks != 0, unit.IsBeingBuilt());
+    if (actor->mPoseAsleep) {
+      if (
+        sim_PoseSleep && actor->mPoseWatched && actor->mPoseEdited == 0u && sleepBits == actor->mPoseSleepUnitBits &&
+        std::memcmp(&actor->mSteadyWorld, &unit.mPendingTransform, sizeof(VTransform)) == 0 &&
+        gAniBoneWriteHook == nullptr && gAniPoseUpdatedHook == nullptr
+      ) {
+        if (!sim_PoseSleepCheck) {
+          return;
+        }
+        if (actor->WouldSkipAsSteady(unit.mPendingTransform)) {
+          return;
+        }
+        static int sReported = 0;
+        if (++sReported <= 30) {
+          gpg::Warnf(
+            "POSESLEEP-CHECK: unit 0x%08x asleep but its pose update would run (%s)",
+            static_cast<unsigned>(unit.GetEntityId()),
+            actor->WhyNotSteady(unit.mPendingTransform)
+          );
+        }
+      }
+      actor->mPoseAsleep = false;
+    }
+    actor->mPoseSleepUnitBits = sleepBits;
+#endif
     const bool queueable =
       sim_ParallelPose && !IsSimWorkerThread() && CSimWorkerPool::ParallelEnabled() && CanQueue(unit);
     if (!queueable) {

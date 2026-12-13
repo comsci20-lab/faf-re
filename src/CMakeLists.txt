@@ -464,6 +464,7 @@ if(SCFA_SERVER_MODE)
     server/EffectOpEncoder.cpp
     server/EffectOpRouter.cpp
     server/EffectOpRecorder.cpp
+    server/RecoveryFeed.cpp
     headless/SessionLoad.cpp
     headless/ReplayLuaState.cpp
     headless/StateDigest.cpp)

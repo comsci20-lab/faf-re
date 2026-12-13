@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -17,6 +18,29 @@ import (
 // TestMain turns the test binary into a stand-in lobby server when the host starts it as one: it waits to be
 // stopped, as the real server waits in its lobby.
 func TestMain(m *testing.M) {
+	// Issue #196: a server that stops on its own in the game. The first one ends with exit 3 (a crash) once the file
+	// crash-now appears in its folder; the one started to go on with the game writes its arguments, then crashes on
+	// crash-again.
+	if os.Getenv("SERVER_HOST_FAKE_SERVER") == "crash" {
+		trigger := "crash-now"
+		for _, a := range os.Args[1:] {
+			if a == "--recover" {
+				_ = os.WriteFile("recovered-args.txt", []byte(strings.Join(os.Args[1:], "\n")), 0o644)
+				trigger = "crash-again"
+			}
+		}
+		for i := 0; i < 600; i++ {
+			if _, err := os.Stat(trigger); err == nil {
+				os.Exit(3)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		os.Exit(0)
+	}
+	if os.Getenv("SERVER_HOST_FAKE_SERVER") == "exit" {
+		code, _ := strconv.Atoi(os.Getenv("SERVER_HOST_FAKE_EXIT"))
+		os.Exit(code)
+	}
 	if os.Getenv("SERVER_HOST_FAKE_SERVER") == "1" {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)

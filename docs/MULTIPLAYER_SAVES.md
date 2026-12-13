@@ -97,6 +97,25 @@ FAF's co-op games run through the same lobby (`lobby.lua` with the co-op mod's h
 - A campaign refuses to save while a cinematic plays: entering one sets `ScenarioInfo.OpEnded` until it ends (`/lua/cinematics.lua`), and `Sim::SaveState` checks it. A save the players agreed on then waits for the first beat after its own that the sim will save (`CSimDriver::PreparePendingSaveRequestLocked`, at most ten minutes of game time). Every player's sim is the same, so every player saves that same beat. A save at a drop's cut ("Save and rehost") can't move past the cut, so it fails during a cinematic instead.
 - FAF's co-op lobby launches every army of the scenario: the players at their `Player` armies, the operation's scripted armies as armies with no AI personality (the co-op mod's `lobbyComm.lua`). Those armies never had a lobby slot, so the lobby restore leaves them out (and civilians too); the co-op lobby makes them again at the launch.
 
+## A server that stops in the game
+
+A server game whose server process stops in the middle of the game (a crash, or the process killed) goes on in a new server process (issue #196). Two switches make it:
+
+- `server --autosave-beats <n>` saves the game every `n` beats into `<--out>/autosave/`, keeping the newest two. A save is written on a background thread and doesn't hold up the sim: in a two-player test game a save took 1.1-6.5 s to write and was 6.6 MB.
+- `server --recover <the old --out folder> --out <a new folder>` starts from the newest of those saves that opens. It then plays the old game's replay from the save's beat to the last whole beat it recorded, into the players' seats and as fast as the sim runs, and the players come back to it as to a server they lost. While it catches up, orders from the players are refused, and the players see the game paused for the time it takes: in the test, 302 beats were played in about a second, and both players were back within about 10 s of the old server being killed.
+
+The new server's replay is the whole game: the old replay up to the save, then the beats played again and the rest of the game. The old replay's header has to be the one this match file and build write, or the new server refuses with the reason. For a game that went through a lobby, the new server takes the game options the host set there from the old replay, and checks the rest. Pause allowances start again from the match file's.
+
+What is played again:
+
+- Each player's orders, on the beats they were recorded on. A player who left in that time leaves again on the same beat.
+- The old server's own pauses and resumes (an operator's, or while a player was away), also on their beats: a paused game doesn't move on, so the game is only the same with them. They go in under a player's name, so the game shows that player as the one who paused. If the old server had the game paused when it stopped, the new one resumes it once it has caught up; its own operator and away pauses start again from there.
+- Not the old server's checksums: the new server makes its own.
+
+While it catches up, the new server takes no pause from its operator and pauses for nobody who is away. A game whose replay records its end isn't recovered: its server stopped after the game was over. A player who had left before the save gets the reconnect window like everyone else, and when it runs out the server ends their seat again; their army is already out of their hands, so this changes nothing in the game.
+
+server-host does this by itself (`--autosave-beats`, default 3000 beats, which is 5 minutes of game time; 0 turns it off). When a lobby's server exits after its game began, other than by ending the game itself (exit 0, 2, 4 or 5) or by being stopped, and the game has an autosave and hasn't ended (no `result.json`), server-host starts a new server once on the same port and CPUs, with `--recover <lobby>/out --out <lobby>/out-r1`. Its log is `server-r1.log`, the lobby's `recoveries` counts it, and a `recovered` warning names the beat. A second stop ends the lobby as `failed`: a crash that the game itself causes happens again on the same beat when the replay is played again.
+
 ## Replays of a restored game
 
 A game started from a save isn't recorded, by the players' games or by a server. Its replay would start a new game from the lobby's launch and play the restored game's orders into it, which shows nothing of the real game. So a restored game leaves no replay, and a server refuses to restore a game it is asked to show to observers or send as a live replay, as both are served from the replay. The game played before the save keeps its own replay.

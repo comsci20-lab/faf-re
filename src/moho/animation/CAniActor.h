@@ -259,12 +259,27 @@ namespace moho
     bool mPoseWatched = false;
     /// Engine addition (sim_PoseEditWatch): `mPose`'s world transform when the watch began.
     VTransform mSteadyWorld{};
+    /// Engine addition (sim_PoseSleep): the last update was skipped as steady and nothing that could end that has
+    /// happened since (POSE_WakeActor clears it); the unit's dead / stunned / being-built bits when it fell asleep.
+    bool mPoseAsleep = false;
+    std::uint8_t mPoseSleepUnitBits = 0u;
     static constexpr std::uint8_t kPoseRunCountOverflow = 0xFFu;
 #endif
     /// Engine addition (sim_PoseEditWatch): watch both poses (when no other actor watches either); drop the watch.
     void WatchPoses() noexcept;
     void UnwatchPoses() noexcept;
     void RememberPoseLane() noexcept;
+#if SCFA_ARCH_64BIT
+    /// Engine addition (sim_PoseSleepCheck): the update under `worldTransform` would be skipped as steady.
+    [[nodiscard]] bool WouldSkipAsSteady(
+      const VTransform& worldTransform
+    ) const
+    {
+      return mPriorPoseMatches && IsSteadyPoseStep(worldTransform);
+    }
+    /// Engine addition (sim_PoseSleepCheck): why the update would not be skipped (for the check log).
+    [[nodiscard]] const char* WhyNotSteady(const VTransform& worldTransform) const;
+#endif
 
   private:
 #if SCFA_ARCH_64BIT
@@ -272,6 +287,33 @@ namespace moho
     [[nodiscard]] bool IsSteadyPoseStep(const VTransform& worldTransform) const;
 #endif
   };
+
+#if SCFA_ARCH_64BIT
+  extern bool sim_PoseSleep;
+  extern bool sim_PoseSleepCheck;
+
+  /// Engine addition (sim_PoseSleep): something that a pose-asleep actor's steady test reads may have changed (a
+  /// manipulator made, destroyed, enabled or disabled, any script call on a manipulator, the weapon's target): its
+  /// next update runs in full. Waking an actor that is awake does nothing.
+  inline void POSE_WakeActor(
+    CAniActor* const actor
+  ) noexcept
+  {
+    if (actor != nullptr) {
+      actor->mPoseAsleep = false;
+    }
+  }
+
+  /// The dead / stunned / being-built bits a pose-asleep actor compares (the aim manipulator's steady test reads them).
+  [[nodiscard]] inline std::uint8_t POSE_SleepUnitBits(
+    const bool dead,
+    const bool stunned,
+    const bool beingBuilt
+  ) noexcept
+  {
+    return static_cast<std::uint8_t>((dead ? 1u : 0u) | (stunned ? 2u : 0u) | (beingBuilt ? 4u : 0u));
+  }
+#endif
 
   /**
    * Demangled: gpg::SerSaveLoadHelper<class Moho::CAniActor>

@@ -52,6 +52,7 @@ server-host --listen 127.0.0.1:27180 --token-file admin.token --cors-origin http
 | `--game-ip` | the address each lobby's server listens on for players (default `0.0.0.0`) |
 | `--ports` | the game ports lobbies take, one each (default `27200-27299`); open them for UDP and TCP |
 | `--max-lobbies` | most lobbies at once (default 32) |
+| `--autosave-beats` | each lobby's server saves its game every this many beats (default 3000, 5 minutes of game time; 0 off), and a server that stops by itself in the game is started again once, going on from the newest save ([MULTIPLAYER_SAVES.md](MULTIPLAYER_SAVES.md#a-server-that-stops-in-the-game)) |
 | `--rtt-echo` | the UDP address that answers players' ping probes (below): empty (default) for the `--listen` port number on `--game-ip`, a port number, `host:port`, or `off` |
 | `--map-cache <folder>` | where maps from FAF's vault go when a player asks for one the host doesn't have (below); off without it. The game server must mount this folder like a vault's maps folder: add `MountMapContent('<folder>')` to the init file after its `LoadVaultContent` line |
 | `--vault-url` | where vault maps are downloaded from, `<url><folder>.zip` (default `https://content.faforever.com/maps/`) |

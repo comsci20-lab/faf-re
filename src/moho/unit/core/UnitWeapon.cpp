@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+#include "moho/animation/CAniActor.h"
 #include "gpg/core/reflection/Reflection.h"
 #include <utility>
 #include "moho/collision/AxisAlignedProbe.h"
@@ -3726,6 +3727,9 @@ namespace moho
     }
 
     mTarget = *target;
+#if SCFA_ARCH_64BIT
+    POSE_WakeActor(mUnit != nullptr ? mUnit->AniActor : nullptr); // engine addition (sim_PoseSleep): aim input
+#endif
 
     MaintainTargetBlip(*this);
 

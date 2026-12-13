@@ -19,6 +19,7 @@
 #include "moho/animation/CAniSkel.h"
 #include "moho/animation/IAniManipulator.h"
 #include "moho/animation/PoseJobs.h"
+#include "moho/animation/CStorageManipulator.h"
 #include "moho/console/CConCommand.h"
 #include "gpg/core/reflection/StaticInitPhase.h"
 
@@ -32,6 +33,31 @@ namespace
   );
 
 #if SCFA_ARCH_64BIT
+} // namespace
+
+namespace moho
+{
+  bool sim_PoseSleep = false;
+  moho::TConVar<bool> gTConVar_sim_PoseSleep(
+    "sim_PoseSleep",
+    "A unit whose pose update was skipped as steady stays asleep: later updates are skipped without the steady test "
+    "until its world transform, a pose write, its dead/stunned/being-built state, a manipulator or the weapon's "
+    "target changes (64-bit; same results).",
+    &sim_PoseSleep
+  );
+
+  bool sim_PoseSleepCheck = false;
+  moho::TConVar<bool> gTConVar_sim_PoseSleepCheck(
+    "sim_PoseSleepCheck",
+    "Check mode for sim_PoseSleep: an asleep unit's update also runs the steady test and logs POSESLEEP-CHECK when the "
+    "test would not have skipped it.",
+    &sim_PoseSleepCheck
+  );
+} // namespace moho
+
+namespace
+{
+
   bool sim_PoseSteadySkip = true;
   moho::TConVar<bool> gTConVar_sim_PoseSteadySkip(
     "sim_PoseSteadySkip",
@@ -571,6 +597,21 @@ namespace moho
     const bool trackSteady = sim_PoseSteadySkip && !mPoseInBinaryLane;
     const bool steady = trackSteady && IsSteadyPoseStep(worldTransform);
     if (steady && mPriorPoseMatches && gAniBoneWriteHook == nullptr && gAniPoseUpdatedHook == nullptr) {
+      if (sim_PoseSleep && mPoseWatched) {
+        // Engine addition (sim_PoseSleep): the next updates skip without this test until a wake. Not with a storage
+        // manipulator: its step follows the army's stored resources, which no wake here sees.
+        bool storage = false;
+        for (auto* node = mManipulatorsByPrecedence.mNext;
+             node != static_cast<TDatListItem<IAniManipulator, void>*>(&mManipulatorsByPrecedence);
+             node = node->mNext) {
+          const IAniManipulator* const manipulator = ListNodeToManipulator(node);
+          if (manipulator != nullptr && manipulator->mEnabled && typeid(*manipulator) == typeid(CStorageManipulator)) {
+            storage = true;
+            break;
+          }
+        }
+        mPoseAsleep = !storage;
+      }
       return;
     }
     if (++mFullPoseUpdates == 0u) {
@@ -767,6 +808,74 @@ namespace moho
     }
     return true;
   }
+#endif
+
+#if SCFA_ARCH_64BIT
+  const char* CAniActor::WhyNotSteady(
+    const VTransform& worldTransform
+  ) const
+  {
+    if (!mPriorPoseMatches) {
+      return "prior pose differs";
+    }
+    const CAniPose* const pose = mPose.get();
+    const CAniPose* const priorPose = mPriorPose.get();
+    if (pose == nullptr || priorPose == nullptr || mFullPoseUpdates == 0u || mPoseRunCount == kPoseRunCountOverflow) {
+      return "no poses / first update";
+    }
+    if (mPoseEdited != 0u) {
+      return "pose edited";
+    }
+    if (std::memcmp(&mSteadyWorld, &worldTransform, sizeof(VTransform)) != 0) {
+      return "world moved";
+    }
+    std::uint32_t index = 0u;
+    const auto* const listHead = static_cast<const TDatListItem<IAniManipulator, void>*>(&mManipulatorsByPrecedence);
+    for (const auto* node = listHead->mNext; node != listHead; node = node->mNext) {
+      const IAniManipulator* const manipulator =
+        ListNodeToManipulator(const_cast<TDatListItem<IAniManipulator, void>*>(node));
+      if (manipulator == nullptr || !manipulator->mEnabled) {
+        continue;
+      }
+      if (manipulator->mPoseRunStamp != mFullPoseUpdates || manipulator->mPoseRunIndex != index) {
+        return "manipulator set changed";
+      }
+      if (manipulator->mPoseWriteKind == IAniManipulator::kPoseWriteUnknown) {
+        return "manipulator kind unknown";
+      }
+      if (!POSE_ManipulatorSteady(*manipulator)) {
+        return typeid(*manipulator).name();
+      }
+      ++index;
+    }
+    if (index != mPoseRunCount) {
+      return "manipulator count changed";
+    }
+    return "steady";
+  }
+#endif
+
+#if SCFA_ARCH_64BIT
+  namespace
+  {
+    /// sim_PoseSleep: a thread waiting on a manipulator changes whether its step is steady (it signals waiters).
+    void WakeOnManipulatorWait(
+      CTaskEvent* const event
+    )
+    {
+      if (auto* const manipulator = dynamic_cast<IAniManipulator*>(event); manipulator != nullptr) {
+        POSE_WakeActor(manipulator->mOwnerActor);
+      }
+    }
+    struct SInstallManipulatorWaitWake
+    {
+      SInstallManipulatorWaitWake() noexcept
+      {
+        gTaskEventWaitAdded = &WakeOnManipulatorWait;
+      }
+    };
+    SInstallManipulatorWaitWake sInstallManipulatorWaitWake;
+  } // namespace
 #endif
 
   AniBoneWriteHook gAniBoneWriteHook = nullptr;

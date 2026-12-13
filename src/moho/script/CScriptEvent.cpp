@@ -17,6 +17,11 @@
 #include "moho/ai/CAiBrain.h"
 #include "moho/ai/CAiNavigatorImpl.h"
 #include "moho/ai/CAiPersonality.h"
+#include "moho/animation/CAniActor.h"
+#include "moho/ai/CBuilderArmManipulator.h"
+#include "moho/animation/CSlaveManipulator.h"
+#include "moho/animation/CThrustManipulator.h"
+#include "moho/animation/CSlideManipulator.h"
 #include "moho/animation/CAnimationManipulator.h"
 #include "moho/animation/IAniManipulator.h"
 #include "moho/audio/HSound.h"
@@ -719,7 +724,15 @@ UnitWeapon* moho::SCR_FromLua_UnitWeapon(
     return nullptr;
   }
 
-  return static_cast<UnitWeapon*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a weapon may change what its aim manipulator does.
+    if (auto* const weapon = static_cast<UnitWeapon*>(upcast.mObj); weapon != nullptr && weapon->mUnit != nullptr) {
+      POSE_WakeActor(weapon->mUnit->AniActor);
+    }
+#endif
+    return static_cast<UnitWeapon*>(upcast.mObj);
+  }
 }
 
 /**
@@ -787,7 +800,15 @@ CAimManipulator* moho::SCR_FromLua_CAimManipulator(
     return nullptr;
   }
 
-  return static_cast<CAimManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CAimManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CAimManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -822,7 +843,15 @@ CBoneEntityManipulator* moho::SCR_FromLua_CBoneEntityManipulator(
     return nullptr;
   }
 
-  return static_cast<CBoneEntityManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CBoneEntityManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CBoneEntityManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -857,7 +886,15 @@ CBuilderArmManipulator* moho::SCR_FromLua_CBuilderArmManipulator(
     return nullptr;
   }
 
-  return static_cast<CBuilderArmManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CBuilderArmManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CBuilderArmManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -891,7 +928,15 @@ CCollisionManipulator* moho::SCR_FromLua_CCollisionManipulator(
     return nullptr;
   }
 
-  return static_cast<CCollisionManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CCollisionManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CCollisionManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -925,7 +970,15 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulator(
     return nullptr;
   }
 
-  return static_cast<IAniManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<IAniManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<IAniManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -959,7 +1012,15 @@ IAniManipulator* moho::SCR_FromLua_IAniManipulatorOpt(
     return nullptr;
   }
 
-  return static_cast<IAniManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<IAniManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<IAniManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -1096,7 +1157,15 @@ CAnimationManipulator* moho::SCR_FromLua_CAnimationManipulator(
     return nullptr;
   }
 
-  return static_cast<CAnimationManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CAnimationManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CAnimationManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -1131,7 +1200,15 @@ CSlaveManipulator* moho::SCR_FromLua_CSlaveManipulator(
     return nullptr;
   }
 
-  return static_cast<CSlaveManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CSlaveManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CSlaveManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -1166,7 +1243,15 @@ CThrustManipulator* moho::SCR_FromLua_CThrustManipulator(
     return nullptr;
   }
 
-  return static_cast<CThrustManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CThrustManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CThrustManipulator*>(upcast.mObj);
+  }
 }
 
 /**
@@ -1201,7 +1286,15 @@ CSlideManipulator* moho::SCR_FromLua_CSlideManipulator(
     return nullptr;
   }
 
-  return static_cast<CSlideManipulator*>(upcast.mObj);
+  {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_PoseSleep): a script call on a manipulator may change what its pose step does.
+    if (auto* const manipulator = static_cast<CSlideManipulator*>(upcast.mObj); manipulator != nullptr) {
+      POSE_WakeActor(static_cast<IAniManipulator*>(manipulator)->mOwnerActor);
+    }
+#endif
+    return static_cast<CSlideManipulator*>(upcast.mObj);
+  }
 }
 
 /**
