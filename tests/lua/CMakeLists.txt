@@ -27,13 +27,15 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLauncherDownloadsTests.cpp
   LuaLauncherNotifyTests.cpp
   RoomViewTests.cpp
-  ChatSpeechTests.cpp
   LuaPrefsMoveTests.cpp
   LuaBuildModeHookTests.cpp
   LuaVisualPresetHookTests.cpp
   ScrImportTests.cpp
   ScrFromLuaTests.cpp
 )
+if(SCFA_PLATFORM_WINDOWS)
+  target_sources(scfa_lua_tests PRIVATE ChatSpeechTests.cpp)
+endif()
 target_link_libraries(scfa_lua_tests PRIVATE scfa_engine gtest_main)
 target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_LAUNCHER_UPDATES_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/launcher/updates.lua\""

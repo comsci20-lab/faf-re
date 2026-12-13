@@ -1,7 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 // Engine addition. Local speech belongs to the user UI and never enters a sim state or the chat transport.
-#if FAFRE_PLATFORM_WINDOWS
 #include <Windows.h>
 #include <sapi.h>
 #include <wrl/client.h>
@@ -192,4 +191,3 @@ namespace
     "Stop speaking and discard queued chat."
   );
 } // namespace
-#endif

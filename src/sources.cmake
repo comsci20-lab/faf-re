@@ -1019,7 +1019,6 @@ set(SCFA_ENGINE_SOURCES
   moho/ui/UiArt.cpp
   moho/ui/UiArtLua.cpp
   moho/ui/NetLinksLua.cpp
-  moho/ui/ChatSpeechLua.cpp
   moho/ui/CMauiBorder.cpp
   moho/ui/CMauiScrollbar.cpp
   moho/ui/CMauiMeshLua.cpp
@@ -1217,3 +1216,8 @@ set(SCFA_ENGINE_SOURCES
   platform/sdl/TestInput.cpp
   platform/windows/WindowSdlWindows.cpp
 )
+
+# Only the Windows client can offer desktop speech voices to UI mods.
+if(SCFA_PLATFORM_WINDOWS)
+  list(APPEND SCFA_ENGINE_SOURCES moho/ui/ChatSpeechLua.cpp)
+endif()
