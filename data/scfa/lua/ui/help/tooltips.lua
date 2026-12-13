@@ -51,14 +51,22 @@ end
 -- The interface scale applies without a restart and can follow the display (hook of /lua/options/options.lua): FAF's
 -- own text for UI Scale says it needs a restart, so it is replaced.
 do
+    Tooltips.options_menu_scale = {
+        title = "Pre-game menu scale",
+        description = "Resizes the game browser, menus and lobby. Text follows this size by default.",
+    }
+    Tooltips.options_menu_text_scale = {
+        title = "Pre-game text size",
+        description = "Sets the text size in menus and the lobby, up to 150% of the menu scale to fit the rows.",
+    }
     Tooltips.options_ui_scale = {
-        title = "<LOC OPTIONS_0283>UI Scale",
-        description = "Changes the size of all UI elements. Applies at once. Picking a size other than the display's turns off Match display scale.",
+        title = "In-game UI scale",
+        description = "Resizes the interface in matches and replays. Choosing a different size overrides display scaling.",
     }
     if not Tooltips.options_ui_scale_auto then
         Tooltips.options_ui_scale_auto = {
-            title = "Match display scale",
-            description = "UI Scale follows the scale Windows uses on the display the game is on (Settings, Display, Scale): 150 % there gives 150 % here. Moving the window to another display changes it.",
+            title = "Match in-game UI to display scale",
+            description = "The in-game interface follows the display scale when you move between monitors.",
         }
     end
 end

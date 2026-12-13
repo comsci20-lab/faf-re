@@ -119,6 +119,18 @@ All of it is drawing only: the simulation, replays and desync checks are unaffec
 
 The game starts into its own launcher. It signs in to FAF, lists FAF's games next to the dedicated servers' games and joins either, and keeps the engine and FAF's game files up to date ([Install a release](#install-a-release), [docs/LAUNCHER_HANDOFF.md](docs/LAUNCHER_HANDOFF.md)).
 
+#### Sizing the menus and the game interface
+
+Open **Options → Interface** in the launcher. To make player names and chat easier to read, increase **Pre-game text size** and click **Apply**. Choose **Match menu scale** to make text follow the size of the controls again.
+
+| Setting | What it changes |
+|---|---|
+| **Pre-game menu scale** | The game browser, lobby and other menus. Existing profiles start with their saved UI scale. |
+| **Pre-game text size** | Text in those menus. Percentages use the original font size. To fit the rows, text is capped at 1.5 times the active menu scale. |
+| **In-game UI scale** | The HUD in matches and replays. **Match in-game UI to display scale** lets this setting follow the monitor. |
+
+For example, set the menu to **125%**, text to **150%** and the in-game UI to **100%**. A 14-point label then uses 21 points in the lobby and 14 points in a match. Applying a menu size change during a background battle ends that battle and returns you to Options.
+
 ### Map editor
 
 ![The map editor: the Terrain workspace on Seton's Clutch, with the brush modes, the 3D view and the texture layers](docs/images/editor-terrain.jpg)
