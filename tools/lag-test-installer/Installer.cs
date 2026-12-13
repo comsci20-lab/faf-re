@@ -36,7 +36,7 @@ internal static class Setup
     internal static string Work { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microchip", "faf-re-builder"); } }
     // Your fork's branch: the engine and its scfa Lua are built and installed together from it.
     internal const string SourceRepo = "comsci20-lab/faf-re";
-    internal const string SourceBranch = "codex/deploy-scout-vision";
+    internal const string SourceBranch = "master";
     internal static readonly string[] Hooks = { "lobby.lua", "connectiontest.lua", "connectionscore.lua", "waitscores.lua" };
     internal static byte[] Resource(string name)
     {
