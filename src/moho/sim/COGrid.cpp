@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/console/CConCommand.h"
+#include "moho/path/PathAhead.h"
 #include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
 #include "gpg/core/utils/Logging.h"
 #include "moho/sim/COGrid.h"
@@ -697,11 +698,15 @@ namespace moho
       return;
     }
 
+    EntityCollisionCellNode** const bucketHeads = SelectBucketArray(*this, shape->mBucketFlags);
+    if (bucketHeads == mUnitBuckets) {
+      // Engine addition (sim_ParallelPath): path searches running ahead read the unit buckets.
+      PATH_AheadBarrier(EPathAheadWrite::UnitGrid);
+    }
     EntityCollisionCellNode* const node = mFreeNodeHead;
     mFreeNodeHead = node->next;
     node->owner = shape;
 
-    EntityCollisionCellNode** const bucketHeads = SelectBucketArray(*this, shape->mBucketFlags);
     node->next = bucketHeads[bucketIndex];
     bucketHeads[bucketIndex] = node;
 #if SCFA_ARCH_64BIT
@@ -853,6 +858,10 @@ namespace moho
     }
 
     EntityCollisionCellNode** const bucketHeads = SelectBucketArray(*this, shape->mBucketFlags);
+    if (bucketHeads == mUnitBuckets) {
+      // Engine addition (sim_ParallelPath): path searches running ahead read the unit buckets.
+      PATH_AheadBarrier(EPathAheadWrite::UnitGrid);
+    }
     EntityCollisionCellNode** link = &bucketHeads[bucketIndex];
     EntityCollisionCellNode* node = *link;
     while (node->owner != shape) {

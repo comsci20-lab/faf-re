@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
+#include <atomic>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -21,6 +22,26 @@ namespace gpg
 
 namespace gpg::HaStar
 {
+  /**
+   * Engine addition (`sim_ParallelPath`): bumped by every `ClusterMap::DirtyRect`, so a path search done ahead on a
+   * sim worker can tell that a cluster it read as clean may have changed since.
+   */
+  extern std::atomic<std::uint32_t> gClusterDirtyVersion;
+
+  /**
+   * Engine addition (`sim_ParallelPath`): called on the sim thread before a cluster map is written (a dirty rect, a
+   * cluster rebuilt), so path searches running ahead on sim workers finish before the write. Null when unused.
+   */
+  extern void (*gClusterWriteHook)();
+
+  /**
+   * Engine addition (`sim_ParallelPath`): true on a thread whose path search runs ahead of its turn. Such a search
+   * never writes a cluster map: a dirty cluster stops it (`tClusterAheadStopped`) where the search on its turn would
+   * rebuild it.
+   */
+  extern thread_local bool tClusterAhead;
+  extern thread_local bool tClusterAheadStopped;
+
   /**
    * VFTABLE: 0x00D47810
    * COL:  0x00E52D78

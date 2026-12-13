@@ -415,6 +415,46 @@ namespace moho
     mImpl->Close();
   }
 
+  bool CSimJobStream::TryDrop(
+    const std::int32_t ticket
+  )
+  {
+    Impl& impl = *mImpl;
+    if (ticket < 0 || !impl.open || (static_cast<std::uint32_t>(ticket) >> 16) != impl.epoch) {
+      return false;
+    }
+    std::uint8_t expected = kQueued;
+    return impl.slots[static_cast<std::uint32_t>(ticket) & 0xFFFFu].state.compare_exchange_strong(
+      expected, kDone, std::memory_order_acq_rel
+    );
+  }
+
+  bool CSimJobStream::IsDone(
+    const std::int32_t ticket
+  ) const
+  {
+    const Impl& impl = *mImpl;
+    if (ticket < 0 || !impl.open || (static_cast<std::uint32_t>(ticket) >> 16) != impl.epoch) {
+      return true;
+    }
+    return impl.slots[static_cast<std::uint32_t>(ticket) & 0xFFFFu].state.load(std::memory_order_acquire) == kDone;
+  }
+
+  void CSimJobStream::Warm()
+  {
+    Impl& impl = *mImpl;
+    if (!impl.open && !IsSimWorkerThread() && CSimWorkerPool::ParallelEnabled()) {
+      (void)impl.Open();
+    }
+  }
+
+  void CSimJobStream::Publish()
+  {
+    if (mImpl->open) {
+      mImpl->PublishWritten();
+    }
+  }
+
   bool CSimJobStream::IsOpen() const noexcept
   {
     return mImpl->open;

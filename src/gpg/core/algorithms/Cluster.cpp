@@ -1756,10 +1756,21 @@ namespace gpg::HaStar
    * Address: 0x008E3620 (FUN_008E3620,
    * ?DirtyRect@ClusterMap@HaStar@gpg@@QAEXABV?$Rect2@H@3@@Z_0)
    */
+  std::atomic<std::uint32_t> gClusterDirtyVersion{0u};
+  void (*gClusterWriteHook)() = nullptr;
+  thread_local bool tClusterAhead = false;
+  thread_local bool tClusterAheadStopped = false;
+
   void ClusterMap::DirtyRect(
     const gpg::Rect2i& worldRect
   )
   {
+    // Engine addition (sim_ParallelPath): searches running ahead finish first, and they learn that clusters changed.
+    if (gClusterWriteHook != nullptr) {
+      gClusterWriteHook();
+    }
+    gClusterDirtyVersion.fetch_add(1u, std::memory_order_relaxed);
+
     // Engine addition (sim_PathReplay): the clusters marked below get this call's serial in their stamps.
     const std::uint32_t dirtySerial = ++gClusterDirtySerial;
     ClusterDirtyStamps* const stamps = FindClusterDirtyStamps(*this);
@@ -1808,8 +1819,19 @@ namespace gpg::HaStar
       return true;
     }
 
+    // Engine addition (sim_ParallelPath): a search running ahead stops at a dirty cluster; the search on its turn
+    // rebuilds it.
+    if (tClusterAhead) {
+      tClusterAheadStopped = true;
+      return false;
+    }
+
     if (budget <= 0) {
       return false;
+    }
+
+    if (gClusterWriteHook != nullptr) {
+      gClusterWriteHook(); // engine addition (sim_ParallelPath): searches running ahead finish before the rebuild
     }
 
     Cluster resolvedCluster{};

@@ -136,6 +136,7 @@ namespace moho
     static void Move(PathQueue** slot, PathQueue* replacement) noexcept;
 
   private:
+    friend struct PathQueueAhead; // engine addition (sim_ParallelPath, PathAhead.h)
     std::unique_ptr<Impl> mImpl;
   };
   SCFA_LAYOUT_ASSERT(sizeof(PathQueue) == 0x04, "PathQueue size must be 0x04");

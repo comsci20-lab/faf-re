@@ -4,6 +4,7 @@
 #include "moho/ai/CAiPathFinderSearch.h"
 
 #include "moho/path/FlowField.h"
+#include "moho/path/PathAhead.h"
 #include "moho/path/PathTables.h"
 #include "moho/path/SNamedFootprint.h"
 #include "moho/sim/SimConVarAccess.h"
@@ -173,6 +174,7 @@ namespace
       return nullptr;
     }
 
+    moho::PATH_AheadFinderWrite(*pathFinder); // engine addition (sim_ParallelPath)
     pathFinder->mUseGoalBoundaryProbe = enabled;
     return pathFinder;
   }
@@ -538,6 +540,7 @@ void CAiPathFinder::SetUnit(
   Unit* const unit
 )
 {
+  PATH_AheadFinderWrite(*this, true); // engine addition (sim_ParallelPath)
   mUnit = unit;
   mFootprint = nullptr;
   mAltFootprint = nullptr;
@@ -582,6 +585,7 @@ void CAiPathFinder::SetGoal(
   const SAiNavigatorGoal& goal
 )
 {
+  PATH_AheadFinderWrite(*this); // engine addition (sim_ParallelPath)
   mGoal = goal;
 
   // 0x005AA134..0x005AA215: walk the goal rectangle's border cells (bounds
@@ -628,6 +632,7 @@ void CAiPathFinder::SetGoal(
  */
 bool CAiPathFinder::RunDirectProbe()
 {
+  PATH_AheadFinderWrite(*this); // engine addition (sim_ParallelPath)
   if (mGoalBoundaryFits == 0u) {
     return false;
   }
@@ -659,6 +664,16 @@ bool CAiPathFinder::RunDirectProbe()
  */
 void CAiPathFinder::QueueSearch()
 {
+  PATH_AheadFinderWrite(*this); // engine addition (sim_ParallelPath)
+  // Engine addition (sim_ParallelPath): once queued and set up, the search may run ahead on a sim worker.
+  struct SQueuedAhead
+  {
+    CAiPathFinder& mFinder;
+    ~SQueuedAhead()
+    {
+      PATH_AheadQueued(mFinder);
+    }
+  } queuedAhead{*this};
   // 0x005AA318: the very first thing the binary does is move this traveler
   // onto the army path queue's pending ring; `PathQueue::Work` (run from
   // `CArmyImpl::OnTick`) only ever services travelers linked there.
@@ -1116,6 +1131,7 @@ void CAiPathFinder::MemberSerialize(
  */
 void CAiPathFinder::ClearRectHistory()
 {
+  PATH_AheadFinderWrite(*this, true); // engine addition (sim_ParallelPath)
   mRecentSearchRects.clear();
 }
 
@@ -1126,6 +1142,7 @@ void CAiPathFinder::PushRectHistory(
   const gpg::Rect2i& rect
 )
 {
+  PATH_AheadFinderWrite(*this, true); // engine addition (sim_ParallelPath)
   // Original +0x70 test removes the oldest entry before pushing at the front;
   // 0x005AA4E0..0x005AA531 push the window unconditionally, empty or not
   // (`RectHistoryIntersects` rejects empty entries when they are read).
@@ -1137,6 +1154,7 @@ void CAiPathFinder::PushRectHistory(
 
 void CAiPathFinder::UpdatePlayableRectGate()
 {
+  PATH_AheadFinderWrite(*this); // engine addition (sim_ParallelPath)
   if (!mUnit || !mSim || !mSim->mMapData || !GetFootprint()) {
     mInsidePlayableRect = 0;
     return;

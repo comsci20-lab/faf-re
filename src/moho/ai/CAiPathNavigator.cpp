@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "gpg/core/utils/Logging.h"
 #include "moho/ai/CAiPathNavigator.h"
+#include "moho/path/PathAhead.h"
 
 #include <utility>
 #include <algorithm>
@@ -1041,6 +1042,7 @@ void CAiPathNavigator::OnEvent(
     mRepathDistanceThreshold = gpg::pInf;
     mState = AIPATHNAVSTATE_HasPath;
     if (mPathFinder) {
+      PATH_AheadFinderWrite(*mPathFinder); // engine addition (sim_ParallelPath)
       mPathFinder->mSearchType = AIPATHSEARCH_None;
     }
     return;
@@ -1118,6 +1120,7 @@ void CAiPathNavigator::OnEvent(
   mPathRetryDelayFrames = 0;
   mRepathDistanceThreshold = gpg::pInf;
   if (mPathFinder) {
+    PATH_AheadFinderWrite(*mPathFinder); // engine addition (sim_ParallelPath)
     mPathFinder->mSearchType = AIPATHSEARCH_None;
   }
 
@@ -1188,6 +1191,7 @@ void CAiPathNavigator::ResetPathState()
   // path itself (+0x14..+0x20) and the finder's search type are left alone.
   if (mPathFinder) {
     if (mPathFinder->mIsQueuedOnPathQueue != 0u) {
+      PATH_AheadFinderWrite(*mPathFinder); // engine addition (sim_ParallelPath)
       mPathFinder->mIsQueuedOnPathQueue = 0;
       mPathFinder->IPathTraveler::ListUnlink();
     }
@@ -1262,10 +1266,12 @@ void CAiPathNavigator::RequestPath(
 
   UpdateWaterFavorAltFootprintMode(*this);
 
+  PATH_AheadFinderWrite(*mPathFinder); // engine addition (sim_ParallelPath)
   (void)WritePackedPathCellWordPair(
     &mPathFinder->mAnchorCell, static_cast<std::uint16_t>(mCurrentPos.x), static_cast<std::uint16_t>(mCurrentPos.z)
   );
   mPathFinder->SetGoal(mGoal);
+  PATH_AheadFinderWrite(*mPathFinder); // engine addition (sim_ParallelPath)
   mPathFinder->mSearchType = AsSearchType(requestMode);
 
   Unit* const unit = GetOwningUnit(*this);
@@ -1338,7 +1344,9 @@ void CAiPathNavigator::RequestContinuationPath(
     return;
   }
 
+  PATH_AheadFinderWrite(*mPathFinder); // engine addition (sim_ParallelPath)
   mPathFinder->mSearchType = AsSearchType(requestMode);
+  PATH_AheadFinderWrite(*mPathFinder); // engine addition (sim_ParallelPath)
   (void)WritePackedPathCellWordPair(
     &mPathFinder->mAnchorCell, static_cast<std::uint16_t>(mCurrentPos.x), static_cast<std::uint16_t>(mCurrentPos.z)
   );
@@ -1899,6 +1907,7 @@ bool CAiPathNavigator::CanPathTo(
   // The finder probes the goal boundary for the duration of the call, the
   // reached cell is placed on the map surface, and the probe flag is dropped.
   CAiPathFinder* const pathFinder = mPathFinder;
+  PATH_AheadFinderWrite(*pathFinder); // engine addition (sim_ParallelPath)
   pathFinder->mUseGoalBoundaryProbe = 1;
   (void)WritePackedPathCellWordPair(
     &pathFinder->mAnchorCell, static_cast<std::uint16_t>(mCurrentPos.x), static_cast<std::uint16_t>(mCurrentPos.z)
@@ -1912,6 +1921,7 @@ bool CAiPathNavigator::CanPathTo(
   *outTargetPos =
     COORDS_ToWorldPos(pathFinder->mUnit->SimulationRef->mMapData, cell, pathFinder->mUnit->GetFootprint());
 
+  PATH_AheadFinderWrite(*pathFinder); // engine addition (sim_ParallelPath)
   pathFinder->mUseGoalBoundaryProbe = 0;
   return reachable;
 }
