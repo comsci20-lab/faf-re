@@ -938,17 +938,21 @@ namespace
     const moho::NetworkWaitMetrics peer1 = tracker.Read(100, 1);
     EXPECT_NEAR(peer1.gameSeconds, 10.0, 0.001);
     EXPECT_NEAR(peer1.gameWaitPercent, 10.0, 0.001);
-    EXPECT_NEAR(peer1.gameAverageWaitMs, 1000.0, 0.001);
+    // One 1000 ms episode ended 95 seconds ago, with a prior of ten zero-length episodes.
+    const double weight = std::exp2(-95.0 / 300.0);
+    EXPECT_NEAR(peer1.gameAverageWaitMs, 1000.0 * weight / (10.0 + weight), 0.001);
     EXPECT_EQ(tracker.Read(100, 2).gameWaitPercent, 0.0);
 
-    // The average is over every stall: 0.2 s and 0.6 s average 400 ms.
+    // The newer of two episodes carries more weight.
     moho::NetworkWaitTracker stalls;
     stalls.Observe(0, true, 0b10);
     stalls.Observe(0.2, true, 0);
     stalls.Observe(1, true, 0b10);
     stalls.Observe(1.6, true, 0);
     EXPECT_EQ(stalls.Read(2, 1).gameWaitEpisodes, 2u);
-    EXPECT_NEAR(stalls.Read(2, 1).gameAverageWaitMs, 400.0, 0.001);
+    const double older = std::exp2(-1.8 / 300.0);
+    const double newer = std::exp2(-0.4 / 300.0);
+    EXPECT_NEAR(stalls.Read(2, 1).gameAverageWaitMs, (200.0 * older + 600.0 * newer) / (10.0 + older + newer), 0.001);
 
     moho::NetworkWaitTracker hitch;
     hitch.Observe(0, true, 0b10);
