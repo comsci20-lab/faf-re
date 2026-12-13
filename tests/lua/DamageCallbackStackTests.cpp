@@ -12,6 +12,7 @@
 #include "lua/LuaMemAccounting.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaPrimitives.h"
+#include "moho/app/UserWorkerPool.h"
 #include "moho/entity/Entity.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/script/CScriptObject.h"
@@ -336,8 +337,22 @@ namespace
   class ScriptFactoryOutOfMemory : public DamageCallbackStack
   {
   protected:
+    static inline int savedWorkers;
     gpg::die_handler_t savedDieHandler = nullptr;
     decltype(global_State::reallocFunc) savedRealloc = nullptr;
+
+    static void SetUpTestSuite()
+    {
+      // The allocation report can start workers just before process exit. Keep
+      // this small fixture serial so their startup cannot race CRT teardown.
+      savedWorkers = moho::user_Workers;
+      moho::user_Workers = 0;
+    }
+
+    static void TearDownTestSuite()
+    {
+      moho::user_Workers = savedWorkers;
+    }
 
     void SetUp() override
     {
