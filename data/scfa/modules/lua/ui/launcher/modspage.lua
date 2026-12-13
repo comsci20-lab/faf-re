@@ -39,7 +39,8 @@ end
 
 --- The page. Returns its view; view:Refresh() runs while the page shows.
 function Build(launcher, page)
-    local view = { tab = 'local', vaultItems = {}, vaultPage = 1, vaultPages = 0, vaultTotal = 0, vaultType = '',
+    local view = { tab = 'local', vaultItems = {}, vaultPage = 1, vaultPages = 0, vaultTotal = 0,
+        typeByTab = { ['local'] = '', vault = '' },
         status = '', statusColor = C.subtle }
     launcher.modsView = view
 
@@ -59,7 +60,7 @@ function Build(launcher, page)
     divider.Width:Set(function() return divider.Right() - divider.Left() end)
     divider:DisableHitTest()
 
-    -- The toolbar: the search, then (vault) UI / Sim / both, recommended only and Search.
+    -- Installed filters immediately. The vault sends its own type with Search.
     view.search = Theme.TextField(page, 300, 'Search mods by name', 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
@@ -77,14 +78,14 @@ function Build(launcher, page)
     end
     view.types = {}
     local lastType = view.search
-    for _, entry in { { '', 'All' }, { 'UI', 'UI' }, { 'SIM', 'Sim' } } do
+    for _, entry in { { '', 'All' }, { 'UI', 'UI' }, { 'SIM', 'SIM' } } do
         local value = entry[1]
         local choice = Theme.Choice(page, entry[2], 80, function()
-            view.vaultType = value
-            for _, other in view.types do
-                other.selected = other.value == value
-                other:Paint(false)
+            view.typeByTab[view.tab] = value
+            if view.tab == 'local' then
+                view.localList.top = 1
             end
+            view:Refresh()
         end)
         choice.value = value
         choice.selected = value == ''
@@ -285,7 +286,7 @@ function Build(launcher, page)
         end
         self.vaultSearched = true
         self.searchJob = FafLibrary_SearchMods({
-            name = self.search.edit:GetText(), type = self.vaultType,
+            name = self.search.edit:GetText(), type = self.typeByTab.vault,
             recommended = self.recommended.on and true or false, page = number, pageSize = kPageSize,
         })
         self.searchPage = number
@@ -465,21 +466,24 @@ function Build(launcher, page)
         local installed = self:Installed()
         local localItems = {}
         local filter = string.lower(self.search.edit:GetText())
+        local modType = self.typeByTab[self.tab]
+        local installedCount = 0
         for uid, mod in installed do
-            if vault or filter == '' or Contains(mod.name, filter) or Contains(mod.author, filter) then
+            installedCount = installedCount + 1
+            if not vault and (modType == '' or modType == (mod.ui_only and 'UI' or 'SIM'))
+                and (filter == '' or Contains(mod.name, filter) or Contains(mod.author, filter)) then
                 mod.key = uid
                 table.insert(localItems, mod)
             end
         end
-        table.sort(localItems, function(a, b) return string.lower(a.name or '') < string.lower(b.name or '') end)
-        local installedCount = 0
-        for _ in installed do
-            installedCount = installedCount + 1
-        end
-        self.tabs:Set(self.tab, { ['local'] = installedCount,
+        self.tabs:Set(self.tab, { ['local'] = vault and installedCount or table.getn(localItems),
             vault = vault and self.vaultTotal > 0 and self.vaultTotal or nil })
         for _, choice in self.types do
-            Theme.SetVisible(choice, vault)
+            local selected = choice.value == modType
+            if choice.selected ~= selected then
+                choice.selected = selected
+                choice:Paint(false)
+            end
         end
         Theme.SetVisible(self.recommended, vault)
         Theme.SetVisible(self.searchButton, vault)
@@ -507,9 +511,15 @@ function Build(launcher, page)
             self.next:SetEnabled(self.vaultPage < self.vaultPages and not self.searchJob)
         else
             if table.getn(localItems) == 0 then
-                empty = filter ~= '' and 'No mod matches the search.' or 'No mods installed yet. The FAF vault has many.'
+                empty = installedCount > 0 and 'No installed mod matches these filters.' or
+                    'No mods installed yet. The FAF vault has many.'
             end
+            table.sort(localItems, function(a, b) return string.lower(a.name or '') < string.lower(b.name or '') end)
             self.localList:SetItems(localItems)
+            self.selected = self.localList:Selected()
+            if not self.selected then
+                self.localList.selectedKey = false
+            end
         end
         Theme.SetText(self.empty, empty)
         Theme.SetVisible(self.loader, loading)
