@@ -200,6 +200,12 @@ function Notifier:PollFriends()
     if not rawget(_G, 'FafOnline_Contacts') then
         return
     end
+    -- The social IDs can arrive before player_info. Until the roster arrives,
+    -- an absent player has unknown presence, not a confirmed offline state.
+    if not self.friends and rawget(_G, 'FafOnline_Players') then
+        local _, total = FafOnline_Players('', 1)
+        if total == 0 then return end
+    end
     local contacts = FafOnline_Contacts()
     local online = {}
     for _, item in (contacts.friends or {}) do
@@ -230,6 +236,10 @@ function Notifier:PollChat()
     end
     local status = FafChat_Status()
     if status.state ~= 'joined' then
+        if self.chatStarted then
+            self.chatStarted = false
+            self.chatSeen = {}
+        end
         return
     end
     local nick = string.lower(status.nick or '')
@@ -316,6 +326,18 @@ function Notifier:PollParty()
 end
 
 function Notifier:Poll()
+    local status = self.launcher.lastStatus
+    local login = status and status.lobby == 'signedin' and status.login or nil
+    if self.login ~= login then
+        self.login = login
+        self.friends, self.partyInvites = nil, nil
+        self.matchState, self.matchCount = nil, nil
+        self.chatStarted, self.chatSeen = false, {}
+    end
+    if not login then
+        self:ExpireToasts()
+        return
+    end
     for _, source in { 'PollFriends', 'PollChat', 'PollMatch', 'PollParty' } do
         local ok, why = pcall(self[source], self)
         if not ok and not self.failed then
