@@ -9,6 +9,7 @@ add_executable(scfa_render_math_tests EXCLUDE_FROM_ALL
   MathTests.cpp
   GeomCameraTests.cpp
   SpatialDbTests.cpp
+  MeshPoseTests.cpp
   CartographicTests.cpp
   TesselatorTests.cpp
 )
