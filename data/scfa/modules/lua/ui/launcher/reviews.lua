@@ -64,7 +64,12 @@ function Open(launcher, subject)
 
     local x = 26
     local title = Theme.Title(panel, 'Reviews: ' .. tostring(subject.name or subject.id), 18, C.text)
-    LayoutHelpers.AtLeftTopIn(title, panel, x, 22)
+    LayoutHelpers.AtLeftTopIn(title, panel, x + (subject.icon and 36 or 0), 22)
+    if subject.icon then
+        local icon = Widgets.Thumbnail(panel, 28, function() return panel.Left() + Scale(x) end,
+            function() return panel.Top() + Scale(19) end)
+        icon:ShowPath(subject.icon)
+    end
     view.summary = Theme.Text(panel, '', 13, C.muted)
     view.summary.Left:Set(title.Left)
     view.summary.Top:Set(function() return title.Bottom() + Scale(8) end)

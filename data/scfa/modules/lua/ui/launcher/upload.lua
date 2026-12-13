@@ -22,7 +22,12 @@ function Open(launcher, subject)
     current = view
     local x = 26
     local title = Theme.Title(panel, 'Upload to FAF\'s vault', 18, C.text)
-    LayoutHelpers.AtLeftTopIn(title, panel, x, 22)
+    LayoutHelpers.AtLeftTopIn(title, panel, x + (subject.icon and 36 or 0), 22)
+    if subject.icon then
+        local icon = Widgets.Thumbnail(panel, 28, function() return panel.Left() + Scale(x) end,
+            function() return panel.Top() + Scale(19) end)
+        icon:ShowPath(subject.icon)
+    end
     local text = Theme.Paragraph(panel, 13, C.muted)
     text.Left:Set(title.Left)
     text.Right:Set(function() return panel.Right() - Scale(x) end)

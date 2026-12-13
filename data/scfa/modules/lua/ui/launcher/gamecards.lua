@@ -156,7 +156,8 @@ function SimMods(game)
     local ok, installed = pcall(function() return import('/lua/mods.lua').AllMods() end)
     for _, mod in game.mods or {} do
         local name = (mod.name and mod.name ~= '') and mod.name or mod.uid
-        table.insert(list, { name = name, uid = mod.uid, missing = ok and installed[mod.uid] == nil })
+        table.insert(list, { name = name, uid = mod.uid, icon = ok and Widgets.ModIcon(installed[mod.uid]) or nil,
+            missing = ok and installed[mod.uid] == nil })
     end
     table.sort(list, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
     return list
@@ -445,7 +446,8 @@ function DetailsPanel(parent, launcher, opts)
             row.Height:Set(Scale(22))
             row.Width:Set(function() return row.Right() - row.Left() end)
             row.left = Theme.Cell(row, 13, C.text)
-            row.left.Left:Set(row.Left)
+            row.thumbnail = Widgets.Thumbnail(row, 18, row.Left)
+            row.left.Left:Set(function() return row.Left() + (row.thumbnail.path and Scale(22) or 0) end)
             row.left.Right:Set(function() return row.Right() - Scale(70) end)
             LayoutHelpers.AtVerticalCenterIn(row.left, row)
             row.right = Theme.Text(row, '', 12, C.muted)
@@ -574,7 +576,7 @@ function DetailsPanel(parent, launcher, opts)
             if table.getn(mods) > 0 then
                 table.insert(lines, { 'SIM MODS', tostring(table.getn(mods)), C.warn, true })
                 for _, mod in mods do
-                    table.insert(lines, { mod.name, mod.missing and 'not installed' or '', mod.missing and C.warn or C.text })
+                    table.insert(lines, { mod.name, mod.missing and 'not installed' or '', mod.missing and C.warn or C.text, icon = mod.icon })
                 end
             end
         end
@@ -609,6 +611,7 @@ function DetailsPanel(parent, launcher, opts)
                             return this.Right() - math.max(Scale(70), this.right.Width() + Scale(8))
                         end)
                     end
+                    row.thumbnail:ShowPath(line.icon)
                     Theme.SetText(row.left, line.player and '' or line[1])
                     Theme.SetColor(row.left, line[3])
                     if line.player then
@@ -908,7 +911,13 @@ function HoverCard(parent, launcher)
                 local mod = mods[index]
                 local left = math.mod(index, 2) == 1 and 0 or (columnWidth + gap)
                 local name = Theme.Cell(content, 13, mod.missing and C.warn or C.text)
-                At(name, left, y)
+                if mod.icon then
+                    local icon = Bitmap(content, mod.icon)
+                    icon:DisableHitTest()
+                    LayoutHelpers.SetDimensions(icon, 16, 16)
+                    At(icon, left, y)
+                end
+                At(name, left + (mod.icon and Scale(20) or 0), y)
                 name.Right:Set(function() return content.Left() + left + columnWidth end)
                 name:SetText(mod.name)
                 if math.mod(index, 2) == 0 or index == named then

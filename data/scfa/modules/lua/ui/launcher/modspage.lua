@@ -37,6 +37,80 @@ local function FolderOf(mod)
     return folder
 end
 
+-- Only create labels for complete lines above the fixed action area. Metadata scrolls too,
+-- so a long author or folder name cannot consume the description on a short screen.
+local function DetailsBody(parent, left, right, top, bottom)
+    local body = Theme.Rect(parent, C.clear)
+    body.Left:Set(left)
+    body.Right:Set(right)
+    body.Top:Set(top)
+    body.Bottom:Set(bottom)
+    Theme.SizeFromEdges(body)
+    body.top = 1
+    local rows, lines = {}, {}
+    local probe = Theme.Cell(body, 13, C.text)
+    probe.Left:Set(body.Left)
+    probe.Right:Set(function() return body.Right() - Scale(16) end)
+    probe.Top:Set(body.Top)
+    rows[1] = probe
+
+    function body:Scrolled()
+        return self.top, math.max(0, math.floor(self.Height() / Scale(18))), table.getn(lines)
+    end
+
+    function body:ScrollTo(first)
+        local _, fit, total = self:Scrolled()
+        self.top = math.max(1, math.min(first, total - math.max(1, fit) + 1))
+        for i = 1, math.max(table.getn(rows), math.min(fit, total)) do
+            local label = rows[i]
+            if not label then
+                label = Theme.Cell(self, 13, C.text)
+                label.Left:Set(self.Left)
+                label.Right:Set(probe.Right)
+                local offset = (i - 1) * Scale(18)
+                label.Top:Set(function() return self.Top() + offset end)
+                rows[i] = label
+            end
+            local index = self.top + i - 1
+            Theme.SetText(label, i <= fit and lines[index] or '')
+            Theme.SetColor(label, index <= self.metaCount and C.muted or C.text)
+        end
+        self.mark:Update()
+    end
+
+    function body:SetContent(key, meta, text)
+        local width = math.max(Scale(40), probe.Right() - self.Left())
+        if width ~= self.wrapWidth or meta ~= self.meta or text ~= self.description then
+            local function Wrap(value)
+                return import('/lua/maui/text.lua').WrapText(value, width, function(piece)
+                    return probe:GetStringAdvance(piece)
+                end)
+            end
+            lines = meta ~= '' and Wrap(meta) or {}
+            self.metaCount = table.getn(lines)
+            if text ~= '' then
+                table.insert(lines, '')
+                for _, line in Wrap(text) do
+                    table.insert(lines, line)
+                end
+            end
+            self.wrapWidth, self.meta, self.description = width, meta, text
+        end
+        self:ScrollTo(self.key == key and self.top or 1)
+        self.key = key
+    end
+
+    body.mark = Widgets.ScrollMark(body, body)
+    body.HandleEvent = function(self, event)
+        if event.Type == 'WheelRotation' then
+            self:ScrollTo(self.top + (event.WheelRotation > 0 and -3 or 3))
+            return true
+        end
+        return false
+    end
+    return body
+end
+
 --- The page. Returns its view; view:Refresh() runs while the page shows.
 function Build(launcher, page)
     local view = { tab = 'local', vaultItems = {}, vaultPage = 1, vaultPages = 0, vaultTotal = 0,
@@ -121,6 +195,23 @@ function Build(launcher, page)
     listArea.Width:Set(function() return listArea.Right() - listArea.Left() end)
     listArea.Height:Set(function() return listArea.Bottom() - listArea.Top() end)
 
+    local jobs = {}
+    local function Picture(item)
+        if item.thumbnailUrl and item.thumbnailUrl ~= '' and rawget(_G, 'FafLibrary_Thumbnail') then
+            if item.picture == nil and not jobs[item] then
+                local path, job = FafLibrary_Thumbnail(item.thumbnailUrl)
+                item.picture = path or false
+                if not path and job and job >= 0 then
+                    jobs[item] = job
+                end
+            end
+            if item.picture then
+                return item.picture
+            end
+        end
+        return Widgets.ModIcon(view.installed[item.uid] or item)
+    end
+
     local function Pick(item, double)
         view.selected = item
         view:ShowDetails()
@@ -129,7 +220,7 @@ function Build(launcher, page)
         end
     end
     view.localList = Widgets.VirtualList(listArea, {
-        { 'Name', 0.42, function(item) return item.name end },
+        { 'Name', 0.42, function(item) return item.name end, thumbnail = Picture },
         { 'Type', 0.10, function(item) return item.ui_only and { 'UI', C.accent } or { 'Sim', C.gold } end, kind = 'badge' },
         { 'Version', 0.12, function(item) return tostring(item.version or '') end, C.muted },
         { 'Author', 0.22, function(item) return item.author or '' end, C.subtle },
@@ -137,7 +228,7 @@ function Build(launcher, page)
     }, Pick, { sort = 'mods' })
     LayoutHelpers.FillParent(view.localList, listArea)
     view.vaultList = Widgets.VirtualList(listArea, {
-        { 'Name', 0.38, function(item) return item.name end },
+        { 'Name', 0.38, function(item) return item.name end, thumbnail = Picture },
         { 'Type', 0.08, function(item) return item.type == 'UI' and { 'UI', C.accent } or { 'Sim', C.gold } end, kind = 'badge' },
         { 'Author', 0.20, function(item) return item.author ~= '' and item.author or item.uploader end, C.subtle },
         { 'Reviews', 0.14, function(item)
@@ -173,18 +264,12 @@ function Build(launcher, page)
     -- The details: name, who made it, kind, version, reviews, what it does; the next step for it.
     local textLeft = function() return details.Left() + Scale(18) end
     local textRight = function() return details.Right() - Scale(18) end
+    view.picture = Widgets.Thumbnail(details, 54, textLeft, function() return details.Top() + Scale(14) end)
     view.detailTitle = Theme.Paragraph(details, 16, C.text)
-    view.detailTitle.Left:Set(textLeft)
+    view.detailTitle.maxLines = 3
+    view.detailTitle.Left:Set(function() return textLeft() + (view.picture.path and Scale(66) or 0) end)
     view.detailTitle.Right:Set(textRight)
-    view.detailTitle.Top:Set(function() return details.Top() + Scale(18) end)
-    view.detailLines = Theme.Paragraph(details, 12, C.muted)
-    view.detailLines.Left:Set(textLeft)
-    view.detailLines.Right:Set(textRight)
-    view.detailLines.Top:Set(function() return view.detailTitle.Bottom() + Scale(8) end)
-    view.description = Theme.Paragraph(details, 13, C.text)
-    view.description.Left:Set(textLeft)
-    view.description.Right:Set(textRight)
-    view.description.Top:Set(function() return view.detailLines.Bottom() + Scale(16) end)
+    view.detailTitle.Top:Set(function() return details.Top() + Scale(16) end)
     view.action = Theme.Button(details, 'Install', function()
         view:Act()
     end, 'primary', { icon = 'download', height = 38 })
@@ -204,7 +289,7 @@ function Build(launcher, page)
         local item = view.selected
         if item and item.id and item.id ~= '' then
             import('/scfa/modules/lua/ui/launcher/reviews.lua').Open(launcher, { kind = 'mod', id = item.id,
-                name = item.name })
+                name = item.name, icon = view.picture.path })
         end
     end, 'ghost', { icon = 'star', height = 30 })
     view.reviewsButton.Left:Set(textLeft)
@@ -218,7 +303,7 @@ function Build(launcher, page)
         local folder = installed and FolderOf(installed)
         if folder then
             import('/scfa/modules/lua/ui/launcher/upload.lua').Open(launcher, { kind = 'mod', folder = folder,
-                name = item.name })
+                name = item.name, icon = view.picture.path })
         end
     end, 'ghost', { icon = 'upload', height = 30 })
     view.uploadButton.Left:Set(textLeft)
@@ -226,6 +311,10 @@ function Build(launcher, page)
     view.uploadButton.Width:Set(function() return view.uploadButton.Right() - view.uploadButton.Left() end)
     view.uploadButton.Bottom:Set(view.reviewsButton.Bottom)
     view.detailNote = Theme.Paragraph(details, 12, C.muted)
+    view.detailNote.maxLines = 3
+    view.body = DetailsBody(details, textLeft, textRight,
+        function() return math.max(details.Top() + Scale(68), view.detailTitle.Bottom()) + Scale(10) end,
+        function() return view.detailNote.Top() - Scale(8) end)
     view.detailNote.Left:Set(textLeft)
     view.detailNote.Right:Set(textRight)
     view.detailNote.Top:Set(function() return view.reviewsButton.Top() - Scale(56) end)
@@ -346,6 +435,21 @@ function Build(launcher, page)
     end
 
     function view:Poll()
+        local mount = false
+        for item, id in jobs do
+            local job = id > 0 and FafLibrary_Job(id)
+            if not job or job.state ~= 'working' then
+                jobs[item] = nil
+                -- Retry the cache lookup only after a successful download or a pending mount.
+                if id == 0 or (job and job.state == 'done') then
+                    item.picture = nil
+                    mount = true
+                end
+            end
+        end
+        if mount then
+            FafLibrary_MountThumbnails()
+        end
         if self.searchJob then
             local job = FafLibrary_Job(self.searchJob)
             if not job or job.state ~= 'working' then
@@ -398,8 +502,8 @@ function Build(launcher, page)
         local item = self.selected
         if not item then
             self.detailTitle:SetText('Pick a mod to see what it does.', C.subtle)
-            self.detailLines:SetText('')
-            self.description:SetText('')
+            self.picture:ShowPath(nil)
+            self.body:SetContent(nil, '', '')
             self.detailNote:SetText('')
             self.action:SetEnabled(false)
             self.action:SetLabel('Install')
@@ -433,9 +537,9 @@ function Build(launcher, page)
             end
             description = item.description
         end
+        self.picture:ShowPath(Picture(item))
         self.detailTitle:SetText(item.name or '', C.text)
-        self.detailLines:SetText(table.concat(lines, '\n'), C.muted)
-        self.description:SetText(description or '', C.text)
+        self.body:SetContent(self.tab .. (item.key or item.uid), table.concat(lines, '\n'), description or '')
 
         local note = ''
         if not installed then
@@ -464,6 +568,7 @@ function Build(launcher, page)
         self:Poll()
         local vault = self.tab == 'vault'
         local installed = self:Installed()
+        self.installed = installed
         local localItems = {}
         local filter = string.lower(self.search.edit:GetText())
         local modType = self.typeByTab[self.tab]

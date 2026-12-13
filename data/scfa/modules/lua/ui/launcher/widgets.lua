@@ -10,6 +10,43 @@ local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
+function ModIcon(mod)
+    if mod then
+        local path = mod.icon
+        if type(path) == 'string' and path ~= '' and DiskGetFileInfo(path) then
+            return path
+        end
+        if mod.location then
+            path = mod.location .. '/icon.png'
+            if DiskGetFileInfo(path) then
+                return path
+            end
+        end
+    end
+end
+
+-- Recycled rows must clear the previous picture even when the next mod has no icon.
+function Thumbnail(parent, size, left, top)
+    local image = Bitmap(parent)
+    image:DisableHitTest()
+    LayoutHelpers.SetDimensions(image, size, size)
+    image.Left:Set(left)
+    if top then
+        image.Top:Set(top)
+    else
+        LayoutHelpers.AtVerticalCenterIn(image, parent)
+    end
+    image.Depth:Set(function() return parent.Depth() + 2 end)
+    function image:ShowPath(path)
+        if path and self.path ~= path then
+            self:SetTexture(path)
+        end
+        self.path = path
+        Theme.SetVisible(self, path ~= nil)
+    end
+    return image
+end
+
 -- Maps on this computer: the scenario of a map folder, or false.
 local scenarios = {}
 function LocalScenario(map)
@@ -903,7 +940,11 @@ function ScrollMark(area, list)
         if not scrolls then
             return false
         end
-        if event.Type == 'MouseEnter' then
+        if event.Type == 'WheelRotation' and list.ScrollTo then
+            local first = list:Scrolled()
+            list:ScrollTo(first + (event.WheelRotation > 0 and -3 or 3))
+            return true
+        elseif event.Type == 'MouseEnter' then
             over = true
             Style()
         elseif event.Type == 'MouseExit' then
@@ -1261,6 +1302,11 @@ function VirtualList(parent, columns, onPick, opts)
                 cell = Theme.Cell(row, 13, column[4] or C.text)
                 cell.Left:Set(Edge(c, body, false))
                 cell.Right:Set(Edge(c, body, true))
+                if column.thumbnail then
+                    local left = Edge(c, body, false)
+                    row.thumbnail = Thumbnail(row, 22, left)
+                    cell.Left:Set(function() return left() + Scale(28) end)
+                end
             end
             LayoutHelpers.AtVerticalCenterIn(cell, row)
             cell.Depth:Set(function() return row.Depth() + 1 end)
@@ -1408,6 +1454,9 @@ function VirtualList(parent, columns, onPick, opts)
                         -- Not in a column left out for want of room.
                         Theme.SetVisible(cell, badge ~= nil and room > 0)
                     else
+                        if column.thumbnail then
+                            row.thumbnail:ShowPath(column.thumbnail(item))
+                        end
                         Theme.SetText(row.cells[c], column[3](item) or '')
                         Theme.SetColor(row.cells[c], selected and C.accent or (item.color or column[4] or C.text))
                     end
@@ -1418,6 +1467,9 @@ function VirtualList(parent, columns, onPick, opts)
                     if column.kind == 'player' or column.kind == 'badge' then
                         Theme.SetVisible(row.cells[c], false)
                     else
+                        if column.thumbnail then
+                            row.thumbnail:ShowPath(nil)
+                        end
                         Theme.SetText(row.cells[c], '')
                     end
                 end

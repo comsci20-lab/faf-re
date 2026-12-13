@@ -272,7 +272,7 @@ local function ModItems(api, chosen)
     for uid, mod in api.AllMods() do
         local item = { uid = uid, name = tostring(mod.name or uid), version = mod.version and tostring(mod.version) or '',
             author = tostring(mod.author or ''), description = tostring(mod.description or ''), ui = mod.ui_only and true or false,
-            icon = mod.icon, on = chosen[uid] and true or false }
+            icon = Widgets.ModIcon(mod), on = chosen[uid] and true or false }
         if mod.enabled == false then
             item.why = 'turned off by its own files'
         elseif not item.ui and not api.EveryoneHasMod(uid) then
@@ -360,7 +360,7 @@ function OpenMods(view)
         row.why.Right:Set(row.Right)
         LayoutHelpers.AtVerticalCenterIn(row.why, row)
     end, function(row, item)
-        local icon = item.icon and item.icon ~= '' and DiskGetFileInfo(item.icon) and item.icon or nil
+        local icon = item.icon
         if icon and row.shownIcon ~= icon then
             row.shownIcon = icon
             row.icon:SetTexture(icon)
