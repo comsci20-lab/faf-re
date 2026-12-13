@@ -11,6 +11,7 @@
 // clicks that land on it. Switch: net_ShowPanel (console), or Ctrl+Shift+F11. The
 // ICE adapter's debug window used to show this; with no adapter the game does.
 
+#include <algorithm>
 #include <string>
 
 namespace moho
@@ -19,6 +20,51 @@ namespace moho
   struct SNetlinkPeerInfo;
 
   extern bool net_ShowPanel;
+
+  // The anchor survives tab changes. Fit a copy for each frame so opening a tall
+  // log tab temporarily moves the panel up without losing the player's position.
+  struct NetworkPanelPosition
+  {
+    float left = 25.0f;
+    float top = 25.0f;
+    float grabX = 0.0f;
+    float grabY = 0.0f;
+    bool dragging = false;
+
+    void Grab(
+      float x,
+      float y,
+      float drawnLeft,
+      float drawnTop
+    )
+    {
+      grabX = x - drawnLeft;
+      grabY = y - drawnTop;
+      dragging = true;
+    }
+
+    void Move(
+      float x,
+      float y
+    )
+    {
+      if (dragging) {
+        left = x - grabX;
+        top = y - grabY;
+      }
+    }
+
+    void Fit(
+      float headWidth,
+      float headHeight,
+      float width,
+      float height
+    )
+    {
+      left = std::clamp(left, 0.0f, std::max(0.0f, headWidth - width));
+      top = std::clamp(top, 0.0f, std::max(0.0f, headHeight - height));
+    }
+  };
 
   // "relayed (relay/host)", "direct (host/srflx)", or "-" while not connected: the
   // panel's path column, also used by the tray icon (#321).
@@ -35,6 +81,7 @@ namespace moho
 
   // Flips net_ShowPanel (the key). Any thread.
   void NETPANEL_Toggle();
+  void NETPANEL_CancelMouse();
 
   // A mouse message for the game window (WD3DViewport::MSWWindowProc): `x`, `y`
   // in client pixels of a `clientWidth` x `clientHeight` client area, `wheel` the

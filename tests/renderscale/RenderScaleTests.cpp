@@ -22,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include "gpg/gal/backends/common/RenderScale.h"
+#include "moho/app/NetworkPanel.h"
 #include "moho/render/Backdrop.h"
 
 using Microsoft::WRL::ComPtr;
@@ -29,6 +30,33 @@ using namespace gpg::gal;
 
 namespace
 {
+  TEST(
+    NetworkPanel,
+    DragUsesTheDrawnAnchorAndFitsTheScaledPanel
+  )
+  {
+    moho::NetworkPanelPosition position;
+    position.Grab(55, 35, 25, 25);
+    position.Move(430, 310);
+    position.dragging = false;
+    position.Move(0, 0);
+    EXPECT_EQ(position.left, 400);
+    EXPECT_EQ(position.top, 300);
+
+    auto logTab = position;
+    logTab.Fit(1280, 720, 1000, 600);
+    EXPECT_EQ(logTab.left, 280);
+    EXPECT_EQ(logTab.top, 120);
+    position.Grab(310, 130, logTab.left, logTab.top);
+    position.Move(230, 110);
+    EXPECT_EQ(position.left, 200);
+    EXPECT_EQ(position.top, 100);
+    position.Move(0, 0);
+    position.Fit(1280, 720, 1000, 600);
+    EXPECT_EQ(position.left, 0);
+    EXPECT_EQ(position.top, 0);
+  }
+
   void Check(
     const bool condition,
     const char* const what

@@ -120,6 +120,8 @@ namespace moho
       float mouseX = -1.0f;
       float mouseY = -1.0f;
       std::optional<Box> panel; // as last drawn
+      NetworkPanelPosition position;
+      float titleBottom = 0.0f;
       float headWidth = 0.0f;   // the head size it was drawn at
       float headHeight = 0.0f;
       std::vector<Hit> hits; // as last drawn
@@ -837,13 +839,13 @@ namespace moho
   )
   {
     PanelState& state = State();
-    constexpr float left = 25.0f;
-    constexpr float top = 25.0f;
-    const float availableWidth = headWidth - 2.0f * left;
-    const float availableHeight = headHeight - top - 5.0f;
+    const float availableWidth = headWidth - 50.0f;
+    const float availableHeight = headHeight - 30.0f;
     if (!net_ShowPanel || batcher == nullptr || availableWidth <= 0 || availableHeight <= 0) {
       std::lock_guard lock(state.mutex);
       state.panel.reset();
+      state.position.dragging = false;
+      state.pressed.reset();
       state.hits.clear();
       return;
     }
@@ -870,6 +872,7 @@ namespace moho
     int scroll;
     float mouseX;
     float mouseY;
+    NetworkPanelPosition position;
     std::string flash;
     {
       std::lock_guard lock(state.mutex);
@@ -878,6 +881,7 @@ namespace moho
       scroll = state.logScroll;
       mouseX = state.mouseX;
       mouseY = state.mouseY;
+      position = state.position;
       if (Clock::now() < state.flashUntil) {
         flash = state.flash;
       }
@@ -916,13 +920,18 @@ namespace moho
     }
     b.NewLine();
     b.NewLine();
-    b.Text(flash.empty() ? "Ctrl+Shift+F11 closes this panel." : flash, flash.empty() ? kDim : kGood);
+    b.Text(
+      flash.empty() ? "Drag the title to move. Ctrl+Shift+F11 closes this panel." : flash, flash.empty() ? kDim : kGood
+    );
 
     std::vector<Line>& lines = b.Lines();
     // Fit the whole tab, including its last row. Text, backgrounds and mouse hits share one transform.
     const float width = static_cast<float>(columns) * fontWidth + 2.0f * padding;
     const float height = fontRow * static_cast<float>(lines.size()) + 2.0f * padding;
     const float fit = std::min({1.0f, availableWidth / width, availableHeight / height});
+    position.Fit(headWidth, headHeight, width * fit, height * fit);
+    const float left = position.left;
+    const float top = position.top;
     const float right = left + width * fit;
     const float bottom = top + height * fit;
     const float charWidth = fontWidth * fit;
@@ -997,10 +1006,20 @@ namespace moho
 
     std::lock_guard lock(state.mutex);
     state.panel = Box{left, top, right, bottom};
+    state.titleBottom = top + pad + rowStep;
     state.headWidth = headWidth;
     state.headHeight = headHeight;
     state.hits = std::move(hits);
     state.logScroll = scroll; // clamped to the log's length
+  }
+
+  void NETPANEL_CancelMouse()
+  {
+    PanelState& state = State();
+    std::lock_guard lock(state.mutex);
+    state.position.dragging = false;
+    state.pressed.reset();
+    state.leftDown = state.otherDown = false;
   }
 
   bool NETPANEL_OnMouse(
@@ -1039,6 +1058,7 @@ namespace moho
       };
       switch (message) {
       case kMouseMove:
+        state.position.Move(px, py);
         return false; // the game keeps its cursor
       case kLeftDown:
       case kLeftDouble:
@@ -1047,12 +1067,20 @@ namespace moho
         }
         state.leftDown = true;
         state.pressed = hitAt();
+        if (!state.pressed && py < state.titleBottom) {
+          state.position.Grab(px, py, state.panel->left, state.panel->top);
+        }
         return true;
       case kLeftUp: {
         if (!state.leftDown) {
           return false; // a press the game took
         }
         state.leftDown = false;
+        if (state.position.dragging) {
+          state.position.Move(px, py);
+          state.position.dragging = false;
+          return true;
+        }
         const std::optional<Hit> hit = hitAt();
         if (
           hit && state.pressed && hit->box.left == state.pressed->box.left && hit->box.top == state.pressed->box.top

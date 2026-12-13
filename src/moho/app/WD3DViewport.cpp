@@ -316,6 +316,9 @@ namespace
 
     // Engine addition (issue #322): presses on the open network panel go to the panel, with
     // the release that ends them; the game never sees them. Moves still reach the game.
+    if (event.type == EventType::FocusLost || event.type == EventType::MouseLeave) {
+      moho::NETPANEL_CancelMouse();
+    }
     if (const unsigned message = MouseMessageOf(event); message != 0) {
       int clientWidth = 0;
       int clientHeight = 0;
