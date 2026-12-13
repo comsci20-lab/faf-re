@@ -6,12 +6,13 @@
 
 do
     local ScaleNumber = import('/lua/maui/layouthelpers.lua').ScaleNumber
+    local FontSize = import('/scfa/modules/lua/ui/uiscale.lua').FontSize
     local OldSetFont = Text.SetFont
     Text.SetFont = function(self, family, pointsize)
-        OldSetFont(self, family, pointsize)
+        OldSetFont(self, family, type(pointsize) == 'number' and FontSize(pointsize) or pointsize)
         if self._font and type(pointsize) == 'number' then
             self._lockFontChanges = true
-            self._font._pointsize:SetFunction(function() return ScaleNumber(pointsize) end)
+            self._font._pointsize:SetFunction(function() return ScaleNumber(FontSize(pointsize)) end)
             self._lockFontChanges = false
         end
     end

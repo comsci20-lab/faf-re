@@ -222,12 +222,13 @@ end
 -- TRANSIT" picture and the HUD's opening animations, which would show the HUD again.
 local battleCreateWldUIProvider = CreateWldUIProvider
 function CreateWldUIProvider()
+    local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
+    import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(Battle.Loading() or Battle.InBattle())
     battleCreateWldUIProvider()
     local made = provider
     if not made then
         return
     end
-    local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
     if Battle.Loading() then
         local fafStart = made.StartLoadingDialog
         made.StartLoadingDialog = function(self)
@@ -250,6 +251,7 @@ end
 
 local battleCreateUI = CreateUI
 function CreateUI(isReplay)
+    import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(not isReplay and MenuBattle())
     local result = battleCreateUI(isReplay)
     local options = SessionGetScenarioInfo().Options or {}
     if not isReplay and (options.ScfaMenuBattle == true or options.ScfaMenuBattle == 'true') then

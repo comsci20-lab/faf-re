@@ -1,4 +1,4 @@
--- Expose the existing native UI scale in lobby Settings (#6). LayoutHelpers
+-- Expose the pre-game menu scale in lobby Settings (#6). LayoutHelpers
 -- scales control geometry and font point sizes, preserving native-resolution
 -- text rendering instead of stretching a rendered menu. Keep FAF's supported
 -- scales: some in-game artwork is selected by these exact values.
@@ -6,7 +6,7 @@ local rebuildingLobbyForScale = false
 do
     local OriginalShowLobbyOptionsDialog = ShowLobbyOptionsDialog
 
-    local function ApplyLobbyScale(scale)
+    local function ApplyLobbyScale()
         local chatHistory = GUI.chatDisplay.ChatHistory
         local draft = GUI.chatEdit:GetText()
         local chatTop = GUI.chatPanel.top
@@ -33,7 +33,6 @@ do
         GUI.optionControls = {}
         GUI.slots = {}
         EscapeHandler.PopEscapeHandler()
-        LayoutHelpers.SetPixelScaleFactor(scale)
         CreateUI(LobbyComm.maxPlayerSlots)
         rebuildingLobbyForScale = false
         -- Keep map-specific faction indices and visibility so UpdateGame does
@@ -108,16 +107,15 @@ do
                 WaitFrames(1)
                 if GUI and GUI.lobbyOptionsDialog == dialog and not IsDestroyed(dialog) and not dialog:IsHidden()
                     and scale ~= Layout.GetPixelScaleFactor() then
-                    ApplyLobbyScale(scale)
-                    Preferences.SetOption('ui_scale', scale)
+                    Preferences.SetOption('menu_scale', scale)
+                    ApplyLobbyScale()
                 end
             end)
         end
         local hint = UIUtil.CreateText(content, 'Release the slider to apply the new scale.', 12, 'Arial', true)
         Layout.AtLeftTopIn(hint, content, 20, 305)
         Tooltip.AddControlTooltipManual(label, 'Lobby / menu scale',
-            'Scales menus, dialogs, text and the in-game UI. Only sizes that fit this lobby window are offered. '
-            .. 'Text is rendered at the larger font size; bitmap detail depends on the original artwork.')
+            'Scales the pre-game menu and lobby. Set text size separately in Options > Interface.')
     end
 end
 
@@ -712,6 +710,7 @@ local function StartClassicPingReadings()
 end
 
 function CreateUI(maxPlayers)
+    import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(true)
     buttonAnchor, optionsAnchor = nil, nil
     if not rebuildingLobbyForScale then colourAttempt = nil end
     originalCreateUI(maxPlayers)

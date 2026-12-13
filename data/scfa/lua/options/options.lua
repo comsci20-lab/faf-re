@@ -730,6 +730,7 @@ do
             if items then
                 for index, item in items do
                     if item.key == 'ui_scale' then
+                        item.title = "In-game UI scale"
                         item.restart = nil
                         item.set = function(key, value, startup)
                             if not startup and type(value) == 'number' then
@@ -738,7 +739,7 @@ do
                         end
                         if not HasOptionKey(items, 'ui_scale_auto') then
                             table.insert(items, index + 1, {
-                                title = "Match display scale",
+                                title = "Match in-game UI to display scale",
                                 key = 'ui_scale_auto',
                                 type = 'toggle',
                                 -- Reset to defaults follows the display; a profile without the setting yet gets
@@ -755,6 +756,28 @@ do
                                         { text = "<LOC _Off>", key = false },
                                     },
                                 },
+                            })
+                        end
+                        if not HasOptionKey(items, 'menu_scale') then
+                            local textSizes = { { text = "Match menu scale", key = 0 } }
+                            for _, percent in ipairs({80, 90, 100, 110, 125, 150, 175, 200}) do
+                                table.insert(textSizes, { text = percent .. "%", key = percent / 100 })
+                            end
+                            table.insert(items, index, {
+                                title = "Pre-game menu scale",
+                                key = 'menu_scale',
+                                type = 'toggle',
+                                default = 1,
+                                set = UiScale.OnMenuChosen,
+                                custom = { states = item.custom.states },
+                            })
+                            table.insert(items, index + 1, {
+                                title = "Pre-game text size",
+                                key = 'menu_text_scale',
+                                type = 'toggle',
+                                default = 0,
+                                set = UiScale.OnMenuChosen,
+                                custom = { states = textSizes },
                             })
                         end
                         break

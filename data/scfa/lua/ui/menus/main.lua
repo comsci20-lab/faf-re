@@ -51,10 +51,13 @@ do
     end
 
     function CreateUI()
+        local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
+        UiScale.BeginScreen(true)
         local loaded, Launcher = pcall(import, '/scfa/modules/lua/ui/launcher/launcher.lua')
         if loaded and Launcher.Wanted() then
             local ok, err = pcall(Launcher.CreateUI, CreateFafMenu)
             if ok then
+                UiScale.SetMainMenuVisible(true)
                 return
             end
             WARN("LAUNCHER: failed to build, FAF's main menu instead: " .. tostring(err))
