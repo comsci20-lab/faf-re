@@ -1006,6 +1006,20 @@ do
         'Notify me when friends come online or go offline.', true)
     Toggle('scfa_menu_ice_debug', 'Auto-open ICE debug panel',
         'Show network connections and the log when a multiplayer lobby opens. Press Ctrl+Shift+F11 to toggle the panel.', false)
+    if items and not HasOptionKey(items, 'scfa_menu_ice_scale') then
+        local sizes = { { text = 'Match in-game UI scale', key = 0 } }
+        for _, percent in ipairs({50, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300}) do
+            table.insert(sizes, { text = percent .. '%', key = percent })
+        end
+        table.insert(items, {
+            key = 'scfa_menu_ice_scale',
+            title = 'ICE debug panel scale',
+            tip = 'Resize the network panel, including text and buttons. The panel shrinks if needed to fit the window.',
+            type = 'toggle',
+            default = 0,
+            custom = { states = sizes },
+        })
+    end
 end
 
 -- Discord (issue #561, the engine's Discord status, moho/app/OnlineLauncher.cpp UpdateDiscord): the FAF game the

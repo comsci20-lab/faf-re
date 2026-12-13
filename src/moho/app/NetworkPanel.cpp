@@ -136,14 +136,22 @@ namespace moho
       return state;
     }
 
-    // The profile's ui_scale option, as the other overlays read it; 1.0 when unset.
-    [[nodiscard]] float UiScale()
+    // Only the interactive panel has a scale override. The server stats overlay always follows ui_scale.
+    [[nodiscard]] float UiScale(
+      const bool panel = false
+    )
     {
       IUserPrefs* const prefs = USER_GetPreferences();
       if (prefs == nullptr) {
         return 1.0f;
       }
       const std::lock_guard<std::recursive_mutex> lock(USER_PreferencesLock()); // #247
+      if (panel) {
+        const LuaPlus::LuaObject percent = prefs->LookupCurrentOption("scfa_menu_ice_scale");
+        if (percent.IsNumber() && percent.GetNumber() > 0) {
+          return std::clamp(static_cast<float>(percent.GetNumber()) / 100.0f, 0.5f, 3.0f);
+        }
+      }
       const LuaPlus::LuaObject value = prefs->LookupCurrentOption("ui_scale");
       return value.IsNumber() ? std::clamp(static_cast<float>(value.GetNumber()), 0.5f, 4.0f) : 1.0f;
     }
@@ -271,7 +279,9 @@ namespace moho
           NewLine();
           mColumn = 2;
         }
-        Current().items.push_back({mColumn, " " + label + " ", active ? kGood : kText, click, active, disabled});
+        Current().items.push_back(
+          {mColumn, " " + Cut(label, mColumns - mColumn - 2) + " ", active ? kGood : kText, click, active, disabled}
+        );
         mColumn += width + 1;
       }
 
@@ -827,7 +837,11 @@ namespace moho
   )
   {
     PanelState& state = State();
-    if (!net_ShowPanel || batcher == nullptr) {
+    constexpr float left = 25.0f;
+    constexpr float top = 25.0f;
+    const float availableWidth = headWidth - 2.0f * left;
+    const float availableHeight = headHeight - top - 5.0f;
+    if (!net_ShowPanel || batcher == nullptr || availableWidth <= 0 || availableHeight <= 0) {
       std::lock_guard lock(state.mutex);
       state.panel.reset();
       state.hits.clear();
@@ -836,19 +850,20 @@ namespace moho
     NETLINK_KeepLogLines(); // from now on, also in a game that runs no links
     const SNetlinkSnapshot view = NETLINK_GetSnapshot();
 
-    const int points = std::max(1, static_cast<int>(std::lround(10.0f * UiScale())));
+    const float scale = UiScale(true);
+    const int points = std::max(1, static_cast<int>(std::lround(10.0f * scale)));
     moho::CountedPtr<CD3DFont> fontHandle = CD3DFont::Create(points, PanelFace());
     CD3DFont* const font = fontHandle.tex;
     if (font == nullptr) {
       return;
     }
-    constexpr float kPad = 6.0f;
-    const float charWidth = std::max(1.0f, font->GetAdvance("M", -1));
-    const float rowStep = font->mHeight + font->mExternalLeading + 4.0f; // room for button boxes
-    const float left = 25.0f;
-    const float top = 25.0f;
+    const float fontWidth = std::max(1.0f, font->GetAdvance("M", -1));
+    const float fontRow = font->mHeight + font->mExternalLeading + 4.0f * scale;
+    const float padding = 6.0f * scale;
+    // Keep the title and controls usable on narrow windows, then fit the measured rows below.
+    constexpr int kMinColumns = 80;
     const int columns =
-      std::clamp(static_cast<int>((headWidth - 2.0f * left - 2.0f * kPad) / charWidth), 20, kMaxColumns);
+      std::clamp(static_cast<int>((availableWidth - 2.0f * padding) / fontWidth), kMinColumns, kMaxColumns);
 
     Tab tab;
     std::optional<std::int64_t> selected;
@@ -904,10 +919,16 @@ namespace moho
     b.Text(flash.empty() ? "Ctrl+Shift+F11 closes this panel." : flash, flash.empty() ? kDim : kGood);
 
     std::vector<Line>& lines = b.Lines();
-    const float width = static_cast<float>(columns) * charWidth + 2.0f * kPad;
-    const float height = rowStep * static_cast<float>(lines.size()) + 2.0f * kPad;
-    const float right = left + width;
-    const float bottom = std::min(top + height, std::max(top + rowStep, headHeight - 5.0f));
+    // Fit the whole tab, including its last row. Text, backgrounds and mouse hits share one transform.
+    const float width = static_cast<float>(columns) * fontWidth + 2.0f * padding;
+    const float height = fontRow * static_cast<float>(lines.size()) + 2.0f * padding;
+    const float fit = std::min({1.0f, availableWidth / width, availableHeight / height});
+    const float right = left + width * fit;
+    const float bottom = top + height * fit;
+    const float charWidth = fontWidth * fit;
+    const float rowStep = fontRow * fit;
+    const float pad = padding * fit;
+    const float inset = scale * fit;
 
     const std::shared_ptr<CD3DBatchTexture> white = CD3DBatchTexture::FromSolidColor(0xFFFFFFFFu);
     const auto quad = [&](const Box& box, const std::uint32_t color) {
@@ -922,15 +943,12 @@ namespace moho
     quad({left, top, right, bottom}, 0xD0000000u);
 
     std::vector<Hit> hits;
-    const Vector3f xAxis{1.0f, 0.0f, 0.0f};
-    const Vector3f yAxis{0.0f, -1.0f, 0.0f};
+    const Vector3f xAxis{fit, 0.0f, 0.0f};
+    const Vector3f yAxis{0.0f, -fit, 0.0f};
     for (std::size_t r = 0; r < lines.size(); ++r) {
-      const float lineTop = top + kPad + rowStep * static_cast<float>(r);
-      if (lineTop + rowStep > bottom) {
-        break; // a window too short for the whole panel
-      }
+      const float lineTop = top + pad + rowStep * static_cast<float>(r);
       const Line& line = lines[r];
-      const Box row{left + 2.0f, lineTop, right - 2.0f, lineTop + rowStep};
+      const Box row{left + 2.0f * inset, lineTop, right - 2.0f * inset, lineTop + rowStep};
       if (line.rowClick) {
         const bool hover = row.Has(mouseX, mouseY);
         if (line.selected || hover) {
@@ -938,11 +956,11 @@ namespace moho
         }
       }
       for (const Item& item : line.items) {
-        const float x = left + kPad + static_cast<float>(item.column) * charWidth;
+        const float x = left + pad + static_cast<float>(item.column) * charWidth;
         std::uint32_t color = item.disabled ? 0xFF707070u : item.color;
         if (item.click) {
           const Box box{
-            x, lineTop + 1.0f, x + static_cast<float>(item.text.size()) * charWidth, lineTop + rowStep - 1.0f
+            x, lineTop + inset, x + static_cast<float>(item.text.size()) * charWidth, lineTop + rowStep - inset
           };
           const bool hover = !item.disabled && box.Has(mouseX, mouseY);
           quad(box, item.disabled ? 0xFF282828u : hover ? 0xFF4A6088u : item.active ? 0xFF2E5A36u : 0xFF33394Au);
@@ -951,7 +969,14 @@ namespace moho
           }
         }
         (void)font->Render(
-          item.text.c_str(), batcher, {x, lineTop + 2.0f + font->mAscent, 0.0f}, xAxis, yAxis, color, 0.0f, gpg::NaN
+          item.text.c_str(),
+          batcher,
+          {x, lineTop + 2.0f * inset + font->mAscent * fit, 0.0f},
+          xAxis,
+          yAxis,
+          color,
+          0.0f,
+          gpg::NaN
         );
       }
       if (line.rowClick) {
