@@ -1362,14 +1362,8 @@ void UserUnit::UpdateVisibility()
     // JUMPS to MeshInstance::LockPose (0x007DE6E0) -- it does not write
     // `isLocked` itself.
     //
-    // This open-coded the assignment and lost the two things LockPose actually
-    // does. It never ran the lock arm's `endPose->CopyPose(curPose, true)`, so a
-    // ghost was flagged locked but kept the live pose it was interpolating --
-    // a building out of intel went on animating its construction. And with no
-    // change guard, the unlock arm re-stamped `frameCounter` and reset
-    // `currInterpolant` to -1 on every single beat a structure was visible,
-    // restarting its pose interpolation continuously instead of only on the
-    // transition.
+    // LockPose holds the last rendered pose while out of sight and restarts
+    // interpolation only on the transition back into sight.
     meshInstance->isHidden = ((mIntelStateFlags & 0x10u) == 0u) ? 1u : 0u;
     meshInstance->LockPose((mIntelStateFlags & 0x08u) == 0u);
     break;

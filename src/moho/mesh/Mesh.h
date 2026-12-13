@@ -560,8 +560,7 @@ namespace moho
      * Address: 0x007DE6E0 (FUN_007DE6E0, ?LockPose@MeshInstance@Moho@@QAEX_N@Z)
      *
      * What it does:
-     * Toggles static-pose lock state; when locking, snapshots `curPose` into
-     * `endPose`, and when unlocking, invalidates interpolation cache lanes.
+     * Freezes the last rendered pose and invalidates interpolation on unlock.
      */
     void LockPose(bool lockPose);
 
@@ -680,8 +679,8 @@ namespace moho
     // Engine addition in the padding (ren_MeshPoseStill): curPose already holds startPose and endPose,
     // which match, so blending them again would give the same pose.
     std::uint8_t poseStill{};              // +0xA7
-    std::shared_ptr<CAniPose> startPose;   // +0xA8
-    std::shared_ptr<CAniPose> endPose;     // +0xB0
+    std::shared_ptr<const CAniPose> startPose; // +0xA8
+    std::shared_ptr<const CAniPose> endPose;   // +0xB0
     std::shared_ptr<CAniPose> curPose;     // +0xB8
     float dissolve;                        // +0xC0
     float parameters;                      // +0xC4

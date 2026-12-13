@@ -452,8 +452,7 @@ namespace moho
    * Address: 0x007DE6E0 (FUN_007DE6E0, ?LockPose@MeshInstance@Moho@@QAEX_N@Z)
    *
    * What it does:
-   * Toggles static-pose lock state; when locking, snapshots `curPose` into
-   * `endPose`, and when unlocking, invalidates interpolation cache lanes.
+   * Freezes the last rendered pose and invalidates interpolation on unlock.
    */
   void MeshInstance::LockPose(
     const bool lockPose
@@ -464,18 +463,15 @@ namespace moho
       return;
     }
 
+    // Retail copies curPose into endPose on lock. Here the endpoint can still
+    // belong to the simulation's animation actor. UpdateInterpolatedFields
+    // already leaves the mesh's own curPose untouched while locked.
     isLocked = lockValue;
-    if (lockValue != 0u) {
-      CAniPose* const endPoseValue = endPose.get();
-      if (endPoseValue != nullptr) {
-        endPoseValue->CopyPose(curPose.get(), true);
-      }
-      return;
+    if (!lockPose) {
+      frameCounter = sFrameCounter;
+      currInterpolant = -1.0f;
+      poseStill = 0;
     }
-
-    frameCounter = sFrameCounter;
-    currInterpolant = -1.0f;
-    poseStill = 0;
   }
 
   /**
