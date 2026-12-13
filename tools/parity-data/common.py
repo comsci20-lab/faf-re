@@ -43,9 +43,10 @@ GAME_URL = "https://content.faforever.com/faf/updaterNew/updates_faf_files/%s"
 
 # docs/PR_REPLAY_CHECK.md (also tools/replay-parity/parity.py).
 # One list for every game version: a run keeps the ids its version's corpus holds (plan.py). Game version 3835's first
-# (docs/PR_REPLAY_CHECK.md), then 3840's, picked from replay parity run 42771586614 (all pass, played to game over).
+# (docs/PR_REPLAY_CHECK.md), then 3840's from replay parity run 42771586614 and 3841's from the vault.
 CORE_SET = [26902315, 26930624, 26943656, 26883423, 26881085, 26928211, 26989770, 26897073,
-            28016454, 28063699, 28059028, 28070914, 28058778, 28038031, 28013263, 28041625]
+            28016454, 28063699, 28059028, 28070914, 28058778, 28038031, 28013263, 28041625,
+            28115985, 28117591, 28117594, 28117601, 28120082, 28120117, 28256361, 28260665]
 EXTENDED_SET = [26975290, 26953273, 27034831, 26917867, 26876279, 26935800, 26898759,
                 27004084, 26915859, 26905122,
                 28035761, 28004977, 28012666, 28094872, 28011154, 28052742, 28072694, 28005584, 28072023,

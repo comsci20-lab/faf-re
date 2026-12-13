@@ -1,0 +1,1 @@
+# Replays of game version 3841 that desynced in a parity run, fixed or not, for the nightly set.

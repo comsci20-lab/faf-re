@@ -69,7 +69,7 @@ function FafGameVersion()
     return tonumber(FafGameVersionText())
 end
 
---- A line about the FAF game version against what this build was tested on, or nil when it was tested on it.
+--- A notice about replay coverage and a title for a tested version. Missing version data stays silent.
 --- `info` is GetEngineInfo()'s table; `faf` the version FAF plays.
 function VersionNote(info, faf)
     if not info or not faf or not info.TestedGameVersions then
@@ -78,7 +78,7 @@ function VersionNote(info, faf)
     local tested = {}
     for _, version in info.TestedGameVersions do
         if version == faf then
-            return nil
+            return 'Replay tests for this build cover your game version.', 'FAF ' .. faf .. ' compatibility OK'
         end
         table.insert(tested, tostring(version))
     end
@@ -653,14 +653,15 @@ function Updates:StartChecks()
     end
     local ok, info = pcall(function() return GetEngineInfo() end)
     local faf = FafGameVersion()
-    local note = ok and VersionNote(info, faf)
+    local note, testedTitle = VersionNote(ok and info, faf)
     if note then
-        LOG('LAUNCHER: updates: ' .. note)
+        local title = testedTitle or ('Game version ' .. tostring(faf) .. ' not tested')
+        LOG('LAUNCHER: updates: ' .. title .. ' - ' .. note)
         -- As a notice once per FAF game version and build: the same one each start would only be noise.
-        local key = tostring(faf) .. ' ' .. tostring(info and info.Version)
+        local key = tostring(faf) .. ' ' .. tostring(info.Version) .. (testedTitle and ' tested' or '')
         if Prefs.GetFromCurrentProfile('scfa_version_note') ~= key then
             Prefs.SetToCurrentProfile('scfa_version_note', key)
-            self:Notify('Game version ' .. tostring(faf) .. ' not tested', note, function() self:Open() end)
+            self:Notify(title, note, function() self:Open() end)
         end
     end
 end

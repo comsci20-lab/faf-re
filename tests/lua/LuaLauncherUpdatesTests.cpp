@@ -28,10 +28,12 @@ namespace
         function WARN() end
         function HasCommandLineArg() return false end
         function GetSystemTimeSeconds() return 0 end
+        profile = {}
         function import(path)
           if path == '/lua/user/prefs.lua' then
-            return { GetOption = function() return option end, GetFromCurrentProfile = function() end,
-                     SetToCurrentProfile = function() end }
+            return { GetOption = function() return option end,
+                     GetFromCurrentProfile = function(key) return profile[key] end,
+                     SetToCurrentProfile = function(key, value) profile[key] = value end }
           elseif path == '/lua/version.lua' then
             return { GetVersion = function() return '3840' end }
           elseif path == '/scfa/modules/lua/ui/launcher/battle.lua' then
@@ -285,6 +287,40 @@ namespace
       versionModule.GetVersion = function() imported = imported + 1 return '1' end)");
     EXPECT_TRUE(Bool("return FafGameVersionText() == nil and FafGameVersion() == nil"));
     EXPECT_EQ(Num("return imported"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherUpdates,
+    ReportsReplayCoverageOnceForTheInstalledVersion
+  )
+  {
+    Run(R"(
+      profile.scfa_version_note = '3841 test'
+      function FafGameVersion() return 3841 end
+      function GetEngineInfo()
+        return { Version = 'test', LatestGameVersion = 3841, TestedGameVersions = {3835, 3840, 3841} }
+      end
+      Create(launcher)
+      Create(launcher))");
+    EXPECT_EQ(Num("return table.getn(notes)"), 1.0);
+    EXPECT_EQ(Str("return notes[1]"), "FAF 3841 compatibility OK");
+    EXPECT_EQ(Str("return profile.scfa_version_note"), "3841 test tested");
+  }
+
+  TEST_F(
+    LuaLauncherUpdates,
+    SupportWithoutReplayCoverageStillWarns
+  )
+  {
+    Run(R"(
+      function FafGameVersion() return 3841 end
+      function GetEngineInfo()
+        return { Version = 'test', LatestGameVersion = 3841, TestedGameVersions = {3835, 3840} }
+      end
+      Create(launcher))");
+    EXPECT_EQ(Str("return notes[1]"), "Game version 3841 not tested");
+    EXPECT_TRUE(Bool("return string.find(VersionNote(GetEngineInfo(), 3842), 'newer than') ~= nil"));
+    EXPECT_TRUE(Bool("return VersionNote({}, 3841) == nil and VersionNote(GetEngineInfo(), nil) == nil"));
   }
 
   // FAF's game files (updates.lua PollGameFiles): checked once signed in; staged ones are offered as a restart, and
