@@ -641,6 +641,24 @@ function LobbyView:PaintSlot(row)
     row:SetColors(row.over and C.raised or (mine and C.selected or C.panel), row.over and C.lineStrong or C.line)
 end
 
+local function OpenAiFillMenu(api, anchor)
+    local items = {}
+    for _, ai in import('/lua/ui/lobby/aitypes.lua').GetAItypes() do
+        table.insert(items, { Strip(ai.name), key = ai.key })
+    end
+    if table.getn(items) == 0 then return end
+    Widgets.Dropdown(anchor, items, function(item)
+        if not api.IsHost() then return end
+        -- Recheck seats at selection time: someone may have joined while the menu was open.
+        local info = api.GameInfo()
+        for slot = 1, api.NumSlots() do
+            if not info.PlayerOptions[slot] and not info.ClosedSlots[slot] then
+                api.SlotAction(slot, item.key, item[1])
+            end
+        end
+    end, { width = 260, maxRows = 16 })
+end
+
 --- The slot's menu, as FAF's name control offers it (GetSlotMenuTables), run through DoSlotBehavior.
 function LobbyView:OpenSlotMenu(slot, anchor)
     local keys, strings = self.api.SlotMenu(slot)
@@ -1147,8 +1165,18 @@ function LobbyView:Build()
     local withPresets = hostsGame and not api.IsSinglePlayer()
     Theme.SetVisible(self.presets, withPresets)
     self.withPresets = withPresets
+    local firstButton = withPresets and self.presets or classic
+    if hostsGame then
+        local nextButton = firstButton
+        self.fillAI = Theme.Button(root, 'Fill with AI', function()
+            OpenAiFillMenu(api, view.fillAI)
+        end, 'ghost', { width = 120 })
+        self.fillAI.Right:Set(function() return nextButton.Left() - Scale(10) end)
+        LayoutHelpers.AtTopIn(self.fillAI, root, 16)
+        firstButton = self.fillAI
+    end
     self.headerEnd = function()
-        return (withPresets and view.presets.Left() or classic.Left()) - Scale(12)
+        return firstButton.Left() - Scale(12)
     end
 
     local line = Theme.Rect(root, C.line)
@@ -1677,6 +1705,16 @@ function LobbyView:Refresh()
             Theme.SetVisible(tag, (tags[i] ~= nil and fits) and true or false)
         end
         Theme.SetVisible(self.presets, self.withPresets)
+        if self.fillAI then
+            local open = false
+            for slot = 1, api.NumSlots() do
+                if not info.PlayerOptions[slot] and not info.ClosedSlots[slot] then
+                    open = true
+                    break
+                end
+            end
+            self.fillAI:SetEnabled(open)
+        end
 
         self.links = rawget(_G, 'ScfaNet_Links') and ScfaNet_Links() or nil
         self:RefreshNetwork(info)
