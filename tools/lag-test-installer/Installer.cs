@@ -22,6 +22,7 @@ using System.Drawing.Drawing2D;
 [assembly: AssemblyProduct("Microchip faf-re installer")]
 [assembly: AssemblyCopyright("Author: Microchip")]
 [assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyInformationalVersion("3.0.0-rc.2")]
 
 internal sealed class VersionChoice
 {
@@ -37,6 +38,47 @@ internal static class Setup
     // Your fork's branch: the engine and its scfa Lua are built and installed together from it.
     internal const string SourceRepo = "comsci20-lab/faf-re";
     internal const string SourceBranch = "master";
+    internal static string RunningApps(IEnumerable<string> names)
+    {
+        var running = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        var apps = new List<string>();
+        if (running.Contains("faf-client")) apps.Add("FAF client (check the system tray)");
+        if (running.Contains("ForgedAlliance")) apps.Add("Forged Alliance");
+        if (running.Contains("main_x64") || running.Contains("main_x86")) apps.Add("FAF-RE");
+        return string.Join(", ", apps);
+    }
+
+    internal static string CheckApps()
+    {
+        var names = new List<string>();
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                try
+                {
+                    string name = process.ProcessName;
+                    // The 32-bit engine is main.exe, a name shared by unrelated programs.
+                    if (string.Equals(name, "main", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string product = process.MainModule.FileVersionInfo.ProductName;
+                        if (product == "faf-re" || product == "scfa-re") names.Add("main_x86");
+                    }
+                    else names.Add(name);
+                }
+                catch (InvalidOperationException) { } // Exited during enumeration.
+                catch (System.ComponentModel.Win32Exception) { } // Another user's protected main.exe.
+            }
+        }
+        return RunningApps(names);
+    }
+
+    // Building or downloading prerequisites can take long enough for a game to start.
+    internal static void CheckAfterWorker()
+    {
+        string running = CheckApps();
+        if (running.Length > 0) throw new IOException("Close " + running + " and try again.");
+    }
     internal static readonly string[] Hooks = { "lobby.lua", "connectiontest.lua", "connectionscore.lua", "waitscores.lua" };
     internal static byte[] Resource(string name)
     {
@@ -417,7 +459,8 @@ internal sealed class BuilderForm : Form
     readonly ComboBox engines = new ComboBox { Left = 145, Top = 112, Width = 410, DropDownStyle = ComboBoxStyle.DropDownList };
     readonly TextBox data = new TextBox { Left = 145, Top = 152, Width = 410 };
     readonly TextBox log = new TextBox { Left = 20, Top = 302, Width = 650, Height = 210, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
-    readonly CheckBox closed = new CheckBox { Left = 20, Top = 193, Width = 650, Text = "I have closed the FAF client and game." };
+    readonly Label appStatus = new Label();
+    readonly Timer appTimer = new Timer { Interval = 2000 };
     readonly Label installedInfo = new Label { Left = 20, Top = 216, Width = 650, Height = 18 };
     readonly FafButton install = new FafButton { Left = 20, Top = 238, Width = 200, Height = 38, Text = "Install faf-re" };
     readonly FafButton lag = new FafButton { Left = 237, Top = 238, Width = 200, Height = 38, Text = "Install Lag Test" };
@@ -434,13 +477,13 @@ internal sealed class BuilderForm : Form
     string Engine { get { return engines.SelectedItem as string; } }
     internal BuilderForm()
     {
-        Text = "Microchip faf-re installer"; ClientSize = new Size(900, 870);
+        Text = "Microchip faf-re installer v3.0.0 RC2"; ClientSize = new Size(900, 870);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 10f);
         BackColor = Color.FromArgb(8, 14, 20); ForeColor = Color.FromArgb(218, 231, 238);
         DoubleBuffered = true;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
-        Controls.AddRange(new Control[] { versions, engines, data, closed, installedInfo, modeInfo, install, lag, connect, refresh, browseEngine, browseData, log, parallel, workers, applyThreading, allCores });
+        Controls.AddRange(new Control[] { versions, engines, data, appStatus, installedInfo, modeInfo, install, lag, connect, refresh, browseEngine, browseData, log, parallel, workers, applyThreading, allCores });
         ApplyTheme();
         data.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FAForever");
         Detect();
@@ -454,7 +497,9 @@ internal sealed class BuilderForm : Form
         install.Click += async delegate { await Act("Build"); };
         lag.Click += async delegate { await Act("Lag"); };
         connect.Click += async delegate { await Act(Setup.UsesX64(Setup.Prefs, Engine) ? "Classic" : "Connect"); };
-        Shown += async delegate { await LoadVersions(); };
+        appTimer.Tick += delegate { RefreshApps(); };
+        Shown += async delegate { RefreshApps(); appTimer.Start(); await LoadVersions(); };
+        FormClosed += delegate { appTimer.Dispose(); };
         FormClosing += (s, e) => { if (busy) { e.Cancel = true; MessageBox.Show(this, "Please wait for the current operation to finish."); } };
     }
     void Caption(string text, int x, int y, int width, float size, Color color, FontStyle style = FontStyle.Regular)
@@ -483,7 +528,7 @@ internal sealed class BuilderForm : Form
         applyThreading.SetBounds(680, 340, 174, 36);
         allCores.SetBounds(44, 378, 600, 26); allCores.ForeColor = ForeColor; allCores.BackColor = Color.FromArgb(17, 28, 38);
         Caption("Up to " + Setup.MaximumWorkers + " CPU threads detected. CPU access changes require a new game process.", 44, 411, 810, 9, muted);
-        closed.SetBounds(44, 447, 810, 26); closed.ForeColor = muted; closed.BackColor = Color.FromArgb(17, 28, 38);
+        appStatus.SetBounds(44, 447, 810, 26); appStatus.BackColor = Color.FromArgb(17, 28, 38);
         Caption("02  /  BUILD ENGINE", 44, 519, 240, 10, cyan, FontStyle.Bold);
         Caption("03  /  PREPARE LOBBY", 334, 519, 240, 10, cyan, FontStyle.Bold);
         Caption("04  /  FAF MODE", 624, 519, 240, 10, cyan, FontStyle.Bold);
@@ -577,7 +622,7 @@ internal sealed class BuilderForm : Form
         try { lag.Text = Setup.LagTestCurrent(Engine) ? "Already installed" : Setup.LagTestInstalled(Engine) ? "Update Lag Test" : "Install Lag Test"; }
         catch { lag.Text = "Update Lag Test"; }
         allCores.Enabled = parallel.Enabled = !busy; workers.Enabled = !busy && parallel.Checked;
-        versions.Enabled = refresh.Enabled = engines.Enabled = browseEngine.Enabled = browseData.Enabled = data.Enabled = closed.Enabled = !busy;
+        versions.Enabled = refresh.Enabled = engines.Enabled = browseEngine.Enabled = browseData.Enabled = data.Enabled = !busy;
     }
     async Task LoadVersions()
     {
@@ -586,13 +631,17 @@ internal sealed class BuilderForm : Form
         catch (Exception error) { Progress("Could not load versions: " + error.Message + " Click Refresh to retry. Existing Lag Test and FAF connection controls still work offline."); }
         finally { busy = false; UpdateButtons(); }
     }
+    bool RefreshApps()
+    {
+        string running = Setup.CheckApps();
+        appStatus.Text = running.Length == 0 ? "FAF client and game are closed." : "Close before continuing: " + running;
+        appStatus.ForeColor = running.Length == 0 ? Color.LightGreen : Color.Orange;
+        return running.Length == 0;
+    }
     async Task Act(string action)
     {
         if (action == "Lag" && Setup.LagTestCurrent(Engine)) { MessageBox.Show(this, "Lag Test is already installed and up to date.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
-        if (!closed.Checked) { MessageBox.Show(this, "Close the FAF client and game, then tick the confirmation box."); return; }
-        // The client keeps its settings in memory and saves them on exit, which would undo a mode change.
-        if ((action == "Connect" || action == "Classic") && Process.GetProcessesByName("faf-client").Length > 0)
-        { MessageBox.Show(this, "The FAF client is still running (check the system tray). Quit it fully, then try again.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        if (!RefreshApps()) { MessageBox.Show(this, appStatus.Text, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
         string target = Engine, root = data.Text;
         bool useAllCores = allCores.Checked; bool enableWorkers = parallel.Checked; int workerCount = (int)workers.Value;
         var version = versions.SelectedItem as VersionChoice;
@@ -605,9 +654,15 @@ internal sealed class BuilderForm : Form
                 if (action == "Threading") return Setup.SetThreading(target, enableWorkers, workerCount, useAllCores);
                 if (action == "Connect") return Setup.Connect(target, Setup.Prefs);
                 if (action == "Classic") return Setup.UseClassic(target ?? root, Setup.Prefs);
-                if (action == "Lag") { Setup.RunWorker("Runtime", null, Progress); return Setup.InstallHooks(target); }
+                if (action == "Lag")
+                {
+                    Setup.RunWorker("Runtime", null, Progress);
+                    Setup.CheckAfterWorker();
+                    return Setup.InstallHooks(target);
+                }
                 Progress("Downloading/building " + version.Label + ". FAF launch settings will remain unchanged.");
                 string output = Setup.RunWorker("Build", version.Revision, Progress);
+                Setup.CheckAfterWorker();
                 return Setup.InstallBuild(root, output, version.Revision, true, target);
             });
             Progress("Completed. Backup: " + backup);

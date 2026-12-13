@@ -23,6 +23,13 @@ internal static class BuilderTests
         string root = Path.Combine(Path.GetTempPath(), "microchip-builder-test-" + Guid.NewGuid().ToString("N"));
         try
         {
+            Assert(Setup.RunningApps(new[] { "Microchip-FAF-RE-Installer", "javaw" }) == "", "Idle install blocked");
+            Assert(Setup.RunningApps(new[] { "FAF-Client" }).Contains("system tray"), "Tray client missed");
+            Assert(Setup.RunningApps(new[] { "ForgedAlliance" }) == "Forged Alliance", "Classic game missed");
+            Assert(Setup.RunningApps(new[] { "main_x86" }) == "FAF-RE", "x86 game missed");
+            string both = Setup.RunningApps(new[] { "faf-client", "main_x64", "main_x64" });
+            Assert(both.Contains("FAF client") && both.EndsWith(", FAF-RE"), "Concurrent client and game missed");
+            Assert(Setup.RunningApps(new string[0]) == "", "Exited processes still block retry");
             string data = Path.Combine(root, "FAF Data"), engine = Path.Combine(data, "bin_x64"), custom = Path.Combine(root, "Custom engine");
             Directory.CreateDirectory(Path.Combine(data, "bin"));
             File.WriteAllText(Path.Combine(data, "fa_path.lua"), "-- local path");
