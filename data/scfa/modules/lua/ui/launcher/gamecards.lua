@@ -447,7 +447,8 @@ function DetailsPanel(parent, launcher, opts)
             row.Width:Set(function() return row.Right() - row.Left() end)
             row.left = Theme.Cell(row, 13, C.text)
             row.thumbnail = Widgets.Thumbnail(row, 18, row.Left)
-            row.left.Left:Set(function() return row.Left() + (row.thumbnail.path and Scale(22) or 0) end)
+            row.left.Left:Set(row.Left)
+            row.afterIcon = function() return row.thumbnail.Right() + Scale(4) end
             row.left.Right:Set(function() return row.Right() - Scale(70) end)
             LayoutHelpers.AtVerticalCenterIn(row.left, row)
             row.right = Theme.Text(row, '', 12, C.muted)
@@ -610,6 +611,9 @@ function DetailsPanel(parent, launcher, opts)
                         row.left.Right:Set(function()
                             return this.Right() - math.max(Scale(70), this.right.Width() + Scale(8))
                         end)
+                    end
+                    if row.thumbnail.path ~= line.icon then
+                        row.left.Left:Set(line.icon and row.afterIcon or row.Left)
                     end
                     row.thumbnail:ShowPath(line.icon)
                     Theme.SetText(row.left, line.player and '' or line[1])

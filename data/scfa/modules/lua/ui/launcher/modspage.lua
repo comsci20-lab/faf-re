@@ -267,7 +267,17 @@ function Build(launcher, page)
     view.picture = Widgets.Thumbnail(details, 54, textLeft, function() return details.Top() + Scale(14) end)
     view.detailTitle = Theme.Paragraph(details, 16, C.text)
     view.detailTitle.maxLines = 3
-    view.detailTitle.Left:Set(function() return textLeft() + (view.picture.path and Scale(66) or 0) end)
+    view.detailTitle.Left:Set(textLeft)
+    local function TitleWithPicture()
+        return view.picture.Right() + Scale(12)
+    end
+    local function SetPicture(path)
+        -- Maui caches layout coordinates. Changing a bitmap path alone does not invalidate the title.
+        if path ~= view.picture.path then
+            view.detailTitle.Left:Set(path and TitleWithPicture or textLeft)
+        end
+        view.picture:ShowPath(path)
+    end
     view.detailTitle.Right:Set(textRight)
     view.detailTitle.Top:Set(function() return details.Top() + Scale(16) end)
     view.action = Theme.Button(details, 'Install', function()
@@ -502,7 +512,7 @@ function Build(launcher, page)
         local item = self.selected
         if not item then
             self.detailTitle:SetText('Pick a mod to see what it does.', C.subtle)
-            self.picture:ShowPath(nil)
+            SetPicture(nil)
             self.body:SetContent(nil, '', '')
             self.detailNote:SetText('')
             self.action:SetEnabled(false)
@@ -537,7 +547,7 @@ function Build(launcher, page)
             end
             description = item.description
         end
-        self.picture:ShowPath(Picture(item))
+        SetPicture(Picture(item))
         self.detailTitle:SetText(item.name or '', C.text)
         self.body:SetContent(self.tab .. (item.key or item.uid), table.concat(lines, '\n'), description or '')
 
