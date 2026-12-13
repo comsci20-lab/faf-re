@@ -242,8 +242,15 @@ namespace
     Check(a.corrupt == 0 && b.corrupt == 0, "no datagram altered");
     Check(sa.echoesAnswered > 0 && sa.lastRttMs >= 0, "the offerer's echoes come back");
     Check(sa.invalidReceived == 0 && sb.invalidReceived == 0, "no invalid first byte seen");
+    for (const LinkStats* stats : {&sa, &sb}) {
+      EXPECT_EQ(stats->localType, "host");
+      EXPECT_EQ(stats->remoteType, "host");
+    }
     a.link->Close();
     b.link->Close();
+    const auto closed = a.link->GetStats();
+    EXPECT_TRUE(closed.localType.empty());
+    EXPECT_TRUE(closed.remoteType.empty());
   }
   // Issue #240: two of our links with the redundant lane, dropping 10 % of the
   // lane's datagrams each way. Repeats bring nearly every game datagram
@@ -1205,6 +1212,30 @@ TEST(
 )
 {
   EncryptedLaneTest(gBind);
+}
+TEST(
+  Existing_Netlink,
+  SelectedPairChangesWithoutReconnect
+)
+{
+  constexpr auto host = "a=candidate:1 1 UDP 10 192.0.2.1 1000 typ host";
+  constexpr auto direct = "a=candidate:2 1 UDP 9 192.0.2.2 2000 typ srflx raddr 0.0.0.0 rport 0";
+  constexpr auto relay = "a=candidate:3 1 UDP 1 192.0.2.3 3000 typ relay raddr 0.0.0.0 rport 0";
+  LinkStats stats;
+  EXPECT_TRUE(stats.UpdateSelectedPair(host, relay));
+  EXPECT_EQ(stats.remoteType, "relay");
+  EXPECT_FALSE(stats.UpdateSelectedPair(host, relay));
+  EXPECT_FALSE(stats.UpdateSelectedPair(direct, ""));
+  EXPECT_EQ(stats.localType, "host");
+  EXPECT_EQ(stats.remoteType, "relay");
+  EXPECT_TRUE(stats.UpdateSelectedPair(host, direct));
+  EXPECT_EQ(stats.localType, "host");
+  EXPECT_EQ(stats.remoteType, "srflx");
+  EXPECT_TRUE(stats.UpdateSelectedPair(relay, direct));
+  EXPECT_EQ(stats.localType, "relay");
+  EXPECT_TRUE(stats.UpdateSelectedPair(direct, direct));
+  EXPECT_EQ(stats.localType, "srflx");
+  EXPECT_EQ(stats.remoteType, "srflx");
 }
 TEST(
   Existing_Netlink,

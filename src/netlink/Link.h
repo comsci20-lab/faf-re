@@ -37,6 +37,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct juice_agent;
@@ -181,6 +182,9 @@ namespace scfa::netlink
     std::uint64_t laneUnauthenticated = 0; // lane datagrams dropped: not sealed with the agreed key
     double laneRttMs = -1;                 // issue #322: the lane's smoothed RTT, both ends; -1 before a sample
     PathChoice choice;                     // issue #322: the path the player picked
+
+    // Update both ends together. Returns true only for a change in the displayed path.
+    bool UpdateSelectedPair(std::string_view local, std::string_view remote);
   };
 
   class Link
@@ -296,6 +300,7 @@ namespace scfa::netlink
     bool mChoicePicked = false;                          // the player picked mChoice: tell our peer
     PathChoice::Mode mPeerMode = PathChoice::Mode::Auto; // the peer's pick, this attempt
     Clock::time_point mNextEcho{};
+    Clock::time_point mNextPairCheck{};
     std::atomic<std::int64_t> mLastEchoReplyMs{0};
     std::atomic<std::int64_t> mLastHeardMs{0}; // any datagram from the peer (Options::aliveFromData)
     LinkStats mStats;
@@ -329,9 +334,6 @@ namespace scfa::netlink
     // next lane is sealed with, under mLaneMutex; set before the connection
     // comes up and cleared with the agent, so every lane gets the keys of its
     // own connection and no key outlives it. mLaneKeyed mirrors it under mMutex.
-    // Issue #322: the selected pair's candidate types, under mMutex.
-    std::string mLocalType;
-    std::string mRemoteType;
     LinkKeyPair mKeyPair;
     std::optional<remote::net::ChannelKeys> mLaneKeys;
     bool mLaneKeyed = false;

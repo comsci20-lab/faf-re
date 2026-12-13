@@ -582,6 +582,24 @@ namespace scfa::netlink
     return mState;
   }
 
+  bool LinkStats::UpdateSelectedPair(
+    const std::string_view local,
+    const std::string_view remote
+  )
+  {
+    const auto localCandidate = CandidateTypeOf(local);
+    const auto remoteCandidate = CandidateTypeOf(remote);
+    if (
+      localCandidate.empty() || remoteCandidate.empty() ||
+      (localCandidate == localType && remoteCandidate == remoteType)
+    ) {
+      return false;
+    }
+    localType = localCandidate;
+    remoteType = remoteCandidate;
+    return true;
+  }
+
   LinkStats Link::GetStats() const
   {
     remote::net::ChannelStats lane;
@@ -609,8 +627,6 @@ namespace scfa::netlink
     s.laneEncrypted = s.onLane && mLaneKeyed;
     s.gameChannel = mGameChannelAgreed.load();
     s.gameChannelEncrypted = s.gameChannel && mLaneKeyed;
-    s.localType = mLocalType;
-    s.remoteType = mRemoteType;
     s.choice = mChoice;
     s.dataReceived = mDataReceived.load();
     s.invalidReceived = mInvalidReceived.load();
@@ -695,8 +711,8 @@ namespace scfa::netlink
     }
     mLaneKeyed = false;
     mKeyPair.Clear();
-    mLocalType.clear();
-    mRemoteType.clear();
+    mStats.localType.clear();
+    mStats.remoteType.clear();
   }
 
   // Issue #322: our peer's player picked a path; follow it on this attempt. "auto"
@@ -1171,13 +1187,7 @@ namespace scfa::netlink
         ) {
           mCheckDeadline.reset();
           mConnected = true;
-          char local[JUICE_MAX_CANDIDATE_SDP_STRING_LEN] = {};
-          char remote[JUICE_MAX_CANDIDATE_SDP_STRING_LEN] = {};
-          if (juice_get_selected_candidates(mAgent, local, sizeof(local), remote, sizeof(remote)) == 0) {
-            Log(p, std::string("connected, selected pair: ") + local + " <-> " + remote);
-            mLocalType = CandidateTypeOf(local);
-            mRemoteType = CandidateTypeOf(remote);
-          }
+          mNextPairCheck = now;
           if (mCallbacks.onConnected) {
             p.actions.push_back([this] {
               mCallbacks.onConnected(true);
@@ -1188,6 +1198,24 @@ namespace scfa::netlink
           mLastEchoReplyMs = SteadyMs();
           mLastHeardMs = SteadyMs();
           mNextProbe = now;
+        }
+      }
+
+      // libjuice can replace a working relay while still CONNECTED, without a state callback.
+      // Read immediately on COMPLETED too, then check less often for a late nomination.
+      if (mState == LinkState::Connected && mAgent && (juiceStateChanged || now >= mNextPairCheck)) {
+        char local[JUICE_MAX_CANDIDATE_SDP_STRING_LEN] = {};
+        char remote[JUICE_MAX_CANDIDATE_SDP_STRING_LEN] = {};
+        mNextPairCheck = now + (juiceState == JUICE_STATE_COMPLETED ? 2s : 250ms);
+        if (juice_get_selected_candidates(mAgent, local, sizeof(local), remote, sizeof(remote)) == 0) {
+          const bool first = mStats.localType.empty();
+          if (mStats.UpdateSelectedPair(local, remote)) {
+            if (first) {
+              Log(p, std::string("connected, selected pair: ") + local + " <-> " + remote);
+            } else {
+              Log(p, "selected pair changed: " + mStats.localType + " <-> " + mStats.remoteType);
+            }
+          }
         }
       }
 
