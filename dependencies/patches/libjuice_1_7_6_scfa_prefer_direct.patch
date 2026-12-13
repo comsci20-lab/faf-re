@@ -1,0 +1,76 @@
+--- a/include/juice/juice.h
++++ b/include/juice/juice.h
+@@ -121,4 +121,7 @@
+ 	// answered nor any of the peer's checks arriving. Off by default (RFC 7675 counts only answers).
+ 	bool consent_from_requests;
++
++	// Allow pending direct checks more time before nominating a working TURN path.
++	bool prefer_direct;
+ 
+ } juice_config_t;
+--- a/src/agent.h
++++ b/src/agent.h
+@@ -149,4 +149,5 @@
+ 	timestamp_t pac_timestamp; // Patiently Awaiting Connectivity timer
+ 	timestamp_t nomination_timestamp;
++	timestamp_t direct_check_deadline;
+ 	bool gathering_done;
+ 
+--- a/src/agent.c
++++ b/src/agent.c
+@@ -100,4 +100,5 @@
+ 	agent->config.concurrency_mode = config->concurrency_mode;
+ 	agent->config.consent_from_requests = config->consent_from_requests;
++	agent->config.prefer_direct = config->prefer_direct;
+ 	agent->config.stun_server_host = alloc_string_copy(config->stun_server_host, &alloc_failed);
+ 	agent->config.stun_server_port = config->stun_server_port;
+@@ -948,4 +949,10 @@
+ 	JLOG_WARN("No entry found for TCP address");
+ 	return -1;
++}
++
++// pair_is_relayed only describes the local socket. A remote relay uses TURN too.
++static bool pair_uses_turn(const ice_candidate_pair_t *pair) {
++	return (pair->local && pair->local->type == ICE_CANDIDATE_TYPE_RELAYED) ||
++	       (pair->remote && pair->remote->type == ICE_CANDIDATE_TYPE_RELAYED);
+ }
+ 
+@@ -1116,4 +1123,5 @@
+ 
+ 	int pending_count = 0;
++	bool direct_pending = false;
+ 	ice_candidate_pair_t *nominated_pair = NULL;
+ 	ice_candidate_pair_t *selected_pair = NULL;
+@@ -1140,4 +1148,6 @@
+ 			} else {
+ 				++pending_count;
++				if (!pair_uses_turn(pair))
++					direct_pending = true;
+ 			}
+ 		}
+@@ -1245,6 +1255,13 @@
+ 
+ 			if (agent->mode == AGENT_MODE_CONTROLLING && !selected_pair->nomination_requested) {
+-				if (pending_count == 0 ||
+-				    (agent->nomination_timestamp && now >= agent->nomination_timestamp)) {
++				timestamp_t deadline = agent->nomination_timestamp;
++				if (agent->config.prefer_direct && direct_pending && pair_uses_turn(selected_pair)) {
++					// Send over the provisional relay while waiting for the next direct retry
++					// at about 3.5 s. Switching between relays must not restart this window.
++					if (!agent->direct_check_deadline)
++						agent->direct_check_deadline = now + 5000;
++					deadline = agent->direct_check_deadline;
++				}
++				if (pending_count == 0 || (deadline && now >= deadline)) {
+ 					// Nominate selected
+ 					JLOG_DEBUG("Requesting pair nomination (controlling)");
+@@ -1260,7 +1277,6 @@
+ 						}
+ 					}
+-				} else if (agent->nomination_timestamp &&
+-				           *next_timestamp > agent->nomination_timestamp) {
+-					*next_timestamp = agent->nomination_timestamp;
++				} else if (deadline && *next_timestamp > deadline) {
++					*next_timestamp = deadline;
+ 				}
+ 			}

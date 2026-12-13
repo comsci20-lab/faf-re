@@ -548,7 +548,7 @@ namespace moho
       b.TextAt(
         2,
         view.forceRelay ? "This game takes relayed candidates only (/nativenetrelay)."
-                        : "Auto: every candidate type first, fewer after failed attempts, as FAF's adapter.",
+                        : "Auto prefers direct connections on every attempt and keeps relay as a fallback.",
         kDim
       );
     }

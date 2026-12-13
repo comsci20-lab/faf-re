@@ -84,13 +84,13 @@ Along the top: **Copy diagnostics** (the build, every link with its counts, the 
   | lane | `encrypted`, `plain` or `off` (#240, #289) |
   | picked | the path picked for this link: `auto`, `relay only`, `relay via host:port` or `no relay` |
 
-  A click on a row selects the peer. Under the table: **Reconnect** (as the link is), **Auto**, **Relay only**, **No relay**, and **Relay via** one button per TURN server. Each reconnects the link on that path and keeps it for the link's later attempts. Auto is FAF's adapter policy: every candidate type on the first attempt, no host candidates after one attempt within 2 minutes, relayed only after two. A picked path holds over that policy and starts it afresh. With `/nativenetrelay` the game takes relayed candidates only, and No relay is greyed out.
+  A click on a row selects the peer. Under the table: **Reconnect** (as the link is), **Auto**, **Relay only**, **No relay**, and **Relay via** one button per TURN server. Each reconnects the link on that path and keeps it for the link's later attempts. Unlike FAF's Java adapter, Auto keeps direct candidates and TURN on every attempt. When this client controls ICE and a working relay has a higher-priority direct check pending, it can send over the relay while allowing up to five seconds from the first such selection for a direct route to win. It can settle earlier when the checks finish. A peer controlling ICE sets its own timing. Auto leaves an established connection up until it fails or the player requests a change. With `/nativenetrelay` the game takes relayed candidates only, and No relay is greyed out.
 - **Log**: the game log file's path and the last 200 `NETLINK:` and `NET:` lines, 18 at a time; the mouse wheel and **Older** / **Newer** scroll, **Copy log** copies them.
 - **ICE servers**: the TURN and STUN servers new links use (from `IceServers`), with **Every peer through this relay** per TURN server, and Auto, Relay only or No relay for every peer at once.
 
 **Log folder** opens Explorer with the log file selected (`SHOpenFolderAndSelectItems`). When the shell refuses, for example for a game run as another Windows user than the desktop's, the log file's path goes on the clipboard and the panel says so.
 
-Each end of a link filters candidates by its own attempt history, the peer's included, so a path picked on one end alone could lose to the other's policy. The pick therefore travels with the candidates: a `fafPath` field (`auto`, `relay` or `norelay`) in the `IceMsg` JSON, sent only to a peer whose ufrag carries our prefix, since the Java adapter rejects unknown fields. Our peer follows it for that attempt; `auto` restarts its policy once. Older builds of ours ignore the field.
+Both ends filter candidates according to the chosen path. The pick travels with the candidates as a `fafPath` field (`auto`, `relay` or `norelay`) in the `IceMsg` JSON, sent only to a peer whose ufrag carries our prefix, since the Java adapter rejects unknown fields. A compatible peer on Auto follows it for that attempt. Older builds of ours ignore the field.
 
 
 ## Tray icon
@@ -99,7 +99,7 @@ With no adapter there is no adapter tray icon either, so the game shows one whil
 
 - one line per peer: state, path and round trip, as on the panel;
 - **Network panel**: shows or hides the panel, as Ctrl+Shift+F11 does;
-- **Reconnect**: drops the link to one peer and connects again. The offerer offers again at once; when the answerer asks, the offerer notices within 10 s, when its echo goes unanswered. A new attempt within 2 minutes of another offers no host candidates, as the Java adapter does;
+- **Reconnect**: drops the link to one peer and connects again. The offerer offers again at once; when the answerer asks, the offerer notices within 10 s, when its echo goes unanswered. Auto still tries direct routes on reconnect.
 - **Open log folder**: Explorer with the game's `/log` file selected; when the shell refuses, the path goes on the clipboard and a notification says so;
 - **Copy diagnostics**: the build, every link with its counts, the log file's path and the latest network log lines, for a bug report.
 

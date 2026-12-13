@@ -14,8 +14,8 @@
 //   * Timers and restarts as PeerIceModule: gathering 5 s, no answer 6 s after
 //     sending candidates, ICE checks 15 s, no echo answer 10 s. Only the
 //     offerer starts again: at once after a lost connection, 5 s after a
-//     failed attempt. 1 / 2 attempts in the last 2 minutes drop host / host
-//     and reflexive candidates.
+//     failed attempt. Unlike the Java adapter, Auto keeps trying direct
+//     candidates alongside TURN on every attempt.
 //
 // Threading: Start, OnSignal, Send, Tick and Close may be called from any
 // thread. libjuice runs its own thread; received game datagrams are handed to
@@ -260,10 +260,9 @@ namespace scfa::netlink
     void DropWebRtcLocked(Pending& out);
     void SetStateLocked(Pending& out, LinkState state);
     void DestroyAgentLocked();
-    std::uint32_t AttemptsInLastTwoMinutesLocked(Clock::time_point now) const;
-    bool AllowedLocked(CandidateType type, Clock::time_point now) const;
-    bool UsableRemoteLocked(const Candidate& c, Clock::time_point now) const;
-    std::string RemoteDescriptionLocked(const CandidatesMessage& remote, Clock::time_point now) const;
+    bool AllowedLocked(CandidateType type) const;
+    bool UsableRemoteLocked(const Candidate& c) const;
+    std::string RemoteDescriptionLocked(const CandidatesMessage& remote) const;
     void Run(Pending& p);
     void Log(Pending& out, std::string text);
     // Through the test shaping when it is on (SCFA_NETLINK_TEST_SHAPING), else
@@ -289,7 +288,6 @@ namespace scfa::netlink
     bool mGameEnded = false;
     bool mPendingAnswer = false; // answerer: go to checking once our candidates are out
     std::deque<CandidatesMessage> mInbox;
-    std::deque<Clock::time_point> mAttemptTimes; // newest first, as connectivityAttemptTimes
     std::optional<Clock::time_point> mGatherDeadline;
     std::optional<Clock::time_point> mAwaitDeadline;
     std::optional<Clock::time_point> mCheckDeadline;

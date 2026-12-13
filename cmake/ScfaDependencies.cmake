@@ -581,7 +581,8 @@ scfa_dependency_patches(zlib-1.2.3 submodule
   zlib_1_2_3_scfa_required.patch)
 scfa_dependency_patches(libjuice download
   libjuice_1_7_6_scfa_turn_release.patch
-  libjuice_1_7_6_scfa_consent_requests.patch)
+  libjuice_1_7_6_scfa_consent_requests.patch
+  libjuice_1_7_6_scfa_prefer_direct.patch)
 scfa_dependency_patches(libdatachannel download
   libdatachannel_0_24_6_scfa_algorithm_include.patch)
 scfa_dependency_patches(SDL3 download

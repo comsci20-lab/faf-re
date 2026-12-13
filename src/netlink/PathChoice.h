@@ -2,10 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #pragma once
 
-// Issue #322: the path a player picked for one link in the network panel. Auto is
-// the Java adapter's policy (every candidate type on the first attempt, then fewer
-// as attempts fail within 2 minutes). The others hold for the link's later
-// attempts too, until the player picks Auto again.
+// Issue #322: Auto tries direct paths and TURN on every attempt. Explicit
+// choices apply to this link until the player picks Auto again.
 
 #include <cstdint>
 #include <string>
