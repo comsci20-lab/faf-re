@@ -1,5 +1,6 @@
 """Offline-only chat translator. ASCII pipe protocol; never records chat."""
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -47,16 +48,47 @@ class BPETokenizer:
         return self.detokenizer.detokenize(' '.join(tokens).replace('@@ ', '').split())
 
 
-def similar(a, b):
-    from difflib import SequenceMatcher
-    norm = lambda t: ''.join(c for c in t.lower() if c.isalnum() or c == ' ').split()
-    return SequenceMatcher(None, norm(a), norm(b)).ratio() >= .7
+# Whole calls only: matching fragments could turn a prohibition into an order.
+CALLS = {
+    'ru': {'нет массы': 'No mass', 'нет энергии': 'No energy',
+           'не хватает массы': 'Not enough mass', 'не хватает энергии': 'Not enough energy',
+           'не давай массу': "Don't send mass", 'не строй там': "Don't build there",
+           'не атакуй': "Don't attack", 'не атакуйте': "Don't attack",
+           'не стреляй': "Don't fire", 'помоги': 'Help me', 'помогите': 'Help me'},
+    'de': {'nicht angreifen': "Don't attack", 'nicht schießen': "Don't fire",
+           'ich brauche masse': 'I need mass', 'hilfe': 'Help'},
+    'fr': {'ne pas attaquer': "Don't attack", 'ne pas tirer': "Don't fire",
+           'besoin de masse': 'Need mass', 'besoin d’énergie': 'Need energy',
+           'pas de masse': 'No mass', 'pas d’énergie': 'No energy'},
+    'es': {'no ataques': "Don't attack", 'no ataquen': "Don't attack",
+           'no dispares': "Don't fire", 'no tengo masa': 'I have no mass',
+           'necesito masa': 'I need mass', 'dame masa': 'Send me mass',
+           'envía masa': 'Send mass', 'ayuda': 'Help'},
+}
+
+# Keep tactical details intact, including their order. Do not guess at changed identifiers.
+DETAIL = re.compile(r'@[\w.-]*\w|\b\w+_\w+\b|\b(?:s?acu|mex(?:es)?|t[1-4]|aa|tmd|smd|tml|asf)\b|\d+', re.I)
+NEGATIVE = {'ru': r'не|нет|нельзя', 'de': r'nicht|kein(?:e|en|em|er|es)?',
+            'fr': r'pas|jamais', 'es': r'no|nunca'}
 
 
 def translate(text):
     if len(text.encode('utf-8')) > 2048 or sum(c.isalpha() for c in text) < 4:
         return '', ''
-    scores = DETECTOR.compute_language_confidence_values(text)
+    call = ' '.join(text.lower().split()).replace("'", '’')
+    phrase = call.rstrip('!.?')
+    punctuation = call[len(phrase):]
+    for code in AVAILABLE:
+        if phrase in CALLS[code]:
+            return code, CALLS[code][phrase] + punctuation
+    request = re.fullmatch(r'(?:дай|скинь|передай)(?: мне)? (\d+ )?(масс[уы]?|энерги[ию])', phrase)
+    if request and 'ru' in AVAILABLE:
+        resource = 'mass' if request[2].startswith('масс') else 'energy'
+        return 'ru', 'Send me ' + (request[1] or '') + resource + punctuation
+    prose = DETAIL.sub(' ', text)
+    if sum(c.isalpha() for c in prose) < 4:
+        return '', ''
+    scores = DETECTOR.compute_language_confidence_values(prose)
     if not scores or scores[0].language == Language.ENGLISH or scores[0].value < .75:
         return '', ''
     english = next((s.value for s in scores if s.language == Language.ENGLISH), 0)
@@ -73,12 +105,21 @@ def translate(text):
                        sentencepiece.SentencePieceProcessor(model_file=str(root / 'sentencepiece.model'))
                        if (root / 'sentencepiece.model').is_file() else BPETokenizer(root, code))
     model, tokenizer = CACHE[code]
-    tokens = tokenizer.encode(text, out_type=str)[:256]
-    result = model.translate_batch([tokens], beam_size=1, max_input_length=256,
+    tokens = tokenizer.encode(text, out_type=str)
+    if len(tokens) > 256:
+        return '', ''
+    result = model.translate_batch([tokens], beam_size=3, max_input_length=256,
                                    max_decoding_length=256)[0]
     if len(result.hypotheses[0]) >= 256:
         return '', ''
-    output = tokenizer.decode(result.hypotheses[0]).replace('\u2581', ' ').replace('_', ' ')
+    output = tokenizer.decode(result.hypotheses[0]).replace('\u2581', ' ')
+    if DETAIL.findall(text.lower()) != DETAIL.findall(output.lower()):
+        return '', ''
+    if re.search(r'\b(?:масс[ауы]?|masse|masa)\b', prose, re.I) and not re.search(r'\bmass\b', output, re.I):
+        return '', ''
+    if re.search(r'\b(?:' + NEGATIVE[code] + r')\b', prose, re.I) and not re.search(
+            r"\b(?:no|not|never|cannot|nothing|none|without)\b|n['’]t\b", output, re.I):
+        return '', ''
     return code, output.replace('\n', ' ').replace('\r', ' ').strip()
 
 
