@@ -407,6 +407,13 @@ set_target_properties(scfa_recon_scroll_packet_tests PROPERTIES FOLDER "Tests/Ex
 add_test(NAME recon_scroll_packet COMMAND scfa_recon_scroll_packet_tests)
 set_tests_properties(recon_scroll_packet PROPERTIES TIMEOUT 120 LABELS "Existing")
 
+# Engine addition: the default animation skeleton saved through a pose's shared_ptr (issue #578).
+add_executable(scfa_default_skeleton_archive_tests EXCLUDE_FROM_ALL sim/DefaultSkeletonArchiveTests.cpp)
+target_link_libraries(scfa_default_skeleton_archive_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_default_skeleton_archive_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME default_skeleton_archive COMMAND scfa_default_skeleton_archive_tests)
+set_tests_properties(default_skeleton_archive PROPERTIES LABELS "Sim")
+
 # Engine addition: client-side transport cargo drop pre-orders.
 add_executable(scfa_transport_preorder_tests EXCLUDE_FROM_ALL sim/TransportPreOrdersTests.cpp)
 target_link_libraries(scfa_transport_preorder_tests PRIVATE scfa_engine gtest_main)

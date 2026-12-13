@@ -2739,7 +2739,11 @@ namespace
         Say("Can't host: %s", end.error.c_str());
         return kExitBadInput;
       }
-      moho::SESSIONSAVE_PrepareRestore(*sessionInfo);
+      if (!moho::SESSIONSAVE_TryPrepareRestore(*sessionInfo, why)) {
+        end.error = "--restore: " + why;
+        Say("Can't host: %s", end.error.c_str());
+        return kExitBadInput;
+      }
       Say("Restoring the multiplayer save %s", restorePath.c_str());
     } else if (
       std::string folder; ReadOption("--restore-folder", folder) && config["GameOptions"].IsTable() &&
@@ -2755,7 +2759,11 @@ namespace
         Say("Can't host: %s", end.error.c_str());
         return kExitBadInput;
       }
-      moho::SESSIONSAVE_PrepareRestore(*sessionInfo);
+      if (!moho::SESSIONSAVE_TryPrepareRestore(*sessionInfo, why)) {
+        end.error = "the host's multiplayer save " + id + ": " + why;
+        Say("Can't host: %s", end.error.c_str());
+        return kExitBadInput;
+      }
       Say("Restoring the host's multiplayer save %s", restorePath.c_str());
     }
 

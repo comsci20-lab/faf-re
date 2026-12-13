@@ -1689,6 +1689,21 @@ namespace moho
     }
   }
 
+  bool SESSIONSAVE_TryPrepareRestore(
+    SWldSessionInfo& sessionInfo,
+    std::string& why
+  )
+  {
+    try {
+      PrepareRestoreOrThrow(sessionInfo);
+      return true;
+    } catch (const std::exception& error) {
+      gpg::Logf("SAVE: %s", error.what());
+      why = error.what();
+      return false;
+    }
+  }
+
   namespace
   {
     void PrepareRestoreOrThrow(

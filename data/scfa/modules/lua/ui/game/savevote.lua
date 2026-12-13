@@ -22,14 +22,18 @@ local function Has(name)
     return kind == 'function' or kind == 'cfunction'
 end
 
+-- A ranked game is rated when it ends; one continued later as a custom game would leave its result open.
+local function IsRanked()
+    local info = SessionGetScenarioInfo()
+    return info and info.Options and info.Options.Ranked and true or false
+end
+
 --- Whether this game can be saved by a vote, and why not.
 function Available()
     if not Has('ScfaSave_Available') or not SessionIsMultiplayer() or SessionIsReplay() then
         return false, ''
     end
-    -- A ranked game is rated when it ends; one continued later as a custom game would leave its result open.
-    local info = SessionGetScenarioInfo()
-    if info and info.Options and info.Options.Ranked then
+    if IsRanked() then
         return false, "Ranked games can't be saved."
     end
     return ScfaSave_Available()
@@ -162,6 +166,11 @@ local function Poll()
         elseif now > resultUntil then
             Close()
         end
+        return
+    end
+    -- An ask in a ranked game comes only from a changed UI: this player says no for them, so the vote fails.
+    if phase == 'voting' and state.canAnswer and IsRanked() then
+        ScfaSave_Answer(false)
         return
     end
     local key = KeyOf(state)

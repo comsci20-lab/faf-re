@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include "moho/sim/ReconBlip.h"
+#include "moho/sim/SimArchiveMode.h"
 #include "moho/console/CConCommand.h"
 #include <utility>
 #if SCFA_SERVER_MODE
@@ -711,7 +712,10 @@ void SPerArmyReconInfo::MemberDeserialize(
     archive->ReadBool(&value);
     mNeedsFlush = static_cast<decltype(mNeedsFlush)>(value);
   }
-  if (mNeedsFlush == 0u) {
+  // Retail stops here for a record with nothing to publish (0x005C8F19 on the write side). Its mesh, health and
+  // fraction still hold what the blip last published, and the blip keeps showing them until its unit is seen again:
+  // an exact archive keeps them, so a restored game shows the same blips (see MemberSerialize).
+  if (mNeedsFlush == 0u && !gSimExactArchive.load(std::memory_order_relaxed)) {
     return;
   }
 
@@ -720,8 +724,11 @@ void SPerArmyReconInfo::MemberDeserialize(
   archive->ReadPointerShared(&mMesh, &ownerRef);
   archive->ReadPointerShared(&mPriorPose, &ownerRef);
   archive->ReadPointerShared(&mPose, &ownerRef);
+  // 0x005C8E8E..0x005C8EA0: retail reads both floats into mHealth (+0x24), so a loaded blip shows a max health of 0
+  // until its unit is seen again. An exact archive (multiplayer saves, replay keyframes) keeps mMaxHealth in the second
+  // slot, so a restored game shows what the saved one showed.
   archive->ReadFloat(&mHealth);
-  archive->ReadFloat(&mHealth);
+  archive->ReadFloat(gSimExactArchive.load(std::memory_order_relaxed) ? &mMaxHealth : &mHealth);
   archive->ReadFloat(&mFractionComplete);
   {
     bool value{};
@@ -744,7 +751,8 @@ void SPerArmyReconInfo::MemberSerialize(
 
   archive->WriteUInt(mReconFlags);
   archive->WriteBool(mNeedsFlush != 0u);
-  if (mNeedsFlush == 0u) {
+  // 0x005C8F19: retail writes nothing more for a record with nothing to publish; an exact archive writes it whole.
+  if (mNeedsFlush == 0u && !gSimExactArchive.load(std::memory_order_relaxed)) {
     return;
   }
 
@@ -753,8 +761,9 @@ void SPerArmyReconInfo::MemberSerialize(
   archive->WritePointer(mMesh.get(), gpg::TrackedPointerState::Shared, ownerRef);
   archive->WritePointer(mPriorPose.get(), gpg::TrackedPointerState::Shared, ownerRef);
   archive->WritePointer(mPose.get(), gpg::TrackedPointerState::Shared, ownerRef);
+  // 0x005C8FC5..0x005C8FD5: retail writes mHealth (+0x24) twice; see MemberDeserialize.
   archive->WriteFloat(mHealth);
-  archive->WriteFloat(mHealth);
+  archive->WriteFloat(gSimExactArchive.load(std::memory_order_relaxed) ? mMaxHealth : mHealth);
   archive->WriteFloat(mFractionComplete);
   archive->WriteBool(mMaybeDead != 0u);
 }

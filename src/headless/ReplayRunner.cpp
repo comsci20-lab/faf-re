@@ -953,6 +953,9 @@ namespace scfa::headless
       moho::CSimDriver* driver{nullptr};
       std::shared_ptr<moho::LaunchInfoBase> launch;
       std::string map;
+      // Each army's command sources and whether it is out of the game, from the last published beat, as the client's
+      // UserArmy list gives them to the vote (SessionStartup.cpp): a defeated player isn't asked.
+      std::vector<moho::SSessionSaveArmy> armies;
     };
     static SLiveSaveWorld sLiveSaveWorld;
     struct SForgetLiveSaveWorld
@@ -975,6 +978,7 @@ namespace scfa::headless
         out.manager = sLiveSaveWorld.driver->GetClientManager();
         out.launch = sLiveSaveWorld.launch.get();
         out.map = sLiveSaveWorld.map;
+        out.armies = sLiveSaveWorld.armies;
         out.header = [](moho::SSavedGameHeader& header) {
           header = moho::SESSIONSAVE_LaunchHeader(sLiveSaveWorld.launch, sLiveSaveWorld.map);
           return true;
@@ -1169,6 +1173,19 @@ namespace scfa::headless
         ++result.beats;
         result.lastBeat = packet->mCurBeat;
         if (liveLockstep) {
+          const std::size_t sources =
+            sLiveSaveWorld.launch != nullptr ? sLiveSaveWorld.launch->mCommandSources.mSrcs.size() : 0u;
+          sLiveSaveWorld.armies.clear();
+          for (const moho::SSTIArmyVariableData& army : packet->mArmyUpdates) {
+            moho::SSessionSaveArmy entry;
+            entry.outOfGame = army.mIsOutOfGame != 0u;
+            for (std::size_t source = 0; source < sources; ++source) {
+              if (army.mValidCommandSources.Contains(static_cast<unsigned int>(source))) {
+                entry.sources.push_back(static_cast<std::uint32_t>(source));
+              }
+            }
+            sLiveSaveWorld.armies.push_back(std::move(entry));
+          }
           LIVE_OnSync(*packet);
           if (LIVE_Done()) {
             stopped = true;

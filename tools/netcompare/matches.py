@@ -49,7 +49,7 @@ SEAT = ("    [%d] = { PlayerName = '%s', Human = %s, %sCivilian = false, Faction
 def write(path, humans):
     # Spots 1-4 are team 2, 5-8 team 3 (Seton's Clutch: the two sides of the map). Humans first on each side.
     team_of = {spot: (2 if spot <= 4 else 3) for spot in range(1, 9)}
-    human_spots = {2: [1, 5], 4: [1, 2, 5, 6], 8: list(range(1, 9))}[humans]
+    human_spots = {2: [1, 5], 3: [1, 2, 5], 4: [1, 2, 5, 6], 8: list(range(1, 9))}[humans]
     seats = ''
     tokens = ''
     uid = 1000

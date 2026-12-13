@@ -194,6 +194,12 @@ namespace moho
   void SESSIONSAVE_PrepareRestore(SWldSessionInfo& sessionInfo);
 
   /**
+   * `SESSIONSAVE_PrepareRestore` for a dedicated server (issue #577): false with the reason in `why` instead of
+   * stopping the process, so the server refuses to host (a wrong player in a saved seat, another build's save).
+   */
+  [[nodiscard]] bool SESSIONSAVE_TryPrepareRestore(SWldSessionInfo& sessionInfo, std::string& why);
+
+  /**
    * True when `SESSIONSAVE_PrepareRestore` will start this session from a save (one chosen, or `/restoresave`). Such a
    * session isn't recorded: its replay would start a new game from the lobby's launch and play the restored game's
    * orders into it.

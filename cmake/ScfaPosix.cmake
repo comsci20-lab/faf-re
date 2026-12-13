@@ -615,6 +615,16 @@ add_executable(scfa_session_save_transfer_tests EXCLUDE_FROM_ALL "${PROJECT_SOUR
 target_link_libraries(scfa_session_save_transfer_tests PRIVATE scfa_sim gtest_main)
 target_link_options(scfa_session_save_transfer_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
 add_test(NAME session_save_transfer COMMAND scfa_session_save_transfer_tests)
+# Recon blip records: entity update scroll snapshots, and the blip max health a multiplayer save keeps (issue #578).
+add_executable(scfa_recon_scroll_packet_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/ReconScrollPacketTests.cpp")
+target_link_libraries(scfa_recon_scroll_packet_tests PRIVATE scfa_sim gtest_main)
+target_link_options(scfa_recon_scroll_packet_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
+add_test(NAME recon_scroll_packet COMMAND scfa_recon_scroll_packet_tests)
+# The default animation skeleton saved through a pose's shared_ptr (issue #578).
+add_executable(scfa_default_skeleton_archive_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/DefaultSkeletonArchiveTests.cpp")
+target_link_libraries(scfa_default_skeleton_archive_tests PRIVATE scfa_sim gtest_main)
+target_link_options(scfa_default_skeleton_archive_tests PRIVATE ${SCFA_LINK_ALL_ERRORS})
+add_test(NAME default_skeleton_archive COMMAND scfa_default_skeleton_archive_tests)
 # The game's TCP stream (launcher link's link, a live replay's stream) over loopback sockets, as Windows
 # runs it.
 add_executable(scfa_tcp_stream_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/net/TcpStreamTests.cpp")

@@ -5,12 +5,16 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <print>
 
 #include <gtest/gtest.h>
 
+#include "gpg/core/containers/ReadArchive.h"
+#include "gpg/core/containers/WriteArchive.h"
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "moho/sim/ReconBlip.h"
+#include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/sim/UnitUpdateFill.h"
@@ -156,4 +160,85 @@ TEST(
   RunReconTest(2, true, false, 257);
   RunReconTest(2, true, true, 65537);
   RunReconTest(2, true, true, 257);
+}
+
+namespace
+{
+  /** Saves one blip's recon record and loads it back, in exact (multiplayer save) or retail mode. */
+  moho::SPerArmyReconInfo RoundTripReconInfo(
+    const moho::SPerArmyReconInfo& saved,
+    const bool exact
+  )
+  {
+    const bool wasExact = moho::gSimExactArchive.exchange(exact);
+    std::shared_ptr<std::FILE> file(std::tmpfile(), [](std::FILE* const f) {
+      if (f != nullptr) {
+        std::fclose(f);
+      }
+    });
+    EXPECT_NE(file, nullptr);
+    {
+      std::unique_ptr<gpg::WriteArchive> archive(gpg::CreateBinaryWriteArchive(file));
+      const_cast<moho::SPerArmyReconInfo&>(saved).MemberSerialize(archive.get(), 1);
+      archive->Close();
+    }
+    std::rewind(file.get());
+    moho::SPerArmyReconInfo loaded{};
+    {
+      std::unique_ptr<gpg::ReadArchive> archive(gpg::CreateBinaryReadArchive(file));
+      loaded.MemberDeserialize(archive.get(), 1);
+    }
+    moho::gSimExactArchive.store(wasExact);
+    return loaded;
+  }
+} // namespace
+
+// Retail saves a blip's health twice and never its max health (0x005C8ED0 / 0x005C8DE0). A multiplayer save keeps the
+// max health, so a restored game shows enemy blips as the saved one did (issue #578).
+TEST(
+  Existing_ReconScrollPacket,
+  ExactArchiveKeepsBlipMaxHealth
+)
+{
+  moho::SPerArmyReconInfo saved{};
+  saved.mReconFlags = 1u;
+  saved.mNeedsFlush = 1u;
+  saved.mHealth = 300.0f;
+  saved.mMaxHealth = 2450.0f;
+  saved.mFractionComplete = 0.5f;
+
+  const moho::SPerArmyReconInfo exact = RoundTripReconInfo(saved, true);
+  EXPECT_EQ(exact.mHealth, 300.0f);
+  EXPECT_EQ(exact.mMaxHealth, 2450.0f);
+  EXPECT_EQ(exact.mFractionComplete, 0.5f);
+
+  const moho::SPerArmyReconInfo retail = RoundTripReconInfo(saved, false);
+  EXPECT_EQ(retail.mHealth, 300.0f);
+  EXPECT_EQ(retail.mMaxHealth, 0.0f);
+  EXPECT_EQ(retail.mFractionComplete, 0.5f);
+}
+
+// A record with nothing to publish still holds what the blip last showed; retail saves only its flags (0x005C8F19), a
+// multiplayer save keeps the rest, so the restored blip shows the same health (issue #578).
+TEST(
+  Existing_ReconScrollPacket,
+  ExactArchiveKeepsAFlushedBlipsValues
+)
+{
+  moho::SPerArmyReconInfo saved{};
+  saved.mReconFlags = 1u;
+  saved.mNeedsFlush = 0u;
+  saved.mHealth = 265.0f;
+  saved.mMaxHealth = 265.0f;
+  saved.mFractionComplete = 1.0f;
+
+  const moho::SPerArmyReconInfo exact = RoundTripReconInfo(saved, true);
+  EXPECT_EQ(exact.mNeedsFlush, 0u);
+  EXPECT_EQ(exact.mHealth, 265.0f);
+  EXPECT_EQ(exact.mMaxHealth, 265.0f);
+  EXPECT_EQ(exact.mFractionComplete, 1.0f);
+
+  const moho::SPerArmyReconInfo retail = RoundTripReconInfo(saved, false);
+  EXPECT_EQ(retail.mHealth, 0.0f);
+  EXPECT_EQ(retail.mFractionComplete, 0.0f);
 }
