@@ -2320,6 +2320,10 @@ function Launcher:Join(game, password)
         ok, why = FafOnline_JoinServer(game.uid)
     else
         ok, why = FafOnline_Join(game.uid, password)
+        if ok then
+            -- Cache the room UI while FAF answers. The lobby hook still owns creation and classic fallback.
+            pcall(import, '/scfa/modules/lua/ui/room/roomview.lua')
+        end
     end
     if ok then
         self.lastError = false

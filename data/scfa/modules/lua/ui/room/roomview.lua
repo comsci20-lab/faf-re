@@ -1563,7 +1563,8 @@ function LobbyView:Build()
     ticker:DisableHitTest()
     LayoutHelpers.SetDimensions(ticker, 1, 1)
     LayoutHelpers.AtLeftTopIn(ticker, root, 0, 0)
-    ticker.elapsed = kRefreshSeconds
+    -- SetClassic paints the room on entry. Wait a full interval before polling again.
+    ticker.elapsed = 0
     ticker:SetNeedsFrameUpdate(true)
     ticker.OnFrame = function(self, delta)
         self.elapsed = self.elapsed + delta
@@ -1964,7 +1965,6 @@ function Create(api)
     view:Build()
     current = view
     view:SetClassic(Prefs.GetFromCurrentProfile('scfa_lobby_classic') and true or false)
-    view:Refresh()
     LOG('scfa-re lobby: shown')
     return view
 end

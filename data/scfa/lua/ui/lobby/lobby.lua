@@ -679,9 +679,11 @@ local function StartClassicPingReadings()
     local slots = GUI.slots
     local cells = {}
     for index, slot in ipairs(slots) do
-        local cell = UIUtil.CreateText(slot.pingGroup, '', 13, 'Arial')
-        LayoutHelpers.AtCenterIn(cell, slot.pingGroup)
-        cell.Depth:Set(function() return slot.pingStatus.Depth() + 2 end)
+        -- Depth is evaluated after the loop. Keep this row's parent and draw above the bar and its fill.
+        local group = slot.pingGroup
+        local cell = UIUtil.CreateText(group, '', 13, 'Arial')
+        LayoutHelpers.AtCenterIn(cell, group)
+        cell.Depth:Set(function() return group.Depth() + 3 end)
         cell:SetDropShadow(true)
         cell:DisableHitTest()
         cells[index] = cell
