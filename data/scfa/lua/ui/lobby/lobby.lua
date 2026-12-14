@@ -752,8 +752,11 @@ function CreateUI(maxPlayers)
     ShowColourPreferences()
     if rebuildingLobbyForScale then return end
     -- A manual Ctrl+Shift+F11 change should survive a layout rebuild.
-    if Prefs.GetOption('scfa_menu_ice_debug') == true then
-        ConExecute('net_ShowPanel 1')
+    if not GUI.scfaIceDebugApplied then
+        GUI.scfaIceDebugApplied = true
+        if Prefs.GetOption('scfa_menu_ice_debug') == true then
+            ConExecute('net_ShowPanel 1')
+        end
     end
     ApplyPreferredColour()
 

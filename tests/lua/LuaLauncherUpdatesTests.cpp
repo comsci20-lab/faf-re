@@ -940,6 +940,14 @@ namespace
     EXPECT_TRUE(Bool("return options.menu == nil and view.ui ~= options.ui"));
     EXPECT_TRUE(Bool("return view.ui.items[1].key == 'ui_scale' and view.ui.items[2].key == 'ui_scale_auto'"));
     EXPECT_EQ(Num("return table.getn(view.ui.items)"), 2.0);
+    Run(R"(
+      function toastsChanged() end
+      local items = { { key = 'scfa_menu_toasts', set = toastsChanged }, { key = 'ui_scale' } }
+      local split = LauncherSections({ ui = { items = items } })
+      itemReused = split.menu.items[2] == items[1] and split.menu.items[2].set == toastsChanged
+        and split.ui.items[1] == items[2]
+    )");
+    EXPECT_TRUE(Bool("return itemReused"));
     EXPECT_TRUE(Bool("return menu.menu_scale == options.ui.items[1] and menu.menu_text_scale.set == menuChanged"));
     EXPECT_TRUE(Bool("return menu.scfa_menu_ice_debug.default == false"));
     EXPECT_TRUE(Bool("return menu.scfa_menu_ice_scale.default == 0"));
@@ -955,6 +963,7 @@ namespace
     EXPECT_EQ(Str("return iceSizes[300]"), "300%");
     EXPECT_TRUE(Bool("return menu.scfa_menu_toasts.default and menu.scfa_menu_desktop.default"));
     EXPECT_TRUE(Bool("return menu.scfa_discord_status.default and menu.scfa_discord_join.default"));
+    EXPECT_TRUE(Bool("return menu.scfa_steam_status ~= nil and menu.scfa_steam_overlay ~= nil"));
     EXPECT_TRUE(Bool("return menu.scfa_menu_battle and menu.scfa_auto_update and menu.scfa_reduce_motion ~= nil"));
   }
 

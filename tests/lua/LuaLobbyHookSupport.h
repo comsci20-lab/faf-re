@@ -24,7 +24,6 @@ namespace scfa_lua_tests
     lobbyImports = {}
     function import(path) return lobbyImports[path] or {} end
     -- The fork's lobby also sets the menu scale and builds a colour preferences button on CreateUI.
-    Prefs = { GetFromCurrentProfile = function() end, GetOption = function() end }
     Mods = { GetUiMods = function() return {} end }
     Tooltip = { AddControlTooltipManual = function() end }
     lobbyImports['/scfa/modules/lua/ui/uiscale.lua'] = { BeginScreen = function() end }
@@ -41,6 +40,7 @@ namespace scfa_lua_tests
       return value
     end
     function SetPreference(key, value) lobbyPrefs[key] = value end
+    Prefs = { GetFromCurrentProfile = function() end, GetOption = function(key) return lobbyPrefs[key] end }
     lobbyCommands = {}
     function ConExecute(command) table.insert(lobbyCommands, command) end
     function IsDestroyed(control) return control == nil or control.destroyed == true end
