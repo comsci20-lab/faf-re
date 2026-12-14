@@ -79,10 +79,16 @@ TEST_F(
 {
   EXPECT_EQ(Folder(CSIDL_PERSONAL), mHome + "/Documents");
   EXPECT_TRUE(std::filesystem::is_directory(mHome + "/Documents"));
+#if SCFA_PLATFORM_MACOS // ~/Library/Application Support: macOS has no XDG folders, as the shim's own guard (#622)
+  EXPECT_EQ(Folder(CSIDL_LOCAL_APPDATA), mHome + "/Library/Application Support");
+  EXPECT_EQ(Folder(CSIDL_APPDATA), mHome + "/Library/Application Support");
+  EXPECT_TRUE(std::filesystem::is_directory(mHome + "/Library/Application Support"));
+#else
   EXPECT_EQ(Folder(CSIDL_LOCAL_APPDATA), mHome + "/.local/share");
   EXPECT_TRUE(std::filesystem::is_directory(mHome + "/.local/share"));
   EXPECT_EQ(Folder(CSIDL_APPDATA), mHome + "/.config");
   EXPECT_TRUE(std::filesystem::is_directory(mHome + "/.config"));
+#endif
 }
 
 TEST_F(

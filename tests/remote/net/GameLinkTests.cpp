@@ -589,9 +589,16 @@ namespace
     return false;
   }
 
-  // Plan WPR.28, WPR.45, WPR.48: several loopback addresses stand for several machines.
+  // Plan WPR.28, WPR.45, WPR.48: several loopback addresses stand for several machines. Linux routes all of 127/8
+  // to the machine; macOS's lo0 has only 127.0.0.1 unless aliases are added (#622).
   void AllowlistAndAddressLimits()
   {
+    for (const std::uint32_t address : {0x7F000002u, 0x7F000003u, 0x7F000004u}) {
+      CUdpSocket check;
+      if (auto opened = check.Open(SEndpoint(address, 0u)); !opened) {
+        GTEST_SKIP() << "127.0.0." << (address & 0xFFu) << " isn't this machine's (" << opened.error() << ")";
+      }
+    }
     CServerLinks server;
     Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
     server.AddPlayer(1, MakeToken("one"));
