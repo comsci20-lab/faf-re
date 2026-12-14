@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CScApp.h"
 #include "moho/sim/ReplayTimeline.h"
 #include "gpg/core/profiling/Profiler.h"
@@ -52,6 +52,7 @@
 #include "moho/net/Common.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/app/OnlineLauncher.h"
+#include "moho/app/SteamStatus.h"
 #include "moho/app/WinApp.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/math/MathReflection.h"
@@ -1395,6 +1396,8 @@ bool CScApp::Init()
     moho::USER_SetCurrentProfile(profileArgs[0]);
   }
 
+  // Engine addition (issue #560): the game known to Steam, its overlay in the process before any device.
+  moho::STEAM_Start();
   PrepareDeviceEarly(); // engine addition (ren_PrepareDeviceEarly): the graphics_api option needs userInit.lua
   StartCommandLineSessionEarly(); // engine addition (wld_EarlyCommandLineSession)
 
@@ -1554,6 +1557,7 @@ void CScApp::Main()
   }
   moho::DISK_UpdateWatcher();
   moho::ONLINE_Frame(); // engine addition (in-game launcher): nothing until its Lua is used
+  moho::STEAM_Frame();  // engine addition (issue #560)
 
   float smoothedFrameSeconds = fixedFrameSeconds > 0.0f ? fixedFrameSeconds : framerates.Median();
   if (realTimeClock) {
@@ -1693,6 +1697,7 @@ void CScApp::Destroy()
   moho::WLD_Teardown();
   moho::ONLINE_Shutdown(); // engine addition (in-game launcher), before launcher link goes
   moho::LAUNCHLINK_Shutdown();
+  moho::STEAM_Stop(); // engine addition (issue #560)
   moho::UI_Exit();
   moho::GetWldSessionLoader()->Finalize();
   moho::DestroyMovieManagerSingleton();

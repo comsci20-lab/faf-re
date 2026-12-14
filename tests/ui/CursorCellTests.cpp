@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The cell `Camera_Cursor_OCell` shows (moho/ui/CursorCell.h). Expected values follow retail 0x0086F1C0..0x0086F1FD:
 // `fistp` of `x - 0.5` and `z - 0.5` (round to nearest, ties to even), then `movsx` of the low 16 bits.
 

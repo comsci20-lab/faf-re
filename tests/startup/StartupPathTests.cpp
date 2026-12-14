@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The path and command-line helpers of moho/misc/StartupHelpers.h: what the VFS, the save and replay folders and the
 // command line run through. Every expectation is read from the retail function at the address named beside it.
 

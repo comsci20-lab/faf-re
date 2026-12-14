@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "netlink/Link.h"
 #include "platform/EnvNames.h"
 #include "netlink/WebRtc.h"
@@ -639,10 +639,18 @@ namespace scfa::netlink
     const CandidateType type
   ) const
   {
-    // A local pick takes priority over a peer's request. Auto keeps checking
-    // direct paths even on retries, with TURN available on the same attempt.
+    // A local pick takes priority over a peer's request.
     const PathChoice::Mode mode = mChoice.mode != PathChoice::Mode::Auto ? mChoice.mode : mPeerMode;
-    if (mOptions.forceRelay || mode == PathChoice::Mode::RelayOnly) {
+    return PathAllowsCandidate(type, mode, mOptions.forceRelay);
+  }
+
+  bool PathAllowsCandidate(
+    const CandidateType type,
+    const PathChoice::Mode mode,
+    const bool forceRelay
+  )
+  {
+    if (forceRelay || mode == PathChoice::Mode::RelayOnly) {
       return type == CandidateType::Relayed;
     }
     if (type == CandidateType::Relayed) {

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // fa::mutex, fa::recursive_mutex, fa::condition and fa::thread (src/legacy/thread): the behaviour the
 // engine relied on from boost 1.34.1's versions of them.
 

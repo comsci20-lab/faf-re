@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WPL.9): the floating-point environment of every
 // POSIX thread is the one the Windows x64 build's threads run with (WPL.8: x87 control word
 // 0x027F, MXCSR 0x1F80 on every thread of headless at beat 1).

@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The server's TCP listeners on the loopback address: the REST API's header limit (server/RestListener.h) and the
 // observer requests that wait for the organiser (server/ObserverListener.h, plan WP17.9).
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -19,6 +20,13 @@
 #include "server/ObserverListener.h"
 #include "server/ReplayLog.h"
 #include "server/RestListener.h"
+
+#if SCFA_PLATFORM_POSIX // the descriptor flags tcp sets, read back through fcntl, and SIGPIPE
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <sys/socket.h>
+#endif
 
 namespace
 {
@@ -212,3 +220,91 @@ TEST(
   tcp::Close(second);
   observers.Stop();
 }
+
+#if SCFA_PLATFORM_POSIX // FD_CLOEXEC and O_NONBLOCK: what SOCK_CLOEXEC and accept4 set on Linux, fcntl on macOS
+// TcpSocket.h's promise on every POSIX system: no socket is inherited by a child process, an accepted one doesn't
+// block, and a send to a closed peer fails instead of raising SIGPIPE, which would end this test.
+TEST(
+  ServerTcpSocket,
+  SocketsCloseOnExecAndASendToAClosedPeerFails
+)
+{
+  // SIGPIPE ends the process for this test, whatever it inherited: ignored or blocked, a send that raises it would
+  // pass.
+  struct DefaultSigpipe
+  {
+    struct sigaction action{};
+    sigset_t mask{};
+    DefaultSigpipe()
+    {
+      struct sigaction byDefault{};
+      byDefault.sa_handler = SIG_DFL;
+      (void)::sigaction(SIGPIPE, &byDefault, &action);
+      sigset_t pipeSignal{};
+      (void)sigemptyset(&pipeSignal); // macros on macOS
+      (void)sigaddset(&pipeSignal, SIGPIPE);
+      (void)::pthread_sigmask(SIG_UNBLOCK, &pipeSignal, &mask);
+    }
+    ~DefaultSigpipe()
+    {
+      (void)::pthread_sigmask(SIG_SETMASK, &mask, nullptr);
+      (void)::sigaction(SIGPIPE, &action, nullptr);
+    }
+  };
+  const DefaultSigpipe sigpipe;
+  // Each socket is closed however the test ends.
+  struct Owned
+  {
+    tcp::Socket socket = tcp::kNoSocket;
+    ~Owned()
+    {
+      if (socket != tcp::kNoSocket) {
+        tcp::Close(socket);
+      }
+    }
+  };
+  Owned listener;
+  Owned client;
+  Owned accepted;
+  // Port 0: the kernel picks a free one, read back for the client.
+  listener.socket = tcp::Listen(0x7F000001u, 0, 4);
+  ASSERT_NE(listener.socket, tcp::kNoSocket);
+  sockaddr_in bound{};
+  socklen_t boundSize = sizeof(bound);
+  ASSERT_EQ(::getsockname(listener.socket, reinterpret_cast<sockaddr*>(&bound), &boundSize), 0);
+  client.socket = tcp::Connect("127.0.0.1", ntohs(bound.sin_port));
+  ASSERT_NE(client.socket, tcp::kNoSocket);
+  for (int i = 0; i < 200 && accepted.socket == tcp::kNoSocket; ++i) {
+    std::uint32_t fromIpv4 = 0;
+    std::uint16_t fromPort = 0;
+    accepted.socket = tcp::Accept(listener.socket, fromIpv4, fromPort);
+    if (accepted.socket == tcp::kNoSocket) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+  }
+  ASSERT_NE(accepted.socket, tcp::kNoSocket);
+
+  for (const tcp::Socket socket : {listener.socket, client.socket, accepted.socket}) {
+    const int flags = ::fcntl(socket, F_GETFD);
+    ASSERT_GE(flags, 0) << "socket " << socket;
+    EXPECT_NE(flags & FD_CLOEXEC, 0) << "socket " << socket;
+  }
+  const int status = ::fcntl(accepted.socket, F_GETFL);
+  ASSERT_GE(status, 0);
+  EXPECT_NE(status & O_NONBLOCK, 0);
+
+  // The closed peer answers the first send with a reset (ECONNRESET); a later one fails with EPIPE, the error that
+  // raises SIGPIPE unless the send suppresses it.
+  tcp::Close(client.socket);
+  client.socket = tcp::kNoSocket;
+  const char byte = 0;
+  int error = 0;
+  for (int i = 0; i < 200 && error != EPIPE; ++i) {
+    if (tcp::Send(accepted.socket, &byte, 1) < 0) {
+      error = errno;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  EXPECT_EQ(error, EPIPE);
+}
+#endif

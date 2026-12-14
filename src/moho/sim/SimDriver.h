@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include <cstddef>
@@ -652,6 +652,11 @@ namespace moho
      * Performs full shutdown and releases all owned resources.
      */
     ~CSimDriver() override;
+
+    /// Engine addition (issue #575): the launch the driver was made with, kept after the driver drops its own once the
+    /// sim is built. A multiplayer session keeps none (CWldSession's launch-info owner stays empty outside a
+    /// single-player load), so a multiplayer save reads it here. Main thread.
+    [[nodiscard]] std::shared_ptr<LaunchInfoBase> GetLaunchInfo() const;
 
     // Slot order matches ISTIDriver; addresses here are CSimDriver override entrypoints.
     /**

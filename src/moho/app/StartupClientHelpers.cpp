@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the client-only part of
 // moho/misc/StartupHelpers.cpp, moved unchanged: window and device options, the
 // movie manager and its volume, adapter, fidelity, shadow and anti-aliasing

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition: the original's texture-quality mip skip applies to 2D DDS
 // with a mip chain, not to cubes, volumes or other formats. This header check
 // needs no graphics device.

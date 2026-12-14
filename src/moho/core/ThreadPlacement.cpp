@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/core/ThreadPlacement.h"
 
 #include <algorithm>
@@ -19,6 +19,7 @@
 
 #include "gpg/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
+#include "moho/core/CpuBudget.h"
 #include "moho/misc/StartupHelpers.h"
 
 namespace moho
@@ -271,7 +272,7 @@ namespace moho
         return false;
       }
     }
-    if (wanted == 0 || !::SetProcessAffinityMask(::GetCurrentProcess(), wanted)) {
+    if (wanted == 0 || !SetProcessCpus(wanted)) {
       return false;
     }
     // Read back: inside a Windows job with its own CPU limit the call reports success and changes nothing,

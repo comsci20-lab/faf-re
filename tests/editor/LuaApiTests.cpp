@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Script Editor's knowledge of the game's Lua (src/editor/doc/EdLuaApi.cpp, the table generated from FAF's
 // annotated engine Lua): signatures, the word and the call at the caret, completions by context, and typos of known
 // functions with their fix.

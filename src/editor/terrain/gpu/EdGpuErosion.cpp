@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute: the erosion ops on the graphics card (docs/projects/editor/GPU_COMPUTE.md, "Erosion kernels").
 // Registered under the CPU ops' names (erode_hydraulic, erode_droplet), so the interceptor picks them for any field of
 // at least kMinCells samples; any parameter or input they do not handle returns Unsupported and the CPU op runs.

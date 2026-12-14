@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Map-wide scatter (src/editor/tools/EdScatter.cpp): points at a density, apart by the spacing, filtered, repeatable.
 
 #include "editor/tools/EdScatter.h"

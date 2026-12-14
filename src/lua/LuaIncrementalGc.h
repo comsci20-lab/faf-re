@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include "lua/LuaRuntimeTypes.h"
@@ -26,6 +26,32 @@ namespace moho
   /// the object 16 places ahead from that copy instead of only the next one. The walk still
   /// follows the list's own links, so the frees and their order are the same.
   extern bool lua_GcSweepShadow;
+
+  /// Engine addition (`lua_GcSweepLanes`, 64-bit): the parallel sweep's classification (`lua_ParallelSweep`,
+  /// and the userdata separation of `lua_ParallelMark`) walks N list chunks per job in turn, one object
+  /// of each, so the cache misses of the chunks overlap instead of following one chain (0: one at a
+  /// time; N: N, at most 32; -1: the chunks shared evenly over the pool's threads). Every chunk is still
+  /// walked in list order into its own records: the same frees in the same order.
+  extern int lua_GcSweepLanes;
+
+  /// Engine addition (`lua_GcSweepLanesPrefetch`, with lua_GcSweepLanes): a lane also asks for its next
+  /// object as it steps to it.
+  extern bool lua_GcSweepLanesPrefetch;
+
+  /// Engine addition (`lua_GcRootPrefetch`): the walk over the root LuaState's LuaObjects (serial and
+  /// parallel mark) asks for the object held 6 nodes ahead along the list; the walk itself follows the
+  /// list, so it marks the same in the same order.
+  extern bool lua_GcRootPrefetch;
+
+  /// Engine addition (`lua_GcMarkBatch`): a parallel mark participant takes up to N gray objects off
+  /// its stack at once and asks for their slot arrays together before traversing them (0/1: one at a
+  /// time). The parallel mark's order is free already; the marked set is the same.
+  extern int lua_GcMarkBatch;
+
+  /// Engine addition (`lua_GcReplayKernel`, with lua_GcCleanLists, x64): the serial mark's replay of a
+  /// table's recorded edges tests and sets the marks inline with the bitmap in locals instead of a call
+  /// per edge; the same marks and gray pushes in the same order.
+  extern bool lua_GcReplayKernel;
 
   /// Engine addition, debugging aid (`lua_GcCheck`, default off): every sim collection is compared
   /// with a separate reference walk of the heap, object by object (LuaGcReference.inl).

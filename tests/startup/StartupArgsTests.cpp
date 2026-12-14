@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Command-line option lookup (moho/misc/StartupHelpers.cpp): CFG_GetArgOption, CFG_GetArgs and the alias helpers the
 // window and adapter options go through. Each test swaps the C runtime's __argc/__argv for its own list and restores
 // them afterwards.

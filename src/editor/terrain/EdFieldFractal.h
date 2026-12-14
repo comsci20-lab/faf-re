@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // the parameters of the `fractal` op, shared by the CPU op (EdFieldLand.cpp) and its GPU version (EdGpuGen.cpp), so
 // both read every option the same way (same clamps, same octave amplitudes, seeds, wavelengths). Header only, engine
 // independent. Documentation of the options: EdFieldLand.cpp.

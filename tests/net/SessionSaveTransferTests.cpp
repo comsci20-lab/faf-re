@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // A multiplayer save passed over the lobby link to a player who hasn't got it (moho/net/SessionSave.cpp, issue #576):
 // a host and a player in one process, their lobby messages carried through a queue. The player asks for windows of
 // pieces, the host sends them, and the player keeps only a file that unpacks as a multiplayer save.
@@ -13,6 +13,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -224,4 +225,91 @@ TEST_F(
     ++kept;
   }
   EXPECT_EQ(kept, 0u);
+}
+
+// A restore's lobby numbers command sources by slot; the restore puts them back in the saved numbering by name
+// (SESSIONSAVE_SavedSourceNumbers, issue #580).
+namespace
+{
+  std::vector<SMultiplayerSavePlayer> FourSaved(
+    const bool bConnected
+  )
+  {
+    std::vector<SMultiplayerSavePlayer> players(4);
+    const char* const names[] = {"A", "B", "C", "D"};
+    for (int index = 0; index < 4; ++index) {
+      players[static_cast<std::size_t>(index)].name = names[index];
+      players[static_cast<std::size_t>(index)].army = index;
+      players[static_cast<std::size_t>(index)].sourceIndex = index;
+    }
+    players[1].connected = bConnected;
+    return players;
+  }
+} // namespace
+
+TEST(
+  SessionSaveSourceNumbers,
+  EveryoneBackKeepsTheLobbyNumbers
+)
+{
+  std::vector<std::uint32_t> empty;
+  const auto toSaved = SESSIONSAVE_SavedSourceNumbers(FourSaved(true), {"A", "B", "C", "D"}, {}, empty);
+  EXPECT_EQ(toSaved, (std::vector<std::uint32_t>{0, 1, 2, 3}));
+  EXPECT_TRUE(empty.empty());
+}
+
+TEST(
+  SessionSaveSourceNumbers,
+  ADroppedSeatLeftEmptyKeepsItsNumberForNobody
+)
+{
+  // B dropped before the save and nobody took the seat: the lobby has three sources, C and D would move down a number.
+  std::vector<std::uint32_t> empty;
+  const auto toSaved = SESSIONSAVE_SavedSourceNumbers(FourSaved(false), {"A", "C", "D"}, {}, empty);
+  EXPECT_EQ(toSaved, (std::vector<std::uint32_t>{0, 2, 3}));
+  EXPECT_EQ(empty, (std::vector<std::uint32_t>{1}));
+}
+
+TEST(
+  SessionSaveSourceNumbers,
+  SomeoneElseInADroppedSeatGetsItsNumber
+)
+{
+  std::vector<std::uint32_t> empty;
+  const auto toSaved = SESSIONSAVE_SavedSourceNumbers(FourSaved(false), {"A", "E", "C", "D"}, {{"B", "E"}}, empty);
+  EXPECT_EQ(toSaved, (std::vector<std::uint32_t>{0, 1, 2, 3}));
+  EXPECT_TRUE(empty.empty());
+}
+
+TEST(
+  SessionSaveSourceNumbers,
+  APlayerConnectedAtTheSaveMustBeThere
+)
+{
+  std::vector<std::uint32_t> empty;
+  EXPECT_THROW((void)SESSIONSAVE_SavedSourceNumbers(FourSaved(true), {"A", "C", "D"}, {}, empty), std::runtime_error);
+}
+
+TEST(
+  SessionSaveSourceNumbers,
+  SlotOrderDoesNotMatterAndNewObserversComeLast
+)
+{
+  std::vector<std::uint32_t> empty;
+  const auto toSaved = SESSIONSAVE_SavedSourceNumbers(FourSaved(true), {"C", "A", "Watcher", "D", "B"}, {}, empty);
+  EXPECT_EQ(toSaved, (std::vector<std::uint32_t>{2, 0, 4, 3, 1}));
+  EXPECT_TRUE(empty.empty());
+}
+
+TEST(
+  SessionSaveSourceNumbers,
+  ASavedNumberOutOfRangeOrTakenTwiceIsRefused
+)
+{
+  std::vector<std::uint32_t> empty;
+  auto players = FourSaved(true);
+  players[3].sourceIndex = 1000000;
+  EXPECT_THROW((void)SESSIONSAVE_SavedSourceNumbers(players, {"A", "B", "C", "D"}, {}, empty), std::runtime_error);
+  players[3].sourceIndex = 1;
+  EXPECT_THROW((void)SESSIONSAVE_SavedSourceNumbers(players, {"A", "B", "C", "D"}, {}, empty), std::runtime_error);
 }

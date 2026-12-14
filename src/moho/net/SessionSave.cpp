@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition, not in the binary (multiplayer saves, issue #575). See SessionSave.h and
 // docs/MULTIPLAYER_SAVES.md.
 
@@ -13,6 +13,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <limits>
 #include <mutex>
 #include <random>
 #include <stdexcept>
@@ -28,6 +29,7 @@
 #include "CMessage.h"
 #include "CMessageStream.h"
 #include "CNetClient.h"
+#include "CRejoinFeed.h"
 #include "EClientMsg.h"
 #include "NetConVars.h"
 #include "PeerFeatures.h"
@@ -504,6 +506,39 @@ namespace moho
       return voters;
     }
 
+    /// What ActiveVoters saw, for a log line when the local player isn't among the voters. Under the manager's lock.
+    void LogVoterView(
+      CClientManagerImpl& manager,
+      const SSessionSaveWorld& world,
+      const int local
+    )
+    {
+      const std::size_t sources = world.launch != nullptr ? world.launch->mCommandSources.mSrcs.size() : 0u;
+      std::string text = "SAVE: voters as seen: local client " + std::to_string(local) + ", " +
+        std::to_string(sources) + " command sources; clients";
+      for (CClientBase* const client : manager.mClients) {
+        if (client == nullptr) {
+          continue;
+        }
+        text += " [" + std::to_string(client->GetIndex()) + (ClientLost(*client, manager) ? " lost" : "") + ":";
+        for (std::size_t source = 0; source < 64u; ++source) {
+          if (client->mValidCommandSources.Contains(static_cast<std::uint32_t>(source))) {
+            text += " " + std::to_string(source);
+          }
+        }
+        text += "]";
+      }
+      text += "; armies";
+      for (const SSessionSaveArmy& army : world.armies) {
+        text += army.outOfGame ? " [out:" : " [";
+        for (const std::uint32_t source : army.sources) {
+          text += " " + std::to_string(source);
+        }
+        text += "]";
+      }
+      gpg::Logf("%s", text.c_str());
+    }
+
     /// Players who dropped out of the game but haven't been ejected yet, with an army still in it (issue #580). Under
     /// the manager's lock.
     [[nodiscard]] std::vector<int> DroppedPlayers(
@@ -685,6 +720,25 @@ namespace moho
         if (!SIM_WriteKeyframeHeader(mFile.get(), header)) {
           throw std::runtime_error("cannot write the save's header");
         }
+        // Issue #608: the replay so far, cut where this save is. The decoder writes each beat's commands to the
+        // recording as it dispatches them, on this thread, and the save is taken between two beats, so the copy
+        // holds exactly the beats before the saved one: the sim counts from 1, so a save at beat S follows S - 1
+        // dispatched beats (a restore sets gSimBeatOrigin to S - 1). A restored game writes it first and its replay
+        // plays from the start of the game.
+        int beats = 0;
+        mReplay.clear();
+        if (REJOIN_CopyRecording(mReplay, beats)) {
+          if (beats < 0 || static_cast<std::uint32_t>(beats) + 1u != header.beat) {
+            gpg::Logf(
+              "SAVE: the replay so far holds %d beats but the save is at beat %u; the save keeps no replay",
+              beats,
+              header.beat
+            );
+            mReplay.clear();
+          } else {
+            mReplayBeats = static_cast<std::uint32_t>(beats);
+          }
+        }
         mArchive = gpg::CreateFastBinaryWriteArchive(mFile);
         return mArchive;
       }
@@ -777,8 +831,35 @@ namespace moho
         const std::vector<char>& head = out.Bytes();
         if (
           std::fwrite(head.data(), head.size(), 1u, file.get()) != 1u ||
-          std::fwrite(packedGame.data(), packedGame.size(), 1u, file.get()) != 1u || std::fflush(file.get()) != 0
+          std::fwrite(packedGame.data(), packedGame.size(), 1u, file.get()) != 1u
         ) {
+          throw std::runtime_error("cannot write " + temp.string());
+        }
+        // Issue #608: the replay so far, after the game. A save without it ends here, and its restored game isn't
+        // recorded.
+        if (!mReplay.empty()) {
+          const std::vector<char> packedReplay = Pack(mReplay);
+          if (packedReplay.empty()) {
+            throw std::runtime_error("packing the replay failed");
+          }
+          CByteWriter replayHead;
+          replayHead.U64(mReplay.size());
+          replayHead.U64(packedReplay.size());
+          replayHead.U32(mReplayBeats);
+          if (
+            std::fwrite(replayHead.Bytes().data(), replayHead.Bytes().size(), 1u, file.get()) != 1u ||
+            std::fwrite(packedReplay.data(), packedReplay.size(), 1u, file.get()) != 1u
+          ) {
+            throw std::runtime_error("cannot write " + temp.string());
+          }
+          gpg::Logf(
+            "SAVE: the save keeps the replay so far: %u beats, %zu bytes, %zu packed",
+            mReplayBeats,
+            mReplay.size(),
+            packedReplay.size()
+          );
+        }
+        if (std::fflush(file.get()) != 0) {
           throw std::runtime_error("cannot write " + temp.string());
         }
         file.reset();
@@ -812,6 +893,8 @@ namespace moho
       Clock::time_point mStart{};
       std::shared_ptr<std::FILE> mFile;
       gpg::WriteArchive* mArchive = nullptr;
+      std::vector<char> mReplay; // the replay so far (issue #608); empty when this game keeps none
+      std::uint32_t mReplayBeats = 0;
     };
 
     /// A save header (launch info, scenario, army names) as archive bytes. Main thread.
@@ -891,6 +974,7 @@ namespace moho
       }
       if (local < 0 || std::find(voters.begin(), voters.end(), local) == voters.end()) {
         why = "Only a player still in the game can ask for a save.";
+        LogVoterView(manager, world, local);
         return false;
       }
       if (voters.size() > 255u) {
@@ -1478,6 +1562,8 @@ namespace moho
       std::vector<char> header;
       std::shared_ptr<std::FILE> game; // positioned after the keyframe header, at the sim archive
       SSimKeyframeHeader keyframe{};
+      std::vector<char> replay; // the replay so far (issue #608), when asked for and the save has one
+      std::uint32_t replayBeats = 0;
     };
 
     [[nodiscard]] std::vector<char> Unpack(
@@ -1500,7 +1586,8 @@ namespace moho
       const std::string& path,
       const bool withGame,
       SLoadedSave& out,
-      std::string& why
+      std::string& why,
+      const bool withReplay = false
     )
     {
       std::FILE* raw = nullptr;
@@ -1558,7 +1645,7 @@ namespace moho
         why = "The save's launch settings are damaged.";
         return false;
       }
-      if (!withGame) {
+      if (!withGame && !withReplay) {
         return true;
       }
       std::uint64_t gameRaw = 0;
@@ -1575,21 +1662,51 @@ namespace moho
         why = "The save is cut short.";
         return false;
       }
-      std::vector<char> game = Unpack(packed, gameRaw);
-      packed.clear();
-      packed.shrink_to_fit();
-      if (game.empty()) {
-        why = "The saved game is damaged.";
-        return false;
+      if (withGame) {
+        std::vector<char> game = Unpack(packed, gameRaw);
+        packed.clear();
+        packed.shrink_to_fit();
+        if (game.empty()) {
+          why = "The saved game is damaged.";
+          return false;
+        }
+        out.game = OpenScratchFile();
+        if (
+          std::fwrite(game.data(), game.size(), 1u, out.game.get()) != 1u || std::fflush(out.game.get()) != 0 ||
+          std::fseek(out.game.get(), 0, SEEK_SET) != 0 || !SIM_ReadKeyframeHeader(out.game.get(), out.keyframe)
+        ) {
+          why = "The saved game can't be unpacked.";
+          return false;
+        }
       }
-      out.game = OpenScratchFile();
+      if (!withReplay) {
+        return true;
+      }
+      // Issue #608: the replay so far, after the game; a save written before it has none and ends here.
+      std::uint64_t replayRaw = 0;
+      std::uint64_t replayPacked = 0;
+      std::uint32_t replayBeats = 0;
+      if (!read(&replayRaw, sizeof(replayRaw))) {
+        return true;
+      }
       if (
-        std::fwrite(game.data(), game.size(), 1u, out.game.get()) != 1u || std::fflush(out.game.get()) != 0 ||
-        std::fseek(out.game.get(), 0, SEEK_SET) != 0 || !SIM_ReadKeyframeHeader(out.game.get(), out.keyframe)
+        !read(&replayPacked, sizeof(replayPacked)) || !read(&replayBeats, sizeof(replayBeats)) ||
+        replayPacked > (std::uint64_t{1} << 30) || replayRaw > (std::uint64_t{1} << 31)
       ) {
-        why = "The saved game can't be unpacked.";
+        why = "The save's replay is cut short.";
         return false;
       }
+      packed.assign(static_cast<std::size_t>(replayPacked), 0);
+      if (!read(packed.data(), packed.size())) {
+        why = "The save's replay is cut short.";
+        return false;
+      }
+      out.replay = Unpack(packed, replayRaw);
+      if (out.replay.empty()) {
+        why = "The save's replay is damaged.";
+        return false;
+      }
+      out.replayBeats = replayBeats;
       return true;
     }
 
@@ -1704,14 +1821,180 @@ namespace moho
     }
   }
 
+  std::vector<std::uint32_t> SESSIONSAVE_SavedSourceNumbers(
+    const std::vector<SMultiplayerSavePlayer>& players,
+    const std::vector<std::string>& lobbySources,
+    const std::vector<std::pair<std::string, std::string>>& replacements,
+    std::vector<std::uint32_t>& emptySaved
+  )
+  {
+    // A launch has at most 255 command sources (0xFF means none); the numbers come from the save file, so a damaged
+    // or edited one can't make the launch's source list any longer, or put two players on one number.
+    constexpr std::uint32_t kNone = 0xFFu;
+    std::size_t savedCount = 0;
+    std::vector<bool> taken(kNone, false);
+    for (const SMultiplayerSavePlayer& player : players) {
+      if (player.sourceIndex < 0 || player.sourceIndex >= static_cast<std::int32_t>(kNone)) {
+        throw std::runtime_error("Multiplayer save: " + player.name + " has no command source in the save.");
+      }
+      if (taken[static_cast<std::size_t>(player.sourceIndex)]) {
+        throw std::runtime_error("Multiplayer save: two players have the same command source in the save.");
+      }
+      taken[static_cast<std::size_t>(player.sourceIndex)] = true;
+      savedCount = std::max(savedCount, static_cast<std::size_t>(player.sourceIndex) + 1u);
+    }
+    std::vector<std::uint32_t> toSaved(lobbySources.size(), kNone);
+    emptySaved.clear();
+    for (const SMultiplayerSavePlayer& player : players) {
+      std::string expected = player.name;
+      for (const auto& [saved, now] : replacements) {
+        if (saved == player.name) {
+          expected = now;
+        }
+      }
+      bool found = false;
+      for (std::size_t source = 0; source < lobbySources.size() && !found; ++source) {
+        if (toSaved[source] == kNone && expected == lobbySources[source]) {
+          toSaved[source] = static_cast<std::uint32_t>(player.sourceIndex);
+          found = true;
+        }
+      }
+      if (!found) {
+        if (player.connected) {
+          throw std::runtime_error("Multiplayer save: nobody sits in " + player.name + "'s seat.");
+        }
+        emptySaved.push_back(static_cast<std::uint32_t>(player.sourceIndex));
+      }
+    }
+    // Players and observers the save doesn't have come after the saved ones; the saved sim gives them no army.
+    std::uint32_t next = static_cast<std::uint32_t>(savedCount);
+    for (std::uint32_t& to : toSaved) {
+      if (to == kNone) {
+        to = next++;
+      }
+    }
+    if (next > kNone) {
+      throw std::runtime_error("Multiplayer save: too many players and observers.");
+    }
+    return toSaved;
+  }
+
   namespace
   {
-    void PrepareRestoreOrThrow(
-      SWldSessionInfo& sessionInfo
+    /// Puts the launch's command sources back in the saved game's numbering (issue #580). Each saved player is found
+    /// in the new lobby by name (or by the name now in their open seat); a player who was connected at the save must
+    /// be there. A dropped player's seat nobody took keeps its saved number with no client behind it, so the saved
+    /// army stays in the game and gets no orders. Every player's game does the same from the same save and lobby, so
+    /// they agree. The clients' source sets, the local source, each army's sources and the focus army follow.
+    void RenumberSourcesAsSaved(
+      SWldSessionInfo& sessionInfo,
+      LaunchInfoBase& launchInfo,
+      const std::vector<SMultiplayerSavePlayer>& players,
+      const std::vector<std::pair<std::string, std::string>>& replacements
     )
     {
-      // `/restoresave latest|<id>`: a game launched by a lobby that has no restore screen (FAF's automatic lobby,
-      // tests) starts from a save in the save folder, once per process. Every player has to pass it.
+      fa::vector<SSTICommandSource>& sources = launchInfo.mCommandSources.mSrcs;
+      std::vector<std::string> names;
+      for (const SSTICommandSource& source : sources) {
+        names.emplace_back(source.mName.c_str());
+      }
+      std::vector<std::uint32_t> emptySaved;
+      const std::vector<std::uint32_t> toSaved =
+        SESSIONSAVE_SavedSourceNumbers(players, names, replacements, emptySaved);
+      std::vector<const SMultiplayerSavePlayer*> empty;
+      for (const std::uint32_t saved : emptySaved) {
+        for (const SMultiplayerSavePlayer& player : players) {
+          if (static_cast<std::uint32_t>(player.sourceIndex) == saved) {
+            empty.push_back(&player);
+          }
+        }
+      }
+      constexpr std::uint32_t kNone = 0xFFu;
+      std::uint32_t next = 0;
+      for (const std::uint32_t to : toSaved) {
+        next = std::max(next, to + 1u);
+      }
+      for (const std::uint32_t saved : emptySaved) {
+        next = std::max(next, saved + 1u);
+      }
+      bool same = empty.empty();
+      for (std::size_t source = 0; source < toSaved.size() && same; ++source) {
+        same = toSaved[source] == source;
+      }
+      if (same) {
+        return;
+      }
+
+      const std::int32_t timeouts = sources.empty() ? 0 : sources.front().mTimeouts;
+      fa::vector<SSTICommandSource> renumbered;
+      for (std::uint32_t index = 0; index < next; ++index) {
+        renumbered.push_back(SSTICommandSource(kNone, "", timeouts));
+      }
+      for (std::size_t source = 0; source < sources.size(); ++source) {
+        renumbered[toSaved[source]] = sources[source];
+      }
+      for (const SMultiplayerSavePlayer* const player : empty) {
+        renumbered[static_cast<std::size_t>(player->sourceIndex)].mName = player->name.c_str();
+      }
+      sources = renumbered;
+
+      auto remap = [&toSaved](const BVIntSet& from) {
+        BVIntSet to{};
+        for (unsigned int value = from.GetNext(std::numeric_limits<unsigned int>::max()); value < from.Max();
+             value = from.GetNext(value)) {
+          (void)to.Add(value < toSaved.size() ? toSaved[value] : value);
+        }
+        return to;
+      };
+      for (ArmyLaunchInfo& army : launchInfo.mArmyLaunchInfo) {
+        army.mUnitSources = remap(army.mUnitSources);
+      }
+      for (const SMultiplayerSavePlayer* const player : empty) {
+        if (player->army >= 0 && static_cast<std::size_t>(player->army) < launchInfo.mArmyLaunchInfo.size()) {
+          (void)launchInfo.mArmyLaunchInfo[static_cast<std::size_t>(player->army)].mUnitSources.Add(
+            static_cast<unsigned int>(player->sourceIndex)
+          );
+        }
+      }
+      if (auto* const manager = dynamic_cast<CClientManagerImpl*>(sessionInfo.mClientManager); manager != nullptr) {
+        for (CClientBase* const client : manager->mClients) {
+          if (client == nullptr) {
+            continue;
+          }
+          client->mValidCommandSources = remap(client->mValidCommandSources);
+          if (client->mCommandSourceId < toSaved.size()) {
+            client->mCommandSourceId = toSaved[client->mCommandSourceId];
+          }
+        }
+      }
+      if (sessionInfo.mSourceId < toSaved.size()) {
+        sessionInfo.mSourceId = toSaved[sessionInfo.mSourceId];
+        // The focus army is the local player's saved army, wherever their slot is now.
+        for (const SMultiplayerSavePlayer& player : players) {
+          if (static_cast<std::uint32_t>(player.sourceIndex) == sessionInfo.mSourceId && player.army >= 0) {
+            launchInfo.mCommandSources.mOriginalSource = player.army;
+          }
+        }
+      }
+
+      std::string text = "SAVE: command sources in the saved numbering:";
+      for (std::size_t index = 0; index < sources.size(); ++index) {
+        text += " " + std::to_string(index) + "=" + std::string(sources[index].mName.c_str()) +
+          (sources[index].mIndex == kNone ? " (nobody, idle)" : "");
+      }
+      gpg::Logf("%s", text.c_str());
+    }
+
+    /// The save the last restore started from, until this game's recording takes its replay (issue #608): headless
+    /// opens the recording after the restore, the game client before it (`SESSIONSAVE_BeginRecording`).
+    std::string sRestoredPath;
+
+    /// `/restoresave latest|<id>`: a game launched by a lobby that has no restore screen (FAF's automatic lobby, tests)
+    /// starts from a save in the save folder, once per process. Every player has to pass it.
+    void ArmFromArgument(
+      const SWldSessionInfo& sessionInfo
+    )
+    {
       if (!sArmed.armed && !sRestoreArgTaken && sessionInfo.mIsMultiplayer) {
         sRestoreArgTaken = true;
         fa::vector<fa::string> args;
@@ -1739,6 +2022,14 @@ namespace moho
           sArmed.saveId = chosenInfo.saveId;
         }
       }
+    }
+
+    void PrepareRestoreOrThrow(
+      SWldSessionInfo& sessionInfo
+    )
+    {
+      sRestoredPath.clear();
+      ArmFromArgument(sessionInfo);
       if (!sArmed.armed) {
         return;
       }
@@ -1754,6 +2045,7 @@ namespace moho
       if (!LoadSave(armed.path, true, save, why)) {
         throw std::runtime_error("Multiplayer save: " + why);
       }
+      sRestoredPath = armed.path;
       if (save.info.saveId != armed.saveId) {
         throw std::runtime_error("Multiplayer save: the file changed since it was chosen.");
       }
@@ -1765,29 +2057,17 @@ namespace moho
 
       // Each player has to send orders as the command source the saved sim gave them: the launch numbers sources by
       // army slot (LaunchInfoBuilder, as CMatchLobby::AssignCommandSource 0x007C4F60), so the lobby puts everyone back
-      // in their saved slot, and this checks it did.
-      const fa::vector<SSTICommandSource>& sources = launchInfo->mCommandSources.mSrcs;
-      for (const SMultiplayerSavePlayer& player : save.info.players) {
-        std::string expected = player.name;
-        if (
-          armed.anySeats && player.sourceIndex >= 0 && static_cast<std::size_t>(player.sourceIndex) < sources.size()
-        ) {
-          expected = sources[static_cast<std::size_t>(player.sourceIndex)].mName.c_str();
-        }
-        for (const auto& [saved, now] : armed.replacements) {
-          if (saved == player.name) {
-            expected = now;
+      // in their saved slot. A game server's match seats them (anySeats); a lobby is checked by name below, so that a
+      // dropped player's seat left empty (issue #580) can keep its saved number.
+      fa::vector<SSTICommandSource>& sources = launchInfo->mCommandSources.mSrcs;
+      if (armed.anySeats) {
+        for (const SMultiplayerSavePlayer& player : save.info.players) {
+          if (player.sourceIndex < 0 || static_cast<std::size_t>(player.sourceIndex) >= sources.size()) {
+            throw std::runtime_error("Multiplayer save: nobody sits in " + player.name + "'s seat.");
           }
         }
-        if (player.sourceIndex < 0 || static_cast<std::size_t>(player.sourceIndex) >= sources.size()) {
-          throw std::runtime_error("Multiplayer save: nobody sits in " + player.name + "'s seat.");
-        }
-        const std::string seated = sources[static_cast<std::size_t>(player.sourceIndex)].mName.c_str();
-        if (seated != expected) {
-          throw std::runtime_error(
-            "Multiplayer save: " + player.name + "'s seat has " + seated + " in it, not " + expected + "."
-          );
-        }
+      } else {
+        RenumberSourcesAsSaved(sessionInfo, *launchInfo, save.info.players, armed.replacements);
       }
 
       std::shared_ptr<LaunchInfoLoad> loadInfo(new LaunchInfoLoad());
@@ -2157,6 +2437,69 @@ namespace moho
     header.mScenarioInfoText = launch != nullptr ? launch->mScenarioInfo : fa::string{};
     header.mLaunchInfo = launch;
     return header;
+  }
+
+  std::unique_ptr<gpg::Stream> SESSIONSAVE_BeginRecording(
+    std::unique_ptr<gpg::Stream> sink,
+    const SWldSessionInfo& sessionInfo,
+    const bool canBeSaved
+  )
+  {
+    if (sink == nullptr) {
+      return nullptr;
+    }
+    // The save this game starts from: the game client opens its recording before the restore (the armed save), headless
+    // after it (the save the restore took).
+    std::string restorePath;
+    if (SESSIONSAVE_WillRestore(sessionInfo)) {
+      try {
+        ArmFromArgument(sessionInfo);
+      } catch (const std::exception& error) {
+        gpg::Logf("SAVE: %s", error.what());
+        return nullptr;
+      }
+      restorePath = sArmed.path;
+    } else {
+      LaunchInfoBase* const launch = sessionInfo.mLaunchInfo.get();
+      if (launch != nullptr && launch->GetLoad() != nullptr) {
+        restorePath = sRestoredPath;
+      }
+      sRestoredPath.clear();
+    }
+
+    if (!restorePath.empty()) {
+      // The replay goes on from the saved game's: its header and every command up to the saved beat, then what this
+      // game dispatches. A viewer plays it from the start of the game to the end, as one game.
+      SLoadedSave save;
+      std::string why;
+      if (!LoadSave(restorePath, false, save, why, true) || save.replay.empty()) {
+        gpg::Logf(
+          "SAVE: this game starts from a multiplayer save with no replay, so it isn't recorded%s%s",
+          why.empty() ? "" : ": ",
+          why.c_str()
+        );
+        return nullptr;
+      }
+      std::unique_ptr<gpg::Stream> stream = REJOIN_WrapRecording(std::move(sink));
+      stream->Write(save.replay.data(), save.replay.size());
+      REJOIN_SealRecordingAt(stream.get(), static_cast<int>(save.replayBeats));
+      gpg::Logf(
+        "SAVE: this game's replay starts with the saved game's: %u beats, %zu bytes",
+        save.replayBeats,
+        save.replay.size()
+      );
+      return stream;
+    }
+
+    // A game that can be saved keeps a copy of its recording, which its saves take (issue #608); so does one that
+    // takes players back after a restart (issue #275).
+    const bool keep = net_RejoinAccept != 0 || canBeSaved;
+    std::unique_ptr<gpg::Stream> stream = keep ? REJOIN_WrapRecording(std::move(sink)) : std::move(sink);
+    VCR_WriteReplayHeader(*stream, sessionInfo);
+    if (keep) {
+      REJOIN_SealRecordingHeader(stream.get());
+    }
+    return stream;
   }
 
   bool SESSIONSAVE_Arm(

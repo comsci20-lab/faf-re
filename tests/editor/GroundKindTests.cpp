@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The kind of ground a terrain texture shows (src/editor/tools/EdGroundKind.cpp, FAF Studio's roledetect.lua): from
 // the file name's words, from the average colour, and both together.
 

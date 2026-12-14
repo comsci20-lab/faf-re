@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include "platform/PlatformDefines.h"
@@ -194,7 +194,7 @@ namespace scfa::online::link
   // A send to a closed connection fails instead of raising SIGPIPE, which would end the program (as
   // src/platform/posix/NetPosix.cpp does it): a send flag on Linux, a socket option on macOS (NoSigPipe).
   constexpr int kSendFlags =
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has no such send flag
+#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
     MSG_NOSIGNAL;
 #else
     0;

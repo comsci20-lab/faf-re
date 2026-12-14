@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's pathing (src/editor/tools/EdPathing.cpp): cells a footprint can stand on, as the sim's
 // OccupancyCapsOfFootprintAt decides from slope and water depth, and the areas they join into.
 

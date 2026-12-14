@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issue #553): see VisualPreset.h.
 
 #include "moho/render/VisualPreset.h"
@@ -91,6 +91,11 @@ namespace moho::render
     if (facts.integrated) {
       verdict.lowPower = true;
       verdict.reason = "integrated";
+      return verdict;
+    }
+    if (facts.battery) {
+      verdict.lowPower = true;
+      verdict.reason = "battery";
       return verdict;
     }
     if (facts.dedicatedVideoMemory != 0U && facts.dedicatedVideoMemory < kLowPowerDedicatedMemory) {

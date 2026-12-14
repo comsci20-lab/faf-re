@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (#262): one hash per software x87 routine over a fixed set of inputs - every
 // float for the one-argument routines, a seeded random corpus for the rest. The same digests on
 // x86-64 and ARM64 show the software gives the same bits on both, so tools/x87-oracle/X87Oracle.cpp's

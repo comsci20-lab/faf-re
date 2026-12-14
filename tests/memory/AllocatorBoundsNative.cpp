@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // x86 allocator bounds on real reservations. The cases live in Global.cpp's own object
 // (AllocatorBoundsNative.inl). Each case reserves address space for the whole process, so ctest
 // runs one per process with --gtest_filter (tests/memory/CMakeLists.txt). A case that can't get

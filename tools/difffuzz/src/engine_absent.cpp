@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine definitions the standalone difffuzz build does not compile (plan
 // WPR.21). moho/collision/CColPrimitiveBase.cpp is compiled whole for the
 // collision rows; its box SetTransform (VAxes3), CColPrimitiveBase::Collide

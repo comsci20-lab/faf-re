@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include "gpg/gal/DeviceContext.hpp"
@@ -102,7 +102,7 @@ namespace moho::lights
 
   // The texture images built from them (empty while no map is loaded); what LightBinding uploads and the debug view
   // draws.
-  const LightGridImage& FrameImage();
+  const LightGridImage& FrameGridImage();
 
   constexpr std::size_t kMaxFrameLights =
     4096; // = kMaxGridLights: the lights of a frame are limited by the data texture, not by shader registers

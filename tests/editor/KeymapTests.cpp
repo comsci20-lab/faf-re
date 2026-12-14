@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's keymap (src/editor/ui/EdKeymap.cpp): keys.ini read and written (only what differs from the
 // defaults, problems said and the rest kept), the two key slots of Settings > Keys, Windows key codes named as the
 // registry writes keys, which chords the panels keep for text fields and navigation, and a key shared by two commands.

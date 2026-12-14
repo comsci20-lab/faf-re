@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CRejoinFeed.h"
 
 #include <algorithm>
@@ -796,6 +796,7 @@ namespace
     }
 
     void Seal();
+    void SealAt(int beats);
     void Copy(std::vector<char>& bytes, int& beats);
 
   private:
@@ -852,6 +853,15 @@ namespace
   {
     std::scoped_lock lock(sRecordingLock);
     mSealed = true;
+  }
+
+  void CRecordingTee::SealAt(
+    const int beats
+  )
+  {
+    std::scoped_lock lock(sRecordingLock);
+    mSealed = true;
+    mBeats = beats;
   }
 
   void CRecordingTee::Copy(
@@ -1355,6 +1365,24 @@ std::unique_ptr<gpg::Stream> moho::REJOIN_WrapRecording(
 )
 {
   return std::make_unique<CRecordingTee>(std::move(sink));
+}
+
+void moho::REJOIN_SealRecordingAt(
+  gpg::Stream* const stream,
+  const int beats
+)
+{
+  if (auto* const tee = dynamic_cast<CRecordingTee*>(stream)) {
+    tee->SealAt(beats);
+  }
+}
+
+bool moho::REJOIN_CopyRecording(
+  std::vector<char>& bytes,
+  int& beats
+)
+{
+  return CopyRecording(bytes, beats);
 }
 
 void moho::REJOIN_SealRecordingHeader(

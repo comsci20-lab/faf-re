@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The pending-pipeline helpers of gpg/gal/PipelineDefer.h (ren_AsyncPipelines): a finished build leaves the pending
 // list as soon as the list is full, not only when a draw asks for its key again, and a build that threw becomes a
 // null pipeline instead of an exception in the draw that takes it. ren_PipelineSettle: after the world's pipelines were

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition: tests for the net channel (src/remote/net; plan WP10.2, WP10.3, WP10.6,
 // WP10.8; issues #141, #142, #145, #147). Two channels talk over a simulated link with
 // latency, jitter, loss, duplication, reordering and partitions, all from one seeded random

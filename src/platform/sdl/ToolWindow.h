@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // Engine addition (issue #412): the developer windows (log window, Lua debugger, emitter editor,
@@ -10,6 +10,7 @@
 // All calls are made on the main thread. The main loop calls RenderAll once a frame; their input
 // reaches them through the window system (src/platform/sdl/WindowSdl.cpp), not the game.
 
+#include <cstdint>
 #include <functional>
 #include <string>
 
@@ -37,7 +38,9 @@ namespace platform::tools
     void Raise();
     // Makes the window owned by `owner` (a platform::window::Handle; null for none), as the retail
     // window library made a dialog without a parent owned by the app's top window: it stays above
-    // its owner and has no taskbar or Alt+Tab entry of its own.
+    // its owner and has no taskbar or Alt+Tab entry of its own. A hidden window takes the owner
+    // when it is next shown (ToolWindowOwner.h): on macOS SDL puts a window on screen as it
+    // attaches it to an owner.
     void SetOwner(void* owner);
     // Takes the minimize and maximize buttons off the frame, leaving the close button, as on a
     // dialog of the retail window library made without wxMINIMIZE_BOX and wxMAXIMIZE_BOX.
@@ -88,10 +91,15 @@ namespace platform::tools
     }
 
   private:
+    // Gives the window the owner it has now, shown or not (OwnerNow).
+    void SyncOwner(bool shown);
+
     friend bool HandleToolEvent(const void* sdlEvent);
     friend void RenderAll();
 
     SDL_Window* mWindow = nullptr;
+    // The owner SetOwner named, by SDL window id (0 for none): the window takes it when shown.
+    std::uint32_t mOwnerId = 0;
     SDL_Renderer* mRenderer = nullptr;
     ImGuiContext* mContext = nullptr;
     bool mShown = false;

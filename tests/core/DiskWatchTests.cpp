@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The disk watch (src/moho/misc/CDiskWatch.cpp): FILE_Wild's wildcard matching, the listener's pattern filter and
 // pending-event hand-over, and on Windows a real directory watch that reports a file written into a temp folder.
 //

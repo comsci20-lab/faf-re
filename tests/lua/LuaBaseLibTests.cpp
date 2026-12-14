@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The base library as the game opens it (luaopen_base 0x0090FD90, registration array in
 // LuaObjectAuxLib.inl): type, tonumber, tostring, assert, error, pcall, unpack, the raw
 // functions, next/pairs/ipairs, environments, loadstring, gcinfo, _G and _VERSION.

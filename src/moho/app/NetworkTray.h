@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // Engine addition (issue #321), not in the binary: a tray icon for the game's own
@@ -8,7 +8,9 @@
 // and lost; the menu lists the peers and can show the network panel (#322),
 // reconnect a peer, open the log folder and copy diagnostics for a bug report.
 // The icon runs on its own thread with its own window, so it works while the
-// game window is minimised out of fullscreen. Switch: net_TrayIcon (default 1).
+// game window is minimised out of fullscreen. It also shows the launcher's notices
+// as Windows notifications while another app is in front, starting the icon for
+// that if no link has. Switch: net_TrayIcon (default 1).
 // Windows only; elsewhere these do nothing.
 
 #include <string>

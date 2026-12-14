@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/lights/LightDebugView.h"
 
 #include <algorithm>
@@ -71,7 +71,7 @@ namespace moho::lights
     if (ren_DynLightsView == 0 || primBatcher == nullptr) {
       return;
     }
-    const LightGridImage& image = FrameImage();
+    const LightGridImage& image = FrameGridImage();
     if (image.lightCount == 0) {
       return;
     }

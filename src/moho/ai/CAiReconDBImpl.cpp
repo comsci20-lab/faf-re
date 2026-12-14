@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ai/CAiReconDBImpl.h"
 
 #include <unordered_map>
@@ -485,6 +485,18 @@ namespace moho
     &sim_ReconRefreshSkip
   );
   std::uint32_t gReconSkipGeneration = 1u;
+
+  /// Engine addition: the game client reads one army's recon records, the focus army's (`ReconBlip::SyncInterface`),
+  /// so only those keep their units' pose handles. Every other army's record takes a pose handle only for the poses
+  /// every build holds (11 bones, `POSE_HoldClientHandles`), whose frees decide later blocks; the others' handles would
+  /// only be counted up and down each step for a record nobody reads.
+  bool sim_ReconPosesFocusOnly = true;
+  TConVar<bool> gTConVar_sim_ReconPosesFocusOnly(
+    "sim_ReconPosesFocusOnly",
+    "In the game client, only the focus army's recon records keep their units' pose handles; other armies' records "
+    "keep only the 11-bone poses every build holds. Off: every army's records keep them. Never changes the game.",
+    &sim_ReconPosesFocusOnly
+  );
 
   /// Engine addition: ReconTick's unit walk and the blip map are both in source-id order, so one cursor that moves
   /// forward through the map finds every unit's blips, instead of one tree descent per unit and army.
@@ -1254,19 +1266,58 @@ ReconBlip* CAiReconDBImpl::FindOrCreateBlip(
  */
 namespace
 {
-  /// Whether this army's record of the unit holds its poses (`POSE_HoldClientHandles`). One it holds
-  /// from before the unit's skeleton changed is still replaced, as an 11-bone pose must be freed.
-  [[nodiscard]] bool BlipHoldsPoses(
-    const SPerArmyReconInfo& perArmy,
+  /// Whether the unit's poses are kept for a client at all (`POSE_HoldClientHandles`).
+  [[nodiscard]] bool UnitHoldsPoses(
     const Unit& unit // its AniActor is not null
   ) noexcept
   {
 #if SCFA_ARCH_64BIT
-    const bool hold = unit.HoldsClientPoseHandles(); // sim_PoseLaneMirror: the unit's copy, not the actor's line
+    return unit.HoldsClientPoseHandles(); // sim_PoseLaneMirror: the unit's copy, not the actor's line
 #else
-    const bool hold = POSE_HoldClientHandles(*unit.AniActor);
+    return POSE_HoldClientHandles(*unit.AniActor);
 #endif
-    return hold || perArmy.mPose.get() != nullptr || perArmy.mPriorPose.get() != nullptr;
+  }
+
+  /// Whether the unit's current pose is one every build holds (11 bones), whatever the client reads.
+  [[nodiscard]] bool UnitPoseInBinaryLane(
+    const Unit& unit // its AniActor is not null
+  ) noexcept
+  {
+#if SCFA_ARCH_64BIT
+    return unit.AniActor->mPoseInBinaryLane;
+#else
+    const CAniPose* const pose = unit.AniActor->mPose.get();
+    return pose != nullptr && pose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones;
+#endif
+  }
+
+  /// sim_ReconPosesFocusOnly: whether army `armyIndex`'s records take the unit's pose handles. Only the client keeps
+  /// them, and it reads the focus army's records alone; the others take only the poses every build holds.
+  [[nodiscard]] bool ArmyRecordTakesPoses(
+    const std::int32_t armyIndex,
+    const Unit& unit // its AniActor is not null
+  ) noexcept
+  {
+    if (!sim_ReconPosesFocusOnly || !POSE_KeepClientHandles()) {
+      return UnitHoldsPoses(unit);
+    }
+    const Sim* const sim = unit.SimulationRef;
+    if (sim == nullptr || sim->mSyncFilter.focusArmy == armyIndex) {
+      return true;
+    }
+    return UnitPoseInBinaryLane(unit);
+  }
+
+  /// Whether this army's record of the unit holds its poses (`POSE_HoldClientHandles`). One it holds
+  /// from before the unit's skeleton changed is still replaced, as an 11-bone pose must be freed.
+  [[nodiscard]] bool BlipHoldsPoses(
+    const SPerArmyReconInfo& perArmy,
+    const Unit& unit, // its AniActor is not null
+    const std::int32_t armyIndex
+  ) noexcept
+  {
+    return ArmyRecordTakesPoses(armyIndex, unit) || perArmy.mPose.get() != nullptr ||
+      perArmy.mPriorPose.get() != nullptr;
   }
 } // namespace
 
@@ -1331,7 +1382,8 @@ void CAiReconDBImpl::RefreshBlip(
     // 0x005C1C2F: an animated source unit reseats both pose lanes from its
     // actor; one without an actor drops them instead (0x005C1C95/0x005C1CA0).
     if (
-      const CAniActor* const actor = sourceUnit->AniActor; actor != nullptr && !BlipHoldsPoses(*perArmy, *sourceUnit)
+      const CAniActor* const actor = sourceUnit->AniActor;
+      actor != nullptr && !BlipHoldsPoses(*perArmy, *sourceUnit, armyIndex)
     ) {
       // No client reads them (`POSE_SetKeepClientHandles`).
     } else if (actor != nullptr) {
@@ -1464,7 +1516,8 @@ void CAiReconDBImpl::RefreshDeferringHandles(
       perArmy->mMeshTypeClassId = sourceUnit->mVarDat.mMeshBlueprint;
       const CAniActor* const sourceActor = sourceUnit->AniActor;
       if (
-        (sourceActor == nullptr || BlipHoldsPoses(*perArmy, *sourceUnit)) && BlipHandlesDiffer(*perArmy, *sourceUnit)
+        (sourceActor == nullptr || BlipHoldsPoses(*perArmy, *sourceUnit, armyIndex)) &&
+        BlipHandlesDiffer(*perArmy, *sourceUnit)
       ) {
         if (fixups.mCount < SRefreshFixups::kCapacity) {
           blip->NotePoseMay(armyIndex); // sim_BlipPoseHint
@@ -1582,6 +1635,13 @@ void CAiReconDBImpl::RefreshByBlip(
 #else
     const bool holdPoses = sourceActor == nullptr || POSE_HoldClientHandles(*sourceActor);
 #endif
+    // sim_ReconPosesFocusOnly (ArmyRecordTakesPoses): in the client, armies other than the focus army take only the
+    // poses every build holds.
+    const Sim* const focusSim = sourceUnit->SimulationRef;
+    const bool focusOnly =
+      sourceActor != nullptr && focusSim != nullptr && sim_ReconPosesFocusOnly && POSE_KeepClientHandles();
+    const std::int32_t focusArmy = focusOnly ? focusSim->mSyncFilter.focusArmy : -1;
+    const bool laneHold = focusOnly && UnitPoseInBinaryLane(*sourceUnit);
     const std::uint8_t maybeDead = sourceUnit->IsDead() ? 1u : 0u;
     const std::uint32_t knownBy = blip->KnownByArmies();
 #if SCFA_ARCH_64BIT
@@ -1634,7 +1694,9 @@ void CAiReconDBImpl::RefreshByBlip(
         // sim_BlipPoseHint: holdPoses already holds the unit's part of BlipHoldsPoses; the record's part comes from
         // the hint when it can.
         if (
-          (holdPoses || RecordHoldsPose(*blip, target.mArmyIndex, *perArmy)) && BlipHandlesDiffer(*perArmy, *sourceUnit)
+          ((focusOnly ? (target.mArmyIndex == focusArmy || laneHold) : holdPoses) ||
+           RecordHoldsPose(*blip, target.mArmyIndex, *perArmy)) &&
+          BlipHandlesDiffer(*perArmy, *sourceUnit)
         ) {
           SRefreshFixups& fixups = *target.mFixups;
           SRefreshFixups::SReleasedHandles& released = fixups.mReleased[begin + fixups.mChunkCounts[chunk]++];

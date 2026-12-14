@@ -1,10 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "lua/LuaGcEventLog.h"
 #include "platform/EnvNames.h"
 
 #include <Windows.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -13,6 +14,10 @@
 
 #include "gpg/core/utils/Logging.h"
 #include "moho/sim/SimThreadRole.h"
+#include "moho/console/CConCommand.h"
+
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -149,6 +154,53 @@ namespace
     return enabled;
   }
 
+  /**
+   * Measurement only: `SCFA_GC_AB=<a>|<b>|...`, each entry console assignments separated by ';'
+   * (`lua_GcSweepLanes=8;lua_GcMarkBatch=0`). Timed collection k runs with entry k mod n, applied
+   * before it starts, so neighbouring collections compare the settings on nearly the same heap.
+   * Returns the entry's index, -1 without the variable.
+   */
+  int ApplyAbSetting(
+    const unsigned collection
+  )
+  {
+    static const std::vector<std::string> entries = [] {
+      std::vector<std::string> out;
+      char value[2048] = {};
+      const DWORD written = ::GetEnvironmentVariableA(SCFA_ENV("GC_AB"), value, static_cast<DWORD>(sizeof(value)));
+      if (written == 0u || written >= sizeof(value)) {
+        return out;
+      }
+      std::string text(value, written);
+      std::size_t begin = 0;
+      while (begin <= text.size()) {
+        const std::size_t end = std::min(text.find('|', begin), text.size());
+        out.push_back(text.substr(begin, end - begin));
+        begin = end + 1;
+      }
+      return out;
+    }();
+    if (entries.empty()) {
+      return -1;
+    }
+    const std::size_t index = collection % entries.size();
+    std::string commands = entries[index];
+    for (char& c : commands) {
+      if (c == '=') {
+        c = ' ';
+      }
+    }
+    std::size_t begin = 0;
+    while (begin < commands.size()) {
+      const std::size_t end = std::min(commands.find(';', begin), commands.size());
+      if (end > begin) {
+        moho::CON_Execute(commands.substr(begin, end - begin).c_str());
+      }
+      begin = end + 1;
+    }
+    return static_cast<int>(index);
+  }
+
   /// Totals over every timed collection (sim thread only, so no locking).
   struct GcTimingTotals
   {
@@ -193,6 +245,7 @@ lua::GcTimer::GcTimer(
     mBlocks = nblocks;
     mLast = QpcNow();
     tCurrentGcTimer = this;
+    mAb = ApplyAbSetting(gGcTimingTotals.collections);
   }
 }
 
@@ -204,6 +257,13 @@ lua::GcTimer* lua::GcTimer::Current() noexcept
 long long lua::GcTimer::Now() noexcept
 {
   return QpcNow();
+}
+
+double lua::GcTimer::TicksToMs(
+  const long long ticks
+) noexcept
+{
+  return QpcToMs(ticks);
 }
 
 void lua::GcTimer::NoteSweep(
@@ -286,7 +346,7 @@ lua::GcTimer::~GcTimer()
     totals.phaseTicks[phase] += mPhaseTicks[phase];
   }
   gpg::Logf(
-    "[LUAGC-T] n=%u nblocks=%llu mark=%.3f sweep=%.3f final=%.3f total mark=%.1f sweep=%.1f final=%.1f",
+    "[LUAGC-T] n=%u nblocks=%llu mark=%.3f sweep=%.3f final=%.3f total mark=%.1f sweep=%.1f final=%.1f ab=%d",
     totals.collections,
     static_cast<unsigned long long>(mBlocks),
     QpcToMs(mPhaseTicks[kMark]),
@@ -294,6 +354,7 @@ lua::GcTimer::~GcTimer()
     QpcToMs(mPhaseTicks[kFinalize]),
     QpcToMs(totals.phaseTicks[kMark]),
     QpcToMs(totals.phaseTicks[kSweep]),
-    QpcToMs(totals.phaseTicks[kFinalize])
+    QpcToMs(totals.phaseTicks[kFinalize]),
+    mAb
   );
 }

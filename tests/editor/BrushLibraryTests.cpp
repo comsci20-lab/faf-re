@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Terrain tool's brush library and stamps (src/editor/tools/EdBrushLibrary.cpp, EdHeightBrush.cpp): shapes on a
 // grid, the brush folder's images listed, read and imported, a stamp stroke's dabs along the cursor's path, the
 // stamp's modes and turn, and an image as a brush shape.

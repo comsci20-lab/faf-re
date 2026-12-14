@@ -381,6 +381,8 @@ func (c Config) launchArgs(link []string) []string {
 	args := []string{
 		"/init", c.Init,
 		"/nobugreport",
+		// A test seat isn't the player's game: Steam doesn't show it or count its time (#560).
+		"/nosteam",
 	}
 	args = append(args, link...)
 	args = append(args,

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute: helpers shared by the field op files (EdGpuFieldIter.cpp, EdGpuFieldFilt.cpp). Internal: no other
 // file includes it. docs/projects/editor/GPU_COMPUTE.md, "More field ops (GP4)".
 #pragma once

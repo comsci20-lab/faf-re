@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The terrain graph (src/editor/graph/EdTerrainGraph.cpp, EdTerrainNodes.cpp): the node catalogue, a FAF Studio graph
 // file read with its ids, a run on a small map at full and preview resolution, the cache re-running only what a
 // change reaches, number pins driving parameters, and the errors a node shows.

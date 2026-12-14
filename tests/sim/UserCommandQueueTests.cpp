@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Server-mode release of a command issue helper on a unit's command queue (src/moho/unit/core/UserCommandQueue.cpp):
 // forgetting a released helper in the pending queue edits, the queue view the UI reads afterwards, and the uniform
 // command-type scan over links that went null. No session and no window: WLD_GetActiveSession() is null here, so

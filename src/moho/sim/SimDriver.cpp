@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "SimDriver.h"
 
 #include "moho/sim/ReplayTimeline.h"
@@ -559,6 +559,15 @@ namespace
     std::function<bool(std::int32_t)> when;
   };
   SBeatSave sBeatSave;
+  // Engine addition (issue #575): the launch the running game's driver was made with. The driver drops its own once
+  // the sim is built (Sim::Create below) and a multiplayer session keeps none, so a multiplayer save reads this copy.
+  // One driver runs a game at a time; main thread.
+  struct SKeptLaunch
+  {
+    const CSimDriver* driver{nullptr};
+    std::shared_ptr<LaunchInfoBase> launch;
+  };
+  SKeptLaunch sKeptLaunch;
   // The beat the queued request was promoted for, or -1 for an ordinary save. Under the same lock.
   std::int32_t sPromotedBeat = -1;
   // Whether it was promoted by its `when` (a save at a cut, issue #580), which can't wait for a cinematic to end.
@@ -1017,6 +1026,7 @@ CSimDriver::CSimDriver(
   // on. The active filter stays default (-1) until the first sync adopts it.
   const std::int32_t originalSource = launchInfo ? launchInfo->mCommandSources.mOriginalSource : -1;
   mPendingSyncFilter.focusArmy = originalSource;
+  sKeptLaunch = SKeptLaunch{this, launchInfo}; // engine addition (issue #575)
 
   mConnectionEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   mSyncDataAvailableEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -1032,6 +1042,12 @@ CSimDriver::CSimDriver(
   mCreateSimThread = new fa::thread([this]() {
     ThreadCreateSim();
   });
+}
+
+// Engine addition (issue #575).
+std::shared_ptr<LaunchInfoBase> CSimDriver::GetLaunchInfo() const
+{
+  return sKeptLaunch.driver == this ? sKeptLaunch.launch : mLaunchInfo;
 }
 
 /**
@@ -1056,6 +1072,10 @@ CSimDriver::CSimDriver(
 CSimDriver::~CSimDriver()
 {
   ShutDown();
+
+  if (sKeptLaunch.driver == this) {
+    sKeptLaunch = SKeptLaunch{}; // engine addition (issue #575)
+  }
 
   // Engine addition (issue #575): a save held for a beat this game never reached.
   if (sBeatSave.driver == this) {

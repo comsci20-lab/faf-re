@@ -1,12 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/app/UserWorkerPool.h"
 #include "gpg/core/profiling/Profiler.h"
+#include "moho/core/CpuBudget.h"
 #include "moho/core/ThreadPlacement.h"
 
 #include <algorithm>
 #include <atomic>
-#include <bit>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -36,16 +36,6 @@ namespace moho
     // Static initialisation runs on the main thread. (`THREAD_InitInvoke`, which would record it
     // too, has no caller.)
     const DWORD sDispatcherThreadId = ::GetCurrentThreadId();
-
-    [[nodiscard]] unsigned int UsableCpuCount() noexcept
-    {
-      DWORD_PTR processMask = 0;
-      DWORD_PTR systemMask = 0;
-      if (::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask) && processMask != 0) {
-        return static_cast<unsigned int>(std::popcount(static_cast<std::uintptr_t>(processMask)));
-      }
-      return std::max(1u, std::thread::hardware_concurrency());
-    }
   } // namespace
 
   int user_Workers = -1;
@@ -196,7 +186,7 @@ namespace moho
     if (user_Workers == 0) {
       return 0u;
     }
-    const unsigned int cpus = UsableCpuCount();
+    const unsigned int cpus = UsableProcessCpus();
     if (user_Workers < 0) {
       return cpus > 2u ? std::min(cpus - 2u, kDefaultUserWorkers) : 0u;
     }

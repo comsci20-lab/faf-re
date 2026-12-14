@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Part of LuaObject.cpp, included at the end of LuaObjectLoadGc.inl: `lua_GcSideMarks`.
 
 /**
@@ -623,6 +623,78 @@ namespace side_marks
       }
     }
 
+    /// The bitmap's fields, read once per replayed table (lua_GcReplayKernel).
+    struct Marks
+    {
+      std::uintptr_t base;
+      std::size_t count;
+      std::uint64_t* words;
+      std::uintptr_t bias; // lua::gArenaBias: an entry's address is bias + (entry & ~7)
+    };
+
+    [[nodiscard]] inline Marks CurrentMarks() noexcept
+    {
+      return Marks{sBase, sBits, sWords.data(), lua::gArenaBias};
+    }
+
+    /**
+     * Engine addition (`lua_GcReplayKernel`): `Run` for one entry with the bitmap in locals and the mark
+     * tested and set here, so the common entries (strings, tables, closures, threads) cost no call, no
+     * jump table and no reload of the bitmap's fields. Removed keys, userdata and anything outside the
+     * bitmap go to `Run`, which then does exactly what it does for them. The same marks and the same
+     * gray pushes in the same order as `Run`.
+     */
+    [[gnu::always_inline]] inline void RunFast(
+      GCState* const st,
+      const std::uint32_t entry,
+      const Marks& marks
+    )
+    {
+      const std::uint32_t kind = entry & 7u;
+      if (kind > kThread) [[unlikely]] { // kOther, kRemoved
+        Run(st, entry);
+        return;
+      }
+      const std::uintptr_t address = marks.bias + (entry & ~7u);
+      const std::size_t index = (address - marks.base) >> 4;
+      if (index >= marks.count) [[unlikely]] {
+        Run(st, entry);
+        return;
+      }
+      std::uint64_t& word = marks.words[index >> 6];
+      const std::uint64_t bit = std::uint64_t{1} << (index & 63u);
+      if (kind == kString) {
+        word |= bit; // a string only gets its mark: set it without testing (the same bit either way)
+        return;
+      }
+      if ((word & bit) != 0u) {
+        return; // marked already: Run does nothing for these kinds either
+      }
+      word |= bit;
+      auto* const object = reinterpret_cast<GCObject*>(address);
+      switch (kind) {
+      case kTable:
+        if (leaf::sActive && leaf::Test(object) && MarkedInRange(valtogco(const_cast<Table*>(leaf::sMetatable)))) {
+          ++leaf::sSkipped; // lua_GcLeafSkip, as in Run
+          if (sCheck) {
+            CheckLeaf(&object->h);
+          }
+          return;
+        }
+        object->h.gclist = st->tmark;
+        st->tmark = object;
+        return;
+      case kClosure:
+        object->cl.c.gclist = st->tmark;
+        st->tmark = object;
+        return;
+      default: // kThread
+        object->th.gclist = st->tmark;
+        st->tmark = object;
+        return;
+      }
+    }
+
     void Begin() noexcept
     {
       sActive = moho::lua_GcCleanLists;
@@ -679,6 +751,17 @@ namespace side_marks
         gpg::Logf("%s (of %zu metatables)", line, byCount.size());
       }
       sLeafMetatables.clear();
+      if (lua::GcTimer::Current() != nullptr) { // SCFA_LUAGC_TIMING: what the replay did this collection
+        gpg::Logf(
+          "[LUAGC-L] replayed=%llu recorded=%llu empty=%llu entries=%llu leafskipped=%llu kernel=%d",
+          static_cast<unsigned long long>(sCounts.replayed),
+          static_cast<unsigned long long>(sCounts.recorded),
+          static_cast<unsigned long long>(sCounts.empty),
+          static_cast<unsigned long long>(sCounts.entries),
+          static_cast<unsigned long long>(leaf::sSkipped),
+          moho::lua_GcReplayKernel ? 1 : 0
+        );
+      }
       if (sCheck && (sCounts.mismatches != 0u || sCollection % 25 == 1)) {
         gpg::Logf(
           "[GCLISTS] collection %ld: replayed %llu, recorded %llu, empty %llu, entries %llu, mismatches %llu, "
@@ -820,6 +903,7 @@ namespace side_marks
         if (offset + std::size_t{1} + count <= sCurrent.size()) {
           std::uint32_t* const entries = sCurrent.data() + offset + 1u;
           ++sCounts.replayed;
+          sCounts.entries += count;
           if (sCheck) {
             CheckReplay(h, entries, count);
           }
@@ -832,6 +916,8 @@ namespace side_marks
           }
           std::uint32_t kept = 0;
           constexpr std::uint32_t kAhead = 8u;
+          const bool kernel = moho::lua_GcReplayKernel;
+          const Marks marks = CurrentMarks();
           for (std::uint32_t index = 0; index < count; ++index) {
             if (index + kAhead < count) {
               // The bit of the entry kAhead further on, and, for a child this replay will gray, its
@@ -850,7 +936,11 @@ namespace side_marks
             if ((entry & 7u) == kRemoved && !StillRemoved(entry)) {
               continue;
             }
-            Run(st, entry);
+            if (kernel) {
+              RunFast(st, entry, marks);
+            } else {
+              Run(st, entry);
+            }
             if (sCompacting) {
               out.push_back(entry);
             } else if (kept != index) {
@@ -1086,6 +1176,83 @@ namespace side_marks
     ShrinkThreadStacksIfSparse(lim, L1);
   }
 
+  /**
+   * Engine addition (`lua_GcRootPrefetch`): the walk over the root LuaState's LuaObjects reads each
+   * node, then the object it holds (its mark, and its header when it is not a string). A second pointer
+   * runs `kAhead` nodes in front along the same list and asks for the object held there, so those reads
+   * overlap instead of following one another. The walk itself is the list's own, in its order: the same
+   * marks in the same order.
+   *
+   * (A copy of the last walk's nodes to ask for nodes ahead was tried and dropped: about 375,000 links
+   * per 70-tick interval for a list of about 75,000 nodes leave the copy out of step.)
+   */
+  namespace root_prefetch
+  {
+    constexpr std::size_t kAhead = 6u;
+
+    /// The last walk on this thread, for SCFA_LUAGC_TIMING (Report).
+    inline thread_local std::size_t tWalked = 0;
+    inline thread_local long long tTicks = 0;
+    inline thread_local bool tFresh = false;
+
+    /**
+     * Calls `mark(node)` for every LuaObject of `rootState` in list order, as the plain walk does.
+     * `prefetchTarget(object, isString)` is called for the object held by the node `kAhead` places on.
+     */
+    template <class Mark, class PrefetchTarget>
+    void Walk(
+      LuaState* const rootState,
+      Mark&& mark,
+      PrefetchTarget&& prefetchTarget
+    )
+    {
+      LuaObject* const tail = reinterpret_cast<LuaObject*>(&rootState->m_tailObject);
+      const bool timing = lua::GcTimer::Current() != nullptr;
+      const long long start = timing ? lua::GcTimer::Now() : 0;
+      std::size_t walked = 0;
+      if (!moho::lua_GcRootPrefetch) {
+        for (LuaObject* node = rootState->m_headObject.m_next; node != tail; node = node->m_next) {
+          mark(node);
+          ++walked;
+        }
+      } else {
+        LuaObject* ahead = rootState->m_headObject.m_next;
+        for (std::size_t k = 0; k < kAhead && ahead != tail; ++k) {
+          ahead = ahead->m_next;
+        }
+        for (LuaObject* node = rootState->m_headObject.m_next; node != tail; node = node->m_next) {
+          if (ahead != tail) {
+            const auto& held = ahead->m_object;
+            if (held.tt >= LUA_TSTRING && held.value.p != nullptr) {
+              prefetchTarget(static_cast<GCObject*>(held.value.p), held.tt == LUA_TSTRING);
+            }
+            ahead = ahead->m_next;
+          }
+          mark(node);
+          ++walked;
+        }
+      }
+      tWalked = walked;
+      tTicks = timing ? lua::GcTimer::Now() - start : 0;
+      tFresh = true;
+    }
+
+    /// SCFA_LUAGC_TIMING: one line about the last root walk on this thread.
+    inline void Report() noexcept
+    {
+      if (lua::GcTimer::Current() == nullptr || !tFresh) {
+        return;
+      }
+      tFresh = false;
+      gpg::Logf(
+        "[LUAGC-R] prefetch=%d walked=%zu walk=%.3f",
+        moho::lua_GcRootPrefetch ? 1 : 0,
+        tWalked,
+        lua::GcTimer::TicksToMs(tTicks)
+      );
+    }
+  } // namespace root_prefetch
+
   /// `LuaPlusGCFunction`: the root LuaState's LuaObjects.
   void MarkLuaPlusObjects(
     GCState* const st
@@ -1098,12 +1265,14 @@ namespace side_marks
     if (state == nullptr || state != state->m_rootState) {
       return;
     }
-    LuaObject* node = state->m_headObject.m_next;
-    LuaObject* const tail = reinterpret_cast<LuaObject*>(&state->m_tailObject);
-    while (node != tail) {
+    root_prefetch::Walk(state, [st](LuaObject* const node) {
       MarkValue(st, node->m_object);
-      node = node->m_next;
-    }
+    }, [](GCObject* const object, const bool isString) {
+      PrefetchBit(object);
+      if (!isString) {
+        __builtin_prefetch(object);
+      }
+    });
   }
 
   /// `propagatemarks`.

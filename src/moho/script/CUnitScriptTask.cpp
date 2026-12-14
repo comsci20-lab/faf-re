@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/script/CUnitScriptTask.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 
@@ -784,7 +784,7 @@ void CUnitScriptTask::OnEvent(
 {
   mTaskState = TASKSTATE_Preparing;
   if (CTaskThread* const thread = mOwnerThread; thread != nullptr) {
-    thread->mPendingFrames = 0;
+    thread->SetPendingFrames(0);
     if (thread->mStaged) {
       thread->Unstage();
     }

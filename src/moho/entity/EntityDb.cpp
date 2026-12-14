@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "legacy/containers/Vector.h"
 #include "platform/Interlocked.h"
 #include "EntityDb.h"
@@ -22,6 +22,7 @@
 #include "gpg/core/reflection/RListType.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "Entity.h"
+#include "moho/entity/EntityId.h"
 #include "legacy/containers/Tree.h"
 #include "moho/console/CConCommand.h"
 #include "moho/containers/BVIntSet.h"
@@ -1057,6 +1058,9 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
       flat->Insert(entityId, nullptr);
     }
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+    mUnitCaps.Insert(entityId, nullptr);
+#endif
     return entityId;
   }
 
@@ -1072,6 +1076,14 @@ namespace moho
   ) const
   {
     return static_cast<std::size_t>(std::ranges::lower_bound(mEntries, id, {}, &SEntry::mId) - mEntries.begin());
+  }
+
+  Entity* CEntityFlatList::Find(
+    const std::uint32_t id
+  ) const
+  {
+    const std::size_t place = PlaceOf(id);
+    return place < mEntries.size() && mEntries[place].mId == id ? mEntries[place].mEntity : nullptr;
   }
 
   std::size_t CEntityFlatList::PlaceAfter(
@@ -1114,6 +1126,121 @@ namespace moho
     }
   }
 
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+  CUnitCapLists::SArmy* CUnitCapLists::ArmyOf(
+    const std::uint32_t id
+  ) noexcept
+  {
+    if ((id >> 28) != 0u) {
+      return nullptr; // not a unit id
+    }
+    const std::size_t army = (id >> kEntityIdSourceShift) & 0xFFu;
+    if (army >= mArmies.size()) {
+      mArmies.resize(army + 1u);
+    }
+    return &mArmies[army];
+  }
+
+  std::size_t CUnitCapLists::PlaceOf(
+    const SArmy& army,
+    const std::uint32_t id
+  ) noexcept
+  {
+    return static_cast<std::size_t>(
+      std::lower_bound(
+        army.mEntries.begin(),
+        army.mEntries.end(),
+        id,
+        [](const SEntry& entry, const std::uint32_t key) {
+      return entry.mId < key;
+    }
+      ) -
+      army.mEntries.begin()
+    );
+  }
+
+  void CUnitCapLists::Insert(
+    const std::uint32_t id,
+    Entity* const entity
+  )
+  {
+    SArmy* const army = ArmyOf(id);
+    if (army == nullptr) {
+      return;
+    }
+    const std::size_t place = PlaceOf(*army, id);
+    if (place < army->mEntries.size() && army->mEntries[place].mId == id) {
+      army->mEntries[place] = SEntry{id, 0u, 0.0f, entity};
+    } else {
+      army->mEntries.insert(army->mEntries.begin() + static_cast<std::ptrdiff_t>(place), SEntry{id, 0u, 0.0f, entity});
+    }
+    army->mDirty = true;
+  }
+
+  void CUnitCapLists::Assign(
+    const std::uint32_t id,
+    Entity* const entity
+  )
+  {
+    SArmy* const army = ArmyOf(id);
+    if (army == nullptr) {
+      return;
+    }
+    if (
+      const std::size_t place = PlaceOf(*army, id); place < army->mEntries.size() && army->mEntries[place].mId == id
+    ) {
+      army->mEntries[place].mEntity = entity;
+      army->mEntries[place].mState = 0u;
+      army->mDirty = true;
+    }
+  }
+
+  void CUnitCapLists::Erase(
+    const std::uint32_t id
+  )
+  {
+    SArmy* const army = ArmyOf(id);
+    if (army == nullptr) {
+      return;
+    }
+    if (
+      const std::size_t place = PlaceOf(*army, id); place < army->mEntries.size() && army->mEntries[place].mId == id
+    ) {
+      army->mEntries.erase(army->mEntries.begin() + static_cast<std::ptrdiff_t>(place));
+      army->mDirty = true;
+    }
+  }
+
+  void CUnitCapLists::NoteCostState(
+    const std::uint32_t id
+  ) noexcept
+  {
+    if ((id >> 28) != 0u) {
+      return;
+    }
+    const std::size_t armyIndex = (id >> kEntityIdSourceShift) & 0xFFu;
+    if (armyIndex >= mArmies.size()) {
+      return;
+    }
+    SArmy& army = mArmies[armyIndex];
+    if (const std::size_t place = PlaceOf(army, id); place < army.mEntries.size() && army.mEntries[place].mId == id) {
+      army.mEntries[place].mState = 0u;
+      army.mDirty = true;
+    }
+  }
+#endif
+
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+  void SIM_NoteUnitCostState(
+    Entity* const unit
+  ) noexcept
+  {
+    if (unit != nullptr && unit->SimulationRef != nullptr && unit->SimulationRef->mEntityDB != nullptr) {
+      unit->SimulationRef->mEntityDB->mUnitCaps.NoteCostState(static_cast<std::uint32_t>(unit->id_));
+    }
+  }
+#endif
+
   CEntityFlatList* EntityDB::FlatListOf(
     const std::uint32_t id
   ) noexcept
@@ -1142,6 +1269,9 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(id); flat != nullptr) {
       flat->Assign(id, entity);
     }
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+    mUnitCaps.Assign(id, entity);
+#endif
   }
 
   /**
@@ -1163,6 +1293,9 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(releasedId); flat != nullptr) {
       flat->Erase(releasedId);
     }
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+    mUnitCaps.Erase(releasedId);
+#endif
 
     IdPool& pool = mIdPoolTree[releasedId & kEntityIdFamilySourceMaskRaw];
     return pool.QueueReleasedLowId(releasedId & kEntityIdSerialMask);
@@ -1488,6 +1621,9 @@ namespace moho
       if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
         flat->Insert(entityId, entity);
       }
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+      mUnitCaps.Insert(entityId, entity);
+#endif
     }
   }
 

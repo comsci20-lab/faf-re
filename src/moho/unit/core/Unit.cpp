@@ -1,11 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include <algorithm>
 #include <atomic>
 #include <vector>
 
 #include "moho/core/PartSlab.h"
 #include "moho/sim/Sim.h"
+#include "moho/entity/EntityDb.h"
 #include "moho/unit/core/TargetGathers.h"
 #include "moho/unit/core/UnitPrivate2.h"
 #include "moho/collision/AxisAlignedProbe.h"

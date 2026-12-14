@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "editor/doc/EdScenarioInfo.h"
 #include "editor/EdApp.h"
 #include "editor/terrain/gpu/EdGpuOps.h"
@@ -122,6 +122,7 @@
 #include "imgui_internal.h"
 #include "misc/freetype/imgui_freetype.h"
 #include "moho/app/CScApp.h"
+#include "moho/app/SteamStatus.h"
 #include "moho/console/CConCommand.h"
 #include "moho/app/WinApp.h"
 #include "moho/app/AppRuntimeTypes.h"
@@ -9229,6 +9230,8 @@ namespace scfa::editor
       moho::RULE_SetKeepBetweenSessions(true);
       // The editor's loading view in place of the game's movie and "IN TRANSIT" screen.
       moho::gUIBeforeStartGameUI = &InstallLoadingView;
+      // Steam doesn't show the map editor as the game (issue #560).
+      moho::STEAM_Disable();
 
       if (!mGame.Init()) {
         ::MessageBoxW(

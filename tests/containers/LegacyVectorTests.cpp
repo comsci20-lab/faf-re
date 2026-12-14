@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // fa::vector (src/legacy/containers/Vector.h) against std::vector, and the vector<bool> word
 // helpers in fa::detail that the terrain edit buffer and the animation manipulators use.
 

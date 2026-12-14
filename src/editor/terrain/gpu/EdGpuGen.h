@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute: helpers shared by the generator and filter GPU ops (EdGpuGen.cpp, EdGpuGenFilt.cpp). Internal: no
 // other file includes it. See docs/projects/editor/GPU_COMPUTE.md
 // ("Generator and filter kernels").

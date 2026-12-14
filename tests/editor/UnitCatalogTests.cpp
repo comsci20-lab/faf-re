@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Units tool's browser (src/editor/ui/EdUnitCatalog.cpp): a unit's faction, kind and tech from its categories,
 // the filter in the build menu's order, and the chips' counts.
 

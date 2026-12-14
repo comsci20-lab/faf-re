@@ -12,9 +12,12 @@
 -- off: the notice and the download page only.
 --
 -- The FAF game version FAF plays (/lua/version.lua) is checked against the versions this build's replay checks
--- covered and the engine patches it carries (GetEngineInfo): a version it wasn't tested on shows as a notice.
+-- covered and the engine patches it carries (GetEngineInfo): a version it wasn't tested on shows as a notice, and
+-- one newer than the newest whose engine patches it carries keeps it out of games with other players
+-- (Updates:VersionBlock).
 --
--- FAF's game files themselves stay at FAF's latest version without FAF's client (Updates:PollGameFiles).
+-- FAF's game files themselves stay at FAF's latest version without FAF's client (Updates:PollGameFiles), and are
+-- checked again before a host, join or search when the last check is older than a few minutes (Updates:BeforeMatch).
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
@@ -31,6 +34,19 @@ local kRecheckSeconds = 3600
 local kAppliedKey = 'scfa_gamefiles_applied' -- front-end data across the rebuild: { version, after = { method, args } }
 local kApplyRetrySeconds = 30 -- a staged update that couldn't go into place is tried again this often
 local kFailedRecheckSeconds = 300 -- a check that failed (no answer, a download that broke off) runs again then
+-- A host, join or search runs a check first when the last one finished longer ago than this: FAF's client checks
+-- before every game, and a game on older files than the other players' is another game version.
+local kMatchCheckSeconds = 300
+local kCheckedKey = 'scfa_gamefiles_checked' -- front-end data: GetSystemTimeSeconds() of the last finished check
+
+local function FrontEndValue(key)
+    local ok, value = pcall(GetFrontEndData, key)
+    return ok and value or nil
+end
+
+local function SetFrontEndValue(key, value)
+    pcall(SetFrontEndData, key, value)
+end
 
 --- Whether a new release downloads and installs by itself: the option, on unless turned off.
 function AutoUpdate()
@@ -85,8 +101,8 @@ function VersionNote(info, faf)
     local latest = info.LatestGameVersion or 0
     if faf > latest then
         return 'FAF plays game version ' .. faf .. ', newer than this build knows (up to ' .. latest .. '). ' ..
-            'Games and replays of ' .. faf .. ' may not match the players on FAF\'s own game; update when a release ' ..
-            'for it is out.'
+            'Hosting, joining and matchmaking stay off until an update for it is out; replays of ' .. faf ..
+            ' may not match.'
     end
     return 'FAF plays game version ' .. faf .. '. This build carries its engine changes, but its replay checks ' ..
         'covered ' .. (tested[1] and table.concat(tested, ', ') or 'no version') .. ' only.'
@@ -350,13 +366,16 @@ function Updates:PollGameFiles()
             -- A download that broke off (the network dropped) goes again soon; what it finished stays staged.
             self.nextGameFilesCheck = GetSystemTimeSeconds() + kFailedRecheckSeconds
             LOG('LAUNCHER: game files: the check failed: ' .. tostring(state.message))
+            self:ResumeMatch(tostring(state.message))
             return
         end
+        SetFrontEndValue(kCheckedKey, GetSystemTimeSeconds())
         local staged = StagedGameVersion()
         if staged and self.stagedGameVersion ~= staged then
             self.stagedGameVersion = staged
             LOG('LAUNCHER: game files: FAF game version ' .. staged .. ' downloaded; it goes into place without a restart')
         end
+        self:ResumeMatch(nil)
         return
     end
     -- A staged update goes into place once the player loses nothing by it (tried again while it can't).
@@ -427,12 +446,7 @@ function Updates:ApplyGameFiles(after)
     local version = StagedGameVersion()
     if not version then
         self.stagedGameVersion = nil
-        if type(after) == 'table' and after.method and self.launcher and self.launcher[after.method] then
-            local launcher = self.launcher
-            ForkThread(function()
-                launcher[after.method](launcher, unpack(after.args or {}))
-            end)
-        end
+        self:RunAfter(after, 0)
         return true, 'nothing staged'
     end
     if self.leavingBattle then
@@ -466,24 +480,128 @@ function Updates:ApplyGameFiles(after)
     return true
 end
 
---- Before the player hosts, joins or searches: FAF's staged game files go into place first, as a game on the old ones
---- would be another game version than the other players'. Returns 'go' (nothing staged: go on now), 'later' (the
---- files go in and `after`, if any, runs on the front end built on them: nothing more to do now), or nil and why not
---- (a file in use: no game until it is installed).
+--- Runs `after` = { method, args }, a launcher action that waited for the game files, in its own thread after `delay`
+--- seconds. Its caller is gone by then, so a refusal it returns (false, why) shows as a notice.
+function Updates:RunAfter(after, delay)
+    local launcher = self.launcher
+    if type(after) ~= 'table' or not after.method or not launcher or not launcher[after.method] then
+        return
+    end
+    local updates = self
+    ForkThread(function()
+        if delay and delay > 0 then
+            WaitSeconds(delay)
+        end
+        local ok, why = launcher[after.method](launcher, unpack(after.args or {}))
+        if ok == false and why then
+            WARN('LAUNCHER: ' .. after.method .. ' after the game files check: ' .. tostring(why))
+            updates:Notify('Game not started', tostring(why), nil)
+        end
+    end)
+end
+
+--- Why this build stays out of games with other players on the game files it runs, or nil when it may play: FAF's
+--- game version (/lua/version.lua) is newer than the newest whose engine patches it carries
+--- (GetEngineInfo().LatestGameVersion). Those players' exe has patches this one lacks, so the game would desync.
+function Updates:VersionBlock()
+    local ok, info = pcall(function() return GetEngineInfo() end)
+    local latest = ok and info and tonumber(info.LatestGameVersion) or 0
+    local faf = FafGameVersion()
+    if latest <= 0 or not faf or faf <= latest then
+        return nil
+    end
+    local why = 'FAF plays game version ' .. faf .. ', and this build supports game versions up to ' .. latest ..
+        '. A game with players on ' .. faf .. ' would go out of sync, so hosting, joining and matchmaking wait for ' ..
+        'an update of this game that supports it.'
+    if self.armed == 'exit' and self.staging then
+        why = why .. ' ' .. tostring(self.staging) .. ' is downloaded: restart the game to install it.'
+    end
+    return why
+end
+
+--- Whether the last check of FAF's game files finished within kMatchCheckSeconds.
+function Updates:GameFilesFresh()
+    local at = FrontEndValue(kCheckedKey)
+    return type(at) == 'number' and GetSystemTimeSeconds() - at <= kMatchCheckSeconds
+end
+
+--- Starts a check of FAF's game files for a host, join or search (or follows the one running), and keeps `after` to
+--- run once it is done. False when no check can run here (a replay's own files, a start without FAF's init file).
+function Updates:CheckBeforeMatch(after)
+    if not rawget(_G, 'FafGameFiles_Update') then
+        return false
+    end
+    if not self.gameFilesChecking then
+        if FafGameFiles_UpdateState().state ~= 'working' then
+            local started, why = FafGameFiles_Update()
+            if not started and why ~= 'a check runs already' then
+                LOG('LAUNCHER: game files: no check before the game: ' .. tostring(why))
+                return false
+            end
+        end
+        self.gameFilesChecking = true
+    end
+    if not self.matchWaiting then
+        self:Notify('Checking FAF\'s game files', 'The game goes on once they are current.', nil)
+    end
+    self.matchWaiting = { after = after }
+    LOG('LAUNCHER: game files: checking against FAF\'s latest before ' .. tostring(after and after.method or 'the game'))
+    return true
+end
+
+--- The check a host, join or search waited for is done: `failure` is why it failed, else nil. On new files staged,
+--- they go into place and the action runs on the front end built on them (ApplyGameFiles); else it runs now, and
+--- BeforeMatch lets it through, or says why not.
+function Updates:ResumeMatch(failure)
+    local waiting = self.matchWaiting
+    if not waiting then
+        return
+    end
+    self.matchWaiting = nil
+    if failure then
+        WARN('LAUNCHER: game files: the check before the game failed: ' .. failure)
+        self:Notify('Game not started', 'FAF\'s game files could not be checked (' .. failure .. '). Try again in ' ..
+            'a moment.', nil)
+        return
+    end
+    if self.stagedGameVersion then
+        local applied, why = self:ApplyGameFiles(waiting.after)
+        if not applied then
+            self:Notify('Game not started', 'FAF game version ' .. tostring(self.stagedGameVersion) ..
+                " is downloaded but can't be installed yet (" .. tostring(why) .. "): close the other game or " ..
+                "FAF's client, then try again.", nil)
+        end
+        return
+    end
+    self:RunAfter(waiting.after, 0)
+end
+
+--- Before the player hosts, joins or searches, as a game on other game files than the other players' is another game
+--- version: FAF's staged game files go into place first; game files not checked against FAF's latest in the last
+--- kMatchCheckSeconds are checked first; and a game version newer than this build supports stops it (VersionBlock).
+--- `after` = { method, args } is the launcher action to run once the files are current. Returns 'go' (go on now),
+--- 'later' (`after`, if any, runs once the files are in or checked: nothing more to do now), or nil and why not.
 function Updates:BeforeMatch(after)
     local staged = self.stagedGameVersion
-    if not staged then
-        return 'go'
+    if staged then
+        local applied, why = self:ApplyGameFiles(after)
+        if not applied then
+            return nil, 'FAF game version ' .. tostring(staged) .. " is downloaded but can't be installed yet (" ..
+                tostring(why) .. "): close the other game or FAF's client, then try again."
+        end
+        if why ~= 'nothing staged' or after then
+            return 'later' -- with `after`, ApplyGameFiles runs it already
+        end
     end
-    local applied, why = self:ApplyGameFiles(after)
-    if not applied then
-        return nil, 'FAF game version ' .. tostring(staged) .. " is downloaded but can't be installed yet (" ..
-            tostring(why) .. "): close the other game or FAF's client, then try again."
+    if (self.gameFilesChecking or not self:GameFilesFresh()) and self:CheckBeforeMatch(after) then
+        return 'later'
     end
-    if why == 'nothing staged' and not after then
-        return 'go' -- with `after`, ApplyGameFiles runs it already
+    local blocked = self:VersionBlock()
+    if blocked then
+        LOG('LAUNCHER: updates: no game with other players: ' .. blocked)
+        return nil, blocked
     end
-    return 'later'
+    return 'go'
 end
 
 --- On the front end built again after ApplyGameFiles: says the version is in, and runs what waited for it. Once.
@@ -495,14 +613,7 @@ function Updates:AfterApplied()
     SetFrontEndData(kAppliedKey, false)
     LOG('LAUNCHER: game files: FAF game version ' .. tostring(applied.version) .. ' installed without a restart')
     self:Notify('FAF game version ' .. tostring(applied.version) .. ' installed', 'No restart was needed.', nil)
-    local after = applied.after
-    local launcher = self.launcher
-    if type(after) == 'table' and after.method and launcher and launcher[after.method] then
-        ForkThread(function()
-            WaitSeconds(0.2)
-            launcher[after.method](launcher, unpack(after.args or {}))
-        end)
-    end
+    self:RunAfter(applied.after, 0.2)
 end
 
 function Updates:Poll()

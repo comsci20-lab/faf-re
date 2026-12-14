@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/render/RenderFeatures.h"
 
 #include <algorithm>
@@ -19,6 +19,7 @@
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/VisualPreset.h"
+#include "platform/Power.h"
 
 namespace moho::render
 {
@@ -61,7 +62,8 @@ namespace moho::render
     TConVar<int> gTConVar_ren_LowPowerGpu(
       "ren_LowPowerGpu",
       "Whether the engine treats the graphics card as a weak one, whose new profiles start on the Balanced visual "
-      "preset: -1 (the default) an integrated GPU or one with less than 2.5 GiB of its own memory, 0 never, 1 always. "
+      "preset: -1 (the default) an integrated GPU, one with less than 2.5 GiB of its own memory, or a computer with a "
+      "battery (a laptop), 0 never, 1 always. "
       "Read once, when the render features are first asked for after the device starts, which is before /con runs: "
       "at startup use /lowpowergpu 0|1.",
       &ren_LowPowerGpu
@@ -112,13 +114,15 @@ namespace moho::render
       gpu.facts.known = known;
       gpu.facts.integrated = info.integratedGpu;
       gpu.facts.dedicatedVideoMemory = info.dedicatedVideoMemory;
+      gpu.facts.battery = platform::power::HasBattery();
       gpu.adapter = info.adapter.c_str();
       gpu.verdict = ClassifyGpu(gpu.facts, ren_LowPowerGpu);
       gpg::Logf(
-        "render features: graphics card '%s' (%s, %llu MiB of its own memory): %s%s%s%s",
+        "render features: graphics card '%s' (%s, %llu MiB of its own memory%s): %s%s%s%s",
         gpu.adapter.c_str(),
         gpu.facts.integrated ? "integrated" : "discrete",
         static_cast<unsigned long long>(gpu.facts.dedicatedVideoMemory >> 20U),
+        gpu.facts.battery ? ", computer with a battery" : "",
         gpu.verdict.lowPower ? "weak, new settings start on the Balanced preset" : "new settings start on Enhanced",
         gpu.verdict.reason.empty() ? "" : " (",
         gpu.verdict.reason.c_str(),
@@ -268,14 +272,15 @@ namespace moho::render
       const bool rayTracing =
         device != nullptr && (device->GetGpuDrivenFeatures() & gpg::gal::kGpuFeatureRayQuery) != 0U;
       result.SetBoolean("rayTracing", rayTracing);
-      // The graphics card and the engine's verdict on it: a weak one (integrated, or little memory of its own) starts
-      // new profiles on the Balanced preset.
+      // The graphics card and the engine's verdict on it: a weak one (integrated, or little memory of its own) or a
+      // laptop starts new profiles on the Balanced preset.
       if (ActiveApiKnown()) {
         const ActiveGpu& gpu = Gpu();
         LuaPlus::LuaObject gpuInfo;
         gpuInfo.AssignNewTable(state, 0, 0);
         gpuInfo.SetString("adapter", gpu.adapter.c_str());
         gpuInfo.SetBoolean("integrated", gpu.facts.integrated);
+        gpuInfo.SetBoolean("battery", gpu.facts.battery);
         gpuInfo.SetNumber("dedicatedMiB", static_cast<float>(gpu.facts.dedicatedVideoMemory >> 20U));
         gpuInfo.SetBoolean("lowPower", gpu.verdict.lowPower);
         gpuInfo.SetString("reason", gpu.verdict.reason.c_str());

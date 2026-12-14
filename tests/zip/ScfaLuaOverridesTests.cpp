@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // scfa-lua.nx2 (moho/misc/ScfaLuaOverrides.h): a replacement is used only when FAF's mounted file
 // is the one its manifest line names by SHA-256, only for UI Lua, and the file system then serves
 // the replacement for the game path and maps its archive path back.

@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ai/CAiAttackerImpl.h"
+#include "moho/unit/CUnitMotion.h"
 #include "moho/core/PartSlab.h"
 #include "legacy/math/X87Math.h"
 
@@ -259,7 +260,7 @@ namespace
       return;
     }
 
-    ownerThread->mPendingFrames = pendingFrames;
+    ownerThread->SetPendingFrames(pendingFrames);
     if (ownerThread->mStaged) {
       ownerThread->Unstage();
     }
@@ -582,6 +583,12 @@ UnitWeapon* CAiAttackerImpl::CreateWeapon(
   }
 
   view->mWeapons.push_back(weapon);
+#if SCFA_ARCH_64BIT
+  // Engine addition (sim_MotionSleep): the unit's motion notes again whether a weapon is slaved to the body.
+  if (CUnitMotion* const motion = view->mUnit != nullptr ? view->mUnit->UnitMotion : nullptr; motion != nullptr) {
+    motion->mSlavedWeaponHint = 0u;
+  }
+#endif
 
   if (weaponBlueprint->ManualFire == 0u) {
     CAcquireTargetTask* const task = new CAcquireTargetTask(weapon, this);

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Part of LuaObject.cpp, included there: LuaPlus references and object pools.
 
 /**
@@ -314,6 +314,14 @@ namespace
       GCObject* wkvTail = nullptr;
       std::vector<Table*> weakTables[3]; // the same tables by list (EWeakList), for the clear
       std::vector<Node*> removedKeys;    // see ForgetDeadRemovedKeys
+      // SCFA_LUAGC_TIMING only (Round::timing): this participant's share of the round.
+      long long busyTicks = 0; // traversing (and the root walk)
+      long long idleTicks = 0; // waiting for shared work
+      long long rootTicks = 0; // the LuaPlus root walk
+      long long lockTicks = 0; // taking and giving shared work under the lock
+      std::size_t traversed = 0;
+      std::size_t takes = 0;
+      std::size_t gives = 0;
     };
 
     enum EWeakList : int
@@ -351,6 +359,7 @@ namespace
       std::vector<WorkerLists> workers;
       SharedWork shared;
       LuaState* rootObjects = nullptr; // first round: the LuaPlus objects of this LuaState are roots too
+      bool timing = false;             // SCFA_LUAGC_TIMING: participants count their busy and idle time
     };
 
     /// After a successful claim: queue the object for traversal (reallymarkobject's switch).
@@ -605,8 +614,9 @@ namespace
     {
       constexpr std::size_t kShareAbove = 64u;
       SharedWork& shared = round.shared;
-      LuaObject* const tail = reinterpret_cast<LuaObject*>(&rootState->m_tailObject);
-      for (LuaObject* node = rootState->m_headObject.m_next; node != tail; node = node->m_next) {
+      // lua_GcRootPrefetch: the same walk, with the objects held a few nodes ahead asked for (the mark is claimed
+      // in the object's header here, strings included).
+      side_marks::root_prefetch::Walk(rootState, [&lists, &shared](LuaObject* const node) {
         MarkValue(lists, node->m_object);
         if (lists.gray.size() > kShareAbove && shared.poolSize.load(std::memory_order_relaxed) == 0u) {
           const std::lock_guard lock(shared.mutex);
@@ -615,7 +625,9 @@ namespace
           lists.gray.resize(lists.gray.size() - give);
           shared.poolSize.store(shared.pool.size(), std::memory_order_relaxed);
         }
-      }
+      }, [](GCObject* const object, bool) {
+        __builtin_prefetch(object, 1);
+      });
     }
 
     void Traverse(
@@ -653,6 +665,32 @@ namespace
       }
     }
 
+    constexpr std::size_t kMaxMarkBatch = 32u;
+
+    /// `lua_GcMarkBatch`, at most kMaxMarkBatch (0 or 1: one object at a time).
+    [[nodiscard]] inline std::size_t MarkBatch() noexcept
+    {
+      const int setting = moho::lua_GcMarkBatch;
+      return setting <= 1 ? 1u : std::min<std::size_t>(static_cast<std::size_t>(setting), kMaxMarkBatch);
+    }
+
+    /// Asks for the first lines of what traversing `object` reads after its header.
+    inline void PrefetchSlots(
+      GCObject* const object
+    ) noexcept
+    {
+      if (object->gch.tt == LUA_TTABLE) {
+        const Table& h = object->h;
+        __builtin_prefetch(h.metatable);
+        if (h.sizearray > 0) {
+          __builtin_prefetch(h.array);
+        }
+        __builtin_prefetch(h.node + ((1 << h.lsizenode) - 1));
+      } else if (object->gch.tt == LUA_TFUNCTION) {
+        __builtin_prefetch(object->cl.l.p);
+      }
+    }
+
     /**
      * One participant: drain local work, share surplus, take shared work, until none is left
      * anywhere. `startsBusy`: this participant is already counted in `busy`.
@@ -666,8 +704,21 @@ namespace
       constexpr std::size_t kShareAbove = 64u;
       SharedWork& shared = round.shared;
       bool holdingWork = startsBusy;
+      const bool timing = round.timing; // SCFA_LUAGC_TIMING only
+      long long mark = timing ? lua::GcTimer::Now() : 0;
+      bool idle = false;
+      // Charges the time since the last switch to busy or idle (timing only).
+      const auto charge = [&](const bool nowIdle) {
+        if (timing) {
+          const long long now = lua::GcTimer::Now();
+          (idle ? lists.idleTicks : lists.busyTicks) += now - mark;
+          mark = now;
+          idle = nowIdle;
+        }
+      };
       for (;;) {
         if (lists.gray.empty()) {
+          const long long lockStart = timing ? lua::GcTimer::Now() : 0;
           std::unique_lock lock(shared.mutex);
           if (holdingWork) {
             holdingWork = false;
@@ -680,25 +731,61 @@ namespace
             shared.poolSize.store(shared.pool.size(), std::memory_order_relaxed);
             ++shared.busy;
             holdingWork = true;
+            if (timing) {
+              ++lists.takes;
+              lists.lockTicks += lua::GcTimer::Now() - lockStart;
+              charge(false);
+            }
           } else if (shared.busy == 0) {
+            lock.unlock();
+            charge(false);
             return;
           } else {
             lock.unlock();
+            if (timing && !idle) {
+              charge(true);
+            }
             std::this_thread::yield();
             continue;
           }
         }
 
-        GCObject* const object = lists.gray.back();
-        lists.gray.pop_back();
-        Traverse(round, lists, object);
+        if (const std::size_t batch = MarkBatch(); batch > 1u && lists.gray.size() > 1u) {
+          // lua_GcMarkBatch: up to `batch` objects off the top at once, their slot arrays asked for
+          // together, then traversed (what they push goes on top and comes after the batch).
+          std::array<GCObject*, kMaxMarkBatch> taken{};
+          const std::size_t count = std::min(batch, lists.gray.size());
+          for (std::size_t k = 0; k < count; ++k) {
+            taken[k] = lists.gray.back();
+            lists.gray.pop_back();
+            PrefetchSlots(taken[k]);
+          }
+          for (std::size_t k = 0; k < count; ++k) {
+            Traverse(round, lists, taken[k]);
+          }
+          if (timing) {
+            lists.traversed += count;
+          }
+        } else {
+          GCObject* const object = lists.gray.back();
+          lists.gray.pop_back();
+          Traverse(round, lists, object);
+          if (timing) {
+            ++lists.traversed;
+          }
+        }
 
         if (lists.gray.size() > kShareAbove && shared.poolSize.load(std::memory_order_relaxed) == 0u) {
+          const long long lockStart = timing ? lua::GcTimer::Now() : 0;
           const std::lock_guard lock(shared.mutex);
           const std::size_t give = lists.gray.size() / 2u;
           shared.pool.insert(shared.pool.end(), lists.gray.end() - static_cast<std::ptrdiff_t>(give), lists.gray.end());
           lists.gray.resize(lists.gray.size() - give);
           shared.poolSize.store(shared.pool.size(), std::memory_order_relaxed);
+          if (timing) {
+            ++lists.gives;
+            lists.lockTicks += lua::GcTimer::Now() - lockStart;
+          }
         }
       }
     }
@@ -786,6 +873,7 @@ namespace
     Round round;
     round.g = st->g;
     round.workers.resize(pool.workerCount + 1u);
+    round.timing = lua::GcTimer::Current() != nullptr;
 
     while (st->tmark != nullptr || rootObjects != nullptr) {
       // The serial gray list (claimed objects linked through gclist) seeds the round.
@@ -806,7 +894,12 @@ namespace
       pool.ParallelFor(round.workers.size(), 1u, [&round](const std::size_t begin, const std::size_t end) {
         for (std::size_t index = begin; index < end; ++index) {
           if (index == 0u && round.rootObjects != nullptr) {
+            const long long rootStart = round.timing ? lua::GcTimer::Now() : 0;
             MarkRootObjects(round, round.workers[index], round.rootObjects);
+            if (round.timing) {
+              round.workers[index].rootTicks += lua::GcTimer::Now() - rootStart;
+              round.workers[index].busyTicks += lua::GcTimer::Now() - rootStart;
+            }
             Participate(round, round.workers[index], true);
           } else {
             Participate(round, round.workers[index]);
@@ -815,6 +908,25 @@ namespace
       });
       round.rootObjects = nullptr;
       lap("par");
+      side_marks::root_prefetch::Report(); // SCFA_LUAGC_TIMING only
+      if (round.timing) {                  // SCFA_LUAGC_TIMING: one line per participant of this round
+        for (std::size_t index = 0; index < round.workers.size(); ++index) {
+          WorkerLists& w = round.workers[index];
+          gpg::Logf(
+            "[LUAGC-W] p=%zu busy=%.3f idle=%.3f root=%.3f lock=%.3f traversed=%zu takes=%zu gives=%zu",
+            index,
+            lua::GcTimer::TicksToMs(w.busyTicks),
+            lua::GcTimer::TicksToMs(w.idleTicks),
+            lua::GcTimer::TicksToMs(w.rootTicks),
+            lua::GcTimer::TicksToMs(w.lockTicks),
+            w.traversed,
+            w.takes,
+            w.gives
+          );
+          w.busyTicks = w.idleTicks = w.rootTicks = w.lockTicks = 0;
+          w.traversed = w.takes = w.gives = 0;
+        }
+      }
 
       // The rest of the traversal of the threads that need it, serially: stack shrink and the
       // GC hook. Whatever the hook reaches is gray on st and makes another round.
@@ -1113,6 +1225,32 @@ namespace
       kSeparate // luaC_separateudata: unreachable userdata that still want finalising
     };
 
+    /// One object of a chunk's walk: into the chunk's live or dead records.
+    inline void ClassifyObject(
+      Chunk& chunk,
+      GCObject* const object,
+      GCObject** const headLink,
+      const int limit,
+      const EPass pass
+    )
+    {
+      constexpr lu_byte kReachableMask = 0x11u;
+      constexpr lu_byte kWantsFinaliserMask = 0x02u;
+      const lu_byte marked = object->gch.marked;
+      // The sweep ignores the weak-mode bits, as sweeplist does (weakgcmarkerFix, 0x00915A17).
+      const bool remove = pass == EPass::kSweep
+        ? static_cast<int>(marked & 0xF9u) <= limit
+        : (marked & kReachableMask) == 0u && (marked & kWantsFinaliserMask) != 0u;
+      if (!remove) {
+        if (pass == EPass::kSweep) {
+          chunk.live.push_back(object);
+        }
+        chunk.lastLive = object;
+      } else {
+        chunk.dead.push_back(DeadRecord{object, chunk.lastLive, headLink});
+      }
+    }
+
     void Classify(
       Chunk& chunk,
       const int limit,
@@ -1120,28 +1258,13 @@ namespace
       const EPass pass = EPass::kSweep
     )
     {
-      constexpr lu_byte kReachableMask = 0x11u;
-      constexpr lu_byte kWantsFinaliserMask = 0x02u;
-
       chunk.reachedStop = true;
       chunk.lastLive = nullptr;
       chunk.dead.clear();
       chunk.live.clear();
 
       const auto visit = [&](GCObject* const object, GCObject** const headLink) {
-        const lu_byte marked = object->gch.marked;
-        // The sweep ignores the weak-mode bits, as sweeplist does (weakgcmarkerFix, 0x00915A17).
-        const bool remove = pass == EPass::kSweep
-          ? static_cast<int>(marked & 0xF9u) <= limit
-          : (marked & kReachableMask) == 0u && (marked & kWantsFinaliserMask) != 0u;
-        if (!remove) {
-          if (pass == EPass::kSweep) {
-            chunk.live.push_back(object);
-          }
-          chunk.lastLive = object;
-        } else {
-          chunk.dead.push_back(DeadRecord{object, chunk.lastLive, headLink});
-        }
+        ClassifyObject(chunk, object, headLink, limit, pass);
       };
 
       if (chunk.strings) {
@@ -1160,6 +1283,109 @@ namespace
           return;
         }
         visit(object, nullptr);
+      }
+    }
+
+    /// The most list chunks one job of the parallel classification walks in turn (`lua_GcSweepLanes`).
+    constexpr std::size_t kMaxSweepLanes = 32u;
+
+    /**
+     * How many chunks one job walks in turn, from `lua_GcSweepLanes`: 0 = one at a time (the plain
+     * walk), N = N (at most 32), -1 = adaptive: the chunks shared evenly over the pool's threads, the
+     * sim thread included, at most 32.
+     */
+    [[nodiscard]] std::size_t SweepLanes(
+      const std::size_t chunkCount,
+      const unsigned int workerCount
+    ) noexcept
+    {
+      const int setting = moho::lua_GcSweepLanes;
+      if (setting == 0) {
+        return 0u;
+      }
+      if (setting < 0) {
+        const std::size_t threads = static_cast<std::size_t>(workerCount) + 1u;
+        return std::clamp<std::size_t>((chunkCount + threads - 1u) / threads, 1u, kMaxSweepLanes);
+      }
+      return std::min<std::size_t>(static_cast<std::size_t>(setting), kMaxSweepLanes);
+    }
+
+    /**
+     * `Classify` for the chunks [begin, end) of one job. With `lua_GcSweepLanes` the job's list chunks
+     * are walked `lanes` at a time, one object of each per round, so their cache misses overlap; a lane
+     * whose chunk is done takes the job's next chunk. Each chunk still visits its own objects in list
+     * order into its own records, so the records are the ones `Classify` makes. With
+     * `lua_GcSweepLanesPrefetch` a lane also asks for its next object as it steps to it. String chunks
+     * (short bucket chains) are classified one by one.
+     */
+    void ClassifyJob(
+      std::vector<Chunk>& chunks,
+      const std::size_t begin,
+      const std::size_t end,
+      const std::size_t laneCount,
+      const int limit,
+      const stringtable& strings,
+      const EPass pass = EPass::kSweep
+    )
+    {
+      if (laneCount == 0u) {
+        for (std::size_t index = begin; index < end; ++index) {
+          Classify(chunks[index], limit, strings, pass);
+        }
+        return;
+      }
+      struct Lane
+      {
+        Chunk* chunk;
+        GCObject* object;
+      };
+      std::array<Lane, kMaxSweepLanes> lanes{};
+      std::size_t active = 0;
+      std::size_t pending = begin;
+      // The job's next list chunk, its records reset (string chunks are classified on the way).
+      const auto take = [&]() -> Chunk* {
+        while (pending < end) {
+          Chunk& chunk = chunks[pending++];
+          if (chunk.strings) {
+            Classify(chunk, limit, strings, pass);
+            continue;
+          }
+          chunk.reachedStop = true;
+          chunk.lastLive = nullptr;
+          chunk.dead.clear();
+          chunk.live.clear();
+          return &chunk;
+        }
+        return nullptr;
+      };
+      while (active < laneCount) {
+        Chunk* const chunk = take();
+        if (chunk == nullptr) {
+          break;
+        }
+        lanes[active++] = Lane{chunk, chunk->first};
+      }
+      const bool prefetch = moho::lua_GcSweepLanesPrefetch;
+      while (active > 0u) {
+        for (std::size_t lane = 0; lane < active;) {
+          Lane& walk = lanes[lane];
+          GCObject* const object = walk.object;
+          if (object == walk.chunk->stop || object == nullptr) {
+            walk.chunk->reachedStop = object == walk.chunk->stop;
+            if (Chunk* const next = take(); next != nullptr) {
+              walk = Lane{next, next->first};
+            } else {
+              walk = lanes[--active];
+            }
+            continue;
+          }
+          ClassifyObject(*walk.chunk, object, nullptr, limit, pass);
+          walk.object = object->gch.next;
+          if (prefetch && walk.object != nullptr) {
+            __builtin_prefetch(walk.object);
+          }
+          ++lane;
+        }
       }
     }
 
@@ -1386,10 +1612,10 @@ namespace
       lua::GcTimer* const timer = lua::GcTimer::Current(); // SCFA_LUAGC_TIMING only
       const long long classifyStart = timer != nullptr ? lua::GcTimer::Now() : 0;
       try {
-        pool.ParallelFor(used, 1u, [&chunks, &strings](const std::size_t begin, const std::size_t end) {
-          for (std::size_t index = begin; index < end; ++index) {
-            Classify(chunks[index], kLimit, strings);
-          }
+        const std::size_t lanes = SweepLanes(used, pool.workerCount);
+        const std::size_t grain = std::max<std::size_t>(lanes, 1u);
+        pool.ParallelFor(used, grain, [&chunks, &strings, lanes](const std::size_t begin, const std::size_t end) {
+          ClassifyJob(chunks, begin, end, lanes, kLimit, strings);
         });
       } catch (...) { // only the record vectors allocate; nothing has changed yet
         Forget(g);
@@ -1525,10 +1751,10 @@ namespace
       }
       const stringtable& strings = g->strt;
       try {
-        pool.ParallelFor(used, 1u, [&chunks, &strings](const std::size_t begin, const std::size_t end) {
-          for (std::size_t index = begin; index < end; ++index) {
-            Classify(chunks[index], 0, strings, EPass::kSeparate);
-          }
+        const std::size_t lanes = SweepLanes(used, pool.workerCount);
+        const std::size_t grain = std::max<std::size_t>(lanes, 1u);
+        pool.ParallelFor(used, grain, [&chunks, &strings, lanes](const std::size_t begin, const std::size_t end) {
+          ClassifyJob(chunks, begin, end, lanes, 0, strings, EPass::kSeparate);
         });
       } catch (...) { // only the record vectors allocate; nothing has changed yet
         return false;

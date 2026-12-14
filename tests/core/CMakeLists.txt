@@ -22,6 +22,7 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   ConsoleTests.cpp
   LocFormatTests.cpp
   LaunchArgsTests.cpp
+  CpuBudgetTests.cpp
 )
 target_link_libraries(scfa_core_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_core_tests PROPERTIES FOLDER "Tests/Core")

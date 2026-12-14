@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // One peer link that behaves on the wire like a link of FAF's Java ICE adapter
@@ -66,6 +66,10 @@ namespace scfa::netlink
     Disconnected
   };
   const char* LinkStateName(LinkState state);
+
+  // Auto keeps all usable candidates on every retry. Without STUN or TURN a host
+  // candidate may be the only path, and with TURN a direct path can still win.
+  [[nodiscard]] bool PathAllowsCandidate(CandidateType type, PathChoice::Mode mode, bool forceRelay);
 
   struct LinkOptions
   {

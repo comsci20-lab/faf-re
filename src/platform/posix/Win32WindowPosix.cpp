@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issue #255): the Win32 window, cursor and keyboard-state calls the Linux
 // client's UI code makes (declared in platform/posix/win32/Windows.h), answered from state the
 // window system keeps here. The window system itself (SDL3) is issue #256: it will report window
@@ -162,7 +162,7 @@ namespace platform::posix
   void (*gSetWindowTitleHook)(void* window, const char* utf8Title) = nullptr;
   void (*gScreenSaverHook)(bool allowed) = nullptr;
   void (*gWarpCursorHook)(int x, int y) = nullptr;
-  void (*gFocusHook)(void* window) = nullptr;
+  bool (*gFocusHook)(void* window) = nullptr;
   void (*gShowWindowHook)(void* window, int command) = nullptr;
   void (*gSetWindowPosHook)(void* window, int x, int y, int width, int height, unsigned int flags) = nullptr;
   void (*gClipCursorHook)(bool clip, int left, int top, int right, int bottom) = nullptr;
@@ -534,10 +534,11 @@ HWND SetFocus(
   WindowState& state = State();
   const std::lock_guard<std::mutex> lock(state.mutex);
   const HWND previous = state.focus;
-  state.focus = window;
-  if (platform::posix::gFocusHook != nullptr) {
-    platform::posix::gFocusHook(window);
-  }
+  // Engine change (issue #594): Win32 moves the focus only within the application in front. When the window system
+  // didn't focus the window (the game in the background), none of the game's windows holds the keyboard, so the focus
+  // is none and GetForegroundWindow names none of ours.
+  const bool focused = platform::posix::gFocusHook == nullptr || platform::posix::gFocusHook(window);
+  state.focus = focused ? window : nullptr;
   return previous;
 }
 

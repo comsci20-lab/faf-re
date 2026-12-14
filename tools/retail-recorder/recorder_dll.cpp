@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Retail call recorder: an x86 DLL loaded into the original ForgedAlliance.exe
 // while it plays a replay. Each hooked function's entry jumps to a stub that
 // saves every register and the whole FPU/SSE state (pushad, fxsave), records

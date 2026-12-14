@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/audio/CUserSoundManager.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -349,6 +350,52 @@ namespace
   )
   {
     return LoopList::owner_from_member_node<moho::HSound, &moho::HSound::mSimLoopLink>(node);
+  }
+
+  // Engine addition: the engine each script sound handle's cue plays on
+  // (CUserSoundManager::CreateScriptSound). Only the user thread, which plays and releases script
+  // sounds, uses it; never destroyed, as a manager may outlive static destruction.
+  using PlaybackEngineMap = std::unordered_map<const moho::HSound*, std::weak_ptr<moho::AudioEngine>>;
+
+  [[nodiscard]] PlaybackEngineMap& PlaybackEngines()
+  {
+    static auto* const engines = new PlaybackEngineMap();
+    return *engines;
+  }
+
+  struct ScriptSoundPlayback
+  {
+    std::shared_ptr<moho::AudioEngine> engine;
+    // The handle has a cue but its engine has none left: it was shut down (AudioSetLanguage,
+    // 0x008AE070) or is gone, and its cues went with it.
+    bool orphaned = false;
+  };
+
+  // Engine addition: the engine to ask whether a script sound handle's cue has finished, the one it
+  // plays on; retail asks the one its parameters resolve to (0x004E1260).
+  [[nodiscard]] ScriptSoundPlayback ScriptSoundEngine(
+    const moho::HSound& sound
+  )
+  {
+    ScriptSoundPlayback playback;
+    if (const auto found = PlaybackEngines().find(&sound); found != PlaybackEngines().end()) {
+      playback.engine = found->second.lock();
+    }
+    playback.orphaned = sound.mLoopCue != nullptr && (playback.engine == nullptr || playback.engine->mImpl == nullptr);
+    return playback;
+  }
+
+  // Engine addition: an orphaned handle's cue went with its engine, so it is neither stopped nor
+  // destroyed through FACT or XACT. On Windows the shutdown left its wrapper
+  // (RecoverableCue::Detach), freed here; on Linux and macOS the wrapper calls FACT on Destroy, so
+  // it is left.
+  void DestroyOrphanedCue(
+    [[maybe_unused]] moho::IXACTCue* const cue
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    (void)cue->Destroy();
+#endif
   }
 
   bool IsSndVarReady(
@@ -1443,6 +1490,24 @@ namespace moho
       UpdateDuck(frameSeconds);
     }
 
+    // 0x008AB882: each script sound handle whose cue has finished is signalled, so a Lua `WaitFor`
+    // on it returns, and released.
+    auto* const loopSentinel = static_cast<LoopNode*>(&mActiveLoops);
+    for (LoopNode* node = mActiveLoops.mNext; node != loopSentinel;) {
+      LoopNode* const next = node->mNext;
+      HSound* const sound = LoopOwnerFromNode(node);
+      const ScriptSoundPlayback playback = ScriptSoundEngine(*sound);
+      if (playback.orphaned) {
+        if (!sound->mTriggered) {
+          sound->EventSetSignaled(true);
+        }
+        ReleaseOrphanedScriptSound(sound);
+      } else if (sound->UpdateLoopCompletionState(playback.engine)) {
+        ReleaseScriptSound(sound);
+      }
+      node = next;
+    }
+
     const AudioEngine* const voiceEngine = mVoiceEngine.get();
     const std::size_t handleCount = mSoundHandles.Size();
     for (std::size_t handleIndex = 0; handleIndex < handleCount; ++handleIndex) {
@@ -1681,9 +1746,37 @@ namespace moho
       return nullptr;
     }
 
+    return CreateScriptSound(params, engine, cue);
+  }
+
+  /**
+   * Address: 0x008AB2B0 (part of ScriptPlaySound, FUN_008AB2B0)
+   *
+   * What it does:
+   * Creates the script sound handle for a cue just played on `engine` and
+   * links it to the active script sounds.
+   *
+   * Engine addition: keeps `engine`, the one the cue plays on, for the
+   * frame's check (PlaybackEngines).
+   */
+  HSound* CUserSoundManager::CreateScriptSound(
+    CSndParams* const params,
+    AudioEngine* const engine,
+    IXACTCue* const cue
+  )
+  {
     HSound* const sound = new HSound(params);
     sound->mSimLoopLink.ListLinkBefore(static_cast<LoopNode*>(&mActiveLoops));
     (void)WriteSoundLoopCue(sound, cue);
+    // Engine addition: the engine this cue plays on, for the frame's check of a shut-down engine.
+    if (const SoundConfiguration* const configuration = sSoundConfiguration.get(); configuration != nullptr) {
+      for (const std::shared_ptr<AudioEngine>& registered : configuration->mEngines) {
+        if (registered.get() == engine) {
+          PlaybackEngines()[sound] = registered;
+          break;
+        }
+      }
+    }
     return sound;
   }
 
@@ -1705,13 +1798,22 @@ namespace moho
 
     IXACTCue* const cue = ReadSoundLoopCue(*sound);
     if (cue != nullptr) {
+      // Engine addition: a cue whose engine AudioSetLanguage shut down went with it; only its
+      // wrapper is left, and the next frame signals and releases a handle stopped without delay.
+      const bool orphaned = ScriptSoundEngine(*sound).orphaned;
       if (!immediate) {
-        cue->Stop(0);
+        if (!orphaned) {
+          cue->Stop(0);
+        }
         return;
       }
 
-      cue->Stop(1);
-      (void)DestroySoundLoopCueIfPresent(*sound);
+      if (orphaned) {
+        DestroyOrphanedCue(cue);
+      } else {
+        cue->Stop(1);
+        (void)DestroySoundLoopCueIfPresent(*sound);
+      }
       const bool hadDuck = ReadSoundAffectsDuckingFlag(*sound) != 0u;
       (void)WriteSoundLoopCue(sound, nullptr);
       if (hadDuck) {
@@ -1719,7 +1821,75 @@ namespace moho
       }
     }
 
+    (void)PlaybackEngines().erase(sound); // engine addition
     (void)sound->Destroy(1u);
+  }
+
+  /**
+   * Engine addition: AudioSetLanguage (0x008AE070) shuts the voice engines
+   * down under the script sounds that play on them, and the engine's cues
+   * go with it; retail's check of such a handle (0x004E1260) then reads the
+   * engine's freed implementation (0x004D9FA1: mov edx, [ecx]).
+   *
+   * What it does:
+   * Drops the cue of one script sound handle whose engine was shut down, ends
+   * the ducking it holds and deletes the handle, without touching the cue,
+   * which went with the engine (DestroyOrphanedCue).
+   */
+  void CUserSoundManager::ReleaseOrphanedScriptSound(
+    HSound* const sound
+  )
+  {
+    if (IXACTCue* const cue = ReadSoundLoopCue(*sound); cue != nullptr) {
+      DestroyOrphanedCue(cue);
+      (void)WriteSoundLoopCue(sound, nullptr);
+      EndScriptSoundDucking(*sound);
+    }
+
+    (void)PlaybackEngines().erase(sound);
+    sound->Destroy(1u);
+  }
+
+  /**
+   * Address: 0x008AB8FA (inlined into Frame, FUN_008AB770; also into
+   * StopAllSounds, FUN_008AB4C0)
+   *
+   * What it does:
+   * Ends the ducking one released script sound handle held.
+   */
+  void CUserSoundManager::EndScriptSoundDucking(
+    const HSound& sound
+  )
+  {
+    if (ReadSoundAffectsDuckingFlag(sound) != 0u && mActiveDuckingSounds > 0) {
+      --mActiveDuckingSounds;
+      if (mActiveDuckingSounds == 0 && IsSndVarReady(mDuckLengthVar)) {
+        mDuckElapsedSeconds = 0.0f;
+        mDuckMode = 2;
+      }
+    }
+  }
+
+  /**
+   * Address: 0x008AB8D6 (inlined into Frame, FUN_008AB770; also into
+   * StopAllSounds, FUN_008AB4C0)
+   *
+   * What it does:
+   * Stops and destroys one script sound handle's cue, ends the ducking it
+   * holds, and deletes the handle.
+   */
+  void CUserSoundManager::ReleaseScriptSound(
+    HSound* const sound
+  )
+  {
+    if (ReadSoundLoopCue(*sound) != nullptr) {
+      StopAndDestroyCue(ReadSoundLoopCue(*sound));
+      (void)WriteSoundLoopCue(sound, nullptr);
+      EndScriptSoundDucking(*sound);
+    }
+
+    (void)PlaybackEngines().erase(sound);
+    sound->Destroy(1u);
   }
 
   /**
@@ -1745,20 +1915,11 @@ namespace moho
     auto* const sentinel = static_cast<LoopNode*>(&mActiveLoops);
     while (mActiveLoops.mNext != sentinel) {
       HSound* const sound = LoopOwnerFromNode(mActiveLoops.mNext);
-      if (ReadSoundLoopCue(*sound) != nullptr) {
-        StopAndDestroyCue(ReadSoundLoopCue(*sound));
-        (void)WriteSoundLoopCue(sound, nullptr);
-
-        if (ReadSoundAffectsDuckingFlag(*sound) != 0u && mActiveDuckingSounds > 0) {
-          --mActiveDuckingSounds;
-          if (mActiveDuckingSounds == 0 && IsSndVarReady(mDuckLengthVar)) {
-            mDuckElapsedSeconds = 0.0f;
-            mDuckMode = 2;
-          }
-        }
+      if (ScriptSoundEngine(*sound).orphaned) { // engine addition: its cue went with its engine
+        ReleaseOrphanedScriptSound(sound);
+      } else {
+        ReleaseScriptSound(sound);
       }
-
-      sound->Destroy(1u);
     }
 
     if (AudioEngine* const engine = mVoiceEngine.get(); engine != nullptr && engine->mImpl != nullptr) {

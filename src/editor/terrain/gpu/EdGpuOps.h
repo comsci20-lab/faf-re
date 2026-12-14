@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute: the registry of GPU implementations of field ops, the policy that decides when to use them, the
 // statistics and the self test (EdGpu.h has the device side, docs/projects/editor/GPU_COMPUTE.md the whole picture).
 // Plain C++, no Direct3D: tested with the CPU emulator (tests/EdGpuTest.cpp).

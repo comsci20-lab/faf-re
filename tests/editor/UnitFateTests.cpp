@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // What becomes of a map's unit, and its wreck's value (src/editor/doc/EdUnitFate.cpp), as FAF's Lua decides them.
 
 #include "editor/doc/EdUnitFate.h"

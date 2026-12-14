@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Shared fixture for scfa_lua_tests: a root Lua state opened the way the game opens its states
 // (LuaState::Init with LIB_BASE: base, coroutine, table with FAF's additions, serialize, string,
 // math, debug), and helpers that compile and run a chunk and read its first result back.

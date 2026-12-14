@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/animation/PoseJobs.h"
 
 #include <cstring>
@@ -14,6 +14,7 @@
 #include "moho/ai/CAimManipulator.h"
 #include "moho/ai/CBuilderArmManipulator.h"
 #include "moho/ai/EEconResourceTypeInfo.h"
+#include "moho/ai/IAiBuilder.h"
 #include "moho/animation/CAniActor.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/animation/CAnimationManipulator.h"
@@ -30,6 +31,7 @@
 #include "moho/sim/SimJobStream.h"
 #include "moho/sim/SimThreadRole.h"
 #include "moho/sim/SimWorkerPool.h"
+#include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/Unit.h"
 
 namespace moho
@@ -289,6 +291,44 @@ namespace moho
       return unit.AniActor->AllEnabledManipulators(&IsQueueable);
     }
 
+#if SCFA_ARCH_64BIT
+    /// sim_PoseSleep: what `unit`'s actor's steady tests read of it (SPoseSleepInputs); zeros for a missing motion or
+    /// builder, whose readers then change nothing.
+    void CaptureSleepInputs(
+      const Unit& unit,
+      SPoseSleepInputs& inputs
+    )
+    {
+      inputs.mTransform = unit.GetTransform();
+      inputs.mLastOrient = unit.mVarDat.mLastTransform.orient_;
+      inputs.mVelocity = unit.GetVelocity();
+      if (unit.UnitMotion != nullptr) {
+        inputs.mMotionForce = unit.UnitMotion->mForce;
+        inputs.mMotionYawTorque = unit.UnitMotion->mTorque.y;
+      }
+      if (unit.AiBuilder != nullptr) {
+        inputs.mBuilderAim = unit.AiBuilder->BuilderGetAimTarget();
+        inputs.mBuilderOnTarget = unit.AiBuilder->BuilderGetOnTarget();
+      }
+      inputs.mUnitBits = POSE_SleepUnitBits(unit.IsDead(), unit.mUnitVarDat.mStunTicks != 0, unit.IsBeingBuilt());
+    }
+
+    /// Bit for bit, as the steady tests compare: a sign of zero or a NaN payload that changed counts.
+    [[nodiscard]] bool SameSleepInputs(
+      const SPoseSleepInputs& a,
+      const SPoseSleepInputs& b
+    ) noexcept
+    {
+      return std::memcmp(&a.mTransform, &b.mTransform, sizeof(VTransform)) == 0 &&
+        std::memcmp(&a.mLastOrient, &b.mLastOrient, sizeof(Wm3::Quatf)) == 0 &&
+        std::memcmp(&a.mVelocity, &b.mVelocity, sizeof(Wm3::Vec3f)) == 0 &&
+        std::memcmp(&a.mMotionForce, &b.mMotionForce, sizeof(Wm3::Vector3f)) == 0 &&
+        std::memcmp(&a.mMotionYawTorque, &b.mMotionYawTorque, sizeof(float)) == 0 &&
+        std::memcmp(&a.mBuilderAim, &b.mBuilderAim, sizeof(Wm3::Vector3f)) == 0 && a.mUnitBits == b.mUnitBits &&
+        a.mBuilderOnTarget == b.mBuilderOnTarget;
+    }
+#endif
+
     void CaptureInputs(
       const Unit& unit,
       SPoseJobInputs& inputs
@@ -364,13 +404,18 @@ namespace moho
     CAniActor* const actor = unit.AniActor;
 #if SCFA_ARCH_64BIT
     // Engine addition (sim_PoseSleep): the last update was skipped as steady; while the world transform, the pose
-    // (watched), the unit's dead/stunned/being-built bits and everything that wakes it (manipulators, scripts, the
-    // weapon's target) stay as they were, this one would be skipped too: no steady test, no job.
-    const std::uint8_t sleepBits =
-      POSE_SleepUnitBits(unit.IsDead(), unit.mUnitVarDat.mStunTicks != 0, unit.IsBeingBuilt());
+    // (watched), what the steady tests read of the unit (SPoseSleepInputs) and everything that wakes it
+    // (manipulators, scripts, the weapon's target) stay as they were, this one would be skipped too: no steady test,
+    // no job.
+    const bool sleepable = sim_PoseSleep && !actor->mPoseInBinaryLane; // an 11-bone pose never skips
+    SPoseSleepInputs sleepInputs{};
+    if (sleepable) {
+      CaptureSleepInputs(unit, sleepInputs);
+    }
     if (actor->mPoseAsleep) {
       if (
-        sim_PoseSleep && actor->mPoseWatched && actor->mPoseEdited == 0u && sleepBits == actor->mPoseSleepUnitBits &&
+        sleepable && actor->mPoseWatched && actor->mPoseEdited == 0u &&
+        SameSleepInputs(sleepInputs, actor->mPoseSleepInputs) &&
         std::memcmp(&actor->mSteadyWorld, &unit.mPendingTransform, sizeof(VTransform)) == 0 &&
         gAniBoneWriteHook == nullptr && gAniPoseUpdatedHook == nullptr
       ) {
@@ -391,7 +436,9 @@ namespace moho
       }
       actor->mPoseAsleep = false;
     }
-    actor->mPoseSleepUnitBits = sleepBits;
+    if (sleepable) {
+      actor->mPoseSleepInputs = sleepInputs;
+    }
 #endif
     const bool queueable =
       sim_ParallelPose && !IsSimWorkerThread() && CSimWorkerPool::ParallelEnabled() && CanQueue(unit);

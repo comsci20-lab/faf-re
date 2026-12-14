@@ -11,6 +11,10 @@
 --
 -- FAF's own options.lua may carry these entries (issue #327); an entry whose key
 -- is already in the tab is left out here, so it shows once, with FAF's text.
+--
+-- A Video entry of this engine's graphics additions carries `advanced = true`: the options screen lists it
+-- under the Advanced header, after the original game's entries, with the render feature registry's entries
+-- (optionslogic.lua, ScfaGroupAdvanced).
 
 local function HasOptionKey(items, key)
     for _, item in items do
@@ -419,6 +423,7 @@ do
             table.insert(video.items, position, {
                 title = 'Ground splat limit',
                 key = 'splat_budget_tier',
+                advanced = true,
                 type = 'toggle',
                 default = 0,
                 set = function(key, value, startup)
@@ -492,6 +497,7 @@ do
         table.insert(video.items, position, {
             title = 'Ray-traced shadows',
             key = 'ray_traced_shadows_optin',
+            advanced = true,
             requiresRayTracing = true,
             type = 'toggle',
             default = 0,
@@ -513,6 +519,7 @@ do
             table.insert(video.items, position + 1, {
                 title = 'Ray-traced ambient light',
                 key = 'ray_traced_ao_optin',
+                advanced = true,
                 requiresRayTracing = true,
                 type = 'toggle',
                 default = 0,
@@ -533,6 +540,7 @@ do
             table.insert(video.items, math.min(position + 3, table.getn(video.items) + 1), {
                 title = 'Explosion and weapon lights',
                 key = 'dynamic_lights_optin',
+                advanced = true,
                 type = 'toggle',
                 default = 0,
                 tip = 'Direct3D 12 and Vulkan: explosions, muzzle flashes, engines, projectiles and beams light the '
@@ -553,6 +561,7 @@ do
             table.insert(video.items, math.min(position + 2, table.getn(video.items) + 1), {
                 title = 'Soft ray-traced shadows',
                 key = 'ray_soft_shadows_optin',
+                advanced = true,
                 requiresRayTracing = true,
                 type = 'toggle',
                 default = 0,
@@ -605,6 +614,7 @@ do
         table.insert(video.items, position, {
             title = 'HDR lighting',
             key = 'hdr',
+            advanced = true,
             follows = 'atmosphere',
             type = 'toggle',
             default = 0,
@@ -663,6 +673,7 @@ do
         table.insert(video.items, position, {
             title = 'Sky',
             key = 'sky_sim',
+            advanced = true,
             follows = 'hdr',
             type = 'toggle',
             default = 0,
@@ -685,6 +696,7 @@ do
             table.insert(video.items, position + 1, {
                 title = 'Weather',
                 key = 'weather',
+                advanced = true,
                 follows = 'sky_sim',
                 type = 'toggle',
                 default = 0,
@@ -1051,6 +1063,50 @@ do
                 table.insert(items, at + 2, {
                     title = "Friends may join from Discord",
                     key = 'scfa_discord_join',
+                    type = 'toggle',
+                    default = true,
+                    custom = {
+                        states = {
+                            { text = "<LOC _On>", key = true },
+                            { text = "<LOC _Off>", key = false },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- Steam (issue #560, the engine's Steam status, moho/app/SteamStatus.cpp): Steam shows the player in Supreme Commander:
+-- Forged Alliance, counts the time played, and its overlay draws over the game. Both on unless turned off; after the
+-- Discord toggles. The engine reads them at start (the overlay only then) and the status again each second.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_steam_status') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'scfa_discord_join' or (not at and item.key == 'scfa_auto_update') then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Show my game in Steam",
+                    key = 'scfa_steam_status',
+                    type = 'toggle',
+                    default = true,
+                    custom = {
+                        states = {
+                            { text = "<LOC _On>", key = true },
+                            { text = "<LOC _Off>", key = false },
+                        },
+                    },
+                })
+                table.insert(items, at + 2, {
+                    title = "Steam overlay",
+                    key = 'scfa_steam_overlay',
                     type = 'toggle',
                     default = true,
                     custom = {

@@ -16,6 +16,12 @@ target_compile_definitions(scfa_mbedtls PUBLIC
 set_target_properties(scfa_mbedtls PROPERTIES C_STANDARD 99 FOLDER "dependencies")
 if(SCFA_PLATFORM_POSIX)
   target_compile_options(scfa_mbedtls PRIVATE -w)
+  # HttpPosix.cpp runs TLS handshakes on several threads at once, and TLS 1.3 keeps each handshake's keys in the PSA
+  # key store, which Mbed TLS guards only with MBEDTLS_THREADING_C (its docs/architecture/psa-thread-safety). Public:
+  # the option changes Mbed TLS's structures, so every user compiles with it. Windows would need MBEDTLS_THREADING_ALT.
+  target_compile_definitions(scfa_mbedtls PUBLIC MBEDTLS_THREADING_C MBEDTLS_THREADING_PTHREAD)
+  find_package(Threads REQUIRED)
+  target_link_libraries(scfa_mbedtls PUBLIC Threads::Threads)
 else()
   target_compile_definitions(scfa_mbedtls PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
   target_compile_options(scfa_mbedtls PRIVATE /W0)

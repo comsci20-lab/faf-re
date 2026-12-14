@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Included at the END of Global.cpp in every Windows x86 build. Only scfa_allocator_bounds_tests calls it.
 // No copied allocator bodies, OS stubs, live-state reset, or fake addresses.
 #include "platform/PlatformDefines.h"

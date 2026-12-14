@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (in-game launcher plan, WP1-WP4): platform::http on POSIX (src/platform/Http.h): BSD sockets with
 // Mbed TLS (the build's scfa_mbedtls) for https and wss, HTTP/1.1 written here. Certificates come from the system's
 // CA bundle. No proxy support yet.
@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -283,7 +284,7 @@ namespace platform::http
               const int n = mbedtls_ssl_write(&mSsl, reinterpret_cast<const unsigned char*>(data), size);
               wrote = n >= 0 ? n : (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ? 0 : -1);
             } else {
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has no such send flag
+#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
               const ssize_t n = ::send(mFd, data, size, MSG_NOSIGNAL);
 #else
               const ssize_t n = ::send(mFd, data, size, 0);
@@ -482,7 +483,7 @@ namespace platform::http
         std::size_t size
       )
       {
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has no such send flag
+#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
         const ssize_t n = ::send(static_cast<Connection*>(self)->mFd, data, size, MSG_NOSIGNAL);
 #else
         const ssize_t n = ::send(static_cast<Connection*>(self)->mFd, data, size, 0);

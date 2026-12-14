@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition: the map's water queries with water bodies (.plans/water-levels/PLAN.md).
 #include "moho/sim/STIMap.h"
 #include "moho/sim/WaterBodies.h"

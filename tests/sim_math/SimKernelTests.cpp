@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (sim_SseIntRounding): the SSE conversions against the x87 ones they replace, bit for bit, on every
 // 251st float bit pattern and on edge values (SCFA_SSEINT_STRIDE=1 walks all 2^32 patterns).
 

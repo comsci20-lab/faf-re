@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "remote/net/TcpSocket.h"
 
 #include <vector>
@@ -145,13 +145,11 @@ namespace scfa::remote::net::tcp
       return socket < 0 ? kNoSocket : socket;
     }
 
-    [[nodiscard]] Native NewSocket(
-      const int family,
-      const int type,
-      const int protocol
+    void NonBlocking(
+      const Native socket
     ) noexcept
     {
-      return ::socket(family, type | SOCK_CLOEXEC, protocol);
+      (void)::fcntl(socket, F_SETFL, ::fcntl(socket, F_GETFL, 0) | O_NONBLOCK);
     }
 
     void CloseNative(
@@ -161,11 +159,14 @@ namespace scfa::remote::net::tcp
       (void)::close(socket);
     }
 
-    void NonBlocking(
-      const Native socket
+#if SCFA_PLATFORM_LINUX // SOCK_CLOEXEC, SOCK_NONBLOCK and accept4, which macOS lacks
+    [[nodiscard]] Native NewSocket(
+      const int family,
+      const int type,
+      const int protocol
     ) noexcept
     {
-      (void)::fcntl(socket, F_SETFL, ::fcntl(socket, F_GETFL, 0) | O_NONBLOCK);
+      return ::socket(family, type | SOCK_CLOEXEC, protocol);
     }
 
     [[nodiscard]] Native AcceptNative(
@@ -176,8 +177,42 @@ namespace scfa::remote::net::tcp
       AddressLength size = sizeof(from);
       return ::accept4(listener, reinterpret_cast<sockaddr*>(&from), &size, SOCK_NONBLOCK | SOCK_CLOEXEC);
     }
+#else
+    // macOS: a new or accepted socket takes close-on-exec through fcntl.
+    [[nodiscard]] Native Prepared(
+      const Native socket
+    ) noexcept
+    {
+      if (socket >= 0) {
+        (void)::fcntl(socket, F_SETFD, FD_CLOEXEC);
+      }
+      return socket;
+    }
 
-    constexpr int kSendFlags = MSG_NOSIGNAL;
+    [[nodiscard]] Native NewSocket(
+      const int family,
+      const int type,
+      const int protocol
+    ) noexcept
+    {
+      return Prepared(::socket(family, type, protocol));
+    }
+
+    [[nodiscard]] Native AcceptNative(
+      const Native listener,
+      sockaddr_in& from
+    ) noexcept
+    {
+      AddressLength size = sizeof(from);
+      const Native accepted = Prepared(::accept(listener, reinterpret_cast<sockaddr*>(&from), &size));
+      if (accepted >= 0) {
+        NonBlocking(accepted);
+      }
+      return accepted;
+    }
+#endif
+
+    constexpr int kSendFlags = MSG_NOSIGNAL; // a send to a closed peer fails with EPIPE instead of raising SIGPIPE
 
     [[nodiscard]] int LastError() noexcept
     {

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The language as the game's scripts see it, run through the engine's parser and VM: numbers and
 // their text, arithmetic, the fork's bit operators, concatenation, comparison, logic, tables,
 // closures, varargs, multiple results, control flow, errors through pcall, tail calls and the depth

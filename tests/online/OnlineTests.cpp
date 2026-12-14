@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // scfa_online (src/online, .plans/ingame-launcher WP1): JSON, URL encoding, the sealed token store, a WebSocket on
 // 127.0.0.1, and FAF's sign-in against canned answers. No test reaches the network.
 
@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -998,6 +999,124 @@ TEST(
   EXPECT_FALSE(platform::process::Run(missing, {}, std::chrono::seconds(5)));
 }
 
+#if SCFA_PLATFORM_LINUX // macOS runs /usr/bin/open, which would open a real browser
+// FAF's sign-in page on Linux: xdg-open from the first absolute PATH folder that holds it as a program, never from the
+// working folder or a folder of that name; its exit code is the answer, and one still running (it runs the browser
+// itself) has taken the page and is left running.
+TEST(
+  OnlinePlatformProcess,
+  OpensAPageWithTheXdgOpenAShellWouldFind
+)
+{
+  namespace fs = std::filesystem;
+  std::string made = (fs::temp_directory_path() / "scfa-online-opener-XXXXXX").string();
+  ASSERT_NE(::mkdtemp(made.data()), nullptr);
+  const fs::path root = fs::absolute(made); // before the test changes the working folder
+  // PATH, the working folder and the folder come back however the test ends.
+  struct Restore
+  {
+    std::optional<std::string> path;
+    fs::path folder;
+    fs::path root;
+    ~Restore()
+    {
+      std::error_code ignored;
+      fs::current_path(folder, ignored);
+      if (path) {
+        ::setenv("PATH", path->c_str(), 1);
+      } else {
+        ::unsetenv("PATH");
+      }
+      fs::remove_all(root, ignored);
+    }
+  };
+  const char* const path = std::getenv("PATH");
+  const Restore restore{path != nullptr ? std::optional<std::string>(path) : std::nullopt, fs::current_path(), root};
+  std::error_code ignored;
+  const auto opener = [&](const std::string& folder, const std::string& body) {
+    fs::create_directories(root / folder);
+    std::ofstream(root / folder / "xdg-open") << "#!/bin/sh\n" << body << "\n";
+    fs::permissions(root / folder / "xdg-open", fs::perms::owner_all);
+  };
+  const auto firstLine = [](const fs::path& file) {
+    std::ifstream in(file);
+    std::string line;
+    std::getline(in, line);
+    return line;
+  };
+  const fs::path opened = root / "opened.txt";
+  const fs::path local = root / "local.txt";
+  opener("found", "echo \"$1\" > ../opened.txt");
+  opener("cwd", "echo cwd > ../local.txt");
+  opener("fails", "exit 4");
+  opener("browser", "/bin/sleep 9; echo \"$1\" > ../opened.txt");
+  // Read before the redirect: the shell runs its last command in its own process, redirect and all.
+  opener(
+    "streams",
+    "a=$(/bin/readlink /proc/$$/fd/0); b=$(/bin/readlink /proc/$$/fd/1); c=$(/bin/readlink /proc/$$/fd/2); "
+    "printf '%s\\n' \"$a\" \"$b\" \"$c\" > ../streams.txt"
+  );
+  fs::create_directories(root / "decoy" / "xdg-open");
+  fs::current_path(root / "cwd");
+  const auto open = [](const std::string& searched) {
+    ::setenv("PATH", searched.c_str(), 1);
+    return platform::process::OpenInBrowser("https://faf.test/device");
+  };
+
+  const auto found = open((root / "decoy").string() + "::.:" + (root / "found").string());
+  EXPECT_TRUE(found) << (found ? "" : found.error());
+  EXPECT_EQ(firstLine(opened), "https://faf.test/device");
+  EXPECT_FALSE(fs::exists(local)); // the working folder's, through "" or "."
+
+  // The opener gets /dev/null on all three streams, also when the game was started without standard input.
+  {
+    struct ClosedInput
+    {
+      int saved = ::dup(0);
+      ClosedInput()
+      {
+        (void)::close(0);
+      }
+      ~ClosedInput()
+      {
+        if (saved >= 0) {
+          (void)::dup2(saved, 0);
+          (void)::close(saved);
+        }
+      }
+    };
+    const ClosedInput closed;
+    const auto quiet = open((root / "streams").string());
+    EXPECT_TRUE(quiet) << (quiet ? "" : quiet.error());
+  }
+  std::vector<std::string> streams;
+  std::ifstream recorded(root / "streams.txt");
+  for (std::string line; std::getline(recorded, line);) {
+    streams.push_back(line);
+  }
+  EXPECT_EQ(streams, (std::vector<std::string>{"/dev/null", "/dev/null", "/dev/null"}));
+
+  const auto failed = open((root / "fails").string());
+  ASSERT_FALSE(failed);
+  EXPECT_EQ(failed.error(), (root / "fails" / "xdg-open").string() + " ended with 4");
+  const auto none = open(".");
+  ASSERT_FALSE(none);
+  EXPECT_EQ(none.error(), "no xdg-open on PATH");
+
+  fs::remove(opened, ignored);
+  const auto began = std::chrono::steady_clock::now();
+  const auto running = open((root / "browser").string());
+  EXPECT_TRUE(running) << (running ? "" : running.error());
+  EXPECT_LT(std::chrono::steady_clock::now() - began, std::chrono::seconds(9)); // its 5 s, with room for a slow runner
+  bool written = false;
+  for (int i = 0; i < 100 && !written; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    written = firstLine(opened) == "https://faf.test/device";
+  }
+  EXPECT_TRUE(written) << "the opener was ended before it handed the page on";
+}
+#endif
+
 // FAF's .fafreplay: a JSON header line, then the replay stream as zstd or as base64 of a big-endian length and zlib.
 TEST(
   OnlineFafReplay,
@@ -1069,6 +1188,122 @@ TEST(
   EXPECT_FALSE(scfa::online::DecodeFafReplay("{\"uid\": 1}\n!!!not base64!!!"));
 }
 
+// The replay vault's filters (#634): FAF's Java and Rust clients' clauses, a name typed in part looked up among the
+// players first and searched by their ids, the dates (none for one game by its id), and the orders allowed.
+TEST(
+  OnlineFafVault,
+  ReplaySearchFilters
+)
+{
+  const auto decoded = [](const std::string& url) {
+    std::string out;
+    for (std::size_t i = 0; i < url.size(); ++i) {
+      if (url[i] == '%' && i + 2 < url.size()) {
+        out += static_cast<char>(std::stoi(url.substr(i + 1, 2), nullptr, 16));
+        i += 2;
+      } else {
+        out += url[i];
+      }
+    }
+    return out;
+  };
+  const auto has = [](const std::string& text, const std::string& part) {
+    return text.find(part) != std::string::npos;
+  };
+
+  scfa::online::ReplayQuery query;
+  query.player = "Seraphim-Noob";
+  query.playerIds = {"501", "12x", "77"}; // ids win over the login; a non-number is dropped
+  query.mapAuthor = "Gyle";
+  query.title = "no rush";
+  query.host = "Petric";
+  query.featuredMod = "ladder1v1";
+  query.leaderboard = "ladder_1v1";
+  query.faction = "cybran";
+  query.victoryCondition = "Domination";
+  query.rankedMapOnly = true;
+  query.minRating = 1200;
+  query.maxRating = 1800;
+  query.minMinutes = 10;
+  query.maxMinutes = 45;
+  query.minReviewScore = 3.5;
+  query.mapMinPlayers = 2;
+  query.mapMaxPlayers = 8;
+  query.after = "2026-01-02";
+  query.before = "2026-03-04T05:06:07Z";
+  query.sort = "-replayTicks";
+  const std::string url = decoded(scfa::online::ReplaySearchUrl("https://api.example", query));
+  EXPECT_TRUE(has(url, "sort=-replayTicks&")) << url;
+  EXPECT_TRUE(has(url, "playerStats.player.id=in=(\"501\",\"77\")")) << url;
+  EXPECT_FALSE(has(url, "playerStats.player.login")) << url;
+  EXPECT_TRUE(has(url, "mapVersion.map.author.login==\"*Gyle*\"")) << url;
+  EXPECT_TRUE(has(url, "name==\"*no rush*\"")) << url;
+  EXPECT_TRUE(has(url, "host.login==\"*Petric*\"")) << url;
+  EXPECT_TRUE(has(url, "featuredMod.technicalName==\"ladder1v1\"")) << url;
+  EXPECT_TRUE(has(url, "playerStats.ratingChanges.leaderboard.technicalName==\"ladder_1v1\"")) << url;
+  EXPECT_TRUE(has(url, "playerStats.faction==\"CYBRAN\"")) << url;
+  EXPECT_TRUE(has(url, "victoryCondition==\"DOMINATION\"")) << url;
+  EXPECT_TRUE(has(url, "mapVersion.ranked==\"true\"")) << url;
+  // Displayed rating + 300 = the mean, as both clients bridge it; minutes in ticks (600 a minute).
+  EXPECT_TRUE(has(url, "playerStats.ratingChanges.meanBefore=ge=\"1500\"")) << url;
+  EXPECT_TRUE(has(url, "playerStats.ratingChanges.meanBefore=le=\"2100\"")) << url;
+  EXPECT_TRUE(has(url, "replayTicks=ge=\"6000\"")) << url;
+  EXPECT_TRUE(has(url, "replayTicks=le=\"27000\"")) << url;
+  EXPECT_TRUE(has(url, "reviewsSummary.averageScore=ge=\"3.5\"")) << url;
+  EXPECT_TRUE(has(url, "mapVersion.maxPlayers=ge=\"2\"")) << url;
+  EXPECT_TRUE(has(url, "mapVersion.maxPlayers=le=\"8\"")) << url;
+  // A bare day from its start; a whole time as it is.
+  EXPECT_TRUE(has(url, "startTime=ge=\"2026-01-02T00:00:00Z\"")) << url;
+  EXPECT_TRUE(has(url, "startTime=le=\"2026-03-04T05:06:07Z\"")) << url;
+
+  // Nothing else gets in: an unknown faction, victory or order, a date that isn't one.
+  scfa::online::ReplayQuery odd;
+  odd.faction = "Cybran\";drop";
+  odd.victoryCondition = "WIN";
+  odd.after = "yesterday";
+  odd.sort = "-startTime;id";
+  const std::string oddUrl = decoded(scfa::online::ReplaySearchUrl("https://api.example", odd));
+  EXPECT_TRUE(oddUrl.starts_with("https://api.example/data/game?sort=-startTime&")) << oddUrl;
+  EXPECT_FALSE(has(oddUrl, "filter=")) << oddUrl;
+
+  // One game by its id: no date bound hides an old game.
+  scfa::online::ReplayQuery one;
+  one.id = "123";
+  one.after = "2026-01-02";
+  const std::string oneUrl = decoded(scfa::online::ReplaySearchUrl("https://api.example", one));
+  EXPECT_TRUE(has(oneUrl, "filter=id==\"123\"")) << oneUrl;
+  EXPECT_FALSE(has(oneUrl, "startTime=ge")) << oneUrl;
+
+  for (const std::string& sort : scfa::online::ReplaySorts()) {
+    scfa::online::ReplayQuery sorted;
+    sorted.sort = sort;
+    EXPECT_TRUE(has(decoded(scfa::online::ReplaySearchUrl("https://api.example", sorted)), "sort=" + sort + "&"))
+      << sort;
+  }
+
+  // A name in part: the players table, logins and ids only, at most 100.
+  const std::string players = decoded(scfa::online::PlayerSearchUrl("https://api.example", " Tex*\" ", 500));
+  EXPECT_TRUE(players.starts_with("https://api.example/data/player?filter=login==\"*Tex*\"&")) << players;
+  EXPECT_TRUE(has(players, "fields[player]=login")) << players;
+  EXPECT_TRUE(has(players, "page[size]=100")) << players;
+  scfa::online::VaultPage found;
+  const auto rows = scfa::online::ReadPlayerPage(
+    R"({"data":[{"type":"player","id":"7","attributes":{"login":"Tex"}},{"type":"player","id":"x",)"
+    R"("attributes":{"login":"Bad"}},{"type":"player","id":"8","attributes":{"login":"TexMex"}}],)"
+    R"("meta":{"page":{"totalPages":1,"totalRecords":2}}})",
+    &found
+  );
+  ASSERT_TRUE(rows) << rows.error();
+  ASSERT_EQ(rows->size(), 2u);
+  EXPECT_EQ((*rows)[0].id, "7");
+  EXPECT_EQ((*rows)[1].login, "TexMex");
+  EXPECT_EQ(found.totalRecords, 2);
+  EXPECT_FALSE(scfa::online::ReadPlayerPage(R"({"errors":[{"detail":"bad filter"}]})"));
+
+  EXPECT_EQ(scfa::online::IsoTime(0), "1970-01-01T00:00:00Z");
+  EXPECT_EQ(scfa::online::IsoTime(scfa::online::IsoSeconds("2026-12-14T07:08:09Z")), "2026-12-14T07:08:09Z");
+}
+
 // FAF's replay and mod vaults: the queries as the FAF clients send them, and their JSON:API answers read into rows.
 TEST(
   OnlineFafVault,
@@ -1082,8 +1317,10 @@ TEST(
   const std::string replayUrl = scfa::online::ReplaySearchUrl("https://api.example", replays);
   EXPECT_TRUE(replayUrl.starts_with("https://api.example/data/game?sort=-startTime&page%5Bsize%5D=30")) << replayUrl;
   EXPECT_NE(replayUrl.find("page%5Btotals%5D&"), std::string::npos) << replayUrl;
-  // The quote and the star from the search box are gone; the clauses are joined with ';' in parentheses.
-  EXPECT_NE(replayUrl.find("playerStats.player.login%3D%3D%22%2ASeraphim-Noob%2A%22"), std::string::npos) << replayUrl;
+  // The quote and the star from the search box are gone; the clauses are joined with ';' in parentheses. The login
+  // is matched whole: a part of it would be a match over every game's players that runs past the timeout (#634).
+  EXPECT_NE(replayUrl.find("playerStats.player.login%3D%3D%22Seraphim-Noob%22"), std::string::npos) << replayUrl;
+  EXPECT_EQ(replayUrl.find("%2ASeraphim"), std::string::npos) << replayUrl;
   EXPECT_NE(replayUrl.find("validity%3D%3D%22VALID%22"), std::string::npos) << replayUrl;
 
   const std::string gamePage =

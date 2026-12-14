@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // gpg/gal/effects/ShaderCompiler.h with the DXC next to the executable (tests/gal/CMakeLists.txt
 // copies it there): the HLSL ModernHlsl generates must compile for both targets, the DXIL input
 // signature and the SPIR-V interface must name the vertex shader's inputs, and the effect program

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The FAF Studio features of the editor's second round that need the field library: kept paths, the map skeleton, the
 // detail pass's density, the mission import, the JSON tree and the icon comparison.
 

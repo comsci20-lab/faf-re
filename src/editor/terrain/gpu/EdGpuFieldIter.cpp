@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute: GPU versions of the iterated stencil ops of the field engine that are not erosion solvers of
 // their own: settle, thermal_map (EdFieldEro2.cpp). Each op reads its options exactly like the CPU op, answers
 // Unsupported for what it does not handle (the CPU op then runs and reports bad input itself) and keeps the field on

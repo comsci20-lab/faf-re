@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Both collectors. LuaGc drives the shipped 5.0 stop-the-world collector every game state uses
 // (collectgarbage, weak tables, roots held from C++). LuaIncrementalGc drives the engine's
 // Lua 5.1-style incremental collector (LuaIncrementalGcCore.inc), which only the two UI states

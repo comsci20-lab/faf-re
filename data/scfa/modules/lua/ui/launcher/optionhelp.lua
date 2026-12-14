@@ -522,6 +522,34 @@ local texts = {
         ko = '게임 로비가 열려 있는 동안 Discord 친구들이 내 상태에서 참가 버튼을 봅니다. 나도 같은 방법으로 친구의 게임에, FAF 클라이언트의 게임에도 참가할 수 있습니다. 로비에 비밀번호가 있으면 참가할 때 묻습니다. 끄면 버튼이 없고 참가 요청은 거절됩니다.',
         kk = 'Ойын лоббиі ашық тұрғанда Discord достарыңыз күйіңізде «Қосылу» батырмасын көреді, ал сіз де олардың ойындарына, соның ішінде FAF клиентіндегілерге, осылай қосыла аласыз. Лоббиде құпиясөз болса, қосылғанда сұралады. Өшірулі болса, батырма жоқ және қосылу сұраулары қабылданбайды.',
     },
+    scfa_steam_status = {
+        us = 'While the game runs, your Steam friends see you playing Supreme Commander: Forged Alliance, and Steam counts the time played. Needs Steam running on this computer and an account that owns the game. Off: Steam shows nothing from here.',
+        ru = 'Пока игра запущена, друзья в Steam видят, что вы играете в Supreme Commander: Forged Alliance, а Steam считает время в игре. Нужен запущенный Steam на этом компьютере и аккаунт, у которого есть игра. Выключено: Steam ничего не показывает.',
+        de = 'Solange das Spiel läuft, sehen deine Steam-Freunde, dass du Supreme Commander: Forged Alliance spielst, und Steam zählt die Spielzeit. Braucht ein laufendes Steam auf diesem Computer und ein Konto, das das Spiel besitzt. Aus: Steam zeigt von hier nichts an.',
+        fr = "Tant que le jeu tourne, vos amis Steam vous voient jouer à Supreme Commander: Forged Alliance, et Steam compte le temps de jeu. Demande Steam ouvert sur cet ordinateur et un compte qui possède le jeu. Désactivé : Steam n'affiche rien d'ici.",
+        pl = 'Dopóki gra działa, twoi znajomi na Steamie widzą, że grasz w Supreme Commander: Forged Alliance, a Steam liczy czas gry. Wymaga Steama uruchomionego na tym komputerze i konta, które ma grę. Wyłączone: Steam nic stąd nie pokazuje.',
+        es = 'Mientras el juego está abierto, tus amigos de Steam te ven jugando a Supreme Commander: Forged Alliance y Steam cuenta el tiempo de juego. Necesita Steam abierto en este ordenador y una cuenta que tenga el juego. Desactivado: Steam no muestra nada desde aquí.',
+        it = 'Finché il gioco è aperto, i tuoi amici di Steam ti vedono giocare a Supreme Commander: Forged Alliance e Steam conta il tempo di gioco. Serve Steam aperto su questo computer e un account che possiede il gioco. Disattivato: Steam non mostra nulla da qui.',
+        cz = 'Dokud hra běží, vaši přátelé na Steamu vidí, že hrajete Supreme Commander: Forged Alliance, a Steam počítá odehraný čas. Potřebuje spuštěný Steam na tomto počítači a účet, který hru vlastní. Vypnuto: Steam odsud nic neukazuje.',
+        cn = '游戏运行时，你的 Steam 好友会看到你正在玩 Supreme Commander: Forged Alliance，Steam 也会记录游戏时长。需要这台电脑上运行 Steam，且账户拥有这款游戏。关闭后 Steam 不显示这里的任何内容。',
+        tw = '遊戲執行時，你的 Steam 好友會看到你正在玩 Supreme Commander: Forged Alliance，Steam 也會記錄遊戲時間。需要這台電腦上執行 Steam，且帳戶擁有這款遊戲。關閉後 Steam 不顯示這裡的任何內容。',
+        ko = '게임이 실행되는 동안 Steam 친구들에게 Supreme Commander: Forged Alliance를 플레이 중으로 표시되고, Steam이 플레이 시간을 기록합니다. 이 컴퓨터에서 Steam이 실행 중이고 게임을 보유한 계정이어야 합니다. 끄면 Steam에 아무것도 표시되지 않습니다.',
+        kk = 'Ойын іске қосулы тұрғанда Steam достарыңыз сіздің Supreme Commander: Forged Alliance ойнап жатқаныңызды көреді, ал Steam ойын уақытын санайды. Осы компьютерде Steam іске қосулы және ойыны бар аккаунт болуы керек. Өшірулі болса, Steam бұл жерден ештеңе көрсетпейді.',
+    },
+    scfa_steam_overlay = {
+        us = 'Steam\'s overlay (Shift+Tab: friends, chat, browser, screenshots) over the game. Needs "Show my game in Steam". Takes effect the next time the game starts.',
+        ru = 'Оверлей Steam (Shift+Tab: друзья, чат, браузер, скриншоты) поверх игры. Нужна настройка «Show my game in Steam». Действует со следующего запуска игры.',
+        de = 'Das Steam-Overlay (Umschalt+Tab: Freunde, Chat, Browser, Screenshots) über dem Spiel. Braucht „Show my game in Steam“. Wirkt ab dem nächsten Spielstart.',
+        fr = "L'overlay Steam (Maj+Tab : amis, discussion, navigateur, captures d'écran) par-dessus le jeu. Demande « Show my game in Steam ». Prend effet au prochain lancement du jeu.",
+        pl = 'Nakładka Steam (Shift+Tab: znajomi, czat, przeglądarka, zrzuty ekranu) nad grą. Wymaga opcji „Show my game in Steam”. Działa od następnego uruchomienia gry.',
+        es = 'La superposición de Steam (Mayús+Tab: amigos, chat, navegador, capturas) sobre el juego. Necesita «Show my game in Steam». Se aplica la próxima vez que se inicie el juego.',
+        it = "L'overlay di Steam (Maiusc+Tab: amici, chat, browser, screenshot) sopra il gioco. Serve «Show my game in Steam». Ha effetto al prossimo avvio del gioco.",
+        cz = 'Překryvná vrstva Steamu (Shift+Tab: přátelé, chat, prohlížeč, snímky obrazovky) nad hrou. Potřebuje „Show my game in Steam“. Projeví se při příštím spuštění hry.',
+        cn = '游戏上方的 Steam 界面（Shift+Tab：好友、聊天、浏览器、截图）。需要开启“Show my game in Steam”。下次启动游戏时生效。',
+        tw = '遊戲上方的 Steam 介面（Shift+Tab：好友、聊天、瀏覽器、截圖）。需要開啟「Show my game in Steam」。下次啟動遊戲時生效。',
+        ko = '게임 위에 Steam 오버레이(Shift+Tab: 친구, 채팅, 브라우저, 스크린샷)를 띄웁니다. "Show my game in Steam"이 켜져 있어야 합니다. 다음에 게임을 시작할 때 적용됩니다.',
+        kk = 'Ойынның үстінде Steam оверлейі (Shift+Tab: достар, чат, браузер, скриншоттар). «Show my game in Steam» қосулы болуы керек. Ойын келесі рет іске қосылғанда күшіне енеді.',
+    },
     scfa_reduce_motion = {
         us = 'Turns off the launcher\'s motion: pages, dialogs and lists show at once instead of sliding and fading in, and buttons change colour without easing.',
         ru = 'Отключает анимации лаунчера: страницы, окна и списки появляются сразу, без сдвига и плавного появления, а кнопки меняют цвет без перехода.',
@@ -1064,6 +1092,24 @@ local texts = {
     },
 }
 
+-- The headers the options screens add to FAF's tabs (data/scfa/lua/options/optionslogic.lua), by name.
+local headers = {
+    advanced = {
+        us = 'Advanced: added by this engine, some lower the frame rate',
+        ru = 'Дополнительно: добавлено этим движком, некоторые снижают частоту кадров',
+        de = 'Erweitert: von dieser Engine hinzugefügt, manche senken die Bildrate',
+        fr = "Avancé : ajouté par ce moteur, certains réduisent la fréquence d'images",
+        pl = 'Zaawansowane: dodane przez ten silnik, niektóre obniżają liczbę klatek',
+        es = 'Avanzado: añadido por este motor, algunos bajan la tasa de fotogramas',
+        it = 'Avanzate: aggiunte da questo motore, alcune riducono i fotogrammi al secondo',
+        cz = 'Pokročilé: přidané tímto enginem, některé snižují snímkovou frekvenci',
+        cn = '高级：本引擎新增，部分会降低帧率',
+        tw = '進階：本引擎新增，部分會降低影格率',
+        ko = '고급: 이 엔진이 추가한 설정, 일부는 프레임 속도를 낮춤',
+        kk = 'Қосымша: осы қозғалтқыш қосқан, кейбірі кадр жиілігін төмендетеді',
+    },
+}
+
 --- The game's language code, lower case ('us' when it has none).
 function Language()
     return string.lower(tostring(rawget(_G, '__language') or 'us'))
@@ -1087,6 +1133,12 @@ function Translated(key)
         return nil
     end
     return entry[language]
+end
+
+--- The header `name` in the player's language, English when it has none in it; nil for a header not listed.
+function Header(name)
+    local entry = headers[name]
+    return entry and (entry[Language()] or entry.us) or nil
 end
 
 --- Every key with help here (for the test walk).

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's packaging (src/editor/doc/EdPackage.cpp): the vault's rules for a map folder, and a zip whose
 // entries read back through zlib as written.
 

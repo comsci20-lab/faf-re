@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The reflection type registry (Reflection.cpp, ReflectionTypes.cpp): registration by type_info and by name, the
 // one-time Init of a looked-up type, field tables sorted by name (RType::Finish 0x008DF4A0, GetFieldNamed
 // 0x008D94E0), bases flattened into the field table at their offset (RType::AddBase 0x008DF500), base relations and

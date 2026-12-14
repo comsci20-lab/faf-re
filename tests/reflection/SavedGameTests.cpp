@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The reflected types of src/moho/serialization through WriteArchive/ReadArchive, as a save game and a replay
 // keyframe write them: the saved-game header and its army rows (SSavedGameHeader 0x00883280/0x008831C0, the army
 // vector 0x008827F0/0x008826C0), SBlackListInfo (0x006DD300/0x006DD2B0) and its vector, SBuildReserveInfo, an empty

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issue #561): platform::local on Unix-domain stream sockets (src/platform/LocalSocket.h).
 
 #include "platform/LocalSocket.h"
@@ -20,7 +20,7 @@ namespace platform::local
 {
   namespace
   {
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has no such send flag and uses SO_NOSIGPIPE instead
+#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket (NewSocket)
     constexpr int kSendFlags = MSG_NOSIGNAL;
 #else
     constexpr int kSendFlags = 0;
@@ -49,6 +49,18 @@ namespace platform::local
       (void)::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
 #endif
       return fd;
+    }
+
+    /**
+     * Makes a connected socket non-blocking, so a send to a full socket fails with EAGAIN instead of waiting for room:
+     * macOS ignores MSG_DONTWAIT on a local socket. False, with errno set, if fcntl fails.
+     */
+    bool SetNonBlocking(
+      const int fd
+    )
+    {
+      const int flags = ::fcntl(fd, F_GETFL, 0);
+      return flags != -1 && ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) != -1;
     }
 
     std::expected<sockaddr_un, std::string> AddressOf(
@@ -152,6 +164,9 @@ namespace platform::local
           if (got < 0 && errno == EINTR) {
             continue;
           }
+          if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            return std::size_t{0}; // poll woke with nothing to read after all
+          }
           if (got < 0) {
             return std::unexpected(ErrorText("recv", errno));
           }
@@ -231,6 +246,11 @@ namespace platform::local
       const int error = errno;
       ::close(fd);
       return std::unexpected(ErrorText("connect", error));
+    }
+    if (!SetNonBlocking(fd)) {
+      const int error = errno;
+      ::close(fd);
+      return std::unexpected(ErrorText("fcntl", error));
     }
     return std::unique_ptr<Stream>(std::make_unique<SocketStream>(fd));
   }

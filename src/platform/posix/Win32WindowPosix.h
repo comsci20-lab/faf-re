@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // Engine addition (issue #255): what the Linux window system (issue #256, SDL3) tells the Win32
@@ -44,8 +44,10 @@ namespace platform::posix
   extern void (*gScreenSaverHook)(bool allowed);
   // Called by SetCursorPos so the window system can move the real cursor.
   extern void (*gWarpCursorHook)(int x, int y);
-  // Called by SetFocus and ShowWindow so the window system can act on the real window.
-  extern void (*gFocusHook)(void* window);
+  // Called by SetFocus and ShowWindow so the window system can act on the real window. The focus hook returns whether
+  // the window system focused it; SetFocus records the window for GetFocus and GetForegroundWindow then, and none
+  // otherwise.
+  extern bool (*gFocusHook)(void* window);
   extern void (*gShowWindowHook)(void* window, int command);
   // Called by SetWindowPos (flags are SWP_*: SWP_NOMOVE and SWP_NOSIZE say which half applies).
   extern void (*gSetWindowPosHook)(void* window, int x, int y, int width, int height, unsigned int flags);

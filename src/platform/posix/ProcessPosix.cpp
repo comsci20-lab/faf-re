@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (in-game launcher plan, WP2): platform::process on POSIX (src/platform/Process.h): posix_spawn
 // with both outputs through pipes, in a process group of its own, so a timeout ends the program and what it started.
 
@@ -14,6 +14,8 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <string_view>
+#include <system_error>
 #include <thread>
 
 #include <fcntl.h>
@@ -21,6 +23,7 @@
 #include <signal.h>
 #include <spawn.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -38,6 +41,37 @@ extern char** environ;
 
 namespace platform::process
 {
+  // Start's launch, answering the new program's id (below, with Start). A quiet program's standard streams are
+  // /dev/null instead of the game's.
+  static std::expected<pid_t, std::string>
+  Launch(const std::string& program, const std::vector<std::string>& args, bool quiet);
+
+#if SCFA_PLATFORM_LINUX // macOS's opener has a fixed path
+  /**
+   * xdg-open where a shell would find it: the first absolute PATH folder that holds it as a file this user may run.
+   * A relative or empty entry names the working folder, which isn't searched; a folder named xdg-open is passed by.
+   */
+  static std::string FindXdgOpen()
+  {
+    const char* const path = std::getenv("PATH");
+    for (std::string_view rest = path != nullptr ? path : "/usr/bin:/bin";;) {
+      const std::size_t colon = rest.find(':');
+      const std::string_view folder = rest.substr(0, colon);
+      if (folder.starts_with('/')) {
+        const std::string candidate = std::string(folder) + "/xdg-open";
+        struct stat info{};
+        if (::stat(candidate.c_str(), &info) == 0 && S_ISREG(info.st_mode) && ::access(candidate.c_str(), X_OK) == 0) {
+          return candidate;
+        }
+      }
+      if (colon == std::string_view::npos) {
+        return {};
+      }
+      rest.remove_prefix(colon + 1);
+    }
+  }
+#endif
+
   std::expected<void, std::string> OpenInBrowser(
     const std::string& url
   )
@@ -45,18 +79,50 @@ namespace platform::process
     if (url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0) {
       return std::unexpected("not a web address: " + url);
     }
+    // A full path: the program is started with execve, which searches no PATH.
 #if SCFA_PLATFORM_MACOS
-    const std::string program = "open"; // macOS's opener (LaunchServices)
+    const std::string program = "/usr/bin/open"; // macOS's opener (LaunchServices), part of the system volume
 #else
-    const std::string program = "xdg-open";
-#endif
-    // The opener hands the page to the browser and ends; a browser that was already running keeps its own process.
-    auto result = Run(program, {url}, std::chrono::seconds(20));
-    if (!result) {
-      return std::unexpected(result.error());
+    const std::string program = FindXdgOpen();
+    if (program.empty()) {
+      return std::unexpected(std::string("no xdg-open on PATH"));
     }
-    if (result->exitCode != 0) {
-      return std::unexpected(program + " ended with " + std::to_string(result->exitCode));
+#endif
+    // The opener hands the page to the browser and ends. Without a desktop's own opener, xdg-open runs the browser
+    // itself and lasts as long as it does, so the opener is started on its own and never ended (Run would end it,
+    // browser and all, at its timeout): its exit within a few seconds is its answer, and one still running has handed
+    // the page on.
+    const auto pid = Launch(program, {url}, true);
+    if (!pid) {
+      return std::unexpected(pid.error());
+    }
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    int status = 0;
+    for (;;) {
+      const pid_t done = ::waitpid(*pid, &status, WNOHANG);
+      if (done == *pid) {
+        break;
+      }
+      if (done < 0 && errno != EINTR) {
+        return std::unexpected(program + " couldn't be waited for (" + std::strerror(errno) + ")");
+      }
+      if (std::chrono::steady_clock::now() >= until) {
+        // A thread of its own waits for its end, so the ended opener doesn't stay behind as a zombie. Without a thread
+        // to spare, it stays one until the game ends, as Start's programs do.
+        try {
+          std::thread([opener = *pid] {
+            int ignored = 0;
+            while (::waitpid(opener, &ignored, 0) < 0 && errno == EINTR) {}
+          }).detach();
+        } catch (const std::system_error&) {}
+        return {};
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+      return std::unexpected(
+        program + " ended with " + (WIFEXITED(status) ? std::to_string(WEXITSTATUS(status)) : std::string("a signal"))
+      );
     }
     return {};
   }
@@ -165,9 +231,10 @@ namespace platform::process
     return list;
   }
 
-  std::expected<void, std::string> Start(
+  static std::expected<pid_t, std::string> Launch(
     const std::string& program,
-    const std::vector<std::string>& args
+    const std::vector<std::string>& args,
+    const bool quiet
   )
   {
     // A program that can't run is an error here: after the fork only the child would know.
@@ -193,11 +260,35 @@ namespace platform::process
     }
     if (pid == 0) {
       (void)::setpgid(0, 0); // its own group: not ended with this program's
+      if (quiet) {
+        // Opened after the fork: where the game started without a standard stream, /dev/null takes that number.
+        const int null = ::open("/dev/null", O_RDWR);
+        if (null < 0) {
+          ::_exit(127);
+        }
+        for (int fd = 0; fd < 3; ++fd) {
+          if (fd != null) {
+            (void)::dup2(null, fd);
+          }
+        }
+      }
       for (int fd = 3; fd < highest; ++fd) {
         (void)::close(fd);
       }
       ::execve(program.c_str(), argv.data(), environ);
       ::_exit(127);
+    }
+    return pid;
+  }
+
+  std::expected<void, std::string> Start(
+    const std::string& program,
+    const std::vector<std::string>& args
+  )
+  {
+    const auto launched = Launch(program, args, false);
+    if (!launched) {
+      return std::unexpected(launched.error());
     }
     return {};
   }

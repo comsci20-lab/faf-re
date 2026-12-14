@@ -1,15 +1,17 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (in-game launcher plan, WP5/WP6): FAF's replay and mod vaults (online/FafVault.h).
 
 #include "online/FafVault.h"
 
-#include <charconv>
 #include <algorithm>
+#include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <map>
 #include <sstream>
 #include <utility>
@@ -236,34 +238,209 @@ namespace scfa::online
     return first == std::string::npos ? std::string() : out.substr(first, last - first + 1);
   }
 
+  std::string IsoTime(
+    const double seconds
+  )
+  {
+    const auto whole = std::chrono::sys_seconds(std::chrono::seconds(static_cast<long long>(std::floor(seconds))));
+    const auto day = std::chrono::floor<std::chrono::days>(whole);
+    const std::chrono::year_month_day date(day);
+    const std::chrono::hh_mm_ss time(whole - day);
+    char text[32];
+    std::snprintf(
+      text,
+      sizeof(text),
+      "%04d-%02u-%02uT%02d:%02d:%02dZ",
+      static_cast<int>(date.year()),
+      static_cast<unsigned>(date.month()),
+      static_cast<unsigned>(date.day()),
+      static_cast<int>(time.hours().count()),
+      static_cast<int>(time.minutes().count()),
+      static_cast<int>(time.seconds().count())
+    );
+    return text;
+  }
+
+  const std::vector<std::string>& ReplaySorts()
+  {
+    static const std::vector<std::string> sorts{
+      "-startTime",
+      "startTime",
+      "-replayTicks",
+      "replayTicks",
+      "-reviewsSummary.averageScore",
+      "name",
+      "-id",
+    };
+    return sorts;
+  }
+
+  namespace
+  {
+    /** A date bound as the API takes it: a bare YYYY-MM-DD widened to the day's start (or end); "" when it's neither.
+     */
+    std::string DateBound(
+      const std::string& text,
+      const bool endOfDay
+    )
+    {
+      const std::string value = RsqlSafe(text);
+      if (value.size() == 10 && IsoSeconds(value + "T00:00:00Z") > 0) {
+        return value + (endOfDay ? "T23:59:59Z" : "T00:00:00Z");
+      }
+      return IsoSeconds(value) > 0 ? value : std::string();
+    }
+
+    /** One of `allowed`, upper-cased; "" for anything else. */
+    std::string OneOf(
+      const std::string& text,
+      const std::initializer_list<const char*> allowed
+    )
+    {
+      std::string upper = text;
+      for (char& c : upper) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+      }
+      for (const char* const name : allowed) {
+        if (upper == name) {
+          return upper;
+        }
+      }
+      return {};
+    }
+  } // namespace
+
+  std::string PlayerSearchUrl(
+    const std::string& apiBase,
+    const std::string& text,
+    const int limit
+  )
+  {
+    return apiBase + "/data/player" +
+      Query({
+        {"filter", "login==\"*" + RsqlSafe(text) + "*\""},
+        {"fields[player]", "login"},
+        {"sort", "login"},
+        {"page[size]", std::to_string(std::clamp(limit, 1, 100))},
+        {"page[totals]", ""},
+      });
+  }
+
+  std::expected<std::vector<VaultPlayer>, std::string> ReadPlayerPage(
+    const std::string& body,
+    VaultPage* const page
+  )
+  {
+    auto root = ReadRoot(body, page);
+    if (!root) {
+      return std::unexpected(root.error());
+    }
+    std::vector<VaultPlayer> players;
+    for (const JsonNode& player : root->Get("data")->items) {
+      VaultPlayer row{player.String("id"), Attributes(&player).String("login")};
+      if (!row.id.empty() && row.id.find_first_not_of("0123456789") == std::string::npos) {
+        players.push_back(std::move(row));
+      }
+    }
+    return players;
+  }
+
   std::string ReplaySearchUrl(
     const std::string& apiBase,
     const ReplayQuery& query
   )
   {
     std::vector<std::string> clauses;
-    if (const std::string player = RsqlSafe(query.player); !player.empty()) {
-      clauses.push_back("playerStats.player.login==\"*" + player + "*\"");
+    std::string ids;
+    for (const std::string& id : query.playerIds) {
+      if (!id.empty() && id.find_first_not_of("0123456789") == std::string::npos) {
+        ids += (ids.empty() ? "" : ",") + ("\"" + id + "\"");
+      }
+    }
+    if (!ids.empty()) {
+      clauses.push_back("playerStats.player.id=in=(" + ids + ")");
+    } else if (const std::string player = RsqlSafe(query.player); !player.empty()) {
+      clauses.push_back("playerStats.player.login==\"" + player + "\"");
     }
     if (const std::string map = RsqlSafe(query.map); !map.empty()) {
       clauses.push_back("(mapVersion.map.displayName==\"*" + map + "*\",mapVersion.folderName==\"*" + map + "*\")");
     }
+    if (const std::string author = RsqlSafe(query.mapAuthor); !author.empty()) {
+      clauses.push_back("mapVersion.map.author.login==\"*" + author + "*\"");
+    }
     if (const std::string title = RsqlSafe(query.title); !title.empty()) {
       clauses.push_back("name==\"*" + title + "*\"");
     }
-    if (
-      const std::string id = RsqlSafe(query.id); !id.empty() && id.find_first_not_of("0123456789") == std::string::npos
-    ) {
+    if (const std::string host = RsqlSafe(query.host); !host.empty()) {
+      clauses.push_back("host.login==\"*" + host + "*\"");
+    }
+    const std::string id = RsqlSafe(query.id);
+    const bool oneGame = !id.empty() && id.find_first_not_of("0123456789") == std::string::npos;
+    if (oneGame) {
       clauses.push_back("id==\"" + id + "\"");
     }
     if (const std::string mod = RsqlSafe(query.featuredMod); !mod.empty()) {
       clauses.push_back("featuredMod.technicalName==\"" + mod + "\"");
     }
+    if (const std::string board = RsqlSafe(query.leaderboard); !board.empty()) {
+      clauses.push_back("playerStats.ratingChanges.leaderboard.technicalName==\"" + board + "\"");
+    }
+    if (
+      const std::string faction = OneOf(query.faction, {"UEF", "AEON", "CYBRAN", "SERAPHIM", "NOMAD"}); !faction.empty()
+    ) {
+      clauses.push_back("playerStats.faction==\"" + faction + "\"");
+    }
+    if (
+      const std::string victory =
+        OneOf(query.victoryCondition, {"DEMORALIZATION", "DOMINATION", "ERADICATION", "SANDBOX"});
+      !victory.empty()
+    ) {
+      clauses.push_back("victoryCondition==\"" + victory + "\"");
+    }
     if (query.ratedOnly) {
       clauses.push_back("validity==\"VALID\"");
     }
+    if (query.rankedMapOnly) {
+      clauses.push_back("mapVersion.ranked==\"true\"");
+    }
+    constexpr int kRatingMeanOffset = 300; // displayed rating to the mean, as both FAF clients bridge it
+    constexpr int kTicksPerMinute = 600;
+    const auto bound = [&](
+                         const char* const property,
+                         const char* const op,
+                         const std::optional<int>& value,
+                         const int scale,
+                         const int offset
+                       ) {
+      if (value) {
+        clauses.push_back(std::string(property) + op + "\"" + std::to_string(*value * scale + offset) + "\"");
+      }
+    };
+    bound("playerStats.ratingChanges.meanBefore", "=ge=", query.minRating, 1, kRatingMeanOffset);
+    bound("playerStats.ratingChanges.meanBefore", "=le=", query.maxRating, 1, kRatingMeanOffset);
+    bound("replayTicks", "=ge=", query.minMinutes, kTicksPerMinute, 0);
+    bound("replayTicks", "=le=", query.maxMinutes, kTicksPerMinute, 0);
+    bound("mapVersion.maxPlayers", "=ge=", query.mapMinPlayers, 1, 0);
+    bound("mapVersion.maxPlayers", "=le=", query.mapMaxPlayers, 1, 0);
+    if (query.minReviewScore && *query.minReviewScore > 0) {
+      char score[16];
+      std::snprintf(score, sizeof(score), "%.1f", std::clamp(*query.minReviewScore, 0.0, 5.0));
+      clauses.push_back(std::string("reviewsSummary.averageScore=ge=\"") + score + "\"");
+    }
+    // One game by its id: a date would only hide what was asked for (an old game's id typed in).
+    if (!oneGame) {
+      if (const std::string after = DateBound(query.after, false); !after.empty()) {
+        clauses.push_back("startTime=ge=\"" + after + "\"");
+      }
+      if (const std::string before = DateBound(query.before, true); !before.empty()) {
+        clauses.push_back("startTime=le=\"" + before + "\"");
+      }
+    }
+    const auto& sorts = ReplaySorts();
+    const std::string sort =
+      std::find(sorts.begin(), sorts.end(), query.sort) != sorts.end() ? query.sort : std::string("-startTime");
     std::vector<std::pair<std::string, std::string>> parameters{
-      {"sort", "-startTime"},
+      {"sort", sort},
       {"page[size]", std::to_string(std::clamp(query.pageSize, 1, 100))},
       {"page[number]", std::to_string(std::max(1, query.page))},
       {"page[totals]", ""},

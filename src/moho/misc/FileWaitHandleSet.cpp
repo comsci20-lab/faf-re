@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/misc/FileWaitHandleSet.h"
 
 #include "gpg/core/utils/Tss.h"
@@ -34,6 +34,10 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/console/CConCommand.h"
 #include "legacy/thread/Mutex.h"
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/NativePath.h"
+#endif
 
 namespace moho
 {
@@ -558,7 +562,15 @@ namespace
     const fa::string& canonicalPath
   )
   {
+#if SCFA_PLATFORM_POSIX
+    // The canonical path is the engine's form (`\users\...\lua.nx2`), which only the Win32 file calls convert here
+    // (CZipFile opens the archive through CreateFileW). Unconverted, it named no file: no stamp was taken, so a
+    // replaced archive read as unchanged, a remount kept the old directory, and its reads, which reopen the archive by
+    // path, met the new file's bytes at the old offsets.
+    const std::filesystem::path path(platform::posix::NativePath(canonicalPath.c_str()));
+#else
     const std::filesystem::path path(gpg::STR_Utf8ToWide(canonicalPath.c_str()));
+#endif
     std::error_code error;
     ArchiveStamp stamp;
     stamp.size = std::filesystem::file_size(path, error);

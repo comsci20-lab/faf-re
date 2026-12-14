@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition, server mode (docs/CLIENT_SERVER.md "Own units on the client"): the server-mode client's prediction
 // of its own units (src/remote/client/OwnUnitPredictor.h) against a scripted server: an order given at a click moves
 // the unit at once, the server's data then takes over without a jump, a wrong guess fades out, a refused order puts
@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <vector>
 
@@ -736,4 +737,153 @@ TEST(
   // It catches up: in the end it stands where the server has it at the led beat.
   const std::int32_t lastNow = kClick + 39;
   EXPECT_NEAR(rig.shown.back().px, rig.place(lastNow - rig.latency - rig.depth + rig.lead).px, 0.05f);
+}
+
+namespace
+{
+  /**
+   * A commander walking along +x at full speed is given a new order to (`goalX`, `goalZ`): the server slows it hard for
+   * a few beats (the steps a game's trace showed: 0.175 down to 0.015 and back up over ten beats) while the prediction,
+   * a beat or two ahead of the newest view, first runs on past where the server has it and then lags its start again.
+   * Returns the drawn steps; the server's own have no stall and none goes back.
+   */
+  [[nodiscard]] std::vector<float> StepsOfACommanderSlowedByANewOrder(
+    const float goalX,
+    const float goalZ
+  )
+  {
+    constexpr float kCommanderSpeed = 1.75f;
+    constexpr std::int32_t kClick = 40;
+    constexpr std::int32_t kSlowFrom = kClick + 1;
+    static constexpr float kSlowSteps[] = {
+      0.143f, 0.094f, 0.050f, 0.015f, 0.049f, 0.071f, 0.069f, 0.100f, 0.100f, 0.113f, 0.130f, 0.150f, 0.165f
+    };
+    constexpr float kFullStep = kCommanderSpeed * 0.1f;
+    SRig rig;
+    rig.latency = 1;
+    rig.depth = 1;
+    rig.lead = 2;
+    rig.motion.maxSpeed = kCommanderSpeed;
+    rig.motion.acceleration = 1.7f;
+    rig.motion.brake = 0.0f;
+    rig.motion.turnRateDegrees = 90.0f;
+    rig.place = [&](const std::int32_t beat) {
+      float x = 0.0f;
+      for (std::int32_t b = 1; b <= beat; ++b) {
+        const std::int32_t i = b - kSlowFrom;
+        x += i >= 0 && i < static_cast<std::int32_t>(std::size(kSlowSteps)) ? kSlowSteps[i] : kFullStep;
+      }
+      SSynthTransform t = At(x, 0.0f);
+      const float yaw = 3.14159265f * 0.5f;
+      t.qw = std::cos(yaw * 0.5f);
+      t.qy = std::sin(yaw * 0.5f);
+      return t;
+    };
+    for (std::int32_t now = 3; now < kClick; ++now) {
+      rig.Tick(now);
+    }
+    COwnUnitPredictor::SSentCommand command;
+    command.move = true;
+    command.ids = {kTank};
+    command.x = goalX;
+    command.z = goalZ;
+    command.expectedBeat = kSlowFrom;
+    rig.predictor.OnCommandSent(command);
+    const std::size_t from = rig.shown.size();
+    for (std::int32_t now = kClick; now < kClick + 30; ++now) {
+      if (now == kClick + 2) {
+        rig.predictor.OnCommandAnswered(kSlowFrom);
+      }
+      rig.Tick(now);
+    }
+    // Each tick's step on the ground, negative when it goes against the tick before's.
+    std::vector<float> steps;
+    for (std::size_t i = from; i < rig.shown.size(); ++i) {
+      const float sx = rig.shown[i].px - rig.shown[i - 1].px;
+      const float sz = rig.shown[i].pz - rig.shown[i - 1].pz;
+      const float px = rig.shown[i - 1].px - rig.shown[i - 2].px;
+      const float pz = rig.shown[i - 1].pz - rig.shown[i - 2].pz;
+      steps.push_back(std::copysign(std::hypot(sx, sz), sx * px + sz * pz));
+    }
+    return steps;
+  }
+
+  void ExpectNoStallAndNoStepBack(
+    const std::vector<float>& steps
+  )
+  {
+    for (std::size_t i = 1; i + 1 < steps.size(); ++i) {
+      const float around = 0.5f * (steps[i - 1] + steps[i + 1]);
+      if (around > 0.03f) {
+        EXPECT_GE(steps[i], 0.25f * around) << "stood still at tick " << i;
+      }
+    }
+    EXPECT_GT(*std::min_element(steps.begin(), steps.end()), 0.0f) << "stepped back";
+  }
+} // namespace
+
+// The order's point lies on along its way: the screen slows and gets going with the server and never stands still for
+// a tick on the way.
+TEST(
+  OwnUnitPredictor,
+  ACommanderSlowedByANewOrderDoesNotStopForATickOnScreen
+)
+{
+  ExpectNoStallAndNoStepBack(StepsOfACommanderSlowedByANewOrder(200.0f, 0.0f));
+}
+
+// The order's point lies to its side: the server walks it on in an arc while it turns, slowly at first, and the screen
+// doesn't stop it dead or step it back either.
+TEST(
+  OwnUnitPredictor,
+  ACommanderTurnedToItsSideDoesNotStopForATickOnScreen
+)
+{
+  ExpectNoStallAndNoStepBack(StepsOfACommanderSlowedByANewOrder(0.0f, 200.0f));
+}
+
+// A unit on its way with an order far ahead is moved 50 units on along its way at once (a teleport) and walks on: the
+// screen snaps there and then draws the unit's own steps, instead of holding the snap's length as a step to slow from.
+TEST(
+  OwnUnitPredictor,
+  AStepAfterASnapIsTheUnitsOwn
+)
+{
+  constexpr std::int32_t kClick = 10;
+  constexpr std::int32_t kJump = 30;
+  SRig rig;
+  rig.place = [](const std::int32_t beat) {
+    const float x = kSpeed * 0.1f * static_cast<float>(beat) + (beat >= kJump ? 50.0f : 0.0f);
+    SSynthTransform t = At(x, 0.0f);
+    const float yaw = 3.14159265f * 0.5f;
+    t.qw = std::cos(yaw * 0.5f);
+    t.qy = std::sin(yaw * 0.5f);
+    return t;
+  };
+  for (std::int32_t now = 3; now < kClick; ++now) {
+    rig.Tick(now);
+  }
+  COwnUnitPredictor::SSentCommand command;
+  command.move = true;
+  command.ids = {kTank};
+  command.x = 1000.0f;
+  command.expectedBeat = kClick + 2;
+  rig.predictor.OnCommandSent(command);
+  for (std::int32_t now = kClick; now < kJump + 20; ++now) {
+    if (now == kClick + 2) {
+      rig.predictor.OnCommandAnswered(kClick + 2);
+    }
+    rig.Tick(now);
+  }
+  EXPECT_GT(rig.predictor.Stats().snaps, 0u);
+  std::size_t snapTick = 0;
+  for (std::size_t i = 1; i < rig.shown.size(); ++i) {
+    if (snapTick == 0 && Gap(rig.shown[i - 1], rig.shown[i]) > 10.0f) {
+      snapTick = i;
+    }
+  }
+  ASSERT_GT(snapTick, 0u);
+  for (std::size_t i = snapTick + 1; i < rig.shown.size(); ++i) {
+    EXPECT_LE(Gap(rig.shown[i - 1], rig.shown[i]), kSpeed * 0.1f * 1.6f) << "tick " << i;
+  }
 }

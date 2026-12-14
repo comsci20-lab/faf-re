@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "remote/client/OwnUnitPredictor.h"
 
 #include <algorithm>
@@ -42,6 +42,15 @@ namespace scfa::remote::client
     constexpr float kCorrectionStepShare = 0.5f;
     constexpr float kLeastCorrectionStep = 0.03f;
     constexpr float kCorrectionErrorShare = 0.1f;
+    /**
+     * A unit on its way slows down on screen to no less than this share of the last tick's step while its order's
+     * point is more than `kFloorGoalSteps` such steps away and the server's data still shows it going that way (a
+     * unit turning to an order to its side or behind walks on in an arc first); the rest is drawn later through the
+     * fading correction. Steps under `kLeastFlooredStep` world units aren't held.
+     */
+    constexpr float kStepFloorShare = 0.5f;
+    constexpr float kFloorGoalSteps = 4.0f;
+    constexpr float kLeastFlooredStep = 0.01f;
 
     struct SQuat
     {
@@ -454,6 +463,30 @@ namespace scfa::remote::client
         unit.ey *= keepPlace;
         unit.ez *= keepPlace;
         SetQuat(unit.eq, Fade(QuatOf(unit.eq), keep));
+        // Running ahead of the newest view, the prediction carries the data's last change of pace on: a unit the server
+        // slows for a few beats on a new order (0.175 a beat down to 0.015 and back) was drawn stopping dead, stepping
+        // back and then rushing on, a stall on screen where the server's own motion showed none.
+        // The step held is no longer than the unit's own at full speed: a snap or a fast correction drew more.
+        const float drawnStep = PlaneLength(unit.stepX, unit.stepZ);
+        const float lastStep = std::min(drawnStep, unit.motion.maxSpeed * mConfig.beatSeconds);
+        if (lastStep > kLeastFlooredStep && !unit.goals.empty()) {
+          const SGoal& goal = unit.goals.back();
+          const float ux = unit.stepX / drawnStep;
+          const float uz = unit.stepZ / drawnStep;
+          const float goalAway = PlaneLength(goal.x - unit.shownAt.px, goal.z - unit.shownAt.pz);
+          SSynthTransform newest;
+          SSynthTransform beforeNewest;
+          const bool serverGoesOn = AuthAt(unit, mNewest, newest) && AuthAt(unit, mNewest - 1, beforeNewest) &&
+            (newest.px - beforeNewest.px) * ux + (newest.pz - beforeNewest.pz) * uz > 0.0f;
+          if (goalAway > kFloorGoalSteps * lastStep && serverGoesOn) {
+            const float along = (raw.px + unit.ex - unit.shownAt.px) * ux + (raw.pz + unit.ez - unit.shownAt.pz) * uz;
+            const float least = kStepFloorShare * lastStep;
+            if (along < least) {
+              unit.ex += (least - along) * ux;
+              unit.ez += (least - along) * uz;
+            }
+          }
+        }
       }
     }
     SSynthTransform shown = raw;
@@ -463,6 +496,8 @@ namespace scfa::remote::client
     SetQuat(shown, Normalized(Multiply(QuatOf(unit.eq), QuatOf(raw))));
 
     last = unit.shown ? unit.shownAt : shown;
+    unit.stepX = shown.px - last.px;
+    unit.stepZ = shown.pz - last.pz;
     cur = shown;
     unit.shown = true;
     unit.shownAt = shown;

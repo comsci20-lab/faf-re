@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/animation/CAniActor.h"
 #include "gpg/core/reflection/Reflection.h"
 #include <utility>
@@ -739,7 +739,7 @@ namespace moho
     weapon->mEnabled = enabled;
     if (enabled) {
       CTaskThread* const taskThread = weapon->mFireWeaponTask->mOwnerThread;
-      taskThread->mPendingFrames = 0;
+      taskThread->SetPendingFrames(0);
       if (taskThread->mStaged) {
         taskThread->Unstage();
       }
@@ -3749,7 +3749,7 @@ namespace moho
 
     // Restage the fire task so it re-evaluates against the new target next tick.
     CTaskThread* const fireThread = mFireWeaponTask->mOwnerThread;
-    fireThread->mPendingFrames = 0;
+    fireThread->SetPendingFrames(0);
     if (fireThread->mStaged) {
       fireThread->Unstage();
     }

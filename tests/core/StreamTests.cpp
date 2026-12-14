@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // gpg::Stream (the base and its inline read/write windows), MemBufferStream and its buffers, and the
 // TextReader/TextWriter line codecs. Inputs are built here; expected bytes follow from what each function
 // documents (Stream.h, MemBufferStream.h), not from earlier runs.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's prop paint list (src/editor/doc/EdPropPaint.cpp): FAForeverMapEditor's `.proppaintset`, read and
 // written, and the pick by chance.
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/unit/CUnitMotion.h"
 #include "moho/misc/EconomyRequestRelease.h"
 #include "moho/sim/SimArchiveMode.h"
@@ -41,6 +41,7 @@
 #include "moho/sim/SimStartupRegistrations.h"
 #include "moho/sim/SimWaterEvents.h"
 #include "moho/unit/CUnitCommandQueue.h"
+#include "moho/unit/MotionPrepass.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/core/UnitWeapon.h"
@@ -65,6 +66,28 @@ namespace moho
     "the two differ.",
     &sim_MoveFitLazyCheck
   );
+
+#if SCFA_ARCH_64BIT
+  bool sim_MotionSleep = true;
+  TConVar<bool> gTConVar_sim_MotionSleep(
+    "sim_MotionSleep",
+    "64-bit: the motion step of a ground or naval unit at rest (no speed, no waypoint, no turn, no pending collision, "
+    "fuel, layer change, dive or event) makes only the writes the full step makes for it (same sim).",
+    &sim_MotionSleep
+  );
+  bool sim_MotionSleepCheck = false;
+  TConVar<bool> gTConVar_sim_MotionSleepCheck(
+    "sim_MotionSleepCheck",
+    "Check mode for sim_MotionSleep: a unit at rest runs the full motion step and logs MOTIONSLEEP-CHECK when the "
+    "step wrote anything the short step would not have.",
+    &sim_MotionSleepCheck
+  );
+  namespace
+  {
+    // Set while the check mode runs the full step, so that step does not take the short one.
+    thread_local bool tMotionSleepFullStep = false;
+  } // namespace
+#endif
 
   namespace
   {
@@ -685,7 +708,8 @@ namespace moho
     , mFollowingWaypoint(nullptr)
     , mFuelUseTime(0.0f)
     , mStopRequested(false)
-    , mPad11{0u, 0u, 0u}
+    , mSlavedWeaponHint(0u)
+    , mPad12{0u, 0u}
     , mTargetPosition{}
     , mFormationVec{}
     , mPos{}
@@ -2341,6 +2365,54 @@ namespace moho
   }
 
   /**
+   * Engine addition (sim_MotionPrepass): the first half of `ProcessSurfaceCollisionFromLastMove` (0x006B9020), split
+   * out so a sim worker can build the same query ahead of the unit's turn.
+   */
+  bool CUnitMotion::SurfaceCollisionQuery(
+    Wm3::Box3f& box,
+    EEntityType& gatherFlags
+  ) const
+  {
+    // Staggered prop-inclusion cadence: larger footprints also collide against
+    // props, but only on the beat where the unit id and sim tick agree mod 5
+    // (asm 0x6B9177-0x6B91CE). Cheap footprint gate first (0.2 = dword_E4F8A8).
+    constexpr float kHalfExtentScale = 0.5f;            // flt_E4F724
+    constexpr float kPropScanFootprintThreshold = 0.2f; // dword_E4F8A8
+    constexpr std::uint32_t kPropScanTickPeriod = 5u;
+
+    const RUnitBlueprint* const blueprint = mUnit->GetBlueprint();
+
+    // Only land/water surface units re-snap here: skip air, submerged, dead,
+    // being-built, attached, can-fly, and actively-pushed units
+    // (asm 0x6B908D-0x6B90F0).
+    const ELayer layer = mUnit->mVarDat.mLayerMask;
+    if (
+      layer == LAYER_Air || layer == LAYER_Sub || mUnit->IsDead() || mUnit->IsBeingBuilt() ||
+      mUnit->IsUnitState(UNITSTATE_Attached) || blueprint->Air.CanFly != 0u || mIsBeingPushed
+    ) {
+      return false;
+    }
+
+    // Oriented collision box over the unit footprint: half-extents are
+    // (sizeX/2, sizeY, sizeZ/2) — the vertical extent is the full blueprint
+    // height (asm 0x6B90F6-0x6B9147).
+    Wm3::Vector3f halfExtents{};
+    halfExtents.x = blueprint->mSizeX * kHalfExtentScale;
+    halfExtents.y = blueprint->mSizeY;
+    halfExtents.z = blueprint->mSizeZ * kHalfExtentScale;
+
+    BuildOrientedBoxFromTransform(mUnit->GetTransform(), &box, halfExtents);
+
+    // Gather colliders in the box: units always, and props too on the staggered
+    // beat for larger units (asm 0x6B914C-0x6B920C).
+    const Sim* const sim = mUnit->SimulationRef;
+    const bool includeProps = (blueprint->mSizeX * blueprint->mSizeZ) > kPropScanFootprintThreshold &&
+      (static_cast<std::uint32_t>(mUnit->GetEntityId()) % kPropScanTickPeriod) == (sim->mCurTick % kPropScanTickPeriod);
+    gatherFlags = includeProps ? static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop) : ENTITYTYPE_Unit;
+    return true;
+  }
+
+  /**
    * Address: 0x006B9020 (FUN_006B9020, ?ProcessSurfaceCollisionFromLastMove@CUnitMotion@Moho@@AAEXXZ)
    * Mangled: ?ProcessSurfaceCollisionFromLastMove@CUnitMotion@Moho@@AAEXXZ
    *
@@ -2353,52 +2425,27 @@ namespace moho
    */
   void CUnitMotion::ProcessSurfaceCollisionFromLastMove()
   {
-    // Staggered prop-inclusion cadence: larger footprints also collide against
-    // props, but only on the beat where the unit id and sim tick agree mod 5
-    // (asm 0x6B9177-0x6B91CE). Cheap footprint gate first (0.2 = dword_E4F8A8).
-    constexpr float kHalfExtentScale = 0.5f;            // flt_E4F724
-    constexpr float kPropScanFootprintThreshold = 0.2f; // dword_E4F8A8
-    constexpr std::uint32_t kPropScanTickPeriod = 5u;
-
-    const RUnitBlueprint* const blueprint = mUnit->GetBlueprint();
-
     // Clear the previous raised-platform candidate lane: unlink every weak node
     // from its owner chain, release escaped heap storage, and rebind to inline
     // storage (asm 0x6B9055-0x6B908A; sub_61CA70 + delete[] + reset-to-inline).
     auto& candidates = mRaisedPlatformCandidates;
     candidates.ResetStorageToInline();
 
-    // Only land/water surface units re-snap here: skip air, submerged, dead,
-    // being-built, attached, can-fly, and actively-pushed units
-    // (asm 0x6B908D-0x6B90F0).
-    const ELayer layer = mUnit->mVarDat.mLayerMask;
-    if (
-      layer == LAYER_Air || layer == LAYER_Sub || mUnit->IsDead() || mUnit->IsBeingBuilt() ||
-      mUnit->IsUnitState(UNITSTATE_Attached) || blueprint->Air.CanFly != 0u || mIsBeingPushed
-    ) {
+    Wm3::Box3f box{};
+    EEntityType gatherFlags = ENTITYTYPE_Unit;
+    if (!SurfaceCollisionQuery(box, gatherFlags)) {
       return;
     }
 
-    // Oriented collision box over the unit footprint: half-extents are
-    // (sizeX/2, sizeY, sizeZ/2) — the vertical extent is the full blueprint
-    // height (asm 0x6B90F6-0x6B9147).
-    Wm3::Vector3f halfExtents{};
-    halfExtents.x = blueprint->mSizeX * kHalfExtentScale;
-    halfExtents.y = blueprint->mSizeY;
-    halfExtents.z = blueprint->mSizeZ * kHalfExtentScale;
-
-    Wm3::Box3f box{};
-    BuildOrientedBoxFromTransform(mUnit->GetTransform(), &box, halfExtents);
-
-    // Gather colliders in the box: units always, and props too on the staggered
-    // beat for larger units (asm 0x6B914C-0x6B920C).
     Sim* const sim = mUnit->SimulationRef;
     gpg::core::FastVectorN<CollisionResult, 10> hits{};
-    const bool includeProps = (blueprint->mSizeX * blueprint->mSizeZ) > kPropScanFootprintThreshold &&
-      (static_cast<std::uint32_t>(mUnit->GetEntityId()) % kPropScanTickPeriod) == (sim->mCurTick % kPropScanTickPeriod);
-    const EEntityType gatherFlags =
-      includeProps ? static_cast<EEntityType>(ENTITYTYPE_Unit | ENTITYTYPE_Prop) : ENTITYTYPE_Unit;
-    sim->mOGrid->CollectEntitiesInBox(hits, gatherFlags, box);
+#if SCFA_ARCH_64BIT
+    MOTION_NoteQuery(*this);
+    // Engine addition (sim_MotionPrepass): the gather a sim worker ran before this stage, when nothing it read has
+    // changed since; else the gather runs here.
+    if (!MOTION_TakeSurfaceHits(*this, gatherFlags, box, hits))
+#endif
+      sim->mOGrid->CollectEntitiesInBox(hits, gatherFlags, box);
 
     if (hits.begin() == hits.end()) {
       return;
@@ -4299,6 +4346,20 @@ namespace moho
    */
   ETaskStatus CUnitMotion::MotionTick()
   {
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_MotionSleep): a unit at rest takes the short step, which makes the same writes.
+    if ((sim_MotionSleep || sim_MotionSleepCheck) && !tMotionSleepFullStep) {
+      SStationaryStep step;
+      if (CheckStationaryStep(step) == 0) {
+        if (sim_MotionSleepCheck) {
+          return MotionTickChecked(step);
+        }
+        ApplyStationaryStep(step);
+        return TASKSTATUS_Wait;
+      }
+    }
+#endif
+
     if (mUnit->IsBeingBuilt()) {
       if (mUnit->mVarDat.mLayerMask == LAYER_Sub) {
         SetMotionVertEvent(UMVE_Bottom);
@@ -4416,6 +4477,253 @@ namespace moho
     }
     }
   }
+
+#if SCFA_ARCH_64BIT
+  /**
+   * Engine addition (sim_MotionSleep). Every input MotionTick's default land/water path reads, as a guard; the
+   * number returned names the first that fails (design: tmp/claude/sim2/motion-sleep/design.md). With all of them
+   * met the full step goes: no surface collision, the preparation tick, ProcessFuelLevels returns at once, the
+   * default case, no layer or terrain update, CalcMoveLand/CalcMoveWater -> CalcMoveCommon -> its at-rest return
+   * (mUnknownBool91, mVector44, mPos, mVelocity), no snap, no event, then MoveTo with the current transform.
+   */
+  int CUnitMotion::CheckStationaryStep(
+    SStationaryStep& out
+  ) const
+  {
+    Unit* const unit = mUnit;
+    if (unit->IsBeingBuilt()) {
+      return 1; // MotionTick's being-built branch
+    }
+    if (Wm3::Vector3f::LengthSq(mVelocity) > 0.000001f || mProcessSurfaceCollision) {
+      return 2; // ProcessSurfaceCollisionFromLastMove; CalcMoveLand's ground snap
+    }
+    if (!unit->IsDead() && mFuelUseTime > 0.0f) {
+      return 3; // ProcessFuelLevels
+    }
+    if (
+      mMotionState == kUnitMotionStateAttached || mMotionState == kUnitMotionStateBallistic ||
+      mMotionState == kUnitMotionStateCrashed
+    ) {
+      return 4;
+    }
+
+    const RUnitBlueprint* const blueprint = unit->GetBlueprint();
+    if (blueprint->Air.CanFly) {
+      return 5;
+    }
+    if (unit->IsUnitState(UNITSTATE_Immobile) || unit->mUnitVarDat.mStunTicks) {
+      return 6;
+    }
+    if (blueprint->Physics.MotionType == RULEUMT_Hover) {
+      return 7;
+    }
+    if (unit->IsDead()) {
+      return 8; // CalcMoveLand/CalcMoveWater skip CalcMoveCommon
+    }
+
+    // Unit::GetVelocity reads mVelocity on every layer but air.
+    const ELayer layer = unit->mVarDat.mLayerMask;
+    const bool onLand = layer == LAYER_Land || layer == LAYER_Seabed;
+    if (!onLand && layer != LAYER_Water && layer != LAYER_Sub) {
+      return 9;
+    }
+    if (mLayerTransitionTicks != 0.0f) {
+      return 10; // TransitionBetweenLayers
+    }
+
+    // CalcMoveCommon: a slaved weapon's target turns the unit (and keeps mUnknownBool91). HasSlavedTarget only
+    // returns a weapon whose blueprint is SlavedToBody; a unit with none (noted once, weapons are only added by
+    // CreateWeapon and their blueprints never change) needs no walk over its weapons' targets.
+    if (CAiAttackerImpl* const attacker = unit->AiAttacker; attacker != nullptr) {
+      if (mSlavedWeaponHint == 0u) {
+        mSlavedWeaponHint = 1u;
+        for (const UnitWeapon* const weapon : attacker->mWeapons) {
+          if (
+            weapon != nullptr && weapon->mWeaponBlueprint != nullptr && weapon->mWeaponBlueprint->SlavedToBody != 0u
+          ) {
+            mSlavedWeaponHint = 2u;
+            break;
+          }
+        }
+      }
+      if (mSlavedWeaponHint == 2u) {
+        UnitWeapon* slavedWeapon = nullptr;
+        CAiTarget* const slavedTarget = attacker->HasSlavedTarget(&slavedWeapon);
+        if (slavedTarget != nullptr && slavedTarget->HasTarget() && slavedWeapon != nullptr) {
+          return 11;
+        }
+      }
+    }
+    if (!IsOnValidLayer()) {
+      return 12; // health loss
+    }
+    if (mNextWaypoint != nullptr && !mIsBeingPushed) {
+      return 13; // the waypoint branch
+    }
+
+    const VTransform& transform = unit->GetTransform();
+
+    // CalcMoveCommon: an idle unit turns toward its formation heading unless already aligned. Without a formation
+    // (GetFormationVector returns zero) and a zero mFormationVec there is nothing to turn to whatever the
+    // navigator's status, so the navigator is not read.
+    IAiNavigator* const navigator = unit->AiNavigator;
+    const bool mayTurnToFormation = unit->mInfoCache.mFormationLayer != nullptr || !IsVector3fBinaryZero(mFormationVec);
+    if (mayTurnToFormation && navigator != nullptr && navigator->GetStatus() == AINAVSTATUS_Idle) {
+      Wm3::Vector3f formationVector = unit->GetFormationVector();
+      if (IsVector3fBinaryZero(formationVector)) {
+        formationVector = mFormationVec;
+      }
+      if (!IsVector3fBinaryZero(formationVector)) {
+        const Wm3::Vector3f formationDestination{
+          transform.pos_.x + formationVector.x,
+          transform.pos_.y + formationVector.y,
+          transform.pos_.z + formationVector.z,
+        };
+        if (!IsCommonMoveSteeringAligned(BuildSteeringParamsFromTransform(unit, transform, formationDestination))) {
+          return 14;
+        }
+      }
+    }
+
+    // CalcMoveCommon's at-rest test, with its own sum order (0x006C27A8..0x006C27DB).
+    const float speedSq = ((mVelocity.y * mVelocity.y) + (mVelocity.z * mVelocity.z)) + (mVelocity.x * mVelocity.x);
+    if (!(speedSq < kCommonMoveVelocityStopThresholdSq)) {
+      return 15;
+    }
+
+    bool clearDivingSpeed = false;
+    if (!onLand) {
+      // HandleDivingAndSurfacing: a unit that is neither diving nor surfacing only clears its dive speed.
+      if (std::as_const(*unit).GetAttributes().spawnElevationOffset != 0.0f) {
+        if (unit->IsUnitState(UNITSTATE_MovingUp) || unit->IsUnitState(UNITSTATE_MovingDown)) {
+          return 16;
+        }
+        clearDivingSpeed = true;
+      }
+      // CalcMoveWater snaps to the water while the roll still settles.
+      const float rollSq = (mVector68.x * mVector68.x) + (mVector68.y * mVector68.y) + (mVector68.z * mVector68.z);
+      if (rollSq > 0.000001f) {
+        return 17;
+      }
+    }
+
+    if (mHorzEvent != kUnitMotionHorzEventStopped) {
+      return 18; // ProcessCommonMotionState's event and callback
+    }
+
+    std::int32_t preparationTick = mPreparationTick;
+    const CUnitCommandQueue* const commandQueue = unit->CommandQueue;
+    if (
+      commandQueue != nullptr && unit->QueueMayHaveCommands() && !commandQueue->mCommandVec.empty() &&
+      commandQueue->mCommandVec.front().HasValue()
+    ) {
+      preparationTick = 0;
+    } else if (preparationTick == 0) {
+      preparationTick = static_cast<std::int32_t>(unit->SimulationRef->mCurTick);
+    }
+
+    out.transform = transform;
+    out.preparationTick = preparationTick;
+    out.clearDivingSpeed = clearDivingSpeed;
+    return 0;
+  }
+
+  void CUnitMotion::ApplyStationaryStep(
+    SStationaryStep& step
+  )
+  {
+    mPreparationTick = step.preparationTick;
+    mUnknownBool91 = false;
+    mVector44 = {};
+    mPos = step.transform.pos_;
+    mVelocity = {};
+    if (step.clearDivingSpeed) {
+      mDivingSpeed = 0.0f;
+    }
+    MoveTo(step.transform, 1.0f);
+  }
+
+  ETaskStatus CUnitMotion::MotionTickChecked(
+    const SStationaryStep& predicted
+  )
+  {
+    Unit* const unit = mUnit;
+    unsigned char before[sizeof(CUnitMotion)];
+    std::memcpy(before, static_cast<const void*>(this), sizeof(CUnitMotion));
+    const ELayer layerBefore = unit->mVarDat.mLayerMask;
+    const float healthBefore = unit->mVarDat.mHealth;
+    const auto statesBefore = unit->mUnitVarDat.mUnitStates;
+    const float fuelBefore = unit->mUnitVarDat.mFuelRatio;
+
+    tMotionSleepFullStep = true;
+    const ETaskStatus status = MotionTick();
+    tMotionSleepFullStep = false;
+
+    // What the short step would have left: the old bytes with its writes made.
+    unsigned char expected[sizeof(CUnitMotion)];
+    std::memcpy(expected, before, sizeof(CUnitMotion));
+    const auto put = [&](const void* const field, const void* const value, const std::size_t bytes) {
+      const std::size_t offset = static_cast<std::size_t>(
+        static_cast<const unsigned char*>(field) - reinterpret_cast<const unsigned char*>(this)
+      );
+      std::memcpy(expected + offset, value, bytes);
+    };
+    const bool clearedBool91 = false;
+    const Wm3::Vector3f zero{};
+    const float zeroSpeed = 0.0f;
+    put(&mPreparationTick, &predicted.preparationTick, sizeof(mPreparationTick));
+    put(&mUnknownBool91, &clearedBool91, sizeof(mUnknownBool91));
+    put(&mVector44, &zero, sizeof(mVector44));
+    put(&mPos, &predicted.transform.pos_, sizeof(mPos));
+    put(&mVelocity, &zero, sizeof(mVelocity));
+    if (predicted.clearDivingSpeed) {
+      put(&mDivingSpeed, &zeroSpeed, sizeof(mDivingSpeed));
+    }
+    VTransform pending = predicted.transform;
+    NormalizeQuatInPlace(&pending.orient_);
+
+    const char* what = nullptr;
+    std::size_t at = 0;
+    for (std::size_t i = 0; i < sizeof(CUnitMotion); ++i) {
+      if (expected[i] != reinterpret_cast<const unsigned char*>(this)[i]) {
+        what = "motion bytes";
+        at = i;
+        break;
+      }
+    }
+    if (what == nullptr) {
+      const Entity& entity = *static_cast<const Entity*>(unit);
+      if (std::memcmp(&entity.mPendingTransform, &pending, sizeof(VTransform)) != 0) {
+        what = "pending transform";
+      } else if (entity.mPendingVelocityScale != 1.0f) {
+        what = "pending velocity scale";
+      } else if (unit->mVarDat.mLayerMask != layerBefore) {
+        what = "layer";
+      } else if (std::memcmp(&unit->mVarDat.mHealth, &healthBefore, sizeof(float)) != 0) {
+        what = "health";
+      } else if (unit->mUnitVarDat.mUnitStates != statesBefore) {
+        what = "unit states";
+      } else if (std::memcmp(&unit->mUnitVarDat.mFuelRatio, &fuelBefore, sizeof(float)) != 0) {
+        what = "fuel";
+      } else if (status != TASKSTATUS_Wait) {
+        what = "status";
+      }
+    }
+    if (what != nullptr) {
+      static std::uint32_t sMismatches = 0u;
+      if (++sMismatches <= 50u) {
+        gpg::Warnf(
+          "MOTIONSLEEP-CHECK unit 0x%08x tick %u: the full step changed the %s (byte %zu)",
+          static_cast<unsigned>(unit->id_),
+          static_cast<unsigned>(unit->SimulationRef->mCurTick),
+          what,
+          at
+        );
+      }
+    }
+    return status;
+  }
+#endif
 
   /**
    * Address: 0x006BE480 (FUN_006BE480,

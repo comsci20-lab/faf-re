@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Sim targets on engine objects: retail builds the object with its own
 // constructor (its allocator redirected to the harness heap, main.cpp
 // kRetailHeapEntries), runs the function and frees the object; ours does the
@@ -2239,6 +2239,19 @@ namespace difffuzz
     constexpr u32 kLuaString = 4;
     constexpr u32 kNoNode = 0xFFFFFFFFu;
 
+    /// A value's 32 bits as retail holds them, for the pointer lane `p`: on 64-bit the lane keeps a pointer less the
+    /// Lua range's base (lua/LuaArena.h), so the bits go in as the pointer they stand for.
+    [[nodiscard]] void* RawLuaPointer(
+      const u32 bits
+    ) noexcept
+    {
+#if SCFA_ARCH_64BIT // the lane holds a 64-bit pointer's 32 bits less the Lua range's base
+      return lua::PointerFromBits(bits);
+#else
+      return reinterpret_cast<void*>(static_cast<std::uintptr_t>(bits));
+#endif
+    }
+
     struct LuaTableDesc
     {
       u32 sizearray = 0;
@@ -3679,7 +3692,7 @@ namespace difffuzz
           if (d.keyTt[i] == kLuaString) {
             key.value.p = String(d.keyBits[i]);
           } else if (d.keyTt[i] == kLuaLightUserdata) {
-            key.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(d.keyBits[i]));
+            key.value.p = RawLuaPointer(d.keyBits[i]);
           } else {
             key.value.b = static_cast<int>(d.keyBits[i]);
           }
@@ -3753,7 +3766,7 @@ namespace difffuzz
       if (in[5] == kLuaString) {
         key.value.p = t.String(in[6]);
       } else if (in[5] == kLuaLightUserdata) {
-        key.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[6]));
+        key.value.p = RawLuaPointer(in[6]);
       } else {
         key.value.b = static_cast<int>(in[6]);
       }
@@ -3774,7 +3787,7 @@ namespace difffuzz
       } else if (in[5] == kLuaBoolean || in[5] == kLuaNumber) {
         key.value.b = static_cast<int>(in[6]);
       } else {
-        key.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[6]));
+        key.value.p = RawLuaPointer(in[6]);
       }
       out[0] = static_cast<u32>(luaH_mainposition(t.table, &key) - t.nodes.data());
     }
@@ -3786,8 +3799,8 @@ namespace difffuzz
       LuaPlus::TObject left;
       LuaPlus::TObject right;
       left.tt = right.tt = static_cast<int>(in[0]);
-      left.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[1]));
-      right.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[2]));
+      left.value.p = RawLuaPointer(in[1]);
+      right.value.p = RawLuaPointer(in[2]);
       out[0] = static_cast<u32>(luaV_equalval(nullptr, &left, &right));
     }
     void LuaLessThanOurs(
@@ -3799,8 +3812,8 @@ namespace difffuzz
       LuaPlus::TObject right;
       left.tt = static_cast<int>(in[0]);
       right.tt = static_cast<int>(in[1]);
-      left.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[2]));
-      right.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[3]));
+      left.value.p = RawLuaPointer(in[2]);
+      right.value.p = RawLuaPointer(in[3]);
       out[0] = static_cast<u32>(luaV_lessthan(nullptr, &left, &right));
     }
     void SetLuaKey(
@@ -3814,7 +3827,7 @@ namespace difffuzz
       if (tt == kLuaString) {
         key.value.p = t.String(bits);
       } else {
-        key.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(bits));
+        key.value.p = RawLuaPointer(bits);
       }
     }
     void LuaIndexOurs(
@@ -3911,7 +3924,7 @@ namespace difffuzz
       )
       {
         o.tt = static_cast<int>(tt);
-        o.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(bits));
+        o.value.p = RawLuaPointer(bits);
       }
       explicit OursLuaStack(
         const u32* in
@@ -3984,8 +3997,7 @@ namespace difffuzz
       )
       {
         stack[index].tt = static_cast<int>(tt);
-        stack[index].value.p = tt == kLuaString ? static_cast<void*>(registry.String(bits))
-                                                : reinterpret_cast<void*>(static_cast<std::uintptr_t>(bits));
+        stack[index].value.p = tt == kLuaString ? static_cast<void*>(registry.String(bits)) : RawLuaPointer(bits);
       }
       [[nodiscard]] std::vector<u32> TableValues() const
       {
@@ -4075,8 +4087,7 @@ namespace difffuzz
       s.global->tmname[0] = s.registry.String(in[13]);
       LuaPlus::TObject key;
       key.tt = static_cast<int>(in[9]);
-      key.value.p = in[9] == kLuaString ? static_cast<void*>(s.registry.String(in[10]))
-                                        : reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[10]));
+      key.value.p = in[9] == kLuaString ? static_cast<void*>(s.registry.String(in[10])) : RawLuaPointer(in[10]);
       LuaPlus::TObject t;
       t.tt = static_cast<int>(kLuaTable);
       t.value.p = table;
@@ -4112,11 +4123,10 @@ namespace difffuzz
       const std::vector<u32> before = values();
       LuaPlus::TObject key;
       key.tt = static_cast<int>(in[9]);
-      key.value.p = in[9] == kLuaString ? static_cast<void*>(s.registry.String(in[10]))
-                                        : reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[10]));
+      key.value.p = in[9] == kLuaString ? static_cast<void*>(s.registry.String(in[10])) : RawLuaPointer(in[10]);
       LuaPlus::TObject val;
       val.tt = static_cast<int>(in[11]);
-      val.value.p = reinterpret_cast<void*>(static_cast<std::uintptr_t>(in[12]));
+      val.value.p = RawLuaPointer(in[12]);
       LuaPlus::TObject t;
       t.tt = static_cast<int>(kLuaTable);
       t.value.p = table;

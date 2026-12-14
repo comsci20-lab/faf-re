@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // ops of the Fields panel's "Generate" section: natural looking terrain noise and the maths that mixes a generated
 // relief into the terrain that is already there. Engine independent like EdFieldCore; registered through RegisterOp.
 // Tested by tests/editor/FieldLandTests.cpp.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The source patch of water2.fx for rivers: see RiverFlow.h. Pure text in, text out (no engine types), so the host
 // tests compile it on its own.
 #include <cstddef>

@@ -1,0 +1,48 @@
+scfa-re License
+
+Copyright (c) 2025-2026 Draiget and contributors.
+
+This license covers the source code, documentation and tools in this repository that Draiget (the owner of this repository) and the project's contributors wrote (the "Project"). Third-party libraries keep their own licenses, listed in the README under "Libraries the engine uses" and found in their folders. This license grants no rights to Supreme Commander: Forged Alliance, its game data or its original binaries.
+
+The Project is source-available, not open source. Everything not permitted below is reserved.
+
+1. Building and running for yourself
+
+   Anyone may clone this repository, build the Project from source, change their copy, and run their builds on their own computers: to play, to test, or to prepare a contribution to this repository. These builds are for the person who made them; they may not be given to anyone else.
+
+2. Forks
+
+   Anyone may fork this repository on GitHub, only to prepare pull requests to this repository or to build the Project for themselves as section 1 allows. A fork may not be used to distribute anything made from the Project: no builds, releases, packages, installers or download links, in the fork or anywhere else, and no separate version of the Project offered to others.
+
+3. Official releases
+
+   The official releases are the files published on this repository's Releases page (https://github.com/Draiget/scfa-re/releases), with the signature and checksums published with them. Anyone may download and run them.
+
+   Anyone, Forged Alliance Forever (the FAForever organization, its projects and services) included, may offer the official releases to players, unmodified and exactly as published: by linking to the Releases page, or by having a client download them from there and start them.
+
+4. Not permitted
+
+   Without written permission from Draiget, nobody may:
+
+   - publish, share or distribute builds made from source, whether from this repository or from any fork, copy or derivative of it, including through a fork's releases, packages or download links;
+   - distribute an official release from anywhere other than this repository's Releases page, such as a mirror, a re-upload or a bundle in another download;
+   - modify, patch, re-sign or stamp an official release, or distribute a modified one;
+   - publish the source code or any part of it outside the forks section 2 allows, or use it in another project.
+
+5. Contributions
+
+   By opening a pull request to this repository, you confirm that you wrote the contribution or have the right to submit it, and you grant Draiget a worldwide, royalty-free, non-exclusive, irrevocable right to use, change, distribute and license it as part of the Project and its official releases, under this license or any later version of it. You keep the copyright in your contribution. Code you did not write, such as code from another project, must say where it comes from and under which license, and may only be submitted if that license allows it.
+
+6. Third-party libraries
+
+   Nothing in this license limits the rights the third-party licenses give. You may modify the Project for your own use, relink it against a modified copy of a library licensed under the LGPL, and reverse engineer it as far as is needed to debug such changes.
+
+7. Ending
+
+   If you break these terms, the permissions in this license end for you, and you must stop distributing anything that broke them. Draiget may restore your permissions in writing. Contributions you already gave stay under section 5.
+
+8. No warranty
+
+   THE PROJECT AND ITS RELEASES ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE PROJECT OR ITS RELEASES, OR THEIR USE. THIS INCLUDES LOSS OF DATA, SAVED GAMES, REPLAYS OR GAME INSTALLATIONS.
+
+These terms apply to every version of the Project and replace all earlier terms.

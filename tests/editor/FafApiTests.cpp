@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's FAF API reading (src/editor/doc/EdFafApi.cpp): JSON, the vault search's link and its answer.
 
 #include "editor/doc/EdFafApi.h"

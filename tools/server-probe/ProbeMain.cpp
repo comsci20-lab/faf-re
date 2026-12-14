@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition, dedicated server: a stand-in for a player, to try a game server over a real socket
 // without a game. It joins with a uid and token, says it has loaded, and at the given seconds sends
 // commands and orders, vanishes or leaves. Every view it receives is decoded, as a client would, and checked

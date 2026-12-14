@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Vulkan pipeline cache file (gpg/gal/backends/vulkan/PipelineCacheVulkan.h): a saved cache is handed to the
 // driver only when its header names this device and driver, and temporary files a process left mid-write are removed
 // once they are old, never while another process may still be writing them.

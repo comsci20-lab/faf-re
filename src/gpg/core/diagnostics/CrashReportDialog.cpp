@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WPR.12): the crash dialog, the client's half of the
 // crash report (CrashReport.cpp writes the report and the minidump). A window, a clipboard and
 // a shell call, so it is client code: src/sim_sources.cmake leaves it out of the simulation's

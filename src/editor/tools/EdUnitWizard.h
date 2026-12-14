@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // The new unit wizard (FAF Studio's unitwiz.lua and unitcheck.lua, MOD_UNIT_EDITOR_DESIGN.md stage S4): a unit with its

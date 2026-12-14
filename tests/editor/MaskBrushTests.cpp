@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's texture-layer brush (src/editor/tools/EdMaskBrush.cpp): mirrored masks stay identical
 // after random strokes, Paint and Erase reach their ends even when weak, Paint lowers the layers above,
 // limits and rules follow the ground, and the mask history undoes byte for byte.

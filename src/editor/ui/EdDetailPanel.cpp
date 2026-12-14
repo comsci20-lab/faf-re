@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Detail pass panel (FAF Studio's panels_scatter.lua, detail part): the environment, the density, the seed, the
 // classes to run, Plan, Run (one undo step) and Measure this map.
 

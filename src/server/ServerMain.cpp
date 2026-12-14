@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition, dedicated server (plan WP1.1, WP0.7, WP1.5): the `server` program. The sim and
 // what a game needs of the engine, with no CScApp, window-library, D3D, XACT or Win32.
 //
@@ -2672,9 +2672,7 @@ namespace
     sessionInfo->mLaunchInfo->mCommandSources.mOriginalSource = -1;
 
     // Issue #577: a game restored from a multiplayer save (`--restore`, or the host's lobby naming a save with
-    // `--restore-folder`) isn't recorded. Its replay would start a new game from the lobby's launch and play the
-    // restored game's orders into it; observers and a live replay, served from the replay, would watch that new game
-    // too.
+    // `--restore-folder`); its replay starts with the saved game's (issue #608).
     std::string restoreGiven;
     std::string restoreFolder;
     const bool restoring = ReadOption("--restore", restoreGiven) ||
@@ -2706,16 +2704,14 @@ namespace
         return kExitBadInput;
       }
     }
-    const std::string replayPath =
-      restoring ? std::string("(none: a restored game isn't recorded)") : outDir + "/game.scfareplay";
-    std::unique_ptr<gpg::Stream> replay;
-    if (!restoring) {
-      replay = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), moho::ELinkStreamMode::Write);
-      if (replay == nullptr) {
-        end.error = "cannot write " + replayPath;
-        Say("Can't host: %s", end.error.c_str());
-        return kExitBadInput;
-      }
+    // Issue #608: a restored game is recorded too; its replay starts with the saved game's (SESSIONSAVE_BeginRecording
+    // below), so it plays from the start of the game.
+    const std::string replayPath = outDir + "/game.scfareplay";
+    std::unique_ptr<gpg::Stream> replay = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), moho::ELinkStreamMode::Write);
+    if (replay == nullptr) {
+      end.error = "cannot write " + replayPath;
+      Say("Can't host: %s", end.error.c_str());
+      return kExitBadInput;
     }
     // Plan WP13.1, WP15.3: with observers or a live replay, the replay goes through a tee into a log they're both
     // served from, header included, each byte `ObserverDelaySeconds` late.
@@ -2723,13 +2719,6 @@ namespace
     std::string liveText;
     const bool observeGiven = ReadOption("--observe", observeText);
     const bool liveGiven = ReadOption("--live-replay", liveText);
-    if (restoring && (observeGiven || liveGiven)) {
-      end.error =
-        "a game restored from a save has no observers or live replay: they watch the replay, which a restored "
-        "game doesn't have";
-      Say("Can't host: %s", end.error.c_str());
-      return kExitBadInput;
-    }
     std::shared_ptr<scfa::server::CReplayLog> replayLog;
     if (observeGiven || liveGiven) {
       replayLog = std::make_shared<scfa::server::CReplayLog>();
@@ -2863,10 +2852,6 @@ namespace
         recoveryFeed->OpCount(),
         recoveryFeed->ServerOpCount()
       );
-    } else if (replay) {
-      moho::VCR_WriteReplayHeader(*replay, *sessionInfo);
-    } else {
-      Say("No replay: a restored game's replay would start a new game, not the saved one");
     }
 
     // Issue #577: `--restore <file.scfamp>` starts the sim from a multiplayer save instead of a new game. Every saved
@@ -2905,6 +2890,21 @@ namespace
         return kExitBadInput;
       }
       Say("Restoring the host's multiplayer save %s", restorePath.c_str());
+    }
+
+    // Issue #608: the replay header, or a restored game's saved replay so far; the recording keeps a copy that this
+    // server's vote saves take. A recovered game (issue #196) has written its own above.
+    if (replay && !recovering) {
+      replay = moho::SESSIONSAVE_BeginRecording(std::move(replay), *sessionInfo, true);
+      if (replay == nullptr) {
+        if (replayLog) {
+          end.error = "the multiplayer save has no replay of the game so far, so this game has no observers or "
+                      "live replay: they watch its replay";
+          Say("Can't host: %s", end.error.c_str());
+          return kExitBadInput;
+        }
+        Say("No replay: the multiplayer save has no replay of the game so far");
+      }
     }
 
     // The issue thread only keeps `net_Lag` of beats ready past the last one taken, so what sets the

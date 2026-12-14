@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Heightmap import and export (src/editor/tools/EdInterop.cpp): orientation, mapping and blends onto the map's
 // heights, the export's sidecar and the live link's settle-then-once watch.
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 /**
@@ -39,7 +39,8 @@ namespace platform::process
    * Opens `url` (http or https only; anything else is refused) in the system's browser and returns once the system
    * took it or refused it. Windows: the shell, with COM set up on the calling thread for the call, as the shell's
    * handlers need, or on an account with no default browser the command a browser registered for https links; run it
-   * off the game's thread, as it can take a moment. Linux: xdg-open; macOS: open.
+   * off the game's thread, as it can take a moment. Linux: xdg-open from PATH; macOS: /usr/bin/open. An opener still
+   * running after a few seconds runs the browser itself: it took the page, and it is left running.
    */
   [[nodiscard]] std::expected<void, std::string> OpenInBrowser(const std::string& url);
 

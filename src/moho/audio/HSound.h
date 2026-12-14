@@ -1,9 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/containers/TDatList.h"
@@ -16,6 +17,7 @@ namespace gpg
 
 namespace moho
 {
+  class AudioEngine;
   class CSndParams;
   class IXACTCue;
 
@@ -60,6 +62,19 @@ namespace moho
     CSndParams* mLoopOwnerContext;           // +0x50
     std::uint8_t mAffectsDucking;            // +0x54
     std::uint8_t mOpaque55[0x03];            // +0x55
+
+    /**
+     * Address: 0x004E1260 (FUN_004E1260, sub_4E1260)
+     *
+     * What it does:
+     * Checks whether the active loop cue has stopped (or lost engine context)
+     * and signals this task-event when the handle is complete.
+     *
+     * Engine addition: the caller passes the engine to ask, the one the cue
+     * plays on; retail asks the one the handle's parameters resolve to, which
+     * AudioSetLanguage (0x008AE070) can leave on a replaced engine.
+     */
+    [[nodiscard]] bool UpdateLoopCompletionState(const std::shared_ptr<AudioEngine>& engine);
   };
 
   SCFA_LAYOUT_ASSERT(sizeof(HSound) == 0x58, "HSound size must be 0x58");

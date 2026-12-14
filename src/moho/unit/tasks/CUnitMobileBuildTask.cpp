@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/unit/tasks/CUnitMobileBuildTask.h"
 
 #include <memory>
@@ -795,7 +795,7 @@ namespace moho
     // thread back on its stage's ready list so it re-runs next frame.
     mTaskState = TASKSTATE_Preparing;
     if (CTaskThread* const ownerThread = mOwnerThread; ownerThread != nullptr) {
-      ownerThread->mPendingFrames = 0;
+      ownerThread->SetPendingFrames(0);
       ownerThread->Unstage();
     }
   }

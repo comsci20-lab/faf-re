@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The engine's TCP stream (moho/net/CNetTCPBuf.cpp), which NET_TCPConnect and INetTCPServer::Accept make: launcher
 // link's link to the launcher, and a live replay's stream (`/replay gpgnet://...`, ReplaySessionSetup.cpp's
 // OpenLinkStreamSocket). Its read serves what its 2 KB buffer holds, receives straight into the caller's memory while

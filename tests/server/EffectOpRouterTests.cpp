@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WP9.2): server/EffectOpRouter.h picks each view's effect ops: an effect goes
 // to a view only while its client holds the entity it is on (or sees the point it is at), a create waits until then or
 // is dropped when the effect ends first, an unattached beam goes with its first attachment, setters follow the effect,

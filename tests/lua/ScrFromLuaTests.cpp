@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Lua-to-engine-object converters (src/moho/script/CScriptEvent.cpp, SCR_FromLua_*): what each one does with a
 // value that is no game object. Every converter reads the value's `_c_object` (a table's field, or the value itself)
 // through SCR_ScriptObjectSlot and, when that is no CScriptObject userdata, raises retail's "Expected a game object.

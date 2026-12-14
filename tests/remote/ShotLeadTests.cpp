@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition, server mode (docs/CLIENT_SERVER.md "Own units on the client"): an own shot made while its unit is
 // shown ahead (src/remote/client/ShotLead.h) starts at that unit's lead, so it leaves the muzzle drawn, and joins its
 // real path once the lead has faded; a shot far from every led unit isn't moved.

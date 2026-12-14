@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/ai/IAiCommandDispatchImpl.h"
 
 #include <algorithm>
@@ -837,7 +837,7 @@ void IAiCommandDispatchImpl::OnEvent(
 
   if (event > EUnitCommandQueueStatus::UCQS_Changed && event <= EUnitCommandQueueStatus::UCQS_NeedsRefresh) {
     if (mOwnerThread != nullptr) {
-      mOwnerThread->mPendingFrames = 0;
+      mOwnerThread->SetPendingFrames(0);
       if (mOwnerThread->mStaged) {
         mOwnerThread->Unstage();
       }

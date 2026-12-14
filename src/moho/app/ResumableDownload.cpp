@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition: a download that goes on after the network drops (ResumableDownload.h).
 
 #include "moho/app/ResumableDownload.h"

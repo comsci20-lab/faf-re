@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Plan WP9.3 (hosting): the sim's effect classes run in a manager with no sim (moho/effects/rendering/
 // CHostedEffectManager.h) over a host and follow targets (EffectHost.h), and the server-mode client's follow target
 // (remote/client/EffectHosting.h). No window, no GPU: emitters without textures, beams without a camera.

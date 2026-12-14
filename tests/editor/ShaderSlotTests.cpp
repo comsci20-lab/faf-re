@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // What a texture slot holds under a terrain shader (src/editor/tools/EdShaderSlots.cpp), as FAF's terrain.fx lays them
 // out.
 

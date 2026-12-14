@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include <cstddef>
@@ -348,6 +348,56 @@ namespace moho
     void DumpActiveLoops();
 
   private:
+    friend struct ScriptSoundTestAccess;
+
+    /**
+     * Address: 0x008AB2B0 (part of ScriptPlaySound, FUN_008AB2B0)
+     *
+     * What it does:
+     * Creates the script sound handle for a cue just played on `engine` and
+     * links it to the active script sounds.
+     *
+     * Engine addition: keeps `engine`, the one the cue plays on, for the
+     * frame's check, as HSound's retail size leaves no room. The handle's
+     * parameters may resolve to another one: AudioSetLanguage (0x008AE070)
+     * replaces the voice engines and leaves the parameters already resolved
+     * on the old ones.
+     */
+    HSound* CreateScriptSound(CSndParams* params, AudioEngine* engine, IXACTCue* cue);
+
+    /**
+     * Engine addition: AudioSetLanguage (0x008AE070) shuts the voice engines
+     * down under the script sounds that play on them, and the engine's cues
+     * go with it; retail's check of such a handle (0x004E1260) then reads the
+     * engine's freed implementation (0x004D9FA1: mov edx, [ecx]).
+     *
+     * What it does:
+     * Drops the cue of one script sound handle whose engine was shut down, ends
+     * the ducking it holds and deletes the handle, without touching the cue,
+     * which went with the engine. Frame signals the handle first; StopAllSounds
+     * deletes it unsignalled, as it does every other handle.
+     */
+    void ReleaseOrphanedScriptSound(HSound* sound);
+
+    /**
+     * Address: 0x008AB8FA (inlined into Frame, FUN_008AB770; also into
+     * StopAllSounds, FUN_008AB4C0)
+     *
+     * What it does:
+     * Ends the ducking one released script sound handle held.
+     */
+    void EndScriptSoundDucking(const HSound& sound);
+
+    /**
+     * Address: 0x008AB8D6 (inlined into Frame, FUN_008AB770; also into
+     * StopAllSounds, FUN_008AB4C0)
+     *
+     * What it does:
+     * Stops and destroys one script sound handle's cue, ends the ducking it
+     * holds, and deletes the handle.
+     */
+    void ReleaseScriptSound(HSound* sound);
+
     /**
      * Address: 0x008ABE90 (FUN_008ABE90)
      *

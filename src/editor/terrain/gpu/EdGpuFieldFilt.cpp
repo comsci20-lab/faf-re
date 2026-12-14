@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute: GPU versions of more filter ops of the field engine (EdFieldFilt.cpp, EdFieldSc.cpp): morph,
 // convolve, unsharp, edge, blur_slope, slope_limit ... Each op reads its options exactly like the CPU op and answers
 // Unsupported for what it does not handle (the CPU op then runs and reports bad input itself). Ops whose cost per

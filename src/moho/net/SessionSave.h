@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include <array>
@@ -11,6 +11,11 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace gpg
+{
+  class Stream;
+}
 
 namespace moho
 {
@@ -198,6 +203,31 @@ namespace moho
    * stopping the process, so the server refuses to host (a wrong player in a saved seat, another build's save).
    */
   [[nodiscard]] bool SESSIONSAVE_TryPrepareRestore(SWldSessionInfo& sessionInfo, std::string& why);
+
+  /**
+   * The stream this game records its replay to, made from `sink` (issue #608). A new game gets the replay header; a
+   * game that starts from a multiplayer save gets the saved game's replay so far instead (its header and every command
+   * up to the saved beat), so its replay plays from the start of the game; nullptr when that save has none, and the
+   * game isn't recorded. With `canBeSaved` (a multiplayer game, a game server) or rejoin on, the recording keeps a
+   * copy in memory (`REJOIN_WrapRecording`) that a multiplayer save takes. Call it before `SESSIONSAVE_PrepareRestore`
+   * or after it, for the same session.
+   */
+  [[nodiscard]] std::unique_ptr<gpg::Stream>
+  SESSIONSAVE_BeginRecording(std::unique_ptr<gpg::Stream> sink, const SWldSessionInfo& sessionInfo, bool canBeSaved);
+
+  /**
+   * The saved command-source number for each command source of a restore's lobby launch, in launch order (issue #580).
+   * Each saved player is found by name, or by the name now in their seat (`replacements`: saved name -> new name).
+   * Sources the save doesn't have get numbers after the saved ones. `emptySaved` gets the saved numbers of players
+   * who weren't connected at the save and aren't in the lobby: their seats stay empty and their armies idle. Throws
+   * when a player who was connected at the save isn't in the lobby.
+   */
+  [[nodiscard]] std::vector<std::uint32_t> SESSIONSAVE_SavedSourceNumbers(
+    const std::vector<SMultiplayerSavePlayer>& players,
+    const std::vector<std::string>& lobbySources,
+    const std::vector<std::pair<std::string, std::string>>& replacements,
+    std::vector<std::uint32_t>& emptySaved
+  );
 
   /**
    * True when `SESSIONSAVE_PrepareRestore` will start this session from a save (one chosen, or `/restoresave`). Such a

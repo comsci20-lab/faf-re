@@ -1,7 +1,8 @@
 # scfa_online: talking to FAF and to our servers, shared by the map editor and the game's launcher
 # (.plans/ingame-launcher, WP1-WP2): JSON, URL encoding, FAF's sign-in and lobby, and the platform:: parts they stand
 # on (HTTP and WebSocket requests, the sealed token store, running a helper program), and the Discord status (a
-# local pipe or socket to the Discord app, issue #561). Engine addition, not recovered code.
+# local pipe or socket to the Discord app, issue #561), and the game known to the player's Steam client (the installed
+# client's own steamclient and overlay libraries, issue #560). Engine addition, not recovered code.
 
 add_library(scfa_online STATIC
   ControlService.cpp
@@ -18,6 +19,7 @@ add_library(scfa_online STATIC
   LaunchArgs.cpp
   LauncherHandoff.cpp
   ReplayRelay.cpp
+  SteamLink.cpp
   "${PROJECT_SOURCE_DIR}/src/online/link/LinkWire.cpp"
   Url.cpp
   Zip.cpp)
@@ -45,7 +47,8 @@ else()
     "${PROJECT_SOURCE_DIR}/src/platform/posix/SecretStorePosix.cpp"
     FafUidMachinePosix.cpp)
   find_package(Threads REQUIRED)
-  target_link_libraries(scfa_online PUBLIC scfa_mbedtls Threads::Threads)
+  # dlopen for the Steam client's library (SteamLink.cpp), in libdl before glibc 2.34.
+  target_link_libraries(scfa_online PUBLIC scfa_mbedtls Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 # zlib and zstd: the replay vault's .fafreplay files (FafReplay.cpp).
 target_link_libraries(scfa_online PRIVATE scfa_codegen zlib123 scfa_zstd)

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The sim's terrain rules behind the slope view, engine independent so they can be tested on their own
 // (tests/editor/SlopeRulesTests.cpp). Ported from FAF Studio's EdOverlaySlope.h (its tile cache left out: the view
 // rates the whole map when the heights or the rule change), with the ring rule's pivot taken from the retail binary.

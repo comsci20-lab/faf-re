@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Host test of the effect source patch (src/moho/render/lights/LightEffectPatch): it must refuse text it does not
 // recognise and leave it untouched, and, when SCFA_STOCK_FX_DIR names a folder with FAF's stock mesh.fx and terrain.fx
 // (extract them from effects.nx2; the files are not part of this repository), patch both completely and consistently.

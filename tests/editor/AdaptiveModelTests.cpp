@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // An adaptive map's lobby options as the Adaptive Map window shows them (src/editor/doc/EdAdaptiveModel.cpp).
 
 #include "editor/doc/EdAdaptiveModel.h"

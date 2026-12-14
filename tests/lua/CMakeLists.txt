@@ -21,15 +21,24 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaObjectApiTests.cpp
   LuaSerializeTests.cpp
   LuaGcTests.cpp
+  LuaLauncherIconsTests.cpp
   ScrDebugHooksTests.cpp
   LuaCrashDumpTests.cpp
   LuaLauncherUpdatesTests.cpp
+  LuaLauncherWidgetsTests.cpp
   LuaLauncherDownloadsTests.cpp
   LuaLauncherNotifyTests.cpp
   RoomViewTests.cpp
+  LuaLauncherModsTests.cpp
+  LuaLobbyRoomTests.cpp
+  LuaLobbySeatTests.cpp
+  LuaOptionsAdvancedTests.cpp
   LuaPrefsMoveTests.cpp
+  LuaLobbyOrderCheckTests.cpp
   LuaBuildModeHookTests.cpp
   LuaVisualPresetHookTests.cpp
+  LuaLobbyPingTests.cpp
+  LuaLobbyRatingTests.cpp
   ScrImportTests.cpp
   ScrFromLuaTests.cpp
 )

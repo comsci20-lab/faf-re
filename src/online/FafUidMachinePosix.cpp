@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issue #542): this computer's details for the lobby's unique_id on Linux and macOS (FafUid.h), read
 // from the files and commands FAF's faf-uid reads on each, with its trimming: a file or command's text without the
 // white space at its end; a value it can't read is "invalid". The two systems read different sources, so each has

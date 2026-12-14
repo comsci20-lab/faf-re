@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The FAF Studio features of the editor's second round that read and write asset files: the Lua table reader, the unit
 // wizard on Studio's donor data, the skinned SCM writer, the unit animation reader and the mesh terrain checks.
 

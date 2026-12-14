@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // `CArmyStats::DumpStats` (0x0070C160) asks for its output directory through a
 // `wxDirDialog` on the first call (0x0070C438); the dialog is the client's
 // (moho/app/SnapshotDirectoryDialog.cpp, through sSnapshotDirectoryPrompt), so

@@ -15,13 +15,13 @@ set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
-# The game's sound is XACT and DirectSound on Windows; controllers, cameras and sensors aren't used.
+# The game's sound is XACT and DirectSound on Windows; controllers, cameras and sensors aren't used. The power
+# subsystem stays on: a computer with a battery starts on the Balanced visual preset (src/platform/Power.h).
 set(SDL_AUDIO OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
 set(SDL_JOYSTICK OFF CACHE BOOL "" FORCE)
 set(SDL_HAPTIC OFF CACHE BOOL "" FORCE)
 set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
-set(SDL_POWER OFF CACHE BOOL "" FORCE)
 add_subdirectory("${_sdl}" "${CMAKE_BINARY_DIR}/deps/SDL3" EXCLUDE_FROM_ALL SYSTEM)
 set_target_properties(SDL3-static PROPERTIES FOLDER "dependencies")

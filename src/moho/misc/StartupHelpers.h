@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include "gpg/core/utils/SharedPtrUtils.h"
@@ -656,6 +656,12 @@ namespace moho
    * its following positional arguments.
    */
   bool CFG_GetArgOption(gpg::StrArg option, std::uint32_t requiredArgCount, fa::vector<fa::string>* outArgs);
+
+  /**
+   * Engine addition (issue #633): true when the process's command line (`__argv`) holds `option`, compared
+   * without case. Unlike `CFG_GetArgOption` it never reads a match's launch arguments, which arrive after start.
+   */
+  [[nodiscard]] bool CFG_HasProcessArg(gpg::StrArg option);
 
   /**
    * Address: 0x0041B690 (FUN_0041B690)

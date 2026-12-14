@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // SC tools (src/editor/tools/EdScTools.cpp): pads under the markers with rings and clusters, applied and taken off
 // exactly, re-applied in place; the slope limit with blocked shares; the grade along a route.
 

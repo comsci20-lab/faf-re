@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#include "moho/unit/MotionPrepass.h"
 #include "moho/console/CConCommand.h"
 #include "moho/path/PathAhead.h"
 #include "moho/math/Wm3AxisAlignedBox3ScfaExtras.h"
@@ -722,6 +723,9 @@ namespace moho
 
     --mFreeNodeCount;
     gUnitPlacesVersion += (shape->mBucketFlags >> 8u) & 1u;
+#if SCFA_ARCH_64BIT
+    gCollidePlacesVersion += (shape->mBucketFlags & 0x300u) != 0u ? 1u : 0u; // sim_MotionPrepass
+#endif
   }
 
   void EntityOccupationManager::SaveBucketOrder(
@@ -839,6 +843,7 @@ namespace moho
     RebuildUnitArmyBits();
 #endif
     ++gUnitPlacesVersion;
+    ++gCollidePlacesVersion; // sim_MotionPrepass
   }
 
   /**
@@ -892,6 +897,9 @@ namespace moho
     ++mFreeNodeCount;
     mFreeNodeHead = node;
     gUnitPlacesVersion += (shape->mBucketFlags >> 8u) & 1u;
+#if SCFA_ARCH_64BIT
+    gCollidePlacesVersion += (shape->mBucketFlags & 0x300u) != 0u ? 1u : 0u; // sim_MotionPrepass
+#endif
   }
 
   /**

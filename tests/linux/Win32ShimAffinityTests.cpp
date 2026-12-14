@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition: the POSIX GetProcessAffinityMask reports the system mask as Windows does: a
 // superset of the process's set that doesn't follow it. The online CPU list is read once; narrowing
 // the process with SetProcessAffinityMask must change the process mask alone.

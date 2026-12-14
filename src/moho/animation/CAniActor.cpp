@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CAniActor.h"
 
 #include <cstddef>
@@ -20,6 +20,7 @@
 #include "moho/animation/IAniManipulator.h"
 #include "moho/animation/PoseJobs.h"
 #include "moho/animation/CStorageManipulator.h"
+#include "moho/collision/CCollisionManipulator.h"
 #include "moho/console/CConCommand.h"
 #include "gpg/core/reflection/StaticInitPhase.h"
 
@@ -37,7 +38,7 @@ namespace
 
 namespace moho
 {
-  bool sim_PoseSleep = false;
+  bool sim_PoseSleep = true;
   moho::TConVar<bool> gTConVar_sim_PoseSleep(
     "sim_PoseSleep",
     "A unit whose pose update was skipped as steady stays asleep: later updates are skipped without the steady test "
@@ -599,18 +600,29 @@ namespace moho
     if (steady && mPriorPoseMatches && gAniBoneWriteHook == nullptr && gAniPoseUpdatedHook == nullptr) {
       if (sim_PoseSleep && mPoseWatched) {
         // Engine addition (sim_PoseSleep): the next updates skip without this test until a wake. Not with a storage
-        // manipulator: its step follows the army's stored resources, which no wake here sees.
-        bool storage = false;
+        // manipulator, whose step follows the army's stored resources, nor with a foot plant manipulator or a collision
+        // manipulator checking the terrain, whose steps read its height (FlattenMapRect changes it): no wake here
+        // sees either. A script call that turns the terrain check on wakes the actor.
+        bool unwatchedInput = false;
         for (auto* node = mManipulatorsByPrecedence.mNext;
              node != static_cast<TDatListItem<IAniManipulator, void>*>(&mManipulatorsByPrecedence);
              node = node->mNext) {
           const IAniManipulator* const manipulator = ListNodeToManipulator(node);
-          if (manipulator != nullptr && manipulator->mEnabled && typeid(*manipulator) == typeid(CStorageManipulator)) {
-            storage = true;
+          if (manipulator == nullptr || !manipulator->mEnabled) {
+            continue;
+          }
+          const std::type_info& type = typeid(*manipulator);
+          const auto* const collision =
+            type == typeid(CCollisionManipulator) ? static_cast<const CCollisionManipulator*>(manipulator) : nullptr;
+          if (
+            type == typeid(CStorageManipulator) || type == typeid(CFootPlantManipulator) ||
+            (collision != nullptr && collision->mCollisionCallbacksEnabled && collision->mTerrainCollisionCheckEnabled)
+          ) {
+            unwatchedInput = true;
             break;
           }
         }
-        mPoseAsleep = !storage;
+        mPoseAsleep = !unwatchedInput;
       }
       return;
     }

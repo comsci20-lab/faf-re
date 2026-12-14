@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): CWldUiInterface, the user
 // world's client-manager UI callbacks (console notices, chat to the UI Lua state,
 // game-speed and bottleneck notes), and sCWldUiInterface, moved unchanged out of

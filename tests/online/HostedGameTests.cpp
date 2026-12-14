@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 
 // A server game the player's own game hosts (src/online/HostedGame.h): its seats, match file, join lines and the
 // server's arguments, and the child program it runs (platform::process::Child).

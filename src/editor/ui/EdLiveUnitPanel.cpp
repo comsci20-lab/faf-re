@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Properties panel for the game's own units, selected in the editor's view in front of a play (user ask 2026-11-11:
 // select, move and change any of the game's units while it plays): what it is, its health and veterancy, its toggles
 // (shield, cloak, stealth, jamming, production...), its enhancements by slot, and kill / destroy. Read through the

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The terrain library's erosion (src/editor/terrain/EdErosion.cpp, EdFieldEro2.cpp, from FAF Studio): every
 // golden case of tests/editor/data/erosion_cases.lua (Studio's selftest_erosion_cases.lua), the solvers'
 // properties, the map border, and the local brush (Erode, Rain, Deposit) staying inside its window. The

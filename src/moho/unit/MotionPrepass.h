@@ -1,0 +1,47 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#pragma once
+
+#include <cstdint>
+
+#include "moho/sim/COGrid.h"
+
+namespace moho
+{
+  class CUnitMotion;
+  class Sim;
+
+  extern bool sim_MotionPrepass;
+  extern bool sim_MotionPrepassCheck;
+
+  /**
+   * Engine addition (`sim_MotionPrepass`, 64-bit): parts of a unit's motion turn computed ahead on the sim workers.
+   *
+   * Units and props only move in the grid when the beat's coordinates advance, after the task stages, so during
+   * stage A the grid gather of `CUnitMotion::ProcessSurfaceCollisionFromLastMove` reads the same data in every unit's
+   * turn unless a unit or prop is placed, removed, reshaped or warped in between. Before stage A the workers run that
+   * gather for the units that made it in the tick before (`MOTION_NoteQuery`), so idle units cost nothing. A unit's
+   * turn takes the prepared result only when its own box and flags are bit-identical to the prepared ones and no unit
+   * or prop bounds or grid cell changed since
+   * (`gCollidePlacesVersion`); else it gathers as before. Same results in the same order, so it only saves work.
+   */
+  extern std::uint64_t gCollidePlacesVersion;
+
+  /// Runs the gathers for this tick's stage A on the workers. Call right before stage A.
+  void MOTION_PrepareStage(Sim& sim);
+
+  /// Drops what is left of the prepass. Call right after stage A.
+  void MOTION_EndStage();
+
+  /// Notes that `motion`'s unit gathers this tick, so the next tick prepares its gather.
+  void MOTION_NoteQuery(const CUnitMotion& motion);
+
+  /// Copies the prepared gather of `motion` into `out` when it is what `CollectEntitiesInBox(out, flags, box)` would
+  /// give now; returns false (and leaves `out` alone) otherwise.
+  [[nodiscard]] bool MOTION_TakeSurfaceHits(
+    const CUnitMotion& motion,
+    EEntityType flags,
+    const Wm3::Box3f& box,
+    gpg::core::FastVectorN<CollisionResult, 10>& out
+  );
+} // namespace moho

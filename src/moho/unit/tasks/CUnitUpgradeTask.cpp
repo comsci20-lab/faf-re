@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/unit/tasks/CUnitUpgradeTask.h"
+#include "moho/entity/EntityDb.h"
 
 #include <utility>
 #include <cstdint>
@@ -166,6 +167,9 @@ namespace moho
 
       mUnit->mUnitVarDat.mUnitStates &= ~kUpgradeOwnerLowMask;
       mUnit->mUnitVarDat.mUnitStates &= ~kUpgradeOwnerHighMask;
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+      SIM_NoteUnitCostState(mUnit); // engine addition (sim_SubsetUnitCap)
+#endif
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
     }
 
@@ -287,6 +291,9 @@ namespace moho
     // on screen - so the upgrade's placement mesh sat beside the structure it
     // was replacing and read as a second, duplicated building.
     mUnit->mUnitVarDat.mUnitStates |= kUpgradeOwnerHighMask;
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+    SIM_NoteUnitCostState(mUnit); // engine addition (sim_SubsetUnitCap)
+#endif
 
     SUnitConstructionParams params(
       std::to_underlying(mUnit->mVarDat.mLayerMask),

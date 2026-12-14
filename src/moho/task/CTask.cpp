@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CTask.h"
 
 #include <cstddef>
@@ -211,7 +211,7 @@ void moho::WriteCTaskBase(
 CTask::~CTask()
 {
   if (mOwnerThread != nullptr) {
-    mOwnerThread->mPendingFrames = 0;
+    mOwnerThread->SetPendingFrames(0);
     mOwnerThread->Unstage();
 
     TaskInterruptSubtasks();
@@ -305,7 +305,7 @@ void CTask::TaskResume(
     return;
   }
 
-  thread->mPendingFrames = pendingFrames;
+  thread->SetPendingFrames(pendingFrames);
   thread->Unstage();
   if (recursiveInterrupt) {
     TaskInterruptSubtasks();

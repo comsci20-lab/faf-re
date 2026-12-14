@@ -2,6 +2,9 @@
 
 The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit, and simulates a 12-player game **2.16 times as fast** with 4 sim worker threads (1.65 times on one thread), measured 11/12/2026.
 
+> [!IMPORTANT]
+> Run the engine with FAF's game files, which setup installs, to get the speeds on this page. Every figure here was measured with FAF's game files, retail's runs included. A test that runs the engine on other game files, or compares it with retail running Forged Alliance's original files, measures something else, and its numbers can't be set against these.
+
 *Snapshots: 12/12/2026, master 9c26db394 (8,000 units section); 11/12/2026, master ba0281496 (chart and first table); 10/12/2026, master bc37e42dd (second table); 09/12/2026, master 4de373f22 (third table); 07/12/2026, master b054765fa (memory traffic section); 06/12/2026, master d3df22526 (fourth table); 05/12/2026, master 7dd1131fc (fourth table); 10/11/2026, master f0e20932b (the rest).*
 
 ## 8,000 units spawned at once, 12/12/2026

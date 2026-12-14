@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Visual preset against the render feature registry the engine builds (issue #553): every feature the presets'
 // table names is registered, each preset gives it a state it has, and Balanced and Original really move the costly
 // features off their Enhanced default. Linked with the engine, so the registrations are the shipped ones.

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Lua debugger's breakpoint list and state hooks (src/moho/misc/ScrDebugHooks.cpp, ScrBreakpoint.cpp), as the
 // debug window drives them: add (sorted, no duplicates), enable one or all, remove one or all, enumerate per source
 // file (only while any breakpoint is enabled), the "enabled:line:name" text form, and hooking a Lua state with no

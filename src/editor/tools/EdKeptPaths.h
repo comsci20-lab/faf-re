@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // Paths as lasting spline objects (FAF Studio's paths.lua, TERRAIN_GEN_DESIGN.md stage T4). A path is a Catmull-Rom or

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Terrain extras: height files (.r32, 8-bit, TIFF), the resampling filters, the symmetry centre, the Gaea / World
 // Machine sheet and named masks.
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Host test of the water level table of the light field (src/moho/render/lights/LightWaterLevels.h): the 16-bit
 // packing, the block order, the lookup the field's shader mirrors (a lake never takes the level of the sea beside it),
 // the share of a light path under water for two levels, and, with SCFA_STOCK_FX_DIR set, that the patched terrain

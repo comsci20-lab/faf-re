@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // CZipFile reads an entry whose data starts at or past 2 GiB, as the binary does (PR #291).
 //
 // The binary's ReadZipDirectory (0x0046C960) keeps an entry's data offset as 32 unsigned bits: it

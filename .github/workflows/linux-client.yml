@@ -16,8 +16,11 @@ on:
       - "cmake/**"
       - "dependencies/patches/**"
       - "data/scfa/modules/lua/ui/launcher/**" # scfa_lua_tests runs the launcher's update Lua
+      - "data/scfa/modules/lua/ui/room/**" # and the lobby room view's
       - "data/scfa/lua/ui/game/buildmodedata.lua" # and this engine hook
       - "data/scfa/lua/userInit.lua" # and the preferences move in this one
+      - "data/scfa/lua/options/**" # and the options hooks (the Advanced section of Options > Video)
+      - "data/scfa/lua/ui/lobby/**" # and the lobby hook's
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - ".github/workflows/linux-client.yml"

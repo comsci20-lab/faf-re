@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Plan WP5.14: the command-records lane (src/remote/wire/CommandLane.h): its framing, the server's per-view routes of
 // the sim's command records (src/remote/CommandRecords.h: units cut to the view's army, descriptors when a command
 // first has one of them, deltas, removals, releases, ids translated, a whole lane after a reconnect), and the client's

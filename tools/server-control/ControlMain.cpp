@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // scfa_server_control: a client of the dedicated server's control API (plan WP17.2, research/WP17.2-control-api.md),
 // for operators and tests. Linux.
 //

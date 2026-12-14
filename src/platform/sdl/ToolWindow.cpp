@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issue #412): see ToolWindow.h.
 
 #include "platform/sdl/ToolWindow.h"
@@ -16,6 +16,7 @@
 
 #include "gpg/core/utils/Logging.h"
 #include "platform/Window.h"
+#include "platform/sdl/ToolWindowOwner.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 
 namespace platform::tools
@@ -172,6 +173,7 @@ namespace platform::tools
       return;
     }
     if (show) {
+      SyncOwner(true);
       (void)SDL_ShowWindow(mWindow);
       (void)SDL_RaiseWindow(mWindow);
       mLastFrameTicks = 0;
@@ -198,7 +200,20 @@ namespace platform::tools
     }
     // SDL makes it the owner of a top-level window (GWLP_HWNDPARENT on Windows, transient-for
     // elsewhere). platform::window::Destroy lets go of the owned windows before the owner goes.
-    if (!SDL_SetWindowParent(mWindow, static_cast<SDL_Window*>(owner))) {
+    // It takes it now only when shown (ToolWindowOwner.h).
+    mOwnerId = owner != nullptr ? SDL_GetWindowID(static_cast<SDL_Window*>(owner)) : 0;
+    SyncOwner(mShown);
+  }
+
+  void ToolWindow::SyncOwner(
+    const bool shown
+  )
+  {
+    // By id: the owner can be destroyed while this window is hidden.
+    SDL_Window* const given = mOwnerId != 0 ? SDL_GetWindowFromID(mOwnerId) : nullptr;
+    SDL_Window* const current = SDL_GetWindowParent(mWindow);
+    SDL_Window* const owner = OwnerNow(shown, given, current);
+    if (owner != current && !SDL_SetWindowParent(mWindow, owner)) {
       gpg::Warnf("Tool window \"%s\": no owner: %s", SDL_GetWindowTitle(mWindow), SDL_GetError());
     }
   }

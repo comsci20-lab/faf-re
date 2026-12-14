@@ -872,7 +872,8 @@ class Game:
 
     def launch(self, exe, exe_dir, init, cfg):
         w, h = cfg["window"]
-        cmd = [exe, "/init", init, "/nobugreport", "/replay", pool_path(self.id, "scfareplay"),
+        # /nosteam: a parity run isn't the player's game, so Steam doesn't show it or count its time (#560).
+        cmd = [exe, "/init", init, "/nobugreport", "/nosteam", "/replay", pool_path(self.id, "scfareplay"),
                "/replayid", str(self.id), "/nosound", "/nomovie", "/windowed", str(w), str(h),
                "/log", self.log, "/title", "parity-%d" % self.id, *cfg["args"]]
         env = dict(os.environ, __COMPAT_LAYER="HighDpiAware")

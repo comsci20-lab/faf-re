@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the world session's
 // process-global state and its accessors, moved unchanged out of
 // CWldSession.cpp (see WldSessionState.h). Simulation code calls these

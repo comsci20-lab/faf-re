@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "headless/ReplayRunner.h"
 #include "headless/BotObservation.h"
 #include "headless/SessionLoad.h"
@@ -939,9 +939,23 @@ namespace scfa::headless
     if (!rejoinRehearsal && !liveRejoin && !liveLockstep && !options.replayPath.starts_with("gpgnet://")) {
       moho::SIM_SetIssueWhilePaused(true);
     }
+    // Issue #608: a live player records its replay as the game client does; a restored game's goes on from the
+    // saved game's replay, so it plays from the start of the game.
+    std::unique_ptr<gpg::Stream> recording;
+    if (liveLockstep && !options.live.recordPath.empty()) {
+      recording = moho::SESSIONSAVE_BeginRecording(
+        moho::VCR_OpenLinkStreamURI(options.live.recordPath.c_str(), moho::ELinkStreamMode::Write), *sessionInfo, true
+      );
+      if (recording == nullptr) {
+        std::println("[{}] --record: {} isn't recorded", label, options.live.recordPath);
+      }
+    }
     std::unique_ptr<moho::ISTIDriver> driver(
       moho::SIM_CreateDriver(
-        static_cast<moho::CClientManagerImpl*>(clientManager), nullptr, sessionInfo->mLaunchInfo, sessionInfo->mSourceId
+        static_cast<moho::CClientManagerImpl*>(clientManager),
+        recording.release(),
+        sessionInfo->mLaunchInfo,
+        sessionInfo->mSourceId
       )
     );
     auto* const simDriver = static_cast<moho::CSimDriver*>(driver.get());

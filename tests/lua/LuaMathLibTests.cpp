@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The math library (luaopen_math 0x0091A110, registration array 0x00D46278). Results are
 // single-precision floats; exact comparisons are used where the value is exact in a float, near
 // ones for the transcendental functions.

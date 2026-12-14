@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include <cstdint>
@@ -216,6 +216,9 @@ namespace scfa::remote::client
       SSynthTransform shownAt;
       SSynthTransform rawAt;
       std::int32_t rawBeat = 0;
+      // The step on the ground the last tick drew.
+      float stepX = 0.0f;
+      float stepZ = 0.0f;
       // The correction still to fade: position, and orientation as a quaternion (w, x, y, z).
       float ex = 0.0f;
       float ey = 0.0f;

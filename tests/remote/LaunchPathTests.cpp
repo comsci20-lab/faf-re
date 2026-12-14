@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Plan WP12.2 (the FAF client's launch path): a game a launcher started with /gpgnet joins a game server from one
 // connection string, given as launcher link's `JoinServer address token uid` or as /connectserver /servertoken
 // /serveruid. Both are checked by MakeServerConnectRequest; a game on a game server ignores the launcher's peer lobby

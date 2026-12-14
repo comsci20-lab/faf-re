@@ -1,8 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
-
-#include <cstdlib>
-
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "platform/PlatformDefines.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/misc/FileWriteExact.h"
@@ -16,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -43,7 +41,6 @@
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/misc/StringUtils.h"
-#include "moho/net/CRejoinFeed.h"
 #include "moho/net/NetConVars.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/ReplayTimeline.h"
@@ -59,6 +56,7 @@
 #include "moho/sim/WldSessionInfo.h"
 #include "moho/ui/UiRuntimeTypes.h"
 #include "lua/LuaTableIterator.h"
+#include "platform/EnvNames.h"
 
 // Engine addition: helpers shared with the file these functions came from.
 namespace
@@ -242,7 +240,7 @@ namespace moho
    *
    * Header layout, in write order:
    *   "Supreme Commander v1.50.3835" NUL, "\r\n" NUL, "Replay v1.9\r\n" (raw),
-   *   map name NUL, "\r\n" NUL,
+   *   map name NUL, "\r\n\x1a" NUL,
    *   u32 game-mods length + those bytes,
    *   u32 scenario-info length + those bytes,
    *   u8 command-source count, then per source its name (with NUL) and u32 lane,
@@ -280,12 +278,7 @@ namespace moho
     }
 
     std::unique_ptr<gpg::Stream> replayStream = moho::VCR_OpenLinkStreamURI(replayPath.c_str(), ELinkStreamMode::Write);
-    // Engine addition (issue #275): a peer back from a restart gets this recording from here.
-    if (net_RejoinAccept != 0 && replayStream != nullptr) {
-      replayStream = REJOIN_WrapRecording(std::move(replayStream));
-    }
-    gpg::Stream* const stream = replayStream.get();
-    if (stream == nullptr) {
+    if (replayStream == nullptr) {
       // Two clients sharing one profile both target LastGame; the second open
       // fails and that client simply does not record.
       gpg::Logf("Can't create replay file \"%s\"", replayPath.c_str());
@@ -294,11 +287,11 @@ namespace moho
 
     gpg::Logf("Saving replay to \"%s\"", replayPath.c_str());
 
-    VCR_WriteReplayHeader(*stream, *sessionInfo);
-    if (net_RejoinAccept != 0) {
-      REJOIN_SealRecordingHeader(stream);
-    }
-
+    // Engine addition (issues #275, #608): the header, or a restored game's saved replay so far; a game that can be
+    // saved or rejoined keeps a copy of its recording.
+    replayStream = SESSIONSAVE_BeginRecording(
+      std::move(replayStream), *sessionInfo, sessionInfo->mIsMultiplayer && net_SessionSave != 0
+    );
     return fa::auto_ptr<gpg::Stream>(replayStream.release());
   }
 
@@ -1468,6 +1461,15 @@ namespace moho
       SSessionSaveHooks()
       {
         gSessionSaveFolder = []() {
+          // Test hook, unset for players: SCFA_SAVE_FOLDER keeps this game's multiplayer saves in that folder, so two
+          // games on one PC (one account, one Documents folder) each have their own saves, as two players' PCs do.
+          if (const char* const folder = std::getenv(SCFA_ENV("SAVE_FOLDER")); folder != nullptr && *folder != '\0') {
+            std::string path = folder;
+            if (path.back() != '\\' && path.back() != '/') {
+              path.push_back('\\');
+            }
+            return path;
+          }
           return std::string(USER_GetSaveGameDir().c_str());
         };
         gSessionSaveWorld = [](SSessionSaveWorld& out) {
@@ -1478,7 +1480,13 @@ namespace moho
           }
           out.driver = dynamic_cast<CSimDriver*>(driver);
           out.manager = driver->GetClientManager();
-          out.launch = session->mLaunchInfo.get();
+          // A multiplayer session keeps no launch info of its own (CWldSession 0x008931B4); the driver has it.
+          std::shared_ptr<LaunchInfoBase> launch = session->mLaunchInfo;
+          if (launch == nullptr && out.driver != nullptr) {
+            launch = out.driver->GetLaunchInfo();
+          }
+          launch = SESSIONSAVE_LaunchToKeep(launch);
+          out.launch = launch.get();
           out.map = session->mMapName.c_str();
           const std::size_t sources = out.launch != nullptr ? out.launch->mCommandSources.mSrcs.size() : 0u;
           for (const UserArmy* const army : session->userArmies) {
@@ -1493,9 +1501,9 @@ namespace moho
             }
             out.armies.push_back(std::move(entry));
           }
-          out.header = [session](SSavedGameHeader& header) {
+          out.header = [session, launch](SSavedGameHeader& header) {
             header = BuildSavedGameHeader(session);
-            header.mLaunchInfo = SESSIONSAVE_LaunchToKeep(header.mLaunchInfo);
+            header.mLaunchInfo = launch;
             return true;
           };
           return out.driver != nullptr && out.manager != nullptr;

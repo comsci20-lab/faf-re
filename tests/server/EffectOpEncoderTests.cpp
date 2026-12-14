@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WP9.1): server/EffectOpEncoder.h encodes the sim's effect operations as the
 // server's effects lane sends them, and remote/wire/EffectLane.h reads the lane. These check its bytes (varints, name
 // references, coalescing, the destroys a client derives, ops on effects it never saw created), the lane's framing with

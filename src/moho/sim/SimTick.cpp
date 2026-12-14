@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#include "moho/unit/MotionPrepass.h"
 #include "moho/unit/core/TargetGathers.h"
 #include "moho/path/PathAhead.h"
 #include "moho/sim/SimPrivate2.h"
@@ -1663,7 +1664,9 @@ void Sim::AdvanceBeat(
       }
       {
         SCFA_PROFILE_ZONE_NAMED("Sim::TaskStageA");
+        MOTION_PrepareStage(*this); // engine addition, sim_MotionPrepass
         TickTaskStage(&mTaskStageA);
+        MOTION_EndStage();
         POSE_FinishStage(); // engine addition (sim_ParallelPose): every queued pose update done here
       }
     }

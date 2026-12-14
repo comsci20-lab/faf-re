@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include <mutex>
 
 #include "moho/net/CClientManagerImpl.h"
@@ -284,20 +284,6 @@ namespace moho
     }
 
     /**
-     * Engine addition (issue #576): a session that starts from a multiplayer save isn't recorded. Its replay would
-     * start a new game from the lobby's launch and play the restored game's orders into it.
-     */
-    void NoReplayForRestoredGame(
-      SWldSessionInfo& sessionInfo
-    )
-    {
-      if (sessionInfo.mIsBeingRecorded && !sessionInfo.mIsReplay && SESSIONSAVE_WillRestore(sessionInfo)) {
-        sessionInfo.mIsBeingRecorded = false;
-        gpg::Logf("SAVE: this game starts from a multiplayer save, so it isn't recorded as a replay");
-      }
-    }
-
-    /**
      * Engine addition: the issue-thread pacing for a new session's driver. A replay gets the
      * replay lead; a session with exactly one client - the local human - and no network connector
      * (a single-player skirmish or campaign) gets the local lead; anything with a connector or more
@@ -391,7 +377,6 @@ namespace moho
 
       SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
       fa::auto_ptr<gpg::Stream> replayStream(nullptr);
-      NoReplayForRestoredGame(*sessionInfo); // engine addition (issue #576)
       if (sessionInfo->mIsBeingRecorded) {
         const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
         replayStream = VCR_CreateReplay(sessionInfo, defaultReplayName.c_str());
@@ -559,9 +544,6 @@ namespace moho
       // The replay sink, when this session records one. A sink that cannot be
       // opened is not fatal - the session simply stops being a recorded one.
       fa::auto_ptr<gpg::Stream> replayStream(nullptr);
-      if (!simStartedEarly) {
-        NoReplayForRestoredGame(*sessionInfo); // engine addition (issue #576)
-      }
       if (sessionInfo->mIsBeingRecorded && !simStartedEarly) {
         const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
         replayStream = VCR_CreateReplay(sessionInfo, defaultReplayName.c_str());

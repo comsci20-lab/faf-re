@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issues #256, #407): platform::window (src/platform/Window.h) on SDL3, for every
 // platform. Windows are SDL windows; their events become platform::window events. What one system
 // alone needs is behind platform/sdl/WindowSdlPlatform.h.
@@ -20,6 +20,7 @@
 #include <Windows.h>
 
 #include "gpg/core/utils/Logging.h"
+#include "platform/sdl/MouseButtonState.h"
 #include "platform/sdl/TestInput.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 
@@ -432,7 +433,11 @@ namespace
       // second press of a run is a double click (SDL counts on: 3 for a triple click).
       out.clicks = source.button.clicks >= 2 && source.button.clicks % 2 == 0 ? 2 : (source.button.clicks > 0 ? 1 : 0);
       ToPixels(window, source.button.x, source.button.y, out.x, out.y);
-      out.buttonsDown = ButtonsDownOf(SDL_GetMouseState(nullptr, nullptr));
+      out.buttonsDown = ButtonsDownOf(
+        platform::window::sdl::ButtonsHeldAt(
+          SDL_GetMouseState(nullptr, nullptr), SDL_BUTTON_MASK(source.button.button), down
+        )
+      );
       out.modifiers = ModifiersOf(SDL_GetModState());
       static constexpr int kButtonKeys[] = {0, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
       system::OnKey(kButtonKeys[button], down);

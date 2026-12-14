@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Which lobby settings make a map's script create a unit group (src/editor/doc/EdGroupOptions.cpp), read from the
 // script's blocks and the map's _options.lua. The texts follow DualGap Adaptive v14's script and options.
 

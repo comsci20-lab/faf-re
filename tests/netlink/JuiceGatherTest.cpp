@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Gathers ICE candidates with libjuice against one STUN/TURN server and checks
 // that host, server-reflexive and (with credentials) relayed candidates come
 // back (issue #228). The server is tools/turnsrv, e.g. as fafclient starts it.

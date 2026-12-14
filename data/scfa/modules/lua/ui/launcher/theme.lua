@@ -610,8 +610,10 @@ function Button(parent, label, onClick, kind, opts)
         end
         if event.Type == 'MouseEnter' then
             Paint(true, true)
+            if button.onHover then button.onHover(true) end -- an icon-only button names itself in a tip
         elseif event.Type == 'MouseExit' then
             Paint(false, true)
+            if button.onHover then button.onHover(false) end
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
             ClickSound()
             -- A press flashes the edge and settles back (feedback before whatever the click opens).

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Host test of the particle.fx source patch (src/moho/particles/ParticleEffectPatch): it must refuse text it does not
 // recognise and leave it untouched, patch a minimal source that has the shape the patch relies on, and, when
 // SCFA_STOCK_FX_DIR names a folder with FAF's stock particle.fx (extract it from effects.nx2; the file is not part of

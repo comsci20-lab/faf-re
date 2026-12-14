@@ -264,6 +264,14 @@ end
 
 --- Whether a battle may start: wanted, and not failed twice already.
 function MayStart()
+    -- Never while a FAF match is underway: a launcher shown just before a handed-over game's launch asks a moment
+    -- later, when that game's lobby may already be up, and the battle's session would end it.
+    -- (A failed match is over, as for the engine.)
+    local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
+    local match = status.match or 'idle'
+    if match ~= 'idle' and match ~= 'failed' then
+        return false
+    end
     return Wanted() and Starts().failed < 2
 end
 

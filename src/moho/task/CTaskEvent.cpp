@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CTaskEvent.h"
 
 #include <cstddef>
@@ -612,7 +612,7 @@ void CTaskEvent::EventSetSignaled(
       delete linkage;
 
       if (thread) {
-        thread->mPendingFrames = 0;
+        thread->SetPendingFrames(0);
         if (thread->mStaged) {
           thread->Unstage();
         }

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // RRef and the primitive reflected types: the lexical (text) form of bool, the integers, float and string, the
 // value-lane callbacks the integer types install, the checked upcasts that throw BadRefCast, and the
 // RRef_*/PackRRef_*/Assign*Ref adapters of ReflectionRefAdapters.cpp, which must hand back the reflected type the

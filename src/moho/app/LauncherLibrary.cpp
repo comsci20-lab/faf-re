@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (in-game launcher plan, WP5/WP6): the launcher's Replays and Mods pages, engine side. Replays on this
 // computer (the game's own replay folder, FAF's client's, and the launcher's downloads) and what their heads say,
 // FAF's replays readied to play, and searches and downloads in FAF's replay and mod vaults on threads of their own,
@@ -22,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <system_error>
@@ -750,38 +751,139 @@ namespace
   // ---------------------------------------------------------------------------------------------------------------
   // The vaults.
 
-  /** id = FafLibrary_SearchReplays{player=, map=, title=, mod=, rated=, page=, pageSize=}. */
+  /** A number the table has under `key`, or none (absent, or not a number). */
+  std::optional<int> TableInt(
+    lua_State* const L,
+    const int table,
+    const char* const key
+  )
+  {
+    lua_pushstring(L, key);
+    lua_gettable(L, table);
+    std::optional<int> value;
+    if (lua_isnumber(L, -1)) {
+      value = static_cast<int>(lua_tonumber(L, -1));
+    }
+    lua_pop(L, 1);
+    return value;
+  }
+
+  /** How many players a name typed in part may stand for; more, and the search asks for more of the name. */
+  constexpr int kMaxNameMatches = 100;
+
+  /**
+   * id = FafLibrary_SearchReplays{player=, exact=, map=, mapAuthor=, title=, host=, id=, mod=, leaderboard=, faction=,
+   * victory=, rated=, rankedMap=, minRating=, maxRating=, minMinutes=, maxMinutes=, minReview=, mapMinPlayers=,
+   * mapMaxPlayers=, days=, after=, before=, sort=, page=, pageSize=}. `exact` false: the player is part of a name,
+   * looked up among FAF's players first (up to 100) and their games searched. `days`: games of the last that many
+   * days (unless `after` is given). A finished job's message says which names a part matched.
+   */
   int SearchReplaysBody(
     lua_State* const L
   )
   {
     ReplayQuery query;
+    bool exact = true;
     if (lua_istable(L, 1)) {
       query.player = TableString(L, 1, "player");
+      lua_pushstring(L, "exact");
+      lua_gettable(L, 1);
+      exact = lua_isnil(L, -1) || lua_toboolean(L, -1) != 0;
+      lua_pop(L, 1);
       query.map = TableString(L, 1, "map");
+      query.mapAuthor = TableString(L, 1, "mapAuthor");
       query.title = TableString(L, 1, "title");
+      query.host = TableString(L, 1, "host");
       query.featuredMod = TableString(L, 1, "mod");
+      query.leaderboard = TableString(L, 1, "leaderboard");
+      query.faction = TableString(L, 1, "faction");
+      query.victoryCondition = TableString(L, 1, "victory");
       query.id = TableString(L, 1, "id");
       query.ratedOnly = TableBool(L, 1, "rated");
+      query.rankedMapOnly = TableBool(L, 1, "rankedMap");
+      query.minRating = TableInt(L, 1, "minRating");
+      query.maxRating = TableInt(L, 1, "maxRating");
+      query.minMinutes = TableInt(L, 1, "minMinutes");
+      query.maxMinutes = TableInt(L, 1, "maxMinutes");
+      query.mapMinPlayers = TableInt(L, 1, "mapMinPlayers");
+      query.mapMaxPlayers = TableInt(L, 1, "mapMaxPlayers");
+      if (const double review = TableNumber(L, 1, "minReview", 0); review > 0) {
+        query.minReviewScore = review;
+      }
+      query.after = TableString(L, 1, "after");
+      query.before = TableString(L, 1, "before");
+      if (const double days = TableNumber(L, 1, "days", 0); days > 0 && query.after.empty()) {
+        query.after = IsoTime(static_cast<double>(std::time(nullptr)) - days * 86400.0);
+      }
+      if (const std::string sort = TableString(L, 1, "sort"); !sort.empty()) {
+        query.sort = sort;
+      }
       query.page = static_cast<int>(TableNumber(L, 1, "page", 1));
       query.pageSize = static_cast<int>(TableNumber(L, 1, "pageSize", 30));
     }
-    const std::string url = ReplaySearchUrl(moho::ONLINE_ApiBase(), query);
-    lua_pushnumber(L, static_cast<lua_Number>(StartJob("replays", [url](Job& job) {
-      const auto body = ApiGet(url);
+    const std::string apiBase = moho::ONLINE_ApiBase();
+    const std::string part = exact ? std::string() : RsqlSafe(query.player);
+    lua_pushnumber(L, static_cast<lua_Number>(StartJob("replays", [apiBase, part, query](Job& job) mutable {
+      // A slow answer: what makes a search slow, said where the player sees it.
+      const auto failed = [&job](const std::string& why) {
+        job.Fail(
+          why.find("timed out") != std::string::npos
+            ? "FAF's API took too long to answer. Try a shorter period, or fewer filters that match part of a name."
+            : why
+        );
+      };
+      std::string note;
+      if (!part.empty()) {
+        // Part of a name: the players it fits first (one table, quick), then their games by id.
+        const auto players = ApiGet(PlayerSearchUrl(apiBase, part, kMaxNameMatches));
+        if (!players) {
+          failed(players.error());
+          return;
+        }
+        VaultPage found;
+        const auto rows = ReadPlayerPage(*players, &found);
+        if (!rows) {
+          failed(rows.error());
+          return;
+        }
+        if (rows->empty()) {
+          std::lock_guard<std::mutex> guard(job.lock);
+          job.message = "No player's name has \"" + part + "\" in it.";
+          return;
+        }
+        if (found.totalRecords > kMaxNameMatches) {
+          job.Fail(
+            std::to_string(found.totalRecords) + " players' names have \"" + part +
+            "\" in them: type more of the name, or tick Exact name."
+          );
+          return;
+        }
+        std::string logins;
+        for (const VaultPlayer& player : *rows) {
+          query.playerIds.push_back(player.id);
+          if (query.playerIds.size() <= 5) {
+            logins += (logins.empty() ? "" : ", ") + player.login;
+          }
+        }
+        note = rows->size() == 1
+          ? "Games of " + logins
+          : "Games of " + std::to_string(rows->size()) + " players: " + logins + (rows->size() > 5 ? ", ..." : "");
+      }
+      const auto body = ApiGet(ReplaySearchUrl(apiBase, query));
       if (!body) {
-        job.Fail(body.error());
+        failed(body.error());
         return;
       }
       VaultPage page;
       auto rows = ReadReplayPage(*body, &page);
       if (!rows) {
-        job.Fail(rows.error());
+        failed(rows.error());
         return;
       }
       std::lock_guard<std::mutex> guard(job.lock);
       job.page = page;
       job.replays = std::move(*rows);
+      job.message = note;
     })));
     return 1;
   }

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WPL.4, WPR.11): the folder prompt of
 // CArmyStats::DumpStats (the wxDirDialog at 0x0070C438 in the binary), moved out
 // of the sim's CArmyStats.cpp and installed through moho::sSnapshotDirectoryPrompt

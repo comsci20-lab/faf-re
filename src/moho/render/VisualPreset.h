@@ -1,12 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // Engine addition (issue #553): the visual presets of Options > Video and the class of the graphics card.
 //
 // The engine decides what a new profile starts with. A weak graphics card (one that shares the system's memory, or has
-// less than 2.5 GiB of its own) starts on Balanced: the render additions that cost the most are off, the cheap ones
-// stay. Every other card starts on Enhanced, the defaults each feature registers. Original turns every addition off.
+// less than 2.5 GiB of its own) and any computer with a battery (a laptop: its graphics card is the mobile version and
+// often runs on battery power; a desktop on a USB UPS reports one too) start on Balanced: the render additions that
+// cost the most are off, the cheap ones stay. Every other card starts on Enhanced, the defaults each feature registers.
+// Original turns every addition off.
 //
 // This file holds only the decisions, with no device and no Lua, so tests can check them on any platform. The render
 // feature registry (RenderFeatures.cpp) applies them to its entries and hands the results to the options screen.
@@ -35,12 +37,13 @@ namespace moho::render
     bool known = false;                     // false until a device reported its runtime info
     bool integrated = false;                // shares the system's memory (DeviceRuntimeInfo::integratedGpu)
     std::uint64_t dedicatedVideoMemory = 0; // bytes; 0 when the API can't say
+    bool battery = false;                   // the computer has a system battery: a laptop (platform/Power.h)
   };
 
   struct GpuVerdict
   {
     bool lowPower = false;
-    std::string reason; // why: "integrated", "1024 MiB of video memory", "ren_LowPowerGpu", "" for a strong card
+    std::string reason; // why: "integrated", "battery", "1024 MiB of video memory", "ren_LowPowerGpu", "" if strong
   };
 
   // A card with less of its own memory than this counts as weak: the 2 GB cards report a little under 2048 MiB, the

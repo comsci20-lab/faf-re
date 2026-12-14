@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (dedicated-server plan WPL.5): POSIX implementations of the Win32 and MSVC
 // CRT calls declared in platform/posix/win32/Windows.h, for the Linux build. Windows builds do
 // not compile this file.
@@ -3119,6 +3119,17 @@ namespace
     return (static_cast<std::uint64_t>(in.dwHighDateTime) << 32) | in.dwLowDateTime;
   }
 
+  /** Whole seconds from 1970 to `ticks`, rounded down: an instant before 1970 gives a negative count. */
+  [[nodiscard]] std::time_t UnixSeconds(
+    const std::uint64_t ticks
+  ) noexcept
+  {
+    constexpr std::int64_t kTicksPerSecond = 10000000;
+    const auto sinceEpoch = static_cast<std::int64_t>(ticks - kFileTimeUnixEpoch);
+    const std::int64_t seconds = sinceEpoch / kTicksPerSecond;
+    return static_cast<std::time_t>(sinceEpoch % kTicksPerSecond < 0 ? seconds - 1 : seconds);
+  }
+
   void ToSystemTime(
     const std::tm& parts,
     const unsigned milliseconds,
@@ -3155,7 +3166,7 @@ BOOL FileTimeToLocalFileTime(
 )
 {
   const std::uint64_t ticks = FromFileTime(*fileTime);
-  const std::time_t seconds = static_cast<std::time_t>((ticks - kFileTimeUnixEpoch) / 10000000ull);
+  const std::time_t seconds = UnixSeconds(ticks);
   std::tm local{};
   ::localtime_r(&seconds, &local);
   ToFileTime(
@@ -3170,7 +3181,7 @@ BOOL FileTimeToSystemTime(
 )
 {
   const std::uint64_t ticks = FromFileTime(*fileTime);
-  const std::time_t seconds = static_cast<std::time_t>((ticks - kFileTimeUnixEpoch) / 10000000ull);
+  const std::time_t seconds = UnixSeconds(ticks);
   std::tm parts{};
   ::gmtime_r(&seconds, &parts);
   ToSystemTime(parts, static_cast<unsigned>((ticks / 10000u) % 1000u), systemTime);

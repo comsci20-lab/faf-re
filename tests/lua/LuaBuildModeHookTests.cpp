@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // The engine's hook of FAF's /lua/ui/game/buildmodedata.lua (data/scfa/lua/ui/game/buildmodedata.lua): build mode
 // keys for the builders and upgrades FAF's table misses (issue #555). The engine appends the hook to FAF's file, so
 // each test runs a stand-in for FAF's file with the hook's source after it, in one chunk.

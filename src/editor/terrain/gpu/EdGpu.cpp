@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute backend: the device independent helpers (fields, dispatch geometry, RunIterations, the Lease) and
 // the Direct3D 11 implementation of Backend / Executor. See EdGpu.h and docs/projects/editor/GPU_COMPUTE.md. NOTHING IN
 // THE DIRECT3D 11 PART WAS RUN ON A GPU when this was written (Linux, g++ syntax check against hand written stub

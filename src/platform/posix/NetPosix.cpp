@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issue #259): platform/Net.h on BSD sockets, with the Winsock behaviour the
 // recovered moho/net code relies on.
 //
@@ -34,6 +34,11 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#if SCFA_PLATFORM_MACOS // proc_pidfdinfo, where IsListening reads whether a socket listens
+#include <libproc.h>
+#include <sys/proc_info.h>
+#endif
 
 namespace platform::net
 {
@@ -163,9 +168,15 @@ namespace platform::net
       const Socket socket
     ) noexcept
     {
+#if SCFA_PLATFORM_MACOS // getsockopt refuses SO_ACCEPTCONN (ENOPROTOOPT); the kernel's socket info carries it
+      socket_fdinfo info{};
+      return ::proc_pidfdinfo(::getpid(), socket, PROC_PIDFDSOCKETINFO, &info, sizeof(info)) == sizeof(info) &&
+        (info.psi.soi_options & SO_ACCEPTCONN) != 0;
+#else
       int listening = 0;
       socklen_t length = sizeof(listening);
       return ::getsockopt(socket, SOL_SOCKET, SO_ACCEPTCONN, &listening, &length) == 0 && listening != 0;
+#endif
     }
 
     /**
@@ -427,7 +438,7 @@ namespace platform::net
     }
 
     constexpr int kSendFlags =
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has no such send flag
+#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
       MSG_NOSIGNAL;
 #else
       0; // macOS: SO_NOSIGPIPE, set by OpenSocket and Accept

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issue #255): the POSIX SHFileOperation deletes as Windows' shell does. The engine
 // deletes saves, replays and profiles with it (DISK_Recycle: FO_DELETE with FOF_ALLOWUNDO, the
 // recycle bin) and purges its cache (USER_PurgeAppCacheDir: "<cache>\*"). Its paths are joined with
@@ -11,9 +11,12 @@
 #include <Windows.h>
 
 #include "moho/misc/StartupHelpers.h"
+#include "platform/PlatformDefines.h"
 #include "platform/posix/NativePath.h"
 
+#if SCFA_PLATFORM_LINUX // mount(2) with tmpfs and MS_BIND, umount2: Linux only
 #include <sys/mount.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -55,19 +58,23 @@ namespace
       } else {
         ::unsetenv("XDG_DATA_HOME");
       }
+#if SCFA_PLATFORM_LINUX // mount(2) with tmpfs and MS_BIND, umount2: Linux only
       for (auto& mount : mMounts | std::views::reverse) {
         (void)::umount2(mount.c_str(), MNT_DETACH);
       }
+#endif
       std::error_code ignored;
       fs::remove_all(mRoot, ignored);
     }
 
-    /** Mounts `source` (a bind) or a tmpfs at `target`; false where this run may not mount. */
+    /** Mounts `source` (a bind) or a tmpfs at `target`; false where this run may not mount, and on macOS, which has
+     * no tmpfs or bind mounts. */
     bool Mount(
       const std::string& source,
       const std::string& target
     )
     {
+#if SCFA_PLATFORM_LINUX // mount(2) with tmpfs and MS_BIND, umount2: Linux only
       fs::create_directories(target);
       const bool bind = !source.empty();
       if (
@@ -79,6 +86,11 @@ namespace
       }
       mMounts.push_back(target);
       return true;
+#else
+      (void)source;
+      (void)target;
+      return false;
+#endif
     }
 
     /** Makes `relative` below the root with `text` in it, and its folders. */

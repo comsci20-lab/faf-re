@@ -95,7 +95,7 @@ Both ends filter candidates according to the chosen path. The pick travels with 
 
 ## Tray icon
 
-With no adapter there is no adapter tray icon either, so the game shows one while it runs its own links (#321, `src/moho/app/NetworkTray.cpp`, switch `net_TrayIcon`). It comes with the first link setup (native mode) and goes when the launcher link shuts down or the game exits. Its tooltip counts links up, relayed and lost. A click opens its menu:
+With no adapter there is no adapter tray icon either, so the game shows one while it runs its own links (#321, `src/moho/app/NetworkTray.cpp`, switch `net_TrayIcon`). It comes with the first link setup (native mode), or with the first launcher notice that arrives while another app is in front (a Windows notification needs the icon), and goes when the launcher link shuts down or the game exits. Its tooltip counts links up, relayed and lost. A click opens its menu:
 
 - one line per peer: state, path and round trip, as on the panel;
 - **Network panel**: shows or hides the panel, as Ctrl+Shift+F11 does;

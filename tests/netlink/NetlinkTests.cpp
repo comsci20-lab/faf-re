@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // netlink tests (issue #229).
 //
 //   scfa_netlink_tests [--bind <local address>] [--datagrams N]
@@ -1207,6 +1207,32 @@ namespace
     return ok ? 0 : 1;
   }
 } // namespace
+
+TEST(
+  Netlink,
+  AutoPolicyKeepsWhatNoServerCanReplace
+)
+{
+  using enum CandidateType;
+  using enum PathChoice::Mode;
+  // No STUN or TURN server: the host and peer-reflexive routes must remain usable.
+  EXPECT_TRUE(PathAllowsCandidate(Host, Auto, false));
+  EXPECT_TRUE(PathAllowsCandidate(PeerReflexive, Auto, false));
+  // When available, reflexive and relay candidates supplement the direct routes.
+  EXPECT_TRUE(PathAllowsCandidate(ServerReflexive, Auto, false));
+  EXPECT_TRUE(PathAllowsCandidate(Relayed, Auto, false));
+  EXPECT_FALSE(PathAllowsCandidate(Local, Auto, false));
+  EXPECT_FALSE(PathAllowsCandidate(Stun, Auto, false));
+
+  EXPECT_TRUE(PathAllowsCandidate(Host, NoRelay, false));
+  EXPECT_FALSE(PathAllowsCandidate(Relayed, NoRelay, false));
+  EXPECT_FALSE(PathAllowsCandidate(Host, RelayOnly, false));
+  EXPECT_TRUE(PathAllowsCandidate(Relayed, RelayOnly, false));
+  // /nativenetrelay still overrides a direct-only preference.
+  EXPECT_FALSE(PathAllowsCandidate(Host, NoRelay, true));
+  EXPECT_FALSE(PathAllowsCandidate(ServerReflexive, Auto, true));
+  EXPECT_TRUE(PathAllowsCandidate(Relayed, NoRelay, true));
+}
 
 TEST(
   Existing_Netlink,

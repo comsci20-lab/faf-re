@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The engine's decisions behind Options > Video's Visual preset (src/moho/render/VisualPreset.cpp, issue #553): which
 // graphics cards count as weak, which state each preset gives a feature, and which preset a profile's values match.
 // No device and no Lua.
@@ -68,6 +68,21 @@ namespace
   {
     EXPECT_FALSE(ClassifyGpu(GpuFacts{}, -1).lowPower);     // no device answered yet
     EXPECT_FALSE(ClassifyGpu(Card(false, 0), -1).lowPower); // the API couldn't say (Direct3D 9 without DXGI)
+  }
+
+  TEST(
+    VisualPreset,
+    ALaptopIsWeakWhateverItsCard
+  )
+  {
+    GpuFacts laptop = Card(false, 8192); // a laptop's discrete card with 8 GiB of its own memory
+    laptop.battery = true;
+    EXPECT_TRUE(ClassifyGpu(laptop, -1).lowPower);
+    EXPECT_EQ(ClassifyGpu(laptop, -1).reason, "battery");
+    EXPECT_FALSE(ClassifyGpu(laptop, 0).lowPower); // ren_LowPowerGpu 0: a strong laptop starts on Enhanced
+    GpuFacts unknown;                              // no device answered yet: the battery alone doesn't decide
+    unknown.battery = true;
+    EXPECT_FALSE(ClassifyGpu(unknown, -1).lowPower);
   }
 
   TEST(

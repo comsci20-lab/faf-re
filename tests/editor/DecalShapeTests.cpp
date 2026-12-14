@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's decal footprints (src/editor/tools/EdDecalShape.cpp): a decal centred on a point has that point
 // as its middle, its corners follow CWldTerrainDecal::ComputeCorner, and the inside test is their exact inverse.
 

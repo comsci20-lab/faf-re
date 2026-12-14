@@ -1,5 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
+#include "moho/unit/MotionPrepass.h"
+#include "moho/sim/SimThreadRole.h"
 #include "moho/lua/ScrLuaUserData.h"
 #include "moho/entity/EntityPrivate.h"
 #include "moho/entity/EntityMemoryManager.h"
@@ -3151,6 +3153,13 @@ namespace moho
     }
 
     mAABox = CollisionExtents->GetBoundingBox();
+#if SCFA_ARCH_64BIT
+    // Engine addition (sim_MotionPrepass): a unit's or prop's bounds changed. Workers only get here while the beat's
+    // coordinates advance, outside any prepass.
+    if ((mBucketFlags & 0x300u) != 0u && !IsSimWorkerThread()) {
+      ++gCollidePlacesVersion;
+    }
+#endif
   }
 
   /**

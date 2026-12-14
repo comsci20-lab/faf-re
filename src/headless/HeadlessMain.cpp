@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition, server mode (docs/SWITCHES.md, "headless"): the entry point of
 // `headless`, a console program that plays one replay with no window, render device or
 // audio engine and reports whether every checksum the players recorded matches.
@@ -300,7 +300,7 @@ namespace
       "                            --live-signal-dir <dir> (shared ICE signalling), --live-bind <addr>,\n"
       "                            --live-ice-servers <json>, --live-relay, --live-connect-seconds <s>,\n"
       "                            --orders <schedule>, --order-log <csv>, --beat-log <csv>, --link-log <csv>,\n"
-      "                            --stop-beat <n> (issue #529, tools/netcompare)\n"
+      "                            --stop-beat <n> (issue #529, tools/netcompare), --record <replay> (issue #608)\n"
       "  --checksum-period <n>     sim_ChecksumPeriod for this run (default: "
       "the game's, 50)\n  --lead <n>                beats the sim may run ahead (sim_ReplayLead, default 10)\n  --pace "
       "<ms>               one beat per this many ms, as a live game plays (100 is speed 0); time a late\n              "
@@ -390,6 +390,7 @@ int HEADLESS_Main(
     (void)ReadOption("--beat-log", options.live.beatLogPath);
     (void)ReadOption("--link-log", options.live.linkLogPath);
     (void)ReadIntOption("--stop-beat", options.live.stopBeat, bad);
+    (void)ReadOption("--record", options.live.recordPath);
   }
   (void)ReadOption("--digests", options.digestPath);
   (void)ReadOption("--tick-times", options.tickTimesPath);

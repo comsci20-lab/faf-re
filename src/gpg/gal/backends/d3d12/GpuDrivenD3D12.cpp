@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // FAF addition, not in the shipped binary (see GpuDrivenD3D12.h): DeviceD3D12's
 // GPU-driven members - buffers shaders read and compute shaders write,
 // engine-owned programs that pull their vertices from them, compute

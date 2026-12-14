@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Headless lab of the water simulation (docs/WATER_SIMULATION.md, "Water lab").
 //
 // It runs the REAL compute shader of the game (the HLSL raw string of src/moho/terrain/water/WaterSimulation.cpp is

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "CArmyImpl.h"
 #include "gpg/core/profiling/Profiler.h"
 
@@ -44,6 +44,9 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/script/CScriptObject.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/task/CTaskThread.h"
+#include "moho/console/CConCommand.h"
+#include "gpg/core/utils/Logging.h"
 #include "Sim.h"
 #include "SSTIArmyConstantData.h"
 
@@ -2105,6 +2108,48 @@ namespace moho
   /**
    * Address: 0x006FDD60 (FUN_006FDD60, Moho::CArmyImpl::GetArmyUnitCostTotal)
    */
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+  bool sim_SubsetUnitCap = true;
+  TConVar<bool> gTConVar_sim_SubsetUnitCap(
+    "sim_SubsetUnitCap",
+    "With sim_EntitySubsets: an army's unit-cap total (every army, every tick, and every unit made) sums a kept list "
+    "of its units' cap costs in id order instead of reading every unit (same sum, same order).",
+    &sim_SubsetUnitCap
+  );
+
+  float CUnitCapLists::Total(
+    const std::uint32_t armyIndex
+  )
+  {
+    if (armyIndex >= mArmies.size()) {
+      return 0.0f; // no unit id was ever made in the range
+    }
+    SArmy& army = mArmies[armyIndex];
+    if (!army.mDirty) {
+      return army.mTotal;
+    }
+    // 0x006FDD60: from the first id up, `cost + total` (addss) for each unit that is not NoCost, stopping at an id
+    // whose entity is not stored yet.
+    float total = 0.0f;
+    for (SEntry& entry : army.mEntries) {
+      if (entry.mEntity == nullptr) {
+        break;
+      }
+      if (entry.mState == 0u) {
+        Unit* const unit = static_cast<Unit*>(entry.mEntity);
+        entry.mState = unit->IsUnitState(UNITSTATE_NoCost) ? 2u : 1u;
+        entry.mCost = GetUnitCapCost(unit);
+      }
+      if (entry.mState == 1u) {
+        total = entry.mCost + total;
+      }
+    }
+    army.mTotal = total;
+    army.mDirty = false;
+    return total;
+  }
+#endif
+
   float CArmyImpl::GetArmyUnitCostTotal()
   {
     if (Simulation == nullptr || Simulation->mEntityDB == nullptr) {
@@ -2112,6 +2157,19 @@ namespace moho
     }
 
     const std::uint32_t armyIndex = static_cast<std::uint32_t>(mConstDat.mArmyIndex);
+
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+    // Engine addition (sim_SubsetUnitCap): the kept list's sum; in check mode the walk below runs too and any
+    // difference is logged.
+    const bool useList = sim_EntitySubsets && sim_SubsetUnitCap && armyIndex < 256u;
+    float listTotal = 0.0f;
+    if (useList) {
+      listTotal = Simulation->mEntityDB->mUnitCaps.Total(armyIndex);
+      if (!sim_EntitySubsetsCheck) {
+        return listTotal;
+      }
+    }
+#endif
 
     float currentCap = 0.0f;
     CEntityDbAllUnitsNode* node = Simulation->mEntityDB->AllUnitsEnd(armyIndex);
@@ -2129,6 +2187,24 @@ namespace moho
       node = EntityDB::NextAllUnitsNode(node);
     }
 
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+    if (static bool sNoted = false; useList && !sNoted) {
+      sNoted = true;
+      gpg::Logf("sim_EntitySubsetsCheck: comparing unit-cap totals with the walk\n");
+    }
+    if (useList && std::bit_cast<std::uint32_t>(listTotal) != std::bit_cast<std::uint32_t>(currentCap)) {
+      static int sReported = 0;
+      if (++sReported <= 20) {
+        gpg::Warnf(
+          "SUBSETS-CHECK: unit-cap total of army %u is %.9g from the list, %.9g from the walk (tick %u)",
+          armyIndex,
+          static_cast<double>(listTotal),
+          static_cast<double>(currentCap),
+          Simulation->mCurTick
+        );
+      }
+    }
+#endif
     return currentCap;
   }
 

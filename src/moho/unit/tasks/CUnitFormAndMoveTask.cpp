@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/unit/tasks/CUnitFormAndMoveTask.h"
 
 #include <new>
@@ -332,7 +332,7 @@ namespace moho
       return;
     }
 
-    mOwnerThread->mPendingFrames = 0;
+    mOwnerThread->SetPendingFrames(0);
     if (mOwnerThread->mStaged) {
       mOwnerThread->Unstage();
     }

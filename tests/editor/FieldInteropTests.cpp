@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The terrain library's interop ops (src/editor/terrain/EdFieldInterop.cpp): image resampling with each filter,
 // orientation, and the rectangle and point masks.
 #include <algorithm>

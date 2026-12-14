@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (#262): the x87 routines of legacy/math/X87Routines.h in software, bit for bit
 // what the x87 unit stores (the model is in X87Soft.h). Written from the instruction sequences of
 // legacy/math/X87Math64.S: each routine below is that block, instruction by instruction, with the

@@ -1,11 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/sim/SimWorkerPool.h"
 #include "gpg/core/profiling/Profiler.h"
 
 #include <algorithm>
 #include <atomic>
-#include <bit>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +21,7 @@
 #include "gpg/core/utils/Global.h"
 #include "gpg/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
+#include "moho/core/CpuBudget.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/misc/StartupHelpers.h"
 
@@ -38,16 +38,6 @@ namespace moho
     // calls Run again takes the serial path instead of deadlocking on its own dispatch.
     thread_local bool tIsDispatchingSimJob = false;
 
-    [[nodiscard]] unsigned int UsableCpuCount() noexcept
-    {
-      DWORD_PTR processMask = 0;
-      DWORD_PTR systemMask = 0;
-      if (::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask) && processMask != 0) {
-        return static_cast<unsigned int>(std::popcount(static_cast<std::uintptr_t>(processMask)));
-      }
-      return std::max(1u, std::thread::hardware_concurrency());
-    }
-
     /// `/simworkers N` on the command line, otherwise the exe's default, leaving two CPUs for the main and sim threads.
     [[nodiscard]] int CommandLineWorkerCount()
     {
@@ -55,7 +45,8 @@ namespace moho
       if (CFG_GetArgOption("/simworkers", 1u, &args) && !args.empty()) {
         return static_cast<int>(std::max(0L, std::strtol(args[0].c_str(), nullptr, 10)));
       }
-      const unsigned int cpus = UsableCpuCount();
+      // Kept in `sim_Workers` until it is set again, so from the OS now; the clamp then sees the same count.
+      const unsigned int cpus = ProcessCpusNow();
       return cpus > 2u ? std::min(gSimDefaultWorkers, static_cast<int>(cpus - 2u)) : 0;
     }
 
@@ -67,7 +58,7 @@ namespace moho
       if (requested <= 0) {
         return 0u;
       }
-      return std::min({static_cast<unsigned int>(requested), UsableCpuCount(), kMaxWorkers});
+      return std::min({static_cast<unsigned int>(requested), UsableProcessCpus(), kMaxWorkers});
     }
   } // namespace
 

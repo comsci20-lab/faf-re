@@ -10,19 +10,26 @@ local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
+-- ModIcon's answer per mod table (false for none): a list asks again on every paint, and each answer is a disk lookup.
+local modIcons = setmetatable({}, { __mode = 'k' })
+
+--- A mod's picture: its mod_info icon when the file exists, else icon.png in its folder, else nil.
 function ModIcon(mod)
-    if mod then
+    if not mod then
+        return nil
+    end
+    local known = modIcons[mod]
+    if known == nil then
+        known = false
         local path = mod.icon
         if type(path) == 'string' and path ~= '' and DiskGetFileInfo(path) then
-            return path
+            known = path
+        elseif mod.location and DiskGetFileInfo(mod.location .. '/icon.png') then
+            known = mod.location .. '/icon.png'
         end
-        if mod.location then
-            path = mod.location .. '/icon.png'
-            if DiskGetFileInfo(path) then
-                return path
-            end
-        end
+        modIcons[mod] = known
     end
+    return known or nil
 end
 
 -- Recycled rows must clear the previous picture even when the next mod has no icon.

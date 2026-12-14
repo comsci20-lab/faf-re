@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // gpg/core/utils (ParseNum, the die handler, LocalCache) and gpg/core/time (Timer and the cycle conversions).
 // ParseNum's expected values follow the retail instructions at 0x008D8FA0, including its handling of capital
 // letters: only 'A' passes the letter check (`sub bl, 41h; jne fail`), and it then counts as 'A' - 'W' = -22.

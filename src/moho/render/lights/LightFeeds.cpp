@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/sim/WldSessionInfo.h"
 #include "platform/EnvNames.h"
 #include "moho/render/DynamicLights.h"
@@ -508,7 +508,7 @@ namespace moho::lights
     return gFrameLights;
   }
 
-  const LightGridImage& FrameImage()
+  const LightGridImage& FrameGridImage()
   {
     return gFrameImage;
   }

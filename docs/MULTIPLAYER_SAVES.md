@@ -1,8 +1,8 @@
 # Multiplayer saves
 
-Players in a multiplayer game can save it together and continue it later. Issues #579 (overview), #575 (vote and save), #576 (restore from a lobby), #577 (server games), #578 (co-op operations), #580 (save and rehost after a player drops).
+Players in a multiplayer game can save it together and continue it later. Issues #579 (overview), #575 (vote and save), #576 (restore from a lobby), #577 (server games), #578 (co-op operations), #580 (save and rehost after a player drops), #608 (the replay of a saved and restored game).
 
-This page describes what is built so far: the vote and the save in lockstep games (#575), restoring a save in a lobby (#576), and saving to rehost after a player drops out (#580). Server games and co-op operations come later.
+This page describes all of it: the vote and the save in lockstep games, restoring a save in a lobby (FAF's custom games included, with FAF's lobby server unchanged), save and rehost after a player drops, server games, co-op operations, and the replay of a restored game. It is a peer feature ([PEER_FEATURES.md](PEER_FEATURES.md)): offered only when every player's game announces it, so a game with the shipped game in it never sees the vote.
 
 ## Who votes
 
@@ -44,7 +44,7 @@ A lockstep game can't go past the last beat it has from a player whose game cras
 
 While a player has dropped out (not heard from for 5 seconds, not yet ejected) and still has an army in the game, the game shows a panel with **Save and rehost** (`ScfaSave_Request(true)`). The players still connected vote as for any save; the dropped players don't. When every one of them agrees, every player ejects the dropped players, as the Connectivity dialog's Eject does, and holds the save with no beat (`CSimDriver::RequestSaveGameWhen`). The remaining games agree on the beat where the dropped players leave (the eject's cut: the lowest last beat any remaining player holds from them), and each game's stream writes their `CMDST_CommandSourceTerminated` in the first beat after the cut (`CClientBase::UpdateState`). Before the driver dispatches that beat it asks the held save whether this beat ends a dropped player; the save is taken then, so it holds the game before the sim hands their army away, at the same beat on every machine. A cut that passes without the save taken fails the vote.
 
-The save marks each player as connected or not when it was taken. In the restore lobby the seats of players who weren't connected are open: the same player can take theirs back, or anyone else can sit there (the engine then gets the new name for that seat, `ScfaSave_Arm`'s replacements). Someone has to sit there: an empty seat would give every later player another command source than the saved game has, so the launch waits for it. The saved army still has its command source, because the save was taken before the game left the dropped player, so whoever sits in the seat plays that army. The host then opens a new lobby, picks the save with Load save and everyone joins it as an ordinary game.
+The save marks each player as connected or not when it was taken. In the restore lobby the seats of players who weren't connected are open: the same player can take theirs back, or anyone else can sit there (the engine then gets the new name for that seat, `ScfaSave_Arm`'s replacements). The saved army still has its command source, because the save was taken before the game left the dropped player, so whoever sits in the seat plays that army. The seat can also stay empty: at the launch the host's lobby puts a stand-in AI in it (`FillOpenSeats` in `restore.lua`), so every army keeps its slot, and the stand-in controls nothing because the restored sim's armies all come from the save. A lobby numbers command sources by slot, so an empty seat would give every later player another number than the saved game has; each player's game therefore puts the launch's command sources back in the saved numbering before the game starts (`RenumberSourcesAsSaved` in `SessionSave.cpp`): each saved player is found by name (or the name now in their open seat), the empty seat keeps its saved number with no client behind it, and the clients' source sets, the local source, each army's sources and the focus army follow. That army gets no orders and plays on idle. A player who was connected at the save must be there. The host then opens a new lobby, picks the save with Load save and everyone joins it as an ordinary game.
 
 ## Server games
 
@@ -67,6 +67,7 @@ Each player writes their own copy into their save folder, as `MP_<date>_<time>_<
 | u32 + bytes | the save's own header: save id, beat, sim beat and tick, the newest checksum the game computed and its beat (a multiplayer game checks every `sim_ChecksumPeriod` beats), build, unix time, map, the player whose copy it is, and the players: name, FAF id, army, command source, connected when saved |
 | u64 + u64 + bytes | the game's launch information, as the original game's save header (`SSavedGameHeader`: launch info, scenario info, army names): its size, then packed with zstd |
 | u64 + u64 + bytes | the game: the keyframe header and the exact sim save that rejoin uses (`gSimExactArchive`), its size, then packed with zstd |
+| u64 + u64 + u32 + bytes | optional (issue #608): the game's replay so far, header and every command up to the saved beat: its size, its packed size, the beats it holds (the saved beat minus one), then packed with zstd. A save written before it ends after the game |
 
 The exact save leaves the sim as it was, so saving doesn't change the game that goes on, and loading it continues the game beat for beat. A save from one build loads only in the same build.
 
@@ -79,6 +80,8 @@ The host of a lobby presses **Load save** (our lobby screen, beside Presets) and
 3. tells every player which save it is, as one more message type in FAF's own lobby data (`ScfaRestore`). Each player's game looks for a copy with that save id in its save folder (any player's copy will do) and answers whether it has one (`ScfaRestoreHave`).
 
 A player who hasn't got the save (a new machine, a deleted file) gets the host's copy over the lobby link: kinds 3 to 5 of the lobby's `LOBMSG_PeerFeatures` ([PEER_FEATURES.md](PEER_FEATURES.md)). The player asks for a window of 8 pieces of 60,000 bytes from an offset (SaveWant: save id, offset); the host answers with the pieces (SaveChunk: save id, offset, file size, bytes), or SaveNone when it hasn't got the save; the player asks for the next window once the last piece of this one is in, so a link never holds more than one window. The received file is unpacked as a test before it goes into the save folder, under the host's file name, and the player then answers that it has the save. The lobby chat shows the progress by quarters.
+
+Every player's lobby screen shows the restore (`restore.lua` `View`, drawn by `roomview.lua`). The line under the title reads "Restoring a saved game on <map>, saved at <game time>", then a status in green when nothing is missing, else in amber. For the host, the status is what the launch waits for, the same check the launch makes, for example "postman's seat is empty". For the other players it says whether they have the save, or how far the copy from the host has come. Each empty seat says whose it is: "Kept for <name>" for a player who was connected at the save, or "<name>'s army: anyone may take it, else it stays idle" for one who dropped. A player sitting in someone else's saved seat gets a tag: "Plays <name>'s army" in an open seat, or "<name>'s seat" in red where the launch will refuse them.
 
 The launch waits until every saved player sits in their seat and has the save. Then every player's game starts from the save instead of a new game (`SESSIONSAVE_PrepareRestore`): it checks the build and that each saved player has the command source they had, unpacks the game, and hands the sim the saved state as rejoin does. Every new session counts beats from 0, and the restored sim goes on from the saved beat, so the players' checksums stay comparable with the original game's.
 
@@ -118,9 +121,15 @@ server-host does this by itself (`--autosave-beats`, default 3000 beats, which i
 
 ## Replays of a restored game
 
-A game started from a save isn't recorded, by the players' games or by a server. Its replay would start a new game from the lobby's launch and play the restored game's orders into it, which shows nothing of the real game. So a restored game leaves no replay, and a server refuses to restore a game it is asked to show to observers or send as a live replay, as both are served from the replay. The game played before the save keeps its own replay.
+A restored game's replay plays from the start of the game to its end, as one game, however many times the game was saved and restored (issue #608).
 
-For the same reason a player can't rejoin a restored game (`net_RejoinAccept`, off by default): a rejoining player catches up from the game's recording, which a restored game doesn't have. When a player drops out of a restored game, "Save and rehost" saves it again for a new lobby.
+A game that can be saved keeps a copy of its own replay in memory, header and every command it dispatched: the copy rejoin uses (`REJOIN_WrapRecording`), because a FAF game sends its replay to the FAF client (`/savereplay gpgnet://...`) and has no file it could read back. The sim's decoder writes each beat's commands to the replay as it dispatches them, on the sim thread, and a save is taken there between two beats, so at that moment the copy holds exactly the beats before the saved one; the sim counts from 1, so a save at beat S holds S - 1 beats. The save keeps it as the file's last part.
+
+A game that starts from such a save writes that replay first, the original game's header and its commands up to the saved beat, and then what it dispatches itself (`SESSIONSAVE_BeginRecording`, used by the game client, a game server and headless `--record`). The restore goes on from the saved beat with the same sim, its checksum checks carry the sim's own beat, and its command sources are in the saved numbering, so a viewer plays the joined replay as one game, with every checksum check matching. A save of a restored game keeps the whole replay from the start, so any number of saves and restores chain. FAF's replay server gets an ordinary replay: the original game's (up to the save) and the restored game's (from the start to the end) are both in the vault.
+
+A server serves observers and a live replay from that replay too. A save written before the replay part restores without a replay; a server then refuses observers and a live replay for it.
+
+A player who took a dropped player's seat shows in the replay under the original player's name, from the original game's header. Rejoining a restored game, which catches up from its recording, hasn't been tried (`net_RejoinAccept` is off by default). When a player drops out of a restored game, "Save and rehost" saves it again for a new lobby.
 
 ## Switches
 
@@ -130,6 +139,12 @@ For the same reason a player can't rejoin a restored game (`net_RejoinAccept`, o
 | `net_SessionSaveTestAsk` | 0 | Test switch: this player asks for a save once the game has run this many beats |
 | `net_SessionSaveTestAnswer` | -1 | Test switch: this player answers every vote by itself, 1 yes or 0 no |
 | `net_SessionSaveTestRehost` | 0 | Test switch: 1 makes this player ask to save and rehost once another player drops out |
+| `/restoresavelobby latest\|<path>` | | Test switch: the host's lobby starts restoring that save as soon as it is up |
+| `/restoresavelobbylaunch` | | Test switch, with `/restoresavelobby` or `/loadsavepress`: the host launches once the lobby matches the save and every human is ready |
+| `/loadsavepress` | | Test switch: the host's lobby screen presses Load save 5 s after it opens, then the newest save in the list, each through its button's own click handler |
+| `/savevotepress` | | Test switch: in the game, presses "Save and rehost" when the panel offers it and Save in a vote this player can answer, 3 s after each shows |
+| `/restoresavelobbyoption <key> <value>` | | Test switch, with `/restoresavelobby`: changes one game option after the restore set the save's (the launch must refuse it) |
+| `SCFA_SAVE_FOLDER` (environment) | | Test hook: this game keeps its multiplayer saves in that folder, so two games on one PC each have their own, as two players' PCs do |
 
 Scenarios: `tools/scenarios/3p-mpsave-vote.yaml`, `3p-mpsave-refused.yaml`, `3p-mpsave-timeout.yaml`, `3p-mpsave-restore.yaml` (after the vote scenario).
 

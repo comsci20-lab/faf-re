@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // FAF addition: BC1 to BC3 decoded on the CPU (gpg/gal/backends/common/BlockCompression.h) against WARP, Direct3D's
 // software rasterizer, texel for texel. A compute shader on a WARP device loads every texel of a BC texture of
 // random blocks into an R8G8B8A8 texture; the blocks force the cases that choose a decode's arithmetic often (equal

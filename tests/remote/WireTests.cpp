@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition, server mode: tests for the server-mode wire format (src/remote/wire):
 // bit stream, quantisation, content ordinals, the version handshake, and view frames.
 // The frame tests are the property WPR.38 asks for: decode(encode(f, b), b) == f over

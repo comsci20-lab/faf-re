@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The terrain shader profiles of the shader browser (src/editor/tools/EdShaderProfiles.cpp, FAF Studio's shaders.lua):
 // every composite technique of FAF's effects/terrain.fx gets its family, its painted layers, a full layer table and
 // the mask range the brushes use; a shader the table doesn't know gets a plain entry.

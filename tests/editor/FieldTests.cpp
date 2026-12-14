@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The terrain field library (src/editor/terrain/EdFieldCore.cpp, from FAF Studio): every golden case of
 // tests/editor/data/field_cases.lua (Studio's selftest_fields_cases.lua) gives the same checksum at 1, 2, 3, 5 and
 // 8 threads and the one in the file; properties of the core ops; a long pipeline independent of the thread count.

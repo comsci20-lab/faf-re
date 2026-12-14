@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Peer transports of the game's UDP connector (issue #232).
 //
 // Two real CNetUDPConnectors in this process. First over their sockets on
@@ -210,7 +210,7 @@ int main(
         std::println(stderr, "--host {} is not an IPv4 address", argv[i + 1]);
         return 2;
       }
-      gSocketHost = ::ntohl(address.s_addr);
+      gSocketHost = ntohl(address.s_addr); // no ::, as ntohl is a macro on macOS
     }
   }
   return RUN_ALL_TESTS();

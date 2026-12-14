@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's themes (src/editor/ui/EdTheme.cpp): colours in each spelling, a Lua theme file read as written, its
 // mistakes reported without losing what it got right, the built-in themes, and a folder's themes over them.
 

@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // libdatachannel (issue #238): two peer connections in one process open the
 // data channel layer 2 (#239) will use, unordered with no retransmissions,
 // and exchange datagrams both ways. Signalling is handed over directly.

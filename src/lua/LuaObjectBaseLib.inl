@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Part of LuaObject.cpp, included there: the base library and coroutines (lbaselib).
 
 /**
@@ -1734,6 +1734,53 @@ namespace moho
     "A serial Lua sweep asks for objects 16 places ahead from the list of the last sweep's survivors "
     "(same frees, same order).",
     &lua_GcSweepShadow
+  );
+
+  /**
+   * Engine additions: the collector's memory-level switches, see LuaIncrementalGc.h. Live (next collection).
+   */
+  int lua_GcSweepLanes = 8;
+
+  TConVar<int> gTConVar_lua_GcSweepLanes(
+    "lua_GcSweepLanes",
+    "The parallel Lua sweep walks this many list chunks per job in turn so their cache misses overlap "
+    "(0 one at a time, at most 32, -1 shared evenly over the threads; same frees, same order).",
+    &lua_GcSweepLanes
+  );
+
+  bool lua_GcSweepLanesPrefetch = true;
+
+  TConVar<bool> gTConVar_lua_GcSweepLanesPrefetch(
+    "lua_GcSweepLanesPrefetch",
+    "With lua_GcSweepLanes, a lane asks for its next object as it steps to it (same frees, same order).",
+    &lua_GcSweepLanesPrefetch
+  );
+
+  bool lua_GcRootPrefetch = true;
+
+  TConVar<bool> gTConVar_lua_GcRootPrefetch(
+    "lua_GcRootPrefetch",
+    "The walk over the LuaObjects held by the engine asks for the object held a few nodes ahead "
+    "(same marks, same order).",
+    &lua_GcRootPrefetch
+  );
+
+  int lua_GcMarkBatch = 8;
+
+  TConVar<int> gTConVar_lua_GcMarkBatch(
+    "lua_GcMarkBatch",
+    "The parallel Lua mark takes up to this many gray objects at once and asks for their slots together "
+    "(0/1 one at a time, at most 32; same marks).",
+    &lua_GcMarkBatch
+  );
+
+  bool lua_GcReplayKernel = true;
+
+  TConVar<bool> gTConVar_lua_GcReplayKernel(
+    "lua_GcReplayKernel",
+    "The serial Lua mark replays a table's recorded edges with the marks tested and set inline "
+    "(same marks, same order).",
+    &lua_GcReplayKernel
   );
 
   TConVar<bool> gTConVar_lua_ArenaPrefetch(

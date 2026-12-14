@@ -77,6 +77,66 @@ local function ScfaMsaaEntry(video)
     end
 end
 
+-- The Advanced section of Options > Video. The original game's entries (FAF's file) come first, as they were; this
+-- engine's graphics additions follow under one header, the Visual preset first, as it sets most of them at once.
+-- An addition is a render feature of the registry or an options.lua block marked `advanced`. The registry entries
+-- that cost no frames stay with the original ones: each is listed after the entry named here.
+local scfaAdvancedTitle = 'Advanced: added by this engine, some lower the frame rate'
+local scfaVisualPresetKey = 'scfa_visual_preset'
+local scfaBasicFeatures = { fps_limit = 'vsync' }
+
+-- The header in the player's language (the launcher's optionhelp.lua), English when it isn't there.
+local function ScfaAdvancedTitle()
+    local ok, help = pcall(import, '/scfa/modules/lua/ui/launcher/optionhelp.lua')
+    local title = ok and help and help.Header and help.Header('advanced')
+    return title or scfaAdvancedTitle
+end
+
+-- Global for tests/lua/LuaOptionsAdvancedTests.cpp.
+function ScfaGroupAdvanced(video)
+    local basic = {}
+    local advanced = {}
+    for _, item in video.items do
+        if item.scfaAdvancedHeader then
+            -- the header of an earlier sync: added again below
+        elseif (item.renderFeature and not scfaBasicFeatures[item.key]) or item.advanced then
+            if item.key == scfaVisualPresetKey then
+                table.insert(advanced, 1, item)
+            else
+                table.insert(advanced, item)
+            end
+        else
+            table.insert(basic, item)
+        end
+    end
+    for key, afterKey in scfaBasicFeatures do
+        local moving, from, anchor = nil, nil, nil
+        for index, item in basic do
+            if item.key == key then
+                moving, from = item, index
+            end
+        end
+        if moving then
+            table.remove(basic, from)
+            for index, item in basic do
+                if item.key == afterKey then
+                    anchor = index + 1
+                end
+            end
+            table.insert(basic, anchor or (from <= table.getn(basic) and from or table.getn(basic) + 1), moving)
+        end
+    end
+    if table.getn(advanced) > 0 then
+        -- FAF's headers carry an empty key and default: the screens store and look items up by key.
+        table.insert(basic, { title = ScfaAdvancedTitle(), type = 'header', key = '', default = '',
+            scfaAdvancedHeader = true })
+        for _, item in advanced do
+            table.insert(basic, item)
+        end
+    end
+    video.items = basic
+end
+
 do
     local baseGetOptionsData = GetOptionsData
     local syncedApi = nil
@@ -273,6 +333,7 @@ do
                             table.insert(video.items, anchor, item)
                         end
                     end
+                    ScfaGroupAdvanced(video)
                 end
             end
         end

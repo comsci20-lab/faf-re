@@ -2066,6 +2066,11 @@ end
 --- Asks our control service for a game the player hosts (FafOnline_RequestServerGame); the online page's footer
 --- follows it, and once its lobby has the player's seat the launcher joins it.
 function Launcher:RequestServerGame(request)
+    -- A game version this build doesn't support: no server game it couldn't join (Join checks the files again).
+    local blocked = self.updates and self.updates:VersionBlock()
+    if blocked then
+        return false, blocked
+    end
     local ok, why = FafOnline_RequestServerGame(request)
     if not ok then
         return false, 'Our server refused: ' .. tostring(why)
@@ -2252,7 +2257,12 @@ function Launcher:Resume(status)
     self.resume = false
     if resume.kind == 'host' then
         resume.kind = nil
-        local ok, why = FafOnline_Host(resume)
+        -- The featured mod's own files can say a newer game version than the ones the host was checked on.
+        local blocked = self.updates and self.updates:VersionBlock()
+        local ok, why = false, blocked
+        if not blocked then
+            ok, why = FafOnline_Host(resume)
+        end
         self.resumed = 'host ' .. tostring(ok)
         resumedThisStart = self.resumed
         if ok then
@@ -2289,6 +2299,25 @@ function Launcher:ReturnFromReplayFiles()
         self.root:Destroy()
         ExitApplication()
     end)
+end
+
+--- Searches FAF's matchmaker queue `name` as its card does (matchpage.lua Toggle), for a search that waited for FAF's
+--- game files (updates.lua BeforeMatch). Nothing without the matchmaking page built: the player searches there.
+function Launcher:SearchQueue(name)
+    local view = self.matchView
+    local isDestroyed = rawget(_G, 'IsDestroyed')
+    if not view or not rawget(_G, 'FafOnline_Queues') or (isDestroyed and view.empty and isDestroyed(view.empty)) then
+        LOG('LAUNCHER: the search of ' .. tostring(name) .. ' that waited for the game files is the player\'s again')
+        return
+    end
+    for _, queue in (FafOnline_Queues().queues or {}) do
+        if queue.name == name then
+            if not queue.searching then
+                view:Toggle(queue)
+            end
+            return
+        end
+    end
 end
 
 function Launcher:Join(game, password)
@@ -2719,8 +2748,9 @@ function Launcher:ProfileMenuItems()
     end
     table.insert(items, { 'Manage profiles...', key = 'manage', color = C.muted })
     -- Signing out (#596): "another account" also signs the browser out of FAF, else FAF's page approves the account
-    -- the browser still remembers.
-    if status.signIn == 'signedin' and rawget(_G, 'FafOnline_SignOut') then
+    -- the browser still remembers. Offered while a sign-in is under way too (a refresh, a browser approval left open),
+    -- so a player stuck on the wrong account can leave it; FafOnline_SignOut forgets the sign-in in any state.
+    if status.signIn and status.signIn ~= 'signedout' and rawget(_G, 'FafOnline_SignOut') then
         table.insert(items, { 'Use another FAF account', key = 'switchAccount', color = C.text })
         table.insert(items, { 'Sign out of FAF', key = 'signOut', color = C.warn })
     end
@@ -3488,8 +3518,17 @@ local function BuildTopBar(launcher, body)
     end
 
     -- The account at the right: avatar, name and where the FAF connection stands; a click opens the account menu.
+    -- Exit has the power icon: with log-out's door it was taken for signing out (#596), which is in the account menu.
     local exit = Theme.Button(bar, '', function() launcher:Exit() end, 'ghost',
-        { icon = launcher.hosted and 'arrowLeft' or 'logout', width = 40 })
+        { icon = launcher.hosted and 'arrowLeft' or 'power', width = 40 })
+    exit.onHover = function(over)
+        if not launcher.topTip then return end
+        if over then
+            launcher.topTip:Say(launcher.hosted and 'Back to the lobby' or 'Exit the game', C.text, exit)
+        else
+            launcher.topTip:Quiet()
+        end
+    end
     exit.Right:Set(function() return bar.Right() - Scale(16) end)
     LayoutHelpers.AtVerticalCenterIn(exit, bar)
     local account = Group(bar)
@@ -3500,8 +3539,12 @@ local function BuildTopBar(launcher, body)
     local avatar = Theme.Avatar(account, '', 32)
     avatar.Right:Set(account.Right)
     LayoutHelpers.AtVerticalCenterIn(avatar, account)
+    -- The chevron says the name opens a menu: profiles, the FAF profile, another account and Sign out.
+    local menuMark = Theme.Icon(account, 'chevronDown', 14, C.muted)
+    menuMark.Right:Set(function() return avatar.Left() - Scale(8) end)
+    LayoutHelpers.AtVerticalCenterIn(menuMark, account)
     local who = Theme.Text(account, '', 14, C.text, true)
-    who.Right:Set(function() return avatar.Left() - Scale(10) end)
+    who.Right:Set(function() return menuMark.Left() - Scale(6) end)
     LayoutHelpers.AtTopIn(who, account, 4)
     local note = Theme.Text(account, '', 11, C.muted)
     note.Right:Set(who.Right)
@@ -3796,7 +3839,7 @@ local function BuildRail(launcher, body)
         'Game',
         { 'settings', 'Options', function() launcher:Options() end, 'options' },
         { 'changelog', 'Changelog', function() launcher:ShowPage('changelog') end, 'changelog' },
-        { 'logout', 'Exit', function() launcher:Exit() end },
+        { 'power', 'Exit', function() launcher:Exit() end },
     }
     -- How the rail fits the window's height (unscaled): the full rail, tighter steps, no name under the emblem, no
     -- captions. tops[level][i] is entry i's top.
@@ -4972,6 +5015,187 @@ function TestWalk()
             end
           end
           ConExecute('ren_MsdfAdvances 1')
+        end
+        -- /launcherreplaysearch <login>: the Replays page's vault search for a player (issue #634) as the page sends it:
+        -- the whole name, part of it, then with filters; each search's time, games and message logged. Then the walk
+        -- ends.
+        local replaySearch = GetCommandLineArg('/launcherreplaysearch', 1)
+        if replaySearch and replaySearch[1] and current and current.replaysView then
+            local login = replaySearch[1]
+            -- FAF's lobby sign-in rebuilds the launcher's pages: the walk starts once it is in, and takes the page's
+            -- view again before each search.
+            for i = 1, 90 do
+                local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status()
+                if status and status.lobby == 'signedin' then
+                    break
+                end
+                Wait(1)
+            end
+            Wait(3)
+            local replays = nil
+            local function View()
+                if not replays or replays ~= current.replaysView or IsDestroyed(replays.player) then
+                    current:ShowPage('replays')
+                    Wait(2)
+                    replays = current.replaysView
+                    replays:SetTab('vault')
+                end
+                return replays
+            end
+            View()
+            local function Settle()
+                for i = 1, 240 do
+                    if not replays.searchJob then
+                        return
+                    end
+                    Wait(0.5)
+                end
+            end
+            -- 'auto': a player of the newest games' (the longest login on the vault's first page).
+            if login == 'auto' then
+                Settle()
+                replays:ClearFilters()
+                replays.player.edit:SetText('')
+                replays:SearchVault(1)
+                Settle()
+                login = nil
+                for _, game in replays.vaultItems do
+                    for _, player in game.players or {} do
+                        if player.name and (not login or string.len(player.name) > string.len(login)) then
+                            login = player.name
+                        end
+                    end
+                end
+                Step('replay search: player ' .. tostring(login) .. ' from the first page (' ..
+                    table.getn(replays.vaultItems) .. ' games, ' .. replays.status .. ')')
+                login = login or 'Tagada'
+            end
+            local function Search(label, setup)
+                View()
+                Settle()
+                replays:ClearFilters()
+                replays.player.edit:SetText('')
+                replays.search.edit:SetText('')
+                replays.rated:SetOn(false)
+                setup(replays)
+                replays:PaintFilters()
+                local began = GetSystemTimeSeconds()
+                replays:SearchVault(1)
+                Settle()
+                local players = {}
+                for _, player in (replays.vaultItems[1] and replays.vaultItems[1].players) or {} do
+                    table.insert(players, player.name)
+                end
+                local first = replays.vaultItems[1] or {}
+                local second = replays.vaultItems[2] or {}
+                Step(string.format('replay search %s: %.1f s, %d games on the page, %d in all, %s; first: %s "%s" on ' ..
+                    '%s, %s, %s, %d s (next %d s), reviews %.1f [%s]',
+                    label, GetSystemTimeSeconds() - began, table.getn(replays.vaultItems), replays.vaultTotal,
+                    replays.status ~= '' and replays.status or 'no message', tostring(first.when), tostring(first.title),
+                    tostring(first.mapName), tostring(first.featuredMod), tostring(first.validity), first.seconds or 0,
+                    second.seconds or 0, first.reviewScore or 0, table.concat(players, ', ')))
+            end
+            -- Each filter on its own (the last year, as the page asks by default), against the same year unfiltered:
+            -- a filter that works gives fewer games than that, and its first row shows what it asked for.
+            local function Set(field, text)
+                return function(view)
+                    view.fields[field].edit:SetText(text)
+                end
+            end
+            local function Pick(key, value)
+                return function(view)
+                    view.filters[key] = value
+                end
+            end
+            local cases = {
+                { 'the last year, no filter', function() end },
+                { 'whole name', function(view) view.player.edit:SetText(login) end },
+                { 'part of the name', function(view)
+                    view.player.edit:SetText(string.sub(login, 1, math.max(3, string.len(login) - 2)))
+                    view.exact:SetOn(false)
+                end },
+                { 'whole name, any time', function(view)
+                    view.player.edit:SetText(login)
+                    view.filters.days = 0
+                end },
+                { 'no player has it', function(view)
+                    view.player.edit:SetText('zzqx' .. login .. 'qxzz')
+                    view.exact:SetOn(false)
+                end },
+                { 'map seton', function(view) view.search.edit:SetText('seton') end },
+                { 'rated only', function(view) view.rated:SetOn(true) end },
+                { 'leaderboard 1v1', Pick('leaderboard', 'ladder_1v1') },
+                { 'leaderboard 2v2', Pick('leaderboard', 'tmm_2v2') },
+                { 'mod coop', Pick('mod', 'coop') },
+                { 'mod nomads', Pick('mod', 'nomads') },
+                { 'faction cybran', Pick('faction', 'CYBRAN') },
+                { 'victory supremacy', Pick('victory', 'DOMINATION') },
+                { 'map 9 to 12', Pick('slots', '9-12') },
+                { 'map 2 players', Pick('slots', '2-2') },
+                { 'reviews 4+', Pick('review', 4) },
+                { 'last week', Pick('days', 7) },
+                { 'title rush', Set('title', 'rush') },
+                { 'host part', Set('host', string.sub(login, 2, 6)) },
+                { 'map author part', Set('mapAuthor', 'jip') },
+                { 'rating 1500 to 2000', function(view)
+                    view.fields.minRating.edit:SetText('1500')
+                    view.fields.maxRating.edit:SetText('2000')
+                end },
+                { 'minutes 10 to 20', function(view)
+                    view.fields.minMinutes.edit:SetText('10')
+                    view.fields.maxMinutes.edit:SetText('20')
+                end },
+                { 'ranked maps', function(view) view.rankedMap:SetOn(true) end },
+                { 'order oldest', Pick('sort', 'startTime') },
+                { 'order longest', Pick('sort', '-replayTicks') },
+                { 'order shortest', Pick('sort', 'replayTicks') },
+                { 'order best reviewed', Pick('sort', '-reviewsSummary.averageScore') },
+                { 'order title', Pick('sort', 'name') },
+                { 'game id, old', Set('id', '1000000') },
+                { 'everything at once', function(view)
+                    view.search.edit:SetText('seton')
+                    view.filters.leaderboard = 'tmm_2v2'
+                    view.filters.faction = 'UEF'
+                    view.filters.victory = 'DEMORALIZATION'
+                    view.fields.minMinutes.edit:SetText('5')
+                    view.fields.minRating.edit:SetText('500')
+                    view.rated:SetOn(true)
+                end },
+            }
+            for _, case in cases do
+                Search(case[1], case[2])
+            end
+            -- The query the page sent before #634: the login matched anywhere in it, over every game's players.
+            Settle()
+            local began = GetSystemTimeSeconds()
+            local old = FafLibrary_Api('/data/game', { filter = 'playerStats.player.login=="*' .. login .. '*"',
+                sort = '-startTime', ['page[size]'] = '30', ['page[number]'] = '1',
+                include = 'mapVersion,mapVersion.map,featuredMod,playerStats.player,playerStats.ratingChanges,reviewsSummary' })
+            local answer = nil
+            for i = 1, 240 do
+                answer = old and FafLibrary_Job(old)
+                if not answer or answer.state ~= 'working' then
+                    break
+                end
+                Wait(0.5)
+            end
+            Step(string.format('replay search before the fix (login anywhere): %.1f s, %s %s',
+                GetSystemTimeSeconds() - began, tostring(answer and answer.state), tostring(answer and answer.message)))
+            View()
+            Step('replay search: mods ' .. tostring(replays.featuredMods and table.getn(replays.featuredMods)))
+            replays.showFilters = true
+            replays:Refresh()
+            Wait(3)
+            for name, control in { filterArea = replays.filterArea, sort = replays.pickers.sort,
+                                   clear = replays.clearFilters, list = replays.vaultList,
+                                   searchButton = replays.searchButton, maxMinutes = replays.fields.maxMinutes,
+                                   victory = replays.pickers.victory, slots = replays.pickers.slots } do
+                Step(string.format('replay search layout %s: left %d right %d top %d bottom %d', name,
+                    control.Left(), control.Right(), control.Top(), control.Bottom()))
+            end
+            Step('replay search layout: page right ' .. replays.details.Right())
+            Step('replay search: done')
+            return
         end
         -- /launcherpresettest: Options > Video's Visual preset on the real page (issue #553): Original puts its keys on
         -- the entries, a change by hand shows Custom, Enhanced puts the engine's defaults back; nothing is applied, the

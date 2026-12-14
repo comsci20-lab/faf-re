@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Convert layers (src/editor/tools/EdLayerConvert.cpp, FAF Studio's stratumconv.lua, the masks part): the paint
 // re-encoded for the target's range, the layers the target can't draw moved, merged or dropped, layer 8 made a
 // neutral roughness multiplier for the 1xx / 2xx shaders, the cliff layers moved to layers 3 and 4 for the biplanar

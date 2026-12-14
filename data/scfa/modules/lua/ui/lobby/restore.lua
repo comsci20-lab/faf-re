@@ -8,7 +8,8 @@
 -- `L` is what the lobby hook hands in: FAF's lobby state and functions, which are locals of FAF's lobby.lua.
 
 local state = false -- host: { path, id, launch, slots = { [slot] = saved army }, have = { [ownerId] = bool } }
-local joined = false -- joiner: the id the host restores, and whether this game has it
+local joined = false -- joiner: the id the host restores, whether this game has it, the save's map, time and seats
+local fetching = false -- joiner: the id being fetched from the host
 
 local function Has(name)
     local kind = type(rawget(_G, name))
@@ -75,7 +76,8 @@ local function Message(L)
             Open = SeatOpen(state.launch, options),
         }
     end
-    return { Type = 'ScfaRestore', Id = state.id, Map = state.launch.map, Slots = slots, Server = ServerGame() }
+    return { Type = 'ScfaRestore', Id = state.id, Map = state.launch.map, Seconds = state.launch.gameSeconds,
+        Slots = slots, Server = ServerGame() }
 end
 
 --- Replacements for the engine: saved player name -> the name now in that seat, for open seats someone else took.
@@ -138,9 +140,14 @@ function Start(L, path)
     if not launch.sameBuild then
         return false, 'The save was made by another version of the game (' .. tostring(launch.build) .. ').'
     end
+    -- FAF's SetGameOptions sends each option to the client (GpgNetSend takes numbers, strings and booleans). The
+    -- tables FAF's launch adds to the options (ratings, clan tags, divisions) are made again at every launch, and
+    -- Check doesn't compare tables; only the unit restrictions, which FAF's lobby sends as a flag, go back.
     local options = {}
     for key, value in (launch.scenario and launch.scenario.Options) or {} do
-        options[key] = value
+        if type(value) ~= 'table' or key == 'RestrictedCategories' then
+            options[key] = value
+        end
     end
     if not options.ScenarioFile and launch.scenario then
         options.ScenarioFile = launch.scenario.file
@@ -161,6 +168,26 @@ function Start(L, path)
     L.Comm():BroadcastData(Message(L))
     L.AddChatText(Describe())
     LOG('SAVE LOBBY: restoring ' .. launch.id .. ' from ' .. path)
+    -- FAF's host doesn't run UpdateGame when a player takes a seat, so the host looks at the seats itself: when
+    -- someone joins, leaves or moves, it puts the save's layout back and tells everyone which save it is.
+    local watched = state
+    ForkThread(function()
+        local seen = ''
+        while state == watched do
+            local key = ''
+            for slot, player in L.GameInfo().PlayerOptions:pairs() do
+                key = key .. slot .. '=' .. tostring(player.OwnerID) .. ';'
+            end
+            if key ~= seen then
+                seen = key
+                local ok, why = pcall(Refresh, L)
+                if not ok then
+                    WARN('scfa-re lobby restore: ' .. tostring(why))
+                end
+            end
+            WaitSeconds(1)
+        end
+    end)
     return true
 end
 
@@ -187,16 +214,31 @@ function Refresh(L)
     L.Comm():BroadcastData(Message(L))
 end
 
---- Host, before the launch: nil when the lobby matches the save, else what's wrong.
-function Check(L)
+--- Host, at the launch: a dropped player's seat nobody took gets a stand-in AI, so the launch keeps every saved army
+--- in its slot. The restored sim's armies all come from the save, so the stand-in controls nothing; the engine keeps
+--- that seat's saved command source with no player behind it (issue #580), and the army stays idle.
+function FillOpenSeats(L)
     if not state then
-        return nil
+        return
     end
     local gameInfo = L.GameInfo()
-    local message = Message(L)
+    for slot, saved in Message(L).Slots do
+        local now = gameInfo.PlayerOptions[slot]
+        if saved.Human and saved.Open and not now then
+            L.HostUtils().AddAI(saved.Name, 'adaptive', slot)
+            LOG('SAVE LOBBY: ' .. tostring(saved.Name) .. "'s seat stays empty; the army plays on idle")
+        end
+    end
+end
+
+--- Host: nil when every seat and option matches the save, else what's wrong (the lobby screen shows it too).
+local function SeatProblem(L, message)
+    local gameInfo = L.GameInfo()
     for slot, saved in message.Slots do
         local now = gameInfo.PlayerOptions[slot]
-        if saved.Human then
+        if saved.Human and saved.Open and (not now or not now.Human) then
+            -- A dropped player's seat nobody took: the army plays on idle (FillOpenSeats keeps its slot at the launch).
+        elseif saved.Human then
             if not now or not now.Human then
                 return saved.Name .. "'s seat is empty."
             end
@@ -222,6 +264,19 @@ function Check(L)
                 tostring(value) .. '.'
         end
     end
+    return nil
+end
+
+--- Host, before the launch: nil when the lobby matches the save, else what's wrong.
+function Check(L)
+    if not state then
+        return nil
+    end
+    local message = Message(L)
+    local wrong = SeatProblem(L, message)
+    if wrong then
+        return wrong
+    end
     -- The host's own choice, with the seats as they are now (on a game server, the server restores it).
     if ServerGame() then
         return nil
@@ -233,8 +288,44 @@ function Check(L)
     return nil
 end
 
+--- What the lobby screen shows of a restore, for the host and every player, or nil when the lobby is a new game:
+--- { map, seconds, seats = { [slot] = { name, human, open } }, status, good }. `status` is what the launch waits for
+--- (host) or where this player's copy of the save is (the others); `good` when nothing is missing.
+function View(L)
+    if state then
+        local message = Message(L)
+        local seats = {}
+        for slot, saved in message.Slots do
+            seats[slot] = { name = saved.Name, human = saved.Human, open = saved.Open }
+        end
+        local wrong = SeatProblem(L, message)
+        return { map = message.Map, seconds = message.Seconds, seats = seats,
+            status = wrong or 'Every saved player is in their seat.', good = not wrong }
+    end
+    if not joined then
+        return nil
+    end
+    local seats = {}
+    for slot, saved in joined.slots or {} do
+        seats[slot] = { name = saved.Name, human = saved.Human, open = saved.Open }
+    end
+    local status, good = 'You have the saved game.', true
+    if fetching == joined.id and Has('ScfaSave_FetchState') then
+        local fetch = ScfaSave_FetchState()
+        good = false
+        status = 'Getting the saved game from the host'
+        if fetch.phase == 'fetching' and (fetch.total or 0) > 0 then
+            status = string.format('%s: %d%% of %.1f MB', status, math.floor(100 * fetch.received / fetch.total),
+                fetch.total / 1048576)
+        end
+    elseif not joined.ok then
+        good = false
+        status = "You haven't got the saved game" .. (joined.why and (': ' .. joined.why) or '.')
+    end
+    return { map = joined.map, seconds = joined.seconds, seats = seats, status = status, good = good }
+end
+
 -- Joiner without the save: gets the host's copy over the lobby link (ScfaSave_Fetch), then takes it as its own.
-local fetching = false -- the id being fetched
 
 local function Fetch(L, data)
     if fetching == data.Id or not Has('ScfaSave_Fetch') then
@@ -242,6 +333,7 @@ local function Fetch(L, data)
     end
     local ok, why = ScfaSave_Fetch(tostring(L.HostID()), data.Id)
     if not ok then
+        LOG('SAVE LOBBY: the save could not be fetched from the host: ' .. tostring(why))
         L.AddChatText('The save could not be fetched from the host: ' .. tostring(why))
         return false
     end
@@ -268,11 +360,13 @@ local function Fetch(L, data)
                 local armed, why = ScfaSave_Arm(fetch.path, Replacements(L, slots))
                 L.AddChatText(armed and 'Got the saved game from the host.' or
                     ('Got the saved game from the host, but ' .. tostring(why) .. '.'))
-                joined = { id = data.Id, ok = armed, slots = slots }
+                joined = { id = data.Id, ok = armed, slots = slots, map = data.Map, seconds = data.Seconds,
+                    why = not armed and why or nil }
                 L.Comm():SendData(L.HostID(), { Type = 'ScfaRestoreHave', Id = data.Id, Have = armed and true or false })
                 return
             elseif fetch.phase == 'failed' or fetch.phase == 'idle' then
                 fetching = false
+                LOG('SAVE LOBBY: the save could not be fetched from the host: ' .. tostring(fetch.text))
                 L.AddChatText('The saved game could not be fetched from the host: ' .. tostring(fetch.text))
                 return
             end
@@ -297,7 +391,7 @@ function Install(L, handlers)
                 if not joined or joined.id ~= data.Id then
                     L.AddChatText('Restoring a saved game on ' .. tostring(data.Map) .. '.')
                 end
-                joined = { id = data.Id, ok = true, slots = data.Slots or {} }
+                joined = { id = data.Id, ok = true, slots = data.Slots or {}, map = data.Map, seconds = data.Seconds }
                 L.Comm():SendData(L.HostID(), { Type = 'ScfaRestoreHave', Id = data.Id, Have = true })
                 return
             end
@@ -309,13 +403,18 @@ function Install(L, handlers)
                 why = 'it is still on its way'
             end
             if not joined or joined.id ~= data.Id or joined.ok ~= ok then
+                LOG('SAVE LOBBY: the host restores ' .. tostring(data.Id) .. '; ' ..
+                    (ok and 'this game has it' or tostring(why)))
+            end
+            if not joined or joined.id ~= data.Id or joined.ok ~= ok then
                 if ok then
                     L.AddChatText('Restoring a saved game on ' .. tostring(data.Map) .. '.')
                 elseif not fetching then
                     L.AddChatText('The host restores a saved game, but ' .. tostring(why) .. '.')
                 end
             end
-            joined = { id = data.Id, ok = ok, slots = data.Slots or {} }
+            joined = { id = data.Id, ok = ok, slots = data.Slots or {}, map = data.Map, seconds = data.Seconds,
+                why = not ok and why or nil }
             L.Comm():SendData(L.HostID(), { Type = 'ScfaRestoreHave', Id = data.Id, Have = ok and true or false })
         end,
     }

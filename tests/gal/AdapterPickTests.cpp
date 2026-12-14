@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Which graphics card a renderer draws on (src/gpg/gal/backends/common/AdapterPick.h, issue #566).
 #include "gpg/gal/backends/common/AdapterPick.h"
 

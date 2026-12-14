@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/unit/core/UnitLuaPrivate.h"
+#include "moho/entity/EntityDb.h"
 
 namespace
 {
@@ -2384,6 +2385,11 @@ int moho::cfunc_UnitSetUnitStateL(
       } else {
         unit->mUnitVarDat.mUnitStates &= ~mask;
       }
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+      if (unitState == UNITSTATE_NoCost) {
+        SIM_NoteUnitCostState(unit); // engine addition (sim_SubsetUnitCap)
+      }
+#endif
     }
   }
 

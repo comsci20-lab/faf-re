@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // A mesh terrain map in the view (FAF Studio's meshview.lua and EdMeshTerrain): the scenario's TerrainSystem = 'mesh'
 // names the manifest (TerrainMesh), its patches are read (EdMeshData), drawn shaded by their normals with the batcher
 // (with their edges in the Both mode), checked (EdMeshScan), and things placed stand on the mesh while it is shown.

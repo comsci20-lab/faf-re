@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Two panels of the Assets and mods area: Images (FAF Studio's panels_images: every picture the map holds, one list,
 // export and import each, export all) and Mesh terrain (FAF Studio's mesh import, as a preview: the game draws height
 // fields only).

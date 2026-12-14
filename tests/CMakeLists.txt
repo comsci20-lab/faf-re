@@ -849,12 +849,21 @@ set_tests_properties(editor_texture_bake PROPERTIES LABELS "Editor")
 
 # Engine addition: the cue AudioEngine::Play hands out, which outlives a rebuild of the XACT engine
 # on a new sound output (src/moho/audio/RecoverableCue.h). Fake XACT cues and banks; no audio device.
-add_executable(scfa_audio_tests EXCLUDE_FROM_ALL audio/AudioCueRecoveryTests.cpp audio/DistantSoundsTests.cpp)
+add_executable(scfa_audio_tests EXCLUDE_FROM_ALL audio/AudioCueRecoveryTests.cpp audio/DistantSoundsTests.cpp
+  audio/ScriptSoundReapTests.cpp)
 target_include_directories(scfa_audio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_audio_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_audio_tests PROPERTIES FOLDER "Tests/Audio")
 add_test(NAME audio_cue_recovery COMMAND scfa_audio_tests)
 set_tests_properties(audio_cue_recovery PROPERTIES LABELS "Audio")
+
+# A developer window takes its owner only when shown (src/platform/sdl/ToolWindow.cpp, issue #593). It
+# makes real windows, so it skips where the window system can't start.
+add_executable(scfa_shell_tool_window_tests EXCLUDE_FROM_ALL shell/ToolWindowOwnerTests.cpp)
+target_link_libraries(scfa_shell_tool_window_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_shell_tool_window_tests PROPERTIES FOLDER "Tests/Shell")
+add_test(NAME shell_tool_window_owner COMMAND scfa_shell_tool_window_tests)
+set_tests_properties(shell_tool_window_owner PROPERTIES LABELS "Shell")
 
 # The shell's mouse events from window-system events: wheel positions on the screen, as
 # WM_MOUSEWHEEL's (src/platform/shell/mouse.h). Shell.cpp is a client file, in scfa_engine here;
@@ -864,6 +873,14 @@ target_link_libraries(scfa_shell_mouse_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_shell_mouse_tests PROPERTIES FOLDER "Tests/Shell")
 add_test(NAME shell_mouse COMMAND scfa_shell_mouse_tests)
 set_tests_properties(shell_mouse PROPERTIES LABELS "Shell")
+
+# The mouse buttons each queued SDL event carries (src/platform/sdl/MouseButtonState.h): header-only, no window.
+add_executable(scfa_mouse_button_state_tests EXCLUDE_FROM_ALL shell/MouseButtonStateTests.cpp)
+target_include_directories(scfa_mouse_button_state_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(scfa_mouse_button_state_tests PRIVATE SDL3::Headers gtest_main)
+set_target_properties(scfa_mouse_button_state_tests PROPERTIES FOLDER "Tests/Shell")
+add_test(NAME mouse_button_state COMMAND scfa_mouse_button_state_tests)
+set_tests_properties(mouse_button_state PROPERTIES LABELS "Shell")
 
 add_executable(scfa_slab_tests EXCLUDE_FROM_ALL entity/FixedSlabPoolTests.cpp)
 target_link_libraries(scfa_slab_tests PRIVATE scfa_engine gtest_main)
@@ -890,12 +907,23 @@ if(SCFA_PLATFORM_WINDOWS)
   # With the launcher's paths as text (issue #522); Linux and macOS: scfa_win32_shim_tests.
   add_executable(scfa_online_tests EXCLUDE_FROM_ALL online/OnlineTests.cpp online/LauncherPathTextTests.cpp
     online/LauncherHandoffTests.cpp online/DiscordPresenceTests.cpp online/HostedGameTests.cpp online/UpdateRulesTests.cpp
-    online/GameFilesUpdateTests.cpp online/ResumableDownloadTests.cpp
+    online/GameFilesUpdateTests.cpp online/ResumableDownloadTests.cpp online/SteamLinkTests.cpp
     ${CMAKE_SOURCE_DIR}/src/moho/app/LauncherPaths.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/UpdateRules.cpp
     ${CMAKE_SOURCE_DIR}/src/moho/misc/GameFilesUpdate.cpp ${CMAKE_SOURCE_DIR}/src/moho/app/ResumableDownload.cpp)
   target_compile_options(scfa_online_tests PRIVATE /EHsc)
   target_compile_definitions(scfa_online_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(scfa_online_tests PRIVATE scfa_online scfa_mbedtls gtest_main zlib123 scfa_zstd)
+  # The Steam client's library and overlay, as stand-ins the Steam status loads (issue #560, SteamLinkTests.cpp).
+  add_library(scfa_fake_steamclient MODULE EXCLUDE_FROM_ALL online/FakeSteamClient.cpp)
+  add_library(scfa_fake_steamoverlay MODULE EXCLUDE_FROM_ALL online/FakeSteamOverlay.cpp)
+  foreach(_fake scfa_fake_steamclient scfa_fake_steamoverlay)
+    target_include_directories(${_fake} PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    set_target_properties(${_fake} PROPERTIES FOLDER "Tests/Online")
+  endforeach()
+  add_dependencies(scfa_online_tests scfa_fake_steamclient scfa_fake_steamoverlay)
+  target_compile_definitions(scfa_online_tests PRIVATE
+    "SCFA_FAKE_STEAMCLIENT=\"$<TARGET_FILE:scfa_fake_steamclient>\""
+    "SCFA_FAKE_STEAMOVERLAY=\"$<TARGET_FILE:scfa_fake_steamoverlay>\"")
   set_target_properties(scfa_online_tests PROPERTIES FOLDER "Tests/Online")
   add_test(NAME online COMMAND scfa_online_tests)
   set_tests_properties(online PROPERTIES LABELS "Online")

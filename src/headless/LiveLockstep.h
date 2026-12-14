@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 // Engine addition (issue #529), not in the binary: headless as one player of a live lockstep game, for
@@ -42,6 +42,7 @@ namespace scfa::headless
     std::string beatLogPath;    // --beat-log: one line per beat shown
     std::string linkLogPath;    // --link-log: each link's figures every second
     int stopBeat = 0;           // --stop-beat: end after this beat (0: the game's end)
+    std::string recordPath; // --record: record this player's replay there (a restored game's goes on from its save's)
   };
 
   struct SLiveSetup

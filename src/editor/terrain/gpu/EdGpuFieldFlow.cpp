@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // EDITOR GPU compute: GPU versions of ops built on a flow accumulation (EdFieldFilt.cpp OpWetness). The CPU op sorts
 // the cells by height and passes every cell's catchment to its lower neighbours in one sequential sweep; that order
 // cannot be run in parallel directly. Here the field is cut into tiles of 32 x 32 samples: one thread per tile works

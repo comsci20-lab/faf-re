@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The terrain library's Generate ops (src/editor/terrain/EdFieldLand.cpp: fractal, amplitude, terrain_mix,
 // keep_side) and the rotate option of the noise ops: the same bits for any thread count, the exact size of an
 // amplitude result, the blend maths, the water level of keep_side, noise by world position only, no lattice marks.

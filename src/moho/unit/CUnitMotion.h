@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
 #include "moho/core/PartSlab.h"
@@ -17,6 +17,7 @@
 #include "moho/task/ETaskStatus.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/EUnitMotionEnums.h"
+#include "Wm3Box3.h"
 #include "Wm3Quaternion.h"
 
 namespace gpg
@@ -26,6 +27,7 @@ namespace gpg
 
 namespace moho
 {
+  enum EEntityType : std::uint32_t;
   struct CPathPoint;
   class CAiTarget;
   class Entity;
@@ -317,7 +319,46 @@ namespace moho
      */
     [[nodiscard]] ETaskStatus MotionTick();
 
+    /**
+     * Engine addition (sim_MotionLoadEarly): asks for every cache line of this object, so the lines the motion step
+     * reads arrive while the unit's tick does its earlier parts. Changes nothing.
+     */
+    void LoadForStep() const noexcept
+    {
+      const char* const self = reinterpret_cast<const char*>(this);
+      for (std::size_t offset = 0; offset < sizeof(CUnitMotion); offset += 64u) {
+        __builtin_prefetch(self + offset);
+      }
+    }
+
   private:
+    /**
+     * Engine addition (sim_MotionSleep, 64-bit): what `MotionTick` writes for a ground or naval unit at rest -- the
+     * preparation tick, the transform it hands `MoveTo` (the current one), and whether the dive speed is cleared.
+     */
+    struct SStationaryStep
+    {
+      VTransform transform;
+      std::int32_t preparationTick;
+      bool clearDivingSpeed;
+    };
+
+    /**
+     * Engine addition (sim_MotionSleep, 64-bit): reads every input `MotionTick` reads for a unit at rest and returns
+     * 0 when the full step would only write what `out` holds (no callback, no layer, terrain, fuel, health, collision
+     * or snap work), else the number of the first guard that failed. Writes only the mSlavedWeaponHint cache.
+     */
+    [[nodiscard]] int CheckStationaryStep(SStationaryStep& out) const;
+
+    /** Engine addition (sim_MotionSleep): makes the writes `CheckStationaryStep` found, in the full step's order. */
+    void ApplyStationaryStep(SStationaryStep& step);
+
+    /**
+     * Engine addition (sim_MotionSleepCheck): runs the full step and logs MOTIONSLEEP-CHECK when it wrote anything
+     * the short step would not have.
+     */
+    [[nodiscard]] ETaskStatus MotionTickChecked(const SStationaryStep& predicted);
+
     /**
      * Address: 0x006C1350 (FUN_006C1350, ?CalcRollHack@CUnitMotion@Moho@@AAE?AV?$Vector3@M@Wm3@@XZ)
      *
@@ -552,6 +593,14 @@ namespace moho
      */
     void ProcessSurfaceCollisionFromLastMove();
 
+  public:
+    /**
+     * Engine addition (sim_MotionPrepass): the box and gather flags `ProcessSurfaceCollisionFromLastMove` would query
+     * the grid with now, or false when it would not query.
+     */
+    [[nodiscard]] bool SurfaceCollisionQuery(Wm3::Box3f& box, EEntityType& gatherFlags) const;
+
+  private:
     /**
      * Address: 0x006C3220 (FUN_006C3220, ?HandleDivingAndSurfacing@CUnitMotion@Moho@@AAE_NXZ)
      *
@@ -687,7 +736,10 @@ namespace moho
     CPathPoint* mFollowingWaypoint;        // +0x08
     float mFuelUseTime;                    // +0x0C
     bool mStopRequested;                   // +0x10
-    std::uint8_t mPad11[0x03];             // +0x11
+    // Engine addition (sim_MotionSleep): whether the attacker has a weapon slaved to the body: 0 not known yet,
+    // 1 none, 2 one or more. Lives in the retail padding and is not saved; CAiAttackerImpl::CreateWeapon resets it.
+    mutable std::uint8_t mSlavedWeaponHint; // +0x11
+    std::uint8_t mPad12[0x02];              // +0x12
     Wm3::Vector3f mTargetPosition;         // +0x14
     Wm3::Vector3f mFormationVec;           // +0x20
     Wm3::Vector3f mPos;                    // +0x2C
@@ -780,6 +832,9 @@ namespace moho
      * `Unit::mBlipsInRange`.
      */
     gpg::core::FastVectorN<WeakPtr<Entity>, 10> mRaisedPlatformCandidates; // +0x178
+#if SCFA_ARCH_64BIT
+    std::uint32_t mPrepassSlot = 0xFFFFFFFFu; // engine addition, sim_MotionPrepass: this unit's slot in the prepass
+#endif
   };
 
   SCFA_LAYOUT_ASSERT(sizeof(CUnitMotion) == 0x1D8, "CUnitMotion size must be 0x1D8");

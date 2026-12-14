@@ -39,7 +39,11 @@ function Available()
     return ScfaSave_Available()
 end
 
+local testYes = false     -- /savevotepress: the Save button on screen now
+local testPressed = false -- /savevotepress: pressed in this vote already
+
 local function Close()
+    testYes = false
     if panel then
         panel:Destroy()
         panel = false
@@ -92,12 +96,26 @@ local function Build(state)
         above = Line(root, (voter.isLocal and (voter.name .. ' (you)') or voter.name) .. ': ' .. mark, 13, color, above, 4)
     end
 
+    testYes = false
     if state.canAnswer then
         local yes = Theme.Button(root, 'Save', function() ScfaSave_Answer(true) end, 'primary', { width = 160, height = 36 })
         local no = Theme.Button(root, 'No', function() ScfaSave_Answer(false) end, 'secondary', { width = 160, height = 36 })
         LayoutHelpers.AtLeftIn(yes, root, 18)
         yes.Top:Set(function() return above.Bottom() + Scale(12) end)
         LayoutHelpers.RightOf(no, yes, 12)
+        testYes = yes
+        -- Test switch: /savevotepress presses Save (its own click handler) 3 s into each vote this player can answer;
+        -- the panel is drawn again every second, so it presses the one shown then.
+        if HasCommandLineArg('/savevotepress') and not testPressed then
+            testPressed = true
+            ForkThread(function()
+                WaitSeconds(3)
+                if testYes then
+                    LOG('SAVE VOTE: test: pressing Save')
+                    testYes.onClick(testYes)
+                end
+            end)
+        end
     end
     panel = root
 end
@@ -122,6 +140,17 @@ local function BuildDropped(names)
     LayoutHelpers.AtLeftIn(button, root, 18)
     button.Top:Set(function() return text.Bottom() + Scale(12) end)
     panel = root
+    LOG('SAVE VOTE: offering save and rehost: ' .. table.concat(names, ', ') .. ' dropped out')
+    -- Test switch: /savevotepress presses the button (its own click handler) 3 s after the panel shows.
+    if HasCommandLineArg('/savevotepress') then
+        ForkThread(function()
+            WaitSeconds(3)
+            if panel == root then
+                LOG('SAVE VOTE: test: pressing Save and rehost')
+                button.onClick(button)
+            end
+        end)
+    end
 end
 
 local function KeyOf(state)
@@ -152,6 +181,7 @@ local function Poll()
         end
         Close()
         lastKey = ''
+        testPressed = false
         return
     end
     if phase == 'saved' or phase == 'failed' then

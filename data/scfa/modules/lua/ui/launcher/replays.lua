@@ -8,10 +8,42 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local Prefs = import('/lua/user/prefs.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
 local kPageSize = 30
+
+-- The vault's pickers (FAF's Java and Rust clients' filters): key, button title, width, choices {key, label}; the
+-- first choice is the default. The mods' list is FAF's own once it arrives (view:LoadFeaturedMods).
+local kDefaultDays = 365 -- as FAF's Java client: a search without a period reads every game there is, slowly
+local kPeriods = {
+    { kDefaultDays, 'Last year' }, { 7, 'Last week' }, { 30, 'Last month' }, { 91, 'Last 3 months' },
+    { 182, 'Last 6 months' }, { 0, 'Any time' } }
+local kPickerRowBreak = 5 -- the first five pickers on one row, the rest with Ranked maps and Clear on the next
+local kPickers = {
+    { key = 'mod', title = 'Mod', width = 170, choices = {
+        { '', 'Any' }, { 'faf', 'FAF' }, { 'ladder1v1', 'Ladder 1v1' }, { 'coop', 'Co-op' },
+        { 'nomads', 'Nomads' }, { 'fafbeta', 'FAF Beta' }, { 'fafdevelop', 'FAF Develop' } } },
+    { key = 'leaderboard', title = 'Leaderboard', width = 230, choices = {
+        { '', 'Any' }, { 'global', 'Global' }, { 'ladder_1v1', '1v1' }, { 'tmm_2v2', '2v2' },
+        { 'tmm_4v4_share_until_death', '4v4' }, { 'tmm_4v4_full_share', '4v4 full share' } } },
+    { key = 'faction', title = 'Faction', width = 150, choices = {
+        { '', 'Any' }, { 'UEF', 'UEF' }, { 'AEON', 'Aeon' }, { 'CYBRAN', 'Cybran' }, { 'SERAPHIM', 'Seraphim' },
+        { 'NOMAD', 'Nomads' } } },
+    { key = 'victory', title = 'Victory', width = 190, choices = {
+        { '', 'Any' }, { 'DEMORALIZATION', 'Assassination' }, { 'DOMINATION', 'Supremacy' },
+        { 'ERADICATION', 'Annihilation' }, { 'SANDBOX', 'Sandbox' } } },
+    { key = 'slots', title = 'Map', width = 170, choices = {
+        { '', 'Any size' }, { '2-2', '2 players' }, { '3-4', '3 to 4' }, { '5-8', '5 to 8' }, { '9-12', '9 to 12' },
+        { '13-', '13 or more' } } },
+    { key = 'review', title = 'Reviews', width = 160, choices = {
+        { 0, 'Any' }, { 2, '2+ stars' }, { 3, '3+ stars' }, { 4, '4+ stars' }, { 4.5, '4.5+ stars' } } },
+    { key = 'days', title = 'Period', width = 190, choices = kPeriods },
+    { key = 'sort', title = 'Order', width = 200, choices = {
+        { '-startTime', 'Newest' }, { 'startTime', 'Oldest' }, { '-replayTicks', 'Longest' },
+        { 'replayTicks', 'Shortest' }, { '-reviewsSummary.averageScore', 'Best reviewed' }, { 'name', 'Title' } } },
+}
 
 local function Available()
     return rawget(_G, 'FafLibrary_LocalReplays') ~= nil
@@ -128,8 +160,9 @@ function Build(launcher, page)
     divider.Width:Set(function() return divider.Right() - divider.Left() end)
     divider:DisableHitTest()
 
-    -- The toolbar: the search (local: title, map, player or file; vault: map or title), the vault's player field and
-    -- rated games only, then Search (vault) or Rescan (local).
+    -- The toolbar: the search (local: title, map, player or file; vault: the map), the vault's player field (a whole
+    -- name, or part of one with Exact name off), rated games only and the filters, then Search (vault) or Rescan
+    -- (local).
     view.search = Theme.TextField(page, 300, 'Search title, map or player', 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
@@ -142,13 +175,26 @@ function Build(launcher, page)
     view.player = Theme.TextField(page, 220, 'Player', 'user', 40)
     view.player.Left:Set(function() return view.search.Right() + Scale(12) end)
     view.player.Top:Set(view.search.Top)
-    view.rated = Theme.Checkbox(page, 'Rated only', function() end)
-    view.rated.Left:Set(function() return view.player.Right() + Scale(18) end)
+    view.exact = Theme.Checkbox(page, 'Exact name', function()
+        view:FiltersChanged()
+    end)
+    view.exact.Left:Set(function() return view.player.Right() + Scale(14) end)
+    view.exact.Top:Set(view.search.Top)
+    view.rated = Theme.Checkbox(page, 'Rated only', function()
+        view:FiltersChanged()
+    end)
+    view.rated.Left:Set(function() return view.exact.Right() + Scale(18) end)
     view.rated.Top:Set(view.search.Top)
+    view.filterButton = Theme.Button(page, 'Filters', function()
+        view.showFilters = not view.showFilters
+        view:Refresh()
+    end, 'ghost', { icon = 'chevronDown', width = 130, caps = false })
+    view.filterButton.Left:Set(function() return view.rated.Right() + Scale(18) end)
+    view.filterButton.Top:Set(view.search.Top)
     view.searchButton = Theme.Button(page, 'Search', function()
         view:SearchVault(1)
     end, 'secondary', { icon = 'search', width = 120 })
-    view.searchButton.Left:Set(function() return view.rated.Right() + Scale(18) end)
+    view.searchButton.Left:Set(function() return view.filterButton.Right() + Scale(12) end)
     view.searchButton.Top:Set(view.search.Top)
     view.rescan = Theme.Button(page, 'Rescan', function()
         view:ScanLocal()
@@ -156,7 +202,48 @@ function Build(launcher, page)
     end, 'ghost', { icon = 'refresh', width = 120 })
     view.rescan.Left:Set(function() return view.search.Right() + Scale(12) end)
     view.rescan.Top:Set(view.search.Top)
-    for _, field in { view.search, view.player } do
+
+    -- The vault's other filters, under the toolbar while Filters is open: FAF's Java client's and the Rust client's
+    -- (each one a clause FAF's API answers). Text fields search on Enter; a pick searches at once.
+    view.filterArea = Group(page)
+    view.filterArea.Left:Set(page.Left)
+    view.filterArea.Right:Set(page.Right)
+    view.filterArea.Top:Set(function() return view.search.Bottom() + Scale(10) end)
+    view.filterArea.Height:Set(Scale(122)) -- three rows: the fields, then the pickers in two
+    view.filterArea.Width:Set(function() return view.filterArea.Right() - view.filterArea.Left() end)
+    view.fields = {}
+    local fieldRow = {
+        { 'title', 'Game title', 180 }, { 'host', 'Host', 140 }, { 'mapAuthor', 'Map author', 140 },
+        { 'id', 'Game id', 110 }, { 'minRating', 'Rating from', 106 }, { 'maxRating', 'to', 70 },
+        { 'minMinutes', 'Minutes from', 116 }, { 'maxMinutes', 'to', 70 },
+    }
+    local previous = nil
+    for _, entry in fieldRow do
+        local field = Theme.TextField(view.filterArea, entry[3], entry[2], nil, entry[1] == 'id' and 12 or 40)
+        local after = previous
+        if after then
+            field.Left:Set(function() return after.Right() + Scale(10) end)
+        else
+            field.Left:Set(view.filterArea.Left)
+        end
+        field.Top:Set(view.filterArea.Top)
+        view.fields[entry[1]] = field
+        previous = field
+    end
+    view.rankedMap = Theme.Checkbox(view.filterArea, 'Ranked maps', function()
+        view:FiltersChanged()
+    end)
+    -- Ranked maps and Clear end the pickers' second row (placed after the pickers below).
+    view.clearFilters = Theme.Button(view.filterArea, 'Clear', function()
+        view:ClearFilters()
+        view:FiltersChanged()
+    end, 'ghost', { icon = 'close', width = 100, caps = false })
+    local enterFields = { view.search, view.player }
+    for _, entry in fieldRow do
+        table.insert(enterFields, view.fields[entry[1]])
+    end
+    view.fieldRow = fieldRow
+    for _, field in enterFields do
         local this = field
         this.edit.OnEnterPressed = function()
             if view.tab == 'vault' then
@@ -165,12 +252,53 @@ function Build(launcher, page)
             return true
         end
     end
+    -- The pickers: each a button that opens its list; the button says what is picked. Two rows (kPickerRowBreak).
+    view.pickers = {}
+    previous = nil
+    for index, entry in kPickers do
+        local picker = entry
+        local button
+        button = Theme.Button(view.filterArea, picker.title, function()
+            local items = {}
+            for _, choice in view:Choices(picker) do
+                table.insert(items, { choice[2], key = choice[1],
+                    color = choice[1] == view.filters[picker.key] and C.accent or C.text })
+            end
+            Widgets.Dropdown(button, items, function(item)
+                view.filters[picker.key] = item.key
+                view:FiltersChanged()
+            end, { width = math.max(picker.width, 170), maxRows = 14 })
+        end, 'secondary', { width = picker.width, icon = 'chevronDown', size = 12, caps = false })
+        local after = previous
+        local row = index > kPickerRowBreak and 88 or 44
+        if after and index ~= kPickerRowBreak + 1 then
+            button.Left:Set(function() return after.Right() + Scale(10) end)
+        else
+            button.Left:Set(view.filterArea.Left)
+        end
+        button.Top:Set(function() return view.filterArea.Top() + Scale(row) end)
+        view.pickers[picker.key] = button
+        previous = button
+    end
+    local lastPicker = previous
+    view.rankedMap.Left:Set(function() return lastPicker.Right() + Scale(18) end)
+    view.rankedMap.Top:Set(lastPicker.Top)
+    view.clearFilters.Left:Set(function() return view.rankedMap.Right() + Scale(18) end)
+    view.clearFilters.Top:Set(lastPicker.Top)
 
     -- The list on the left, the details on the right.
     local details = Theme.Panel(page, C.panel, C.line)
     Theme.Brackets(details, C.accent)
     details.Right:Set(page.Right)
-    details.Top:Set(function() return view.search.Bottom() + Scale(16) end)
+    -- Under the toolbar, or under the filters while they show (set again when that changes: PlaceList).
+    function view:PlaceList()
+        local under = (self.tab == 'vault' and self.showFilters) and self.filterArea or self.search
+        if self.listUnder ~= under then
+            self.listUnder = under
+            details.Top:Set(function() return under.Bottom() + Scale(16) end)
+        end
+    end
+    view:PlaceList()
     details.Bottom:Set(page.Bottom)
     details.Width:Set(Scale(400))
     view.details = details
@@ -471,24 +599,166 @@ function Build(launcher, page)
     function view:SetTab(key)
         self.tab = key
         self.selected = nil
+        if key == 'vault' then
+            self:LoadFeaturedMods()
+        end
         if key == 'vault' and not self.vaultSearched then
             self:SearchVault(1)
         end
         self:Refresh()
     end
 
+    -- The vault's filters ------------------------------------------------------------------------------------------
+
+    --- Every picker at its first choice, the filter fields empty, Exact name on.
+    function view:ClearFilters()
+        self.filters = {}
+        for _, picker in kPickers do
+            self.filters[picker.key] = picker.choices[1][1]
+        end
+        for _, entry in self.fieldRow do
+            self.fields[entry[1]].edit:SetText('')
+        end
+        self.rankedMap:SetOn(false)
+        self.exact:SetOn(true)
+        self:PaintFilters()
+    end
+
+    --- The filters as they were last searched (the profile keeps them).
+    function view:LoadFilters()
+        self:ClearFilters()
+        local saved = Prefs.GetFromCurrentProfile('scfa_replay_search')
+        if type(saved) ~= 'table' then
+            return
+        end
+        for _, picker in kPickers do
+            for _, choice in self:Choices(picker) do
+                if saved[picker.key] == choice[1] then
+                    self.filters[picker.key] = choice[1]
+                end
+            end
+        end
+        if type(saved.mod) == 'string' then
+            self.filters.mod = saved.mod -- one of FAF's own list, which arrives later
+        end
+        for _, entry in self.fieldRow do
+            if type(saved[entry[1]]) == 'string' then
+                self.fields[entry[1]].edit:SetText(saved[entry[1]])
+            end
+        end
+        if type(saved.player) == 'string' then
+            self.player.edit:SetText(saved.player)
+        end
+        self.exact:SetOn(saved.exact ~= false)
+        self.rated:SetOn(saved.rated == true)
+        self.rankedMap:SetOn(saved.rankedMap == true)
+        self:PaintFilters()
+    end
+
+    function view:SaveFilters()
+        local saved = { player = self.player.edit:GetText(), exact = self.exact.on,
+            rated = self.rated.on, rankedMap = self.rankedMap.on }
+        for _, picker in kPickers do
+            saved[picker.key] = self.filters[picker.key]
+        end
+        for _, entry in self.fieldRow do
+            saved[entry[1]] = self.fields[entry[1]].edit:GetText()
+        end
+        Prefs.SetToCurrentProfile('scfa_replay_search', saved)
+    end
+
+    --- A picker's choices: the mods' from FAF once they arrived.
+    function view:Choices(picker)
+        if picker.key == 'mod' and self.featuredMods then
+            return self.featuredMods
+        end
+        return picker.choices
+    end
+
+    --- Each picker says what it has; Filters says how many filters are on besides the defaults.
+    function view:PaintFilters()
+        local count = 0
+        for _, picker in kPickers do
+            local label = tostring(self.filters[picker.key])
+            for _, choice in self:Choices(picker) do
+                if choice[1] == self.filters[picker.key] then
+                    label = choice[2]
+                end
+            end
+            self.pickers[picker.key]:SetLabel(picker.title .. ': ' .. label)
+            if self.filters[picker.key] ~= picker.choices[1][1] then
+                count = count + 1
+            end
+        end
+        for _, entry in self.fieldRow do
+            if self.fields[entry[1]].edit:GetText() ~= '' then
+                count = count + 1
+            end
+            self.fields[entry[1]]:Refresh()
+        end
+        if self.rankedMap.on then
+            count = count + 1
+        end
+        self.filterButton:SetLabel(count > 0 and ('Filters (' .. count .. ')') or 'Filters')
+    end
+
+    --- A pick or a tick: searched again at once in the vault.
+    function view:FiltersChanged()
+        self:PaintFilters()
+        if self.tab == 'vault' then
+            self:SearchVault(1)
+        end
+    end
+
+    --- FAF's featured mods for the Mod picker, asked once (the Java client's list is FAF's too).
+    function view:LoadFeaturedMods()
+        if self.modsJob or self.featuredMods or not rawget(_G, 'FafLibrary_Api') then
+            return
+        end
+        self.modsJob = FafLibrary_Api('/data/featuredMod', { filter = 'visible==true', sort = 'order',
+            ['fields[featuredMod]'] = 'technicalName,displayName', ['page[size]'] = '100' }) or false
+    end
+
+    --- A number typed in a filter field; nil when it holds none.
+    local function Number(field)
+        return tonumber((string.gsub(field.edit:GetText(), '^%s*(.-)%s*$', '%1')))
+    end
+
+    --- What the vault is asked: the toolbar and the filters.
+    function view:Query(number)
+        local f = self.filters
+        local query = { map = self.search.edit:GetText(), player = self.player.edit:GetText(),
+            exact = self.exact.on and true or false, rated = self.rated.on and true or false,
+            rankedMap = self.rankedMap.on and true or false, page = number, pageSize = kPageSize,
+            title = self.fields.title.edit:GetText(), host = self.fields.host.edit:GetText(),
+            mapAuthor = self.fields.mapAuthor.edit:GetText(), id = self.fields.id.edit:GetText(),
+            minRating = Number(self.fields.minRating), maxRating = Number(self.fields.maxRating),
+            minMinutes = Number(self.fields.minMinutes), maxMinutes = Number(self.fields.maxMinutes),
+            mod = f.mod, leaderboard = f.leaderboard, faction = f.faction, victory = f.victory,
+            minReview = f.review, days = f.days, sort = f.sort }
+        if f.slots and f.slots ~= '' then
+            local _, _, low, high = string.find(f.slots, '^(%d*)-(%d*)$')
+            query.mapMinPlayers = tonumber(low or '')
+            query.mapMaxPlayers = tonumber(high or '')
+        end
+        return query
+    end
+
     function view:SearchVault(number)
-        if number < 1 or (self.vaultPages > 0 and number > self.vaultPages) or self.searchJob then
+        if number < 1 or (self.vaultPages > 0 and number > self.vaultPages) then
+            return
+        end
+        if self.searchJob then
+            self.searchAgain = number -- a pick while a search runs: searched once that one is in
             return
         end
         if not Available() then
             return
         end
+        self.searchAgain = nil
         self.vaultSearched = true
-        self.searchJob = FafLibrary_SearchReplays({
-            title = '', map = self.search.edit:GetText(), player = self.player.edit:GetText(),
-            rated = self.rated.on and true or false, page = number, pageSize = kPageSize,
-        })
+        self:SaveFilters()
+        self.searchJob = FafLibrary_SearchReplays(self:Query(number))
         self.searchPage = number
         self.status, self.statusColor = 'Searching FAF\'s replay vault...', C.accent
         self:Refresh()
@@ -558,14 +828,34 @@ function Build(launcher, page)
                     self.vaultPages = job.totalPages or 0
                     self.vaultTotal = job.totalRecords or 0
                     self.vaultList.top = 1
-                    self.status, self.statusColor = '', C.subtle
+                    -- A name typed in part: whose games these are.
+                    self.status, self.statusColor = job.message or '', C.subtle
                     LOG('LAUNCHER: replay vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..
-                        table.getn(job.items) .. ' games')
+                        table.getn(job.items) .. ' games' .. ((job.message or '') ~= '' and (': ' .. job.message) or ''))
                 else
                     self.status = 'The search failed: ' .. tostring(job and job.message or 'no answer')
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
+                if self.searchAgain then
+                    self:SearchVault(self.searchAgain)
+                end
+            end
+        end
+        if self.modsJob then
+            local job = FafLibrary_Job(self.modsJob)
+            if not job or job.state ~= 'working' then
+                self.modsJob = nil
+                local mods = { { '', 'Any' } }
+                for _, mod in (job and job.state == 'done' and job.data and job.data.data) or {} do
+                    local attributes = mod.attributes or {}
+                    if attributes.technicalName and attributes.technicalName ~= '' then
+                        table.insert(mods, { attributes.technicalName, attributes.displayName or attributes.technicalName })
+                    end
+                end
+                -- None (signed out, no answer): the built-in list, and asked again on the next search.
+                self.featuredMods = table.getn(mods) > 1 and mods or nil
+                self:PaintFilters()
             end
         end
         if self.downloadJob then
@@ -707,8 +997,18 @@ function Build(launcher, page)
         self.tabs:Set(self.tab, { ['local'] = self.localItems and table.getn(self.localItems) or nil,
             vault = vault and self.vaultTotal > 0 and self.vaultTotal or nil })
         Theme.SetVisible(self.player, vault)
+        Theme.SetVisible(self.exact, vault)
         Theme.SetVisible(self.rated, vault)
+        Theme.SetVisible(self.filterButton, vault)
+        Theme.SetVisible(self.filterArea, vault and self.showFilters)
         Theme.SetVisible(self.searchButton, vault)
+        self:PlaceList()
+        if vault and self.showFilters then
+            self:LoadFeaturedMods()
+            for _, entry in self.fieldRow do
+                self.fields[entry[1]]:Refresh() -- their hints show again otherwise, after the filters were hidden
+            end
+        end
         Theme.SetVisible(self.rescan, not vault)
         Theme.SetVisible(self.localList, not vault)
         Theme.SetVisible(self.vaultList, vault)
@@ -729,6 +1029,11 @@ function Build(launcher, page)
                 empty, loading = 'Searching FAF\'s replay vault...', true
             elseif table.getn(self.vaultItems) == 0 and self.vaultSearched and not self.searchJob then
                 empty = 'No game matches.'
+                for _, choice in kPeriods do
+                    if self.filters.days ~= 0 and choice[1] == self.filters.days then
+                        empty = 'No game of the ' .. string.lower(choice[2]) .. ' matches (Filters: Period).'
+                    end
+                end
             end
             self.vaultList:SetItems(self.vaultItems)
             Theme.SetText(self.pageText, self.vaultPages > 0 and
@@ -773,5 +1078,6 @@ function Build(launcher, page)
         self:ShowDetails()
     end
 
+    view:LoadFilters()
     return view
 end

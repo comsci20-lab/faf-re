@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Engine addition (issues #256, #407): what the SDL3 window layer (src/platform/sdl/WindowSdl.cpp)
 // needs on POSIX systems. The engine's Win32 window, cursor and message-box calls go
 // to the POSIX <Windows.h> (src/platform/posix/Win32WindowPosix.cpp), which answers from the state
@@ -17,6 +17,7 @@
 
 #include "platform/Window.h"
 #include "platform/posix/Win32WindowPosix.h"
+#include "platform/sdl/SetFocusRaise.h"
 
 namespace
 {
@@ -37,13 +38,13 @@ namespace
     (void)SDL_WarpMouseGlobal(static_cast<float>(x), static_cast<float>(y));
   }
 
-  void Focus(
+  bool Focus(
     void* const window
   )
   {
-    if (window != nullptr) {
-      (void)SDL_RaiseWindow(AsWindow(window));
-    }
+    return platform::window::sdl::FocusWindow(window, SDL_GetKeyboardFocus(), [](void* const raised) {
+      (void)SDL_RaiseWindow(AsWindow(raised));
+    });
   }
 
   void ShowWindowCommand(

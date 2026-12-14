@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // Part of Unit.cpp, included there: death and cleanup.
 
 /**
@@ -30,6 +30,9 @@ void Unit::Kill(
   // it starts dying. Read as a low-dword write it came out as state 9,
   // UNITSTATE_TransportUnloading, which every corpse then carried.
   mUnitVarDat.mUnitStates |= (1ull << static_cast<std::uint32_t>(UNITSTATE_NoCost));
+#if SCFA_ARCH_64BIT && !SCFA_RETAIL_LAYOUT
+  SIM_NoteUnitCostState(this); // engine addition (sim_SubsetUnitCap)
+#endif
 
   EntitySetTemplate<Unit> overlappingStructures{};
   if (!IsMobile()) {

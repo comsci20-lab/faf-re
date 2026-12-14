@@ -22,9 +22,9 @@
 >
 > **What goes on here.** I keep optimizing the simulation to make it faster than the original retail binary, to see how far this old architecture can go. Every change keeps parity with retail: real games from FAF's replay vault must match retail's checksum at every recorded beat ([how](docs/RETAIL_REPLAY_PARITY.md)), and the rebuilt exe plays in the same multiplayer games as retail's `ForgedAlliance.exe`, side by side, without desyncs ([Same game as retail](#same-game-as-retail)).
 >
-> **No support for FAF, until FAF really wants this engine.** Until then I don't support FAF or its part of the community: no integration work for FAF's client, servers or repositories, no fixes for copies or forks, no help in FAF's channels. FAF may only run the official releases and offer them to players; forking this repository or copying its code is not permitted ([LEGAL.md](LEGAL.md)). If FAF does want it, the work would need FAF's active involvement: people who take part, reviews and decisions in reasonable time, and letting players know the engine exists, for example with a news post and a place in the client that shows the new engine and lets players switch to it. For about two months the engine was ready to play, and hardly anyone knew about it or tried it. The work would happen in this repository only, with no forks or copies held by FAF.
+> **No support for FAF, until FAF really wants this engine.** Until then I don't support FAF or its part of the community: no integration work for FAF's client, servers or repositories, no fixes for copies or forks, no help in FAF's channels. FAF may only run the official releases and offer them to players from this repository's Releases page; shipping its own builds, re-uploading the releases or keeping a separate version of the engine is not permitted ([LICENSE](LICENSE)). If FAF does want it, the work would need FAF's active involvement: people who take part, reviews and decisions in reasonable time, and letting players know the engine exists, for example with a news post and a place in the client that shows the new engine and lets players switch to it. For about two months the engine was ready to play, and hardly anyone knew about it or tried it. The work would happen in this repository only, with no separate copies held by FAF.
 >
-> **Only the ready releases may be used.** Nobody may use this code outside this repository. Anyone who wants the engine can use the ready releases from the [Releases](https://github.com/Draiget/scfa-re/releases) page, unmodified and as is, without warranty or support ([LEGAL.md](LEGAL.md)).
+> **Build it for yourself; hand out only the releases.** Anyone may build the engine from source and run their build on their own computer, to play, to test or to prepare a pull request; that includes the macOS client, which has no release yet. Only the signed releases from the [Releases](https://github.com/Draiget/scfa-re/releases) page may be offered to others, unmodified and from that page, as is, without warranty or support ([LICENSE](LICENSE)).
 
 ## About
 
@@ -35,6 +35,9 @@ The Moho engine behind *Supreme Commander: Forged Alliance* (2007), rebuilt as r
 ## Features
 
 ### Performance
+
+> [!IMPORTANT]
+> Run the engine with FAF's game files, which setup installs, to get the speeds below. Every figure here was measured with FAF's game files, retail's runs included. A test that runs the engine on other game files, or compares it with retail running Forged Alliance's original files, measures something else, and its numbers can't be set against these.
 
 The x64 build simulates a 12-player game **2.16 times as fast as retail** with 4 sim worker threads, and 1.65 times on one thread.
 

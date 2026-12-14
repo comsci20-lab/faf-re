@@ -1,5 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The map editor's status bar (src/editor/ui/EdStatus.cpp): which items stay when the window is narrow, the selection
 // said as a count, how long ago the last message was, and the message itself.
 

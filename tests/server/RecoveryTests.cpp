@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
-// Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
+// Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -202,6 +203,37 @@ TEST(
   EXPECT_FALSE(scfa::server::ReadRecordedOptions(bytes, 40u)); // cut inside the header
   const std::vector<std::uint8_t> other(size, 'x');
   EXPECT_FALSE(scfa::server::ReadRecordedOptions(other.data(), other.size()));
+}
+
+// A replay goes to FAF's replay server, which reads the header with fixed skips: after the build's NUL 3 bytes
+// ("\r\n" NUL), after the map's NUL 4 bytes ("\r\n\x1a" NUL, as retail writes), then the sim mods' length. With 3
+// bytes after the map it read the length from the wrong place and saved nothing.
+TEST(
+  ServerRecovery,
+  TheReplayHeaderReadsAsFafsReplayServerReadsIt
+)
+{
+  auto launch = std::make_shared<moho::LaunchInfoNew>();
+  launch->mGameMods.assign("mods", 4);
+  launch->mScenarioInfo.assign("scenario", 8);
+  moho::SWldSessionInfo session{};
+  session.mMapName.assign("/maps/test/test.scmap", 21);
+  session.mLaunchInfo = launch;
+  gpg::MemBufferStream header{4096u};
+  moho::VCR_WriteReplayHeader(header, session);
+  const gpg::MemBuffer<const char> written = header.GetConstBuffer();
+  const std::string bytes(written.data(), header.GetLength());
+
+  std::size_t at = bytes.find('\0') + 1; // the build
+  at += 3;                               // "\r\n" NUL
+  at = bytes.find('\0', at) + 1;         // "Replay v1.9\r\n" and the map
+  ASSERT_LE(at + 4u + 4u + 4u, bytes.size());
+  EXPECT_EQ(bytes.substr(at, 4), std::string("\r\n\x1a\0", 4));
+  at += 4;
+  std::int32_t modsBytes = 0;
+  std::memcpy(&modsBytes, bytes.data() + at, sizeof(modsBytes));
+  EXPECT_EQ(modsBytes, 4);
+  EXPECT_EQ(bytes.substr(at + 4u, 4), "mods");
 }
 
 namespace
