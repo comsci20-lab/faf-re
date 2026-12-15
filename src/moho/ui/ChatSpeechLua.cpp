@@ -6,21 +6,27 @@
 #include <wrl/client.h>
 
 #include <cmath>
-#include <cstring>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <thread>
 
 #include "gpg/core/containers/String.h"
 #include "lua/LuaObject.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/ui/KokoroVoice.h"
 
 namespace
 {
   using Microsoft::WRL::ComPtr;
 
-  // WinApp initialises COM on the UI thread. SAPI owns the audio thread and the asynchronous utterance queue.
-  ComPtr<ISpVoice> voice;
-  int voiceIndex = 0;
+  // Each COM apartment owns its own voice. The Kokoro worker only uses SAPI for local fallback.
+  thread_local ComPtr<ISpVoice> voice;
+  thread_local int voiceIndex = 0;
 
   ComPtr<IEnumSpObjectTokens> Voices()
   {
@@ -69,14 +75,6 @@ namespace
     }
   }
 
-  int StopSpeech(
-    lua_State*
-  )
-  {
-    Silence();
-    return 0;
-  }
-
   bool SelectVoice(
     int index
   )
@@ -115,24 +113,17 @@ namespace
     return lua_type(L, position) == LUA_TNUMBER && value >= low && value <= high && std::floor(value) == value;
   }
 
-  bool Speak(
-    lua_State* L
+  bool WindowsSpeech(
+    std::string_view text,
+    int index,
+    int volume,
+    int rate
   )
   {
-    if (
-      lua_gettop(L) != 4 || lua_type(L, 1) != LUA_TSTRING || !ValidNumber(L, 2, 0, 255) || !ValidNumber(L, 3, 0, 100) ||
-      !ValidNumber(L, 4, -10, 10)
-    ) {
-      return false;
-    }
-    const char* text = lua_tostring(L, 1);
-    const auto size = lua_strlen(L, 1);
-    if (size == 0 || size > 2048 || std::memchr(text, 0, size)) {
-      return false;
-    }
     wchar_t wide[2049];
-    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, static_cast<int>(size), wide, 2048);
-    if (!length || !SelectVoice(static_cast<int>(lua_tonumber(L, 2)))) {
+    const int length =
+      MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), wide, 2048);
+    if (!length || !SelectVoice(index)) {
       return false;
     }
     wide[length] = 0;
@@ -144,16 +135,188 @@ namespace
       return false;
     }
     // Untrusted chat is always literal text, including when it begins with an XML tag.
-    return SUCCEEDED(voice->SetVolume(static_cast<USHORT>(lua_tonumber(L, 3)))) &&
-      SUCCEEDED(voice->SetRate(static_cast<long>(lua_tonumber(L, 4)))) &&
+    return SUCCEEDED(voice->SetVolume(static_cast<USHORT>(volume))) &&
+      SUCCEEDED(voice->SetRate(static_cast<long>(rate))) &&
       SUCCEEDED(voice->Speak(wide, SPF_ASYNC | SPF_IS_NOT_XML, nullptr));
+  }
+
+  struct Request
+  {
+    std::string text;
+    int speaker;
+    int volume;
+    int rate;
+    int fallback;
+  };
+
+  class Reader
+  {
+  public:
+    ~Reader()
+    {
+      if (mThread.joinable()) {
+        mThread.request_stop();
+        Cancel();
+        mThread.join();
+      }
+    }
+
+    bool Queue(
+      Request line
+    )
+    {
+      std::lock_guard guard(mMutex);
+      if (mLines.size() >= 3) {
+        return false;
+      }
+      if (!mThread.joinable()) {
+        mThread = std::jthread([this](std::stop_token stop) {
+          Run(stop);
+        });
+      }
+      mLines.push_back(std::move(line));
+      mWake.notify_one();
+      return true;
+    }
+
+    void Cancel()
+    {
+      std::lock_guard guard(mMutex);
+      if (mThread.joinable()) {
+        mLines.clear();
+        mCancel.request_stop();
+        mCancel = std::stop_source{};
+        mReset = true;
+        mWake.notify_one();
+      }
+    }
+
+  private:
+    void Run(
+      std::stop_token stop
+    )
+    {
+      const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+      std::optional<moho::KokoroVoice> kokoro;
+      for (;;) {
+        std::unique_lock lock(mMutex);
+        mWake.wait(lock, [&] {
+          return stop.stop_requested() || mReset || !mLines.empty();
+        });
+        if (stop.stop_requested()) {
+          break;
+        }
+        if (mReset) {
+          mReset = false;
+          lock.unlock();
+          kokoro.reset();
+          Silence();
+          continue;
+        }
+        auto line = std::move(mLines.front());
+        mLines.pop_front();
+        const auto cancel = mCancel.get_token();
+        lock.unlock();
+
+        if (!kokoro) {
+          kokoro.emplace();
+        }
+        if (kokoro->Speak(line.text, line.speaker, line.volume, line.rate, cancel) || cancel.stop_requested() || !com) {
+          continue;
+        }
+        // A missing voice or failed helper must not reorder this message behind the next one.
+        if (
+          WindowsSpeech(line.text, line.fallback, line.volume, line.rate) ||
+          (line.fallback && WindowsSpeech(line.text, 0, line.volume, line.rate))
+        ) {
+          while (!cancel.stop_requested() && voice->WaitUntilDone(20) == S_FALSE) {}
+        }
+      }
+      Silence();
+      if (com) {
+        CoUninitialize();
+      }
+    }
+
+    std::mutex mMutex;
+    std::condition_variable mWake;
+    std::deque<Request> mLines;
+    std::stop_source mCancel;
+    bool mReset = false;
+    std::jthread mThread;
+  };
+
+  Reader reader;
+
+  int StopSpeech(
+    lua_State*
+  )
+  {
+    reader.Cancel();
+    Silence();
+    return 0;
+  }
+
+  bool Speak(
+    lua_State* L,
+    bool neural
+  )
+  {
+    if (
+      lua_gettop(L) != (neural ? 5 : 4) || lua_type(L, 1) != LUA_TSTRING || !ValidNumber(L, neural ? 5 : 2, 0, 255) ||
+      !ValidNumber(L, 3, 0, 100) || !ValidNumber(L, 4, -10, 10)
+    ) {
+      return false;
+    }
+    const std::string_view text(lua_tostring(L, 1), lua_strlen(L, 1));
+    if (text.empty() || text.size() > 2048 || text.contains('\0')) {
+      return false;
+    }
+    const int windows = static_cast<int>(lua_tonumber(L, neural ? 5 : 2));
+    const int volume = static_cast<int>(lua_tonumber(L, 3));
+    const int rate = static_cast<int>(lua_tonumber(L, 4));
+    if (!neural) {
+      reader.Cancel();
+      return WindowsSpeech(text, windows, volume, rate);
+    }
+    if (
+      lua_type(L, 2) != LUA_TSTRING ||
+      !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), nullptr, 0)
+    ) {
+      return false;
+    }
+    const std::string_view speaker(lua_tostring(L, 2), lua_strlen(L, 2));
+    constexpr std::string_view names[] = {"af_heart", "bf_emma", "af_bella", "am_michael"};
+    for (int i = 0; i < 4; ++i) {
+      if (speaker == names[i]) {
+        Silence();
+        return reader.Queue({std::string(text), i, volume, rate, windows});
+      }
+    }
+    return false;
+  }
+
+  int KokoroAvailable(
+    lua_State* L
+  )
+  {
+    lua_pushboolean(L, moho::KokoroVoice::Installed());
+    return 1;
+  }
+
+  int SpeakKokoro(
+    lua_State* L
+  )
+  {
+    lua_pushboolean(L, Speak(L, true));
+    return 1;
   }
 
   int SpeakChat(
     lua_State* L
   )
   {
-    lua_pushboolean(L, Speak(L) ? 1 : 0);
+    lua_pushboolean(L, Speak(L, false) ? 1 : 0);
     return 1;
   }
 
@@ -166,6 +329,22 @@ namespace
     return state && state->m_state ? Body(state->m_state) : 0;
   }
 
+  moho::CScrLuaBinder kokoroAvailable(
+    moho::SCR_UserLuaInitSet(),
+    "MicrochipKokoroAvailable",
+    &Binding<KokoroAvailable>,
+    nullptr,
+    "<global>",
+    "Whether the optional local Kokoro runtime is installed."
+  );
+  moho::CScrLuaBinder kokoroSpeak(
+    moho::SCR_UserLuaInitSet(),
+    "MicrochipKokoroSpeak",
+    &Binding<SpeakKokoro>,
+    nullptr,
+    "<global>",
+    "bool MicrochipKokoroSpeak(text, speaker, volume, rate, windowsVoice) - queue offline chat speech."
+  );
   moho::CScrLuaBinder voices(
     moho::SCR_UserLuaInitSet(),
     "MicrochipSpeechVoices",

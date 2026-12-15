@@ -2,10 +2,13 @@
 // Copyright (c) 2025-2026 Draiget and contributors. No license is granted; see LEGAL.md.
 #include <Windows.h>
 #include <objbase.h>
+#include <chrono>
 #include <string_view>
+#include <thread>
 
 #include "LuaTestSupport.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/ui/KokoroVoice.h"
 
 namespace
 {
@@ -20,7 +23,10 @@ namespace
             continue;
           }
           const std::string_view name = form->mName;
-          if (name == "MicrochipSpeak" || name == "MicrochipSpeechVoices" || name == "MicrochipStopSpeech") {
+          if (
+            name == "MicrochipSpeak" || name == "MicrochipSpeechVoices" || name == "MicrochipStopSpeech" ||
+            name == "MicrochipKokoroSpeak" || name == "MicrochipKokoroAvailable"
+          ) {
             ASSERT_EQ(set, &moho::SCR_UserLuaInitSet());
             form->Run(&state);
           }
@@ -46,8 +52,58 @@ TEST_F(
     assert(not MicrochipSpeak('hello', 0, 101, 0))
     assert(not MicrochipSpeak('hello', 0, 80, 0.5))
     assert(not MicrochipSpeak('hello', 0, 80, -11))
+    assert(type(MicrochipKokoroAvailable()) == 'boolean')
+    assert(not MicrochipKokoroSpeak('hello', 'af_heart', 0, 0))
+    assert(not MicrochipKokoroSpeak('hello', 'af_heart', 0, 0, -1))
+    assert(not MicrochipKokoroSpeak('hello', 'af_heart', 101, 0, 0))
+    assert(not MicrochipKokoroSpeak('hello', 'af_heart', 0, 11, 0))
+    assert(not MicrochipKokoroSpeak('hello', 'af_heart\000other', 0, 0, 0))
+    assert(not MicrochipKokoroSpeak('hello', 'other', 0, 0, 0))
+    assert(not MicrochipKokoroSpeak(string.char(255), 'af_heart', 0, 0, 0))
+    assert(not MicrochipKokoroSpeak('no\000text', 'af_heart', 0, 0, 0))
+    assert(not MicrochipKokoroSpeak(string.rep('a', 2049), 'af_heart', 0, 0, 0))
     MicrochipStopSpeech()
   )");
+}
+
+TEST_F(
+  ChatSpeech,
+  NeuralQueueIsBoundedAndCanBeCleared
+)
+{
+  if (!moho::KokoroVoice::Installed()) {
+    GTEST_SKIP() << "A missing runtime can complete fallback requests immediately";
+  }
+  Run(R"(
+    local queued = 0
+    for i = 1, 10 do
+        if MicrochipKokoroSpeak('Energy please', 'af_heart', 0, 2, 0) then queued = queued + 1 end
+    end
+    MicrochipStopSpeech()
+    assert(queued >= 3 and queued <= 4)
+    assert(MicrochipKokoroSpeak('Good game', 'bf_emma', 0, 0, 0))
+    MicrochipStopSpeech()
+  )");
+}
+
+TEST(
+  ChatSpeechHelper,
+  InstalledWorkerSynthesizesMutedRequestsAndRestartsAfterCancellation
+)
+{
+  if (!moho::KokoroVoice::Installed()) {
+    GTEST_SKIP() << "Optional Kokoro runtime is not installed";
+  }
+  moho::KokoroVoice worker;
+  ASSERT_TRUE(worker.Speak("Energy please", 0, 0, 2, {}));
+  EXPECT_TRUE(worker.Speak("Commander\nunder attack", 1, 0, 0, {}));
+  std::stop_source cancel;
+  std::jthread interrupt([&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    cancel.request_stop();
+  });
+  EXPECT_FALSE(worker.Speak("Can you cover the north side please?", 2, 0, 0, cancel.get_token()));
+  EXPECT_TRUE(worker.Speak("Good game", 3, 0, 0, {}));
 }
 
 TEST_F(
