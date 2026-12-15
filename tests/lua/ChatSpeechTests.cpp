@@ -25,7 +25,7 @@ namespace
           const std::string_view name = form->mName;
           if (
             name == "MicrochipSpeak" || name == "MicrochipSpeechVoices" || name == "MicrochipStopSpeech" ||
-            name == "MicrochipKokoroSpeak" || name == "MicrochipKokoroAvailable"
+            name == "MicrochipKokoroSpeak" || name == "MicrochipKokoroAvailable" || name == "MicrochipKokoroVoices"
           ) {
             ASSERT_EQ(set, &moho::SCR_UserLuaInitSet());
             form->Run(&state);
@@ -35,6 +35,28 @@ namespace
     }
   };
 } // namespace
+
+TEST_F(
+  ChatSpeech,
+  ListsEnglishKokoroVoicesInWorkerOrder
+)
+{
+  Run(R"(
+    local voices = MicrochipKokoroVoices()
+    local seen = {}
+    local count = 0
+    for i, key in ipairs(voices) do
+        assert(string.find(key, '^[ab][fm]_[a-z]+$') and not seen[key])
+        seen[key] = true
+        if i > 5 then assert(voices[i - 1] < key) end
+        count = count + 1
+    end
+    assert(count == 28)
+    assert(voices[1] == 'af_heart' and voices[2] == 'bf_emma')
+    assert(voices[3] == 'af_bella' and voices[4] == 'am_michael')
+    assert(voices[5] == 'af_alloy' and voices[28] == 'bm_lewis')
+  )");
+}
 
 TEST_F(
   ChatSpeech,
@@ -81,7 +103,7 @@ TEST_F(
     end
     MicrochipStopSpeech()
     assert(queued >= 3 and queued <= 4)
-    assert(MicrochipKokoroSpeak('Good game', 'bf_emma', 0, 0, 0))
+    assert(MicrochipKokoroSpeak('Good game', MicrochipKokoroVoices()[28], 0, 0, 0))
     MicrochipStopSpeech()
   )");
 }
@@ -104,6 +126,7 @@ TEST(
   });
   EXPECT_FALSE(worker.Speak("Can you cover the north side please?", 2, 0, 0, cancel.get_token()));
   EXPECT_TRUE(worker.Speak("Good game", 3, 0, 0, {}));
+  EXPECT_TRUE(worker.Speak("Good game", 27, 0, 0, {}));
 }
 
 TEST_F(

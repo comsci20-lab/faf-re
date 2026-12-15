@@ -9,7 +9,9 @@ py -3.12 -I tools\kokoro-speech\install.py
 The first install downloads Python wheels and the [Kokoro model and voices](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0).
 The runtime lives under `%LOCALAPPDATA%\Microchip\faf-kokoro`. Run the same command to update the worker or repair missing files. The installer checks both model files with SHA-256 and reuses verified copies.
 
-Restart a compatible FAF-RE build. In Chat Toaster v15, press **Ctrl+Shift+M**, open **Speech**, select a Kokoro voice, enable reading and click **Save**. Windows desktop speech (SAPI) remains available as a fallback.
+Restart a compatible FAF-RE build. In Chat Toaster, press **Ctrl+Shift+M**, open **Speech**, select a Kokoro voice, enable reading and click **Save**. Windows desktop speech (SAPI) remains available as a fallback.
+
+Update the worker, engine and Chat Toaster together to use all 28 English voices (20 American and 8 British). The original four voice selections still work. UI mods can call `MicrochipKokoroVoices()` for the ordered list of keys accepted by `MicrochipKokoroSpeak`.
 
 Speech runs locally in a separate process with two CPU threads. No chat is sent to a server. The first message loads the model. Following messages reuse it until you stop speech or exit the match.
 

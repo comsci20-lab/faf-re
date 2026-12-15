@@ -8,6 +8,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <deque>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -23,6 +24,14 @@
 namespace
 {
   using Microsoft::WRL::ComPtr;
+
+  // The worker receives a zero-based index. Keep these in tools/kokoro-speech/worker.py order.
+  constexpr std::string_view kKokoroVoices[] = {"af_heart", "bf_emma",    "af_bella",    "am_michael", "af_alloy",
+                                                "af_aoede", "af_jessica", "af_kore",     "af_nicole",  "af_nova",
+                                                "af_river", "af_sarah",   "af_sky",      "am_adam",    "am_echo",
+                                                "am_eric",  "am_fenrir",  "am_liam",     "am_onyx",    "am_puck",
+                                                "am_santa", "bf_alice",   "bf_isabella", "bf_lily",    "bm_daniel",
+                                                "bm_fable", "bm_george",  "bm_lewis"};
 
   // Each COM apartment owns its own voice. The Kokoro worker only uses SAPI for local fallback.
   thread_local ComPtr<ISpVoice> voice;
@@ -286,14 +295,26 @@ namespace
       return false;
     }
     const std::string_view speaker(lua_tostring(L, 2), lua_strlen(L, 2));
-    constexpr std::string_view names[] = {"af_heart", "bf_emma", "af_bella", "am_michael"};
-    for (int i = 0; i < 4; ++i) {
-      if (speaker == names[i]) {
+    for (int i = 0; i < std::ssize(kKokoroVoices); ++i) {
+      if (speaker == kKokoroVoices[i]) {
         Silence();
         return reader.Queue({std::string(text), i, volume, rate, windows});
       }
     }
     return false;
+  }
+
+  int KokoroVoices(
+    lua_State* L
+  )
+  {
+    lua_newtable(L);
+    int index = 1;
+    for (auto key : kKokoroVoices) {
+      lua_pushlstring(L, key.data(), key.size());
+      lua_rawseti(L, -2, index++);
+    }
+    return 1;
   }
 
   int KokoroAvailable(
@@ -329,6 +350,14 @@ namespace
     return state && state->m_state ? Body(state->m_state) : 0;
   }
 
+  moho::CScrLuaBinder kokoroVoices(
+    moho::SCR_UserLuaInitSet(),
+    "MicrochipKokoroVoices",
+    &Binding<KokoroVoices>,
+    nullptr,
+    "<global>",
+    "Supported English Kokoro voice keys, indexed from one."
+  );
   moho::CScrLuaBinder kokoroAvailable(
     moho::SCR_UserLuaInitSet(),
     "MicrochipKokoroAvailable",

@@ -11,7 +11,13 @@ import unicodedata
 import wave
 
 
-VOICES = (("af_heart", "en-us"), ("bf_emma", "en-gb"), ("af_bella", "en-us"), ("am_michael", "en-us"))
+# Wire indices match ChatSpeechLua.cpp. Preserve the original four first.
+VOICES = (
+    "af_heart", "bf_emma", "af_bella", "am_michael",
+    "af_alloy", "af_aoede", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
+    "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_onyx", "am_puck", "am_santa",
+    "bf_alice", "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
+)
 SAMPLE_RATE = 24000
 MAX_PAYLOAD = 3 + 2048
 MAX_SECONDS = 20
@@ -50,7 +56,8 @@ def synthesize(model, text, voice=0, volume=100, rate=10):
 
     if not (0 <= voice < len(VOICES) and 0 <= volume <= 100 and 0 <= rate <= 20):
         raise ValueError("Invalid speech controls")
-    name, language = VOICES[voice]
+    name = VOICES[voice]
+    language = "en-us" if name.startswith("a") else "en-gb"
     speed = 2 ** ((rate - 10) / 20)
     remaining = SAMPLE_RATE * MAX_SECONDS
     # A short input (e.g. digits) can expand into a very long pronunciation.
