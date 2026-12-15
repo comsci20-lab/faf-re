@@ -1148,6 +1148,7 @@ end
 --- then gives { login, country, clan, color } (or nil); the launcher's lists show players that way everywhere. A column
 --- with kind = 'badge' draws a Theme.Tag from text(item), which gives { text, color } (or nil for none).
 --- One text column can supply mapThumbnail(item), a map folder to preview beside the text of visible rows only.
+--- opts.onContext(item, row, event) opens a menu after a right-click selects the row without activating it.
 ---
 --- A click on a column's title sorts by it (SortState): by the column's text, or by key(item) of a column with
 --- sort = key. A column with sort = false doesn't. opts.sort = false: no sorting (a list with sections, or of one
@@ -1355,10 +1356,14 @@ function VirtualList(parent, columns, onPick, opts)
             if event.Type == 'MouseEnter' then
                 list.hoverRow = self
                 list:Paint()
-            elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
-                list.selectedKey = self.item.key
+            elseif event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+                local context = event.Modifiers.Right and opts.onContext
+                if not event.Modifiers.Left and not context then return false end
+                local item = self.item
+                list.selectedKey = item.key
                 list:Paint()
-                onPick(self.item, event.Type == 'ButtonDClick', self)
+                onPick(item, not context and event.Type == 'ButtonDClick', self)
+                if context then context(item, self, event) end
                 return true
             end
             return false
@@ -1546,6 +1551,7 @@ end
 
 --- A list that opens under `anchor` and closes on a pick or a click anywhere else. items: { {text, key, color,
 --- icon (texture path), swatch (colour)}, ... }; onPick(item). opts.width (units), opts.maxRows.
+--- A context menu uses opts.mouseX and opts.mouseY (screen pixels) but still closes with its anchor.
 function Dropdown(anchor, items, onPick, opts)
     opts = opts or {}
     local frame = GetFrame(0)
@@ -1560,11 +1566,13 @@ function Dropdown(anchor, items, onPick, opts)
     panel.Depth:Set(function() return catcher.Depth() + 1 end)
     LayoutHelpers.SetDimensions(panel, opts.width or math.max(120, LayoutHelpers.InvScaleNumber(anchor.Width())), shown * rowHeight + 8)
     -- Under the anchor's left edge; moved left when it would run past the screen's right (a status bar's corner).
-    panel.Left:Set(function() return math.max(frame.Left(), math.min(anchor.Left(), frame.Right() - panel.Width())) end)
+    panel.Left:Set(function()
+        return math.max(frame.Left(), math.min(opts.mouseX or anchor.Left(), frame.Right() - panel.Width()))
+    end)
     panel.Top:Set(function()
-        local below = anchor.Bottom() + Scale(2)
+        local below = (opts.mouseY or anchor.Bottom()) + Scale(2)
         if below + panel.Height() > frame.Bottom() then
-            return anchor.Top() - Scale(2) - panel.Height()
+            return math.max(frame.Top(), (opts.mouseY or anchor.Top()) - Scale(2) - panel.Height())
         end
         return below
     end)

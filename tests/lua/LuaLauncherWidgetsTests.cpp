@@ -108,6 +108,36 @@ namespace
 
   TEST_F(
     LuaLauncherWidgets,
+    RightClickSelectsTheCurrentRowWithoutWatching
+  )
+  {
+    Run(R"(
+      function ScrollMark() end
+      local function Pick(item, double) selected, watched = item.key, double end
+      local function Menu(item, row, event)
+        target, menuRow, mouseX, mouseY = item.key, row, event.MouseX, event.MouseY
+      end
+      local columns = { { 'Title', 1, function(item) return item.key end } }
+      list = VirtualList({}, columns, Pick, { onContext = Menu })
+      list.items = { { key = 'A' }, { key = 'B' } }
+      list:Paint()
+      row = list.rows[1]
+      list.selectedKey = 'B'
+      click = { Type = 'ButtonPress', Modifiers = { Right = true }, MouseX = 73, MouseY = 26 }
+      handled = row:HandleEvent(click)
+    )");
+    EXPECT_TRUE(Bool("return handled and menuRow == row and mouseX == 73 and mouseY == 26"));
+    EXPECT_TRUE(Bool("return target == 'A' and selected == 'A' and list:Selected().key == 'A' and not watched"));
+    Run(R"(
+      target = nil
+      list:SetItems({})
+      handled = row:HandleEvent(click)
+    )");
+    EXPECT_TRUE(Bool("return not handled and target == nil"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
     OnlyVisibleReplaysBindMapPicturesAndReusedRowsClearThem
   )
   {

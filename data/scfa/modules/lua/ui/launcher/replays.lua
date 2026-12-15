@@ -49,6 +49,15 @@ local function Available()
     return rawget(_G, 'FafLibrary_LocalReplays') ~= nil
 end
 
+--- The public address used by FAF's replay download service. Keep the ID as text.
+function VaultReplayLink(item, server)
+    if not item.available or type(item.id) ~= 'string' or not string.find(item.id, '^[1-9]%d*$') then
+        return nil
+    end
+    local host = server == 'test' and 'https://replay.faforever.xyz/' or 'https://replay.faforever.com/'
+    return host .. item.id
+end
+
 local function LocalTime(when)
     if not when or when == 0 or when == '' or not rawget(_G, 'FafLibrary_LocalTime') then
         return ''
@@ -361,6 +370,23 @@ function Build(launcher, page)
             view:Watch()
         end
     end
+    local function CopyLink(url)
+        if not url then return end
+        local copied = CopyToClipboard(url)
+        view.copyMessage = copied and 'Replay link copied.' or 'Could not copy the replay link.'
+        view.copyColor = copied and C.good or C.bad
+        view.copyUntil = GetSystemTimeSeconds() + 2
+        Theme.SetText(view.footer, view.copyMessage)
+        Theme.SetColor(view.footer, view.copyColor)
+    end
+    local function ReplayMenu(item, row, event)
+        -- Scrolling or a new search can reuse the row while the menu is open.
+        local url = item.link
+        if not url then return end
+        Widgets.Dropdown(row, {
+            { 'Copy replay link', icon = Theme.IconTexture('copy', 20, C.text) },
+        }, function() CopyLink(url) end, { width = 190, mouseX = event.MouseX, mouseY = event.MouseY })
+    end
     view.localList = Widgets.VirtualList(listArea, {
         { 'Title', 0.24, function(item) return view:Title(item) end,
             mapThumbnail = function(item)
@@ -389,7 +415,7 @@ function Build(launcher, page)
         { 'Length', 0.09, function(item) return Length(item.seconds) end, C.muted },
         -- The day only: the details show the time.
         { 'Date', 0.15, function(item) return string.sub(item.when or '', 1, 10) end, C.subtle },
-    }, Pick, { sort = false }) -- read page by page: a page sorted by itself would read as the whole vault
+    }, Pick, { sort = false, onContext = ReplayMenu }) -- read page by page, without sorting a single page
     LayoutHelpers.FillParent(view.vaultList, listArea)
     view.liveList = Widgets.VirtualList(listArea, {
         { 'Title', 0.26, function(item) return item.title end, mapThumbnail = function(item) return item.map end },
@@ -445,15 +471,59 @@ function Build(launcher, page)
     view.detailLines.Left:Set(textLeft)
     view.detailLines.Right:Set(textRight)
     view.detailLines.Top:Set(function() return view.detailTitle.Bottom() + Scale(6) end)
+    local function HeaderBottom()
+        return math.max(frame.Bottom(), view.detailLines.Bottom())
+    end
+    local linkRow = Group(details)
+    linkRow.Left:Set(frame.Left)
+    linkRow.Right:Set(textRight)
+    linkRow.Width:Set(function() return linkRow.Right() - linkRow.Left() end)
+    linkRow.Top:Set(function() return HeaderBottom() + Scale(10) end)
+    linkRow.Height:Set(Scale(30))
+    local copy = Theme.Button(linkRow, 'Copy', function() CopyLink(view.link) end,
+        'secondary', { icon = 'copy', width = 80, height = 30 })
+    copy.Right:Set(linkRow.Right)
+    copy.Top:Set(linkRow.Top)
+    local open = Theme.Button(linkRow, '', function()
+        if view.link then OpenURL(view.link) end
+    end, 'ghost', { height = 30 })
+    open.Left:Set(linkRow.Left)
+    open.Right:Set(function() return copy.Left() - Scale(6) end)
+    open.Width:Set(function() return open.Right() - open.Left() end)
+    open.Top:Set(linkRow.Top)
+    local address = Theme.Cell(open, 12, C.accent)
+    address.Left:Set(open.Left)
+    address.Right:Set(open.Right)
+    LayoutHelpers.AtVerticalCenterIn(address, open)
+    local linkTip
+    open.onHover = function(over)
+        if over and view.link and address:GetStringAdvance(view.link) > address.Width() then
+            linkTip = linkTip or Theme.Tip(details, 340)
+            linkTip:Say(view.link, C.text, open)
+        elseif linkTip then
+            linkTip:Quiet()
+        end
+    end
+
     -- The teams: a heading per team (winner, average rating), then each player with the rating before the game and
-    -- what the game changed it by. Rows made as needed and kept.
+    -- what the game changed it by. Only draw whole rows between the link and the fixed actions.
     local teamArea = Group(details)
-    teamArea:DisableHitTest()
     teamArea.Left:Set(function() return details.Left() + Scale(18) end)
     teamArea.Right:Set(textRight)
-    teamArea.Top:Set(function() return math.max(frame.Bottom(), view.detailLines.Bottom()) + Scale(18) end)
-    teamArea.Width:Set(function() return teamArea.Right() - teamArea.Left() end)
-    teamArea.Height:Set(Scale(10))
+    local function UnderHeader() return HeaderBottom() + Scale(18) end
+    local function UnderLink() return linkRow.Bottom() + Scale(12) end
+    teamArea.Top:Set(UnderHeader)
+    Theme.SizeFromEdges(teamArea)
+    teamArea.top, teamArea.fit, teamArea.total = 1, 0, 0
+    function teamArea:Scrolled()
+        return self.top, self.fit, self.fit > 0 and self.total or 0
+    end
+    function teamArea:ScrollTo(first)
+        self.top = first
+        view:ShowTeams(self.teams, self.note)
+    end
+    Theme.WheelArea(teamArea, function(up) teamArea:ScrollTo(teamArea.top + (up and -3 or 3)) end)
+    teamArea.mark = Widgets.ScrollMark(teamArea, teamArea)
     view.teamRows = {}
     local function TeamRow(index)
         local row = view.teamRows[index]
@@ -479,16 +549,26 @@ function Build(launcher, page)
         row.value.Right:Set(function() return teamArea.Right() - Scale(48) end)
         row.value.Top:Set(top)
         row.change = Theme.Text(teamArea, '', 12, C.good)
-        row.change.Right:Set(teamArea.Right)
+        row.change.Right:Set(function() return teamArea.Right() - Scale(12) end)
         row.change.Top:Set(function() return top() + Scale(1) end)
         view.teamRows[index] = row
         return row
     end
     function view:ShowTeams(teams, note)
-        local index = 0
+        local key = self.selected and self.selected.key
+        if teamArea.key ~= key then teamArea.top = 1 end
+        teamArea.key, teamArea.teams, teamArea.note = key, teams, note
+        local total = math.max(0, table.getn(teams) * 2 - 1) + (note and 1 or 0)
+        for _, team in teams do total = total + table.getn(team.players) end
+        teamArea.total = math.max(1, total)
+        teamArea.fit = math.max(0, math.floor(teamArea.Height() / Scale(22)))
+        teamArea.top = math.max(1, math.min(teamArea.top, teamArea.total - teamArea.fit + 1))
+        local index, shown = 0, 0
         local function Line(name, nameColor, tag, value, valueColor, change, changeColor, indent, player)
             index = index + 1
-            local row = TeamRow(index)
+            if index < teamArea.top or index >= teamArea.top + teamArea.fit then return end
+            shown = shown + 1
+            local row = TeamRow(shown)
             row.indent = indent
             row.name.Left:Set(function() return teamArea.Left() + Scale(indent or 0) end)
             Theme.SetText(row.name, player and '' or name)
@@ -531,7 +611,7 @@ function Build(launcher, page)
         if index == 0 then
             Line('No players listed.', C.subtle)
         end
-        for i = index + 1, table.getn(self.teamRows) do
+        for i = shown + 1, table.getn(self.teamRows) do
             local row = self.teamRows[i]
             Theme.SetVisible(row.player, false)
             Theme.SetText(row.name, '')
@@ -539,6 +619,7 @@ function Build(launcher, page)
             Theme.SetText(row.value, '')
             Theme.SetText(row.change, '')
         end
+        teamArea.mark:Update()
     end
     view.watch = Theme.Button(details, 'Watch', function()
         view:Watch()
@@ -555,9 +636,11 @@ function Build(launcher, page)
     view.download.Width:Set(function() return view.download.Right() - view.download.Left() end)
     view.download.Bottom:Set(function() return view.watch.Top() - Scale(10) end)
     view.detailNote = Theme.Paragraph(details, 12, C.muted)
+    view.detailNote.maxLines = 2
     view.detailNote.Left:Set(view.watch.Left)
     view.detailNote.Right:Set(view.watch.Right)
     view.detailNote.Top:Set(function() return view.download.Top() - Scale(40) end)
+    teamArea.Bottom:Set(function() return math.max(teamArea.Top(), view.detailNote.Top() - Scale(4)) end)
 
     -- -------------------------------------------------------------------------------------------------------------
 
@@ -820,6 +903,8 @@ function Build(launcher, page)
         self.searchAgain = nil
         self.vaultSearched = true
         self:SaveFilters()
+        self.searchServer = (launcher.lastStatus and launcher.lastStatus.server) or
+            (rawget(_G, 'FafOnline_Server') and FafOnline_Server().name)
         self.searchJob = FafLibrary_SearchReplays(self:Query(number))
         self.searchPage = number
         self.status, self.statusColor = 'Searching FAF\'s replay vault...', C.accent
@@ -904,6 +989,7 @@ function Build(launcher, page)
                 if job and job.state == 'done' then
                     for _, item in job.items do
                         item.key = item.id
+                        item.link = VaultReplayLink(item, self.searchServer)
                         item.when = LocalTime(item.startTime)
                         item.color = (not item.available) and C.subtle or nil
                     end
@@ -978,6 +1064,14 @@ function Build(launcher, page)
     function view:ShowDetails()
         local item = self.selected
         Theme.SetVisible(self.details, true)
+        local link = self.tab == 'vault' and item and item.link or nil
+        if link ~= self.link then
+            if linkTip then linkTip:Quiet() end
+            self.link = link
+            teamArea.Top:Set(link and UnderLink or UnderHeader)
+        end
+        Theme.SetVisible(linkRow, self.link ~= nil)
+        Theme.SetText(address, self.link or '')
         local live = self.tab == 'live'
         self.watch:SetLabel(live and (self.liveRequest and 'Cancel' or 'Watch live') or 'Watch')
         if not item then
@@ -1158,6 +1252,7 @@ function Build(launcher, page)
                 end
             end
             self.vaultList:SetItems(self.vaultItems)
+            self.selected = self.vaultList:Selected()
             Theme.SetText(self.pageText, self.vaultPages > 0 and
                 string.format('Page %d of %d', self.vaultPage, self.vaultPages) or '')
             self.previous:SetEnabled(self.vaultPage > 1 and not self.searchJob)
@@ -1196,11 +1291,13 @@ function Build(launcher, page)
             live = live and table.getn(self.liveList.items) or nil })
         Theme.SetText(self.empty, empty)
         Theme.SetVisible(self.loader, loading)
-        Theme.SetText(self.footer, live and 'Double-click a live game to watch. The countdown shows when viewing opens.' or
+        local feedback = vault and self.copyUntil and GetSystemTimeSeconds() < self.copyUntil
+        Theme.SetText(self.footer, feedback and self.copyMessage or
+            live and 'Double-click a live game to watch. The countdown shows when viewing opens.' or
             self.status ~= '' and self.status or (vault and
-            'Double-click a game to download and watch its replay.' or
+            'Double-click to watch. Right-click to copy the replay link.' or
             'Double-click a replay to watch it.'))
-        Theme.SetColor(self.footer, live and C.subtle or self.statusColor)
+        Theme.SetColor(self.footer, feedback and self.copyColor or live and C.subtle or self.statusColor)
         self:ShowDetails()
     end
 
