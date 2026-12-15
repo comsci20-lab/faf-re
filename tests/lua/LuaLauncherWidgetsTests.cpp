@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // The launcher's shared pieces (data/scfa/modules/lua/ui/launcher/widgets.lua) without the launcher: which picture a
-// mod shows, and a list row's thumbnail that is reused for another mod.
+// mod shows, and how a virtual row reuses a mod or map thumbnail.
 
 #include <fstream>
 #include <iterator>
@@ -28,12 +28,21 @@ namespace
         lookups = 0
         function DiskGetFileInfo(path) lookups = lookups + 1 return files[path] and {} or false end
         local function Edge()
-          return { Set = function(self, value) self.value = value end }
+          return setmetatable({ Set = function(self, value) self.value = value end },
+                              { __call = function() return 100 end })
+        end
+        local function Noop() end
+        local function Control()
+          return { Left = Edge(), Right = Edge(), Top = Edge(), Bottom = Edge(), Width = Edge(), Height = Edge(),
+                   Depth = Edge(), SetText = Noop, SetSolidColor = Noop }
         end
         function import(path)
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Colors = {}, Scale = function(n) return n end,
+                     Rect = Control, Cell = Control, Panel = Control, SetText = Noop, SetColor = Noop,
                      SetVisible = function(control, visible) control.visible = visible end }
+          elseif path == '/lua/maui/group.lua' then
+            return { Group = Control }
           elseif path == '/lua/maui/bitmap.lua' then
             return { Bitmap = function()
               local image = { Left = Edge(), Top = Edge(), Depth = Edge(), loads = 0 }
@@ -42,7 +51,7 @@ namespace
               return image
             end }
           elseif path == '/lua/maui/layouthelpers.lua' then
-            return { SetDimensions = function() end, AtVerticalCenterIn = function() end }
+            return { SetDimensions = Noop, AtVerticalCenterIn = Noop, AtLeftTopIn = Noop, SetHeight = Noop }
           end
           return {}
         end)"
@@ -95,5 +104,34 @@ namespace
     Run("thumb:ShowPath('/mods/hud/hud.png')");
     EXPECT_TRUE(Bool("return thumb.visible == true"));
     EXPECT_EQ(Str("return thumb.texture"), "/mods/hud/hud.png");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    OnlyVisibleReplaysBindMapPicturesAndReusedRowsClearThem
+  )
+  {
+    Run(R"(
+      function ScrollMark() end
+      function MapPicture(frame)
+        function frame:SetMap(folder) self.map = folder end
+      end
+      reads = 0
+      local function Folder(item) reads = reads + 1 return item.folder end
+      local function Pick(item, double) if double then watched = item.key end end
+      list = VirtualList({}, { { 'Title', 1, function(item) return item.key end, mapThumbnail = Folder } }, Pick)
+      list.items = { { key = 'A', folder = 'alpha' }, { key = 'B', folder = 'beta' }, { key = 'C' } }
+      list:Paint()
+      first, second = list.rows[1].mapFrame, list.rows[2].mapFrame
+    )");
+    EXPECT_EQ(Num("return reads"), 2.0); // Two 38-unit rows fit into the 100-unit body.
+    EXPECT_EQ(Str("return first.map"), "alpha");
+    Run("list:ScrollLines(nil, 1)");
+    EXPECT_EQ(Str("return first.map"), "beta");
+    EXPECT_TRUE(Bool("return second.visible and second.map == nil"));
+    Run("list.rows[1]:HandleEvent({ Type = 'ButtonDClick', Modifiers = { Left = true } })");
+    EXPECT_EQ(Str("return watched"), "B");
+    Run("list:SetItems({})");
+    EXPECT_TRUE(Bool("return not first.visible and not second.visible and first.map == nil"));
   }
 } // namespace

@@ -92,4 +92,28 @@ namespace scfa::online
     bool mDone = false; ///< the stream ended and the relay stopped trying
     bool mAllSent = false;
   };
+
+  /** Watch one running FAF game. Only the engine's matching replay request on loopback gets the stream. */
+  class LiveReplayViewer
+  {
+  public:
+    explicit LiveReplayViewer(ReplayRelaySettings settings = {});
+    ~LiveReplayViewer();
+    LiveReplayViewer(const LiveReplayViewer&) = delete;
+    LiveReplayViewer& operator=(const LiveReplayViewer&) = delete;
+
+    void Start(ReplayRelay::TokenSource tokens, std::string uid, std::string viewer);
+    /** Empty while waiting for the first replay bytes, then a local gpgnet URI or a failure. */
+    [[nodiscard]] std::expected<std::string, std::string> Poll();
+    void Stop();
+
+  private:
+    void Run(const ReplayRelay::TokenSource& tokens, const std::string& path);
+    ReplayRelaySettings mSettings;
+    platform::http::WebSocket mSocket;
+    std::thread mThread;
+    std::atomic<bool> mStop{false};
+    std::mutex mLock;
+    std::expected<std::string, std::string> mResult;
+  };
 } // namespace scfa::online

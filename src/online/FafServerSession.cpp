@@ -142,6 +142,9 @@ namespace scfa::online
       game.ratingMin = OptionalNumber(node, "rating_min");
       game.ratingMax = OptionalNumber(node, "rating_max");
       game.hostedAt = ReadIsoTime(node.String("hosted_at"));
+      if (const double started = node.Number("launched_at"); started > 0) {
+        game.launchedAt = started;
+      }
       if (const JsonNode* const mods = node.Get("sim_mods"); mods != nullptr && mods->kind == JsonNode::Kind::Object) {
         for (const auto& [uid, name] : mods->members) {
           game.simMods.emplace_back(uid, name.text);

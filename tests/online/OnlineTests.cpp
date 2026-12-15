@@ -1491,7 +1491,7 @@ TEST(
         R"({"uid":102,"title":"Two","featured_mod":"coop","state":"playing","num_players":2,"max_players":4,)"
         R"("mapname":"x","host":"B","rating_type":"global","visibility":"public","password_protected":true,)"
         R"("rating_min":800,"rating_max":null,"sim_mods":{"abc":"Mod A","def":"Mod B"},)"
-        R"("hosted_at":"2026-12-04T03:05:44.123456+00:00"},)"
+        R"("hosted_at":"2026-12-04T03:05:44.123456+00:00","launched_at":1796353900.25},)"
         R"({"uid":104,"title":"Three","featured_mod":"coop","state":"open","hosted_at":"2026-12-04T05:05:44+02:00"},)"
         R"({"uid":105,"title":"Four","featured_mod":"coop","state":"open","hosted_at":null},)"
         R"({"uid":106,"title":"Five","featured_mod":"coop","state":"open","hosted_at":"yesterday"},)"
@@ -1548,6 +1548,8 @@ TEST(
   EXPECT_EQ(games[0].simMods[1].second, "Mod B");
   // When the host opened it: 2026-12-04 03:05:44 UTC, also written in another zone; none, or not a time, is none.
   EXPECT_EQ(games[0].hostedAt, 1796353544);
+  EXPECT_EQ(games[0].launchedAt, 1796353900.25);
+  EXPECT_FALSE(games[1].launchedAt);
   EXPECT_EQ(games[1].hostedAt, 1796353544);
   EXPECT_FALSE(games[2].hostedAt);
   EXPECT_FALSE(games[3].hostedAt);
@@ -2922,6 +2924,75 @@ TEST(
     return line.find("answered 401") != std::string::npos;
   });
   EXPECT_EQ(refused, 1);
+}
+
+TEST(
+  OnlineReplayRelay,
+  LiveViewerStreamsBinaryFramesOnlyToTheMatchingGame
+)
+{
+  const std::string opening = std::string("G/51/Viewer.scfareplay") + '\0';
+  const std::string header("version\0header\0", 15);
+  const std::string data(42000, static_cast<char>(0xE7));
+  EchoServer server(false, [&](const std::string&) {
+    return std::vector<std::string>{header, data};
+  }, {}, true);
+  scfa::online::ReplayRelaySettings settings;
+  settings.webSocketUrl = server.Url();
+  scfa::online::LiveReplayViewer viewer(settings);
+  viewer.Start({}, "51", "Viewer");
+  ASSERT_TRUE(WaitUntil([&] {
+    const auto result = viewer.Poll();
+    return !result || !result->empty();
+  }));
+  const auto uri = viewer.Poll();
+  ASSERT_TRUE(uri) << uri.error();
+  constexpr std::string_view prefix = "gpgnet://127.0.0.1:";
+  ASSERT_TRUE(uri->starts_with(prefix));
+  EXPECT_TRUE(uri->ends_with("/51/Viewer.scfareplay"));
+  const auto port = static_cast<std::uint16_t>(std::stoi(uri->substr(prefix.size())));
+  EXPECT_EQ(server.Received(), std::vector<std::string>{opening});
+
+  auto game = ConnectLocal(port, 3000);
+  ASSERT_NE(game, net::kInvalidSocket);
+  std::string wrong = opening;
+  wrong[2] = '9';
+  EXPECT_TRUE(net::SendAll(game, wrong.data(), wrong.size()));
+  char byte = 0;
+  EXPECT_LE(::recv(game, &byte, 1, 0), 0);
+  net::CloseSocket(game);
+
+  game = ConnectLocal(port, 3000);
+  ASSERT_NE(game, net::kInvalidSocket);
+  EXPECT_TRUE(net::SendAll(game, opening.data(), 1));
+  EXPECT_TRUE(net::SendAll(game, opening.data() + 1, opening.size() - 1));
+  std::string received(header.size() + data.size(), '\0');
+  EXPECT_TRUE(ReadExactly(game, received.data(), static_cast<int>(received.size())));
+  EXPECT_EQ(received, header + data);
+  net::CloseSocket(game);
+  viewer.Stop();
+}
+
+TEST(
+  OnlineReplayRelay,
+  LiveViewerCanCancelWhileWaitingForTheFirstBytes
+)
+{
+  EchoServer server(false, [](const std::string&) {
+    return std::vector<std::string>{};
+  }, {}, true);
+  scfa::online::ReplayRelaySettings settings;
+  settings.webSocketUrl = server.Url();
+  scfa::online::LiveReplayViewer viewer(settings);
+  viewer.Start({}, "5/1", "Viewer");
+  EXPECT_FALSE(viewer.Poll());
+  viewer.Start({}, "51", "Viewer");
+  ASSERT_TRUE(WaitUntil([&] {
+    return !server.Received().empty();
+  }));
+  EXPECT_EQ(viewer.Poll(), "");
+  viewer.Stop();
+  EXPECT_EQ(viewer.Poll(), "");
 }
 
 // --- platform::http: answers a server can get wrong ---------------------------------------------------------------

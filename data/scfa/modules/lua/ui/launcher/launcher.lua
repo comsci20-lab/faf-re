@@ -2831,11 +2831,17 @@ function Launcher:WatchReplay(path, onStatus)
     if not ok then
         return false, playable
     end
+    return self:StartReplay(playable)
+end
+
+function Launcher:StartReplay(playable, live)
     LOG('LAUNCHER: watching ' .. tostring(playable))
     if LaunchReplaySession(playable) ~= true then
-        return false, 'the game couldn\'t start this replay'
+        return false, live and 'The live stream is unavailable or requires different game files.' or
+            'the game couldn\'t start this replay'
     end
-    SetFrontEndData('replay_filename', playable)
+    -- A live viewer address is single-use and cannot be reopened as a saved replay.
+    SetFrontEndData('replay_filename', live and '' or playable)
     self:StopSounds()
     import('/scfa/modules/lua/ui/uiscale.lua').SetMainMenuVisible(false)
     Cleanup()
@@ -2843,9 +2849,77 @@ function Launcher:WatchReplay(path, onStatus)
     return true
 end
 
+--- Leave the menu battle before opening a stream. After the menu rebuilds, find the game again by its FAF id.
+function Launcher:WatchLiveReplay(uid)
+    if self.hosted or Battle.Leave('WatchLiveReplay', { uid }) then return end
+    if self.page ~= 'replays' then self:ShowPage('replays') end
+    local view = self.replaysView
+    if view.tab ~= 'live' then view:SetTab('live') end
+    view.liveList.selectedKey = uid
+    view:Refresh()
+    local item = view.selected
+    if not item or view:LiveReason(item) or view.liveRequest then return end
+
+    local request = {}
+    view.liveRequest = request
+    local function Active()
+        return current == self and self.page == 'replays' and view.liveRequest == request
+    end
+    local function Status(text, bad)
+        if not Active() then return end
+        if bad then view:CancelLive() end
+        view.liveMessage, view.liveError = text, bad
+        view:ShowDetails()
+    end
+    local function Connect()
+        if not Active() then return end
+        local ok, why = FafOnline_LiveReplay(uid)
+        if not ok then return Status(why, true) end
+        request.streaming = true
+        Status('Connecting to the live replay...')
+        ForkThread(function()
+            while Active() do
+                local ready, result = FafOnline_LiveReplay()
+                if not ready then return Status(result, true) end
+                if result ~= '' then
+                    local started, reason = self:StartReplay(result, true)
+                    if not started then Status(reason, true) end
+                    return
+                end
+                WaitSeconds(0.2)
+            end
+        end)
+    end
+    local function GetMods()
+        if not Active() then return end
+        local missing = {}
+        if item.mods and item.mods[1] then
+            local ok, installed = pcall(function() return import('/lua/mods.lua').AllMods() end)
+            if not ok or type(installed) ~= 'table' then
+                return Status('Could not check which sim mods are installed.', true)
+            end
+            for _, mod in item.mods do
+                if not installed[mod.uid] then table.insert(missing, mod.uid) end
+            end
+        end
+        if missing[1] then
+            local ok, why = self:FetchReplayMods(uid, missing, Status, Connect, Active)
+            if not ok then Status(why, true) end
+        else
+            Connect()
+        end
+    end
+    if item.map ~= '' and not Widgets.LocalScenario(item.map) then
+        local ok, why = self:FetchReplayMap(uid, item.map, Status, GetMods, Active)
+        if not ok then Status(why, true) end
+    else
+        GetMods()
+    end
+end
+
 --- A replay's map from FAF's map vault (its version by folder name), installed where the game sees it at once; then
 --- Watch goes on. A map the vault doesn't have: it says so, and Watch again tries the replay without it.
-function Launcher:FetchReplayMap(path, folder, onStatus)
+function Launcher:FetchReplayMap(path, folder, onStatus, resumeLive, active)
     local function Say(text, bad)
         if onStatus then
             pcall(onStatus, text, bad)
@@ -2870,6 +2944,7 @@ function Launcher:FetchReplayMap(path, folder, onStatus)
     Say('Looking for the map ' .. folder .. ' in FAF\'s map vault...')
     ForkThread(function()
         local state = Wait(id)
+        if active and not active() then return end
         local version = state and state.state == 'done' and state.data and state.data.data and state.data.data[1]
         local url = version and version.attributes and version.attributes.downloadUrl
         local failure = not url and ('FAF\'s map vault has no map ' .. folder) or nil
@@ -2882,11 +2957,12 @@ function Launcher:FetchReplayMap(path, folder, onStatus)
         end
         if failure then
             WARN('LAUNCHER: ' .. failure)
-            Say('Can\'t watch it yet: ' .. failure .. '. Watch again tries it without the map.', true)
+            Say('Can\'t watch it yet: ' .. failure .. (resumeLive and '.' or '. Watch again tries it without the map.'), true)
             return
         end
         LOG('LAUNCHER: installed the map ' .. folder .. ' for the replay')
         Widgets.ForgetScenario(folder)
+        if resumeLive then return resumeLive() end
         local ok, err = self:WatchReplay(path, onStatus)
         if not ok then
             Say('Can\'t watch it: ' .. tostring(err), true)
@@ -2897,7 +2973,7 @@ end
 
 --- A replay's sim mods from FAF's mod vault (each version by uid), installed where the game sees them at once; then
 --- Watch goes on. One the vault doesn't have: it says so, and Watch again plays without it.
-function Launcher:FetchReplayMods(path, uids, onStatus)
+function Launcher:FetchReplayMods(path, uids, onStatus, resumeLive, active)
     local function Say(text, bad)
         if onStatus then
             pcall(onStatus, text, bad)
@@ -2919,9 +2995,11 @@ function Launcher:FetchReplayMods(path, uids, onStatus)
     ForkThread(function()
         local failures = {}
         for index, uid in uids do
+            if active and not active() then return end
             Say('Getting the replay\'s sim mods from FAF\'s mod vault (' .. index .. ' of ' .. table.getn(uids) .. ')...')
             local id, why = FafLibrary_Api('/data/modVersion', { filter = 'uid=="' .. uid .. '"', ['page[size]'] = '1' })
             local state = id and Wait(id)
+            if active and not active() then return end
             local version = state and state.state == 'done' and state.data and state.data.data and state.data.data[1]
             local url = version and version.attributes and version.attributes.downloadUrl
             if url then
@@ -2937,10 +3015,11 @@ function Launcher:FetchReplayMods(path, uids, onStatus)
         if failures[1] then
             WARN('LAUNCHER: the replay\'s sim mods: ' .. table.concat(failures, ', '))
             Say('Can\'t watch it yet: ' .. table.getn(failures) .. ' sim mod(s) didn\'t download: ' ..
-                table.concat(failures, ', ') .. '. Watch again tries it without them.', true)
+                table.concat(failures, ', ') .. (resumeLive and '.' or '. Watch again tries it without them.'), true)
             return
         end
         LOG('LAUNCHER: installed the replay\'s sim mods')
+        if resumeLive then return resumeLive() end
         local ok, err = self:WatchReplay(path, onStatus)
         if not ok then
             Say('Can\'t watch it: ' .. tostring(err), true)
@@ -3326,6 +3405,9 @@ function Launcher:PlaceContent()
 end
 
 function Launcher:ShowPage(name)
+    if self.page == 'replays' and name ~= 'replays' and self.replaysView then
+        self.replaysView:CancelLive()
+    end
     -- The LAN page listens for games only while it shows.
     if self.page == 'lan' and name ~= 'lan' and self.lanView then
         self.lanView:Stop()

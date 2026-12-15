@@ -1,5 +1,5 @@
 -- The launcher's Replays page: replays on this computer (the game's own, FAF's client's, the launcher's downloads)
--- and FAF's replay vault, in the launcher's look. A list, a search, the selected replay's details with its players by
+-- and FAF's replay vault and live games. A list, a search, the selected replay's details with its players by
 -- team, and Watch (a vault replay downloads first). The engine reads the files and talks to FAF
 -- (moho/app/LauncherLibrary.cpp: FafLibrary_*); searches and downloads run on its threads and are asked after on each
 -- refresh.
@@ -138,6 +138,45 @@ local function AverageRating(players)
     return count > 0 and math.floor(total / count + 0.5) or nil
 end
 
+local function Elapsed(seconds)
+    if not seconds then return '-' end
+    return seconds < 1 and '0:00' or Length(seconds)
+end
+
+--- Running games from the signed-in lobby feed. The host's time in the lobby is not game time.
+function LiveItems(games, filter)
+    local items = {}
+    filter = string.lower(filter or '')
+    for _, game in games do
+        local uid = game.uid
+        if game.state == 'playing' and game.visibility == 'public' and not game.password and
+            type(uid) == 'string' and string.find(uid, '^[1-9]%d*$') then
+            local players = {}
+            for _, team in game.teams or {} do
+                local number = tonumber(team.team)
+                if number and number >= 0 then
+                    for _, player in team.players or {} do
+                        table.insert(players, { name = player.login, team = number,
+                            rating = player.rating, rated = player.rating ~= nil })
+                    end
+                end
+            end
+            local names = TeamsText(Teams(players))
+            if filter == '' or Contains(game.title, filter) or Contains(game.map, filter) or
+                Contains(game.host, filter) or Contains(names, filter) or Contains(Widgets.MapTitle(game.map), filter) then
+                table.insert(items, { key = uid, title = game.title, host = game.host, map = game.map,
+                    players = players, teamsText = names, featuredMod = game.featuredMod, mods = game.mods,
+                    elapsed = game.playingSeconds, delay = math.ceil(game.liveDelay or 0) })
+            end
+        end
+    end
+    table.sort(items, function(a, b)
+        if a.elapsed == b.elapsed then return a.key < b.key end
+        return (a.elapsed or -1) > (b.elapsed or -1)
+    end)
+    return items
+end
+
 --- The page. Returns its view; view:Refresh() runs while the page shows.
 function Build(launcher, page)
     local view = { tab = 'local', infos = {}, vaultItems = {}, vaultPage = 1, vaultPages = 0, vaultTotal = 0,
@@ -146,7 +185,8 @@ function Build(launcher, page)
 
     local title = Theme.Title(page, 'Replays', 24)
     LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-    view.tabs = Widgets.Tabs(page, { { 'local', 'On this computer' }, { 'vault', 'FAF vault' } }, function(key)
+    view.tabs = Widgets.Tabs(page, { { 'local', 'On this computer' }, { 'vault', 'FAF vault' },
+        { 'live', 'Live replays' } }, function(key)
         view:SetTab(key)
     end)
     view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
@@ -167,8 +207,9 @@ function Build(launcher, page)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
     view.search:OnChange(function()
-        if view.tab == 'local' then
-            view.localList.top = 1
+        if view.tab ~= 'vault' then
+            local list = view.tab == 'live' and view.liveList or view.localList
+            list.top = 1
             view:Refresh()
         end
     end)
@@ -311,6 +352,9 @@ function Build(launcher, page)
     listArea.Height:Set(function() return listArea.Bottom() - listArea.Top() end)
 
     local function Pick(item, double)
+        if view.tab == 'live' and view.selected ~= item then
+            view:CancelLive()
+        end
         view.selected = item
         view:ShowDetails()
         if double then
@@ -319,6 +363,10 @@ function Build(launcher, page)
     end
     view.localList = Widgets.VirtualList(listArea, {
         { 'Title', 0.24, function(item) return view:Title(item) end,
+            mapThumbnail = function(item)
+                local info = view:Info(item)
+                return info and info.map or nil
+            end,
             sort = function(item) return view:Known(item) and view:Title(item) or item.file end },
         { 'Map', 0.19, function(item) return view:MapText(item) end, C.muted,
             sort = function(item) return view:Known(item) and view:MapText(item) or '' end },
@@ -327,7 +375,7 @@ function Build(launcher, page)
     }, Pick, { sort = 'replays' })
     LayoutHelpers.FillParent(view.localList, listArea)
     view.vaultList = Widgets.VirtualList(listArea, {
-        { 'Title', 0.17, function(item) return item.title end },
+        { 'Title', 0.17, function(item) return item.title end, mapThumbnail = function(item) return item.map end },
         { 'Rating', 0.09, function(item)
             -- FAF's verdict on the game: rated (VALID) or why not, as the kit's badge.
             if not item.validity or item.validity == '' then
@@ -343,6 +391,18 @@ function Build(launcher, page)
         { 'Date', 0.15, function(item) return string.sub(item.when or '', 1, 10) end, C.subtle },
     }, Pick, { sort = false }) -- read page by page: a page sorted by itself would read as the whole vault
     LayoutHelpers.FillParent(view.vaultList, listArea)
+    view.liveList = Widgets.VirtualList(listArea, {
+        { 'Title', 0.26, function(item) return item.title end, mapThumbnail = function(item) return item.map end },
+        { 'Map', 0.20, function(item) return Widgets.MapTitle(item.map) end, C.muted },
+        { 'Teams', 0.31, function(item) return item.teamsText end, C.muted, sort = false },
+        { 'Elapsed', 0.11, function(item) return Elapsed(item.elapsed) end, C.subtle,
+            sort = function(item) return item.elapsed or -1 end },
+        { 'Replay', 0.12, function(item)
+            if item.delay > 0 then return { Length(item.delay), C.gold } end
+            return { 'Live', C.good }
+        end, kind = 'badge', sort = false },
+    }, Pick, { sort = 'liveReplays' })
+    LayoutHelpers.FillParent(view.liveList, listArea)
     view.empty = Theme.Text(listArea, '', 14, C.subtle)
     LayoutHelpers.AtCenterIn(view.empty, listArea)
     view.loader = Theme.Loader(listArea)
@@ -597,8 +657,10 @@ function Build(launcher, page)
     end
 
     function view:SetTab(key)
+        self:CancelLive()
         self.tab = key
         self.selected = nil
+        if key == 'live' then self.liveList.selectedKey = nil end
         if key == 'vault' then
             self:LoadFeaturedMods()
         end
@@ -777,9 +839,31 @@ function Build(launcher, page)
         self:Refresh()
     end
 
+    function view:CancelLive()
+        if self.liveRequest and self.liveRequest.streaming then
+            FafOnline_LiveReplay('')
+        end
+        self.liveRequest, self.liveMessage, self.liveError = nil, nil, nil
+    end
+
+    function view:LiveReason(item)
+        if launcher.hosted then return 'Leave your lobby before watching a live replay.' end
+        if not rawget(_G, 'FafOnline_LiveReplay') then return 'Live playback requires an updated FAF-RE engine.' end
+        if item.delay > 0 then return 'Available in ' .. Length(item.delay) .. ' after the five-minute delay.' end
+    end
+
     function view:Watch()
         local item = self.selected
         if not item then
+            return
+        end
+        if self.tab == 'live' then
+            if self.liveRequest then
+                self:CancelLive()
+                self:ShowDetails()
+            elseif not self:LiveReason(item) and not self.downloadJob then
+                launcher:WatchLiveReplay(item.key)
+            end
             return
         end
         if self.tab == 'vault' then
@@ -894,9 +978,11 @@ function Build(launcher, page)
     function view:ShowDetails()
         local item = self.selected
         Theme.SetVisible(self.details, true)
+        local live = self.tab == 'live'
+        self.watch:SetLabel(live and (self.liveRequest and 'Cancel' or 'Watch live') or 'Watch')
         if not item then
             self.mapFrame:SetMap(nil)
-            self.detailTitle:SetText('Pick a replay to see its players.', C.subtle)
+            self.detailTitle:SetText(live and 'Pick a live game to see its players.' or 'Pick a replay to see its players.', C.subtle)
             self.detailLines:SetText('')
             self:ShowTeams({}, '')
             self.detailNote:SetText('')
@@ -922,7 +1008,18 @@ function Build(launcher, page)
                 table.insert(lines, table.concat(parts, '  -  '))
             end
         end
-        if self.tab == 'local' then
+        if live then
+            title, map, players = item.title, item.map, item.players
+            table.insert(lines, Widgets.MapTitle(map))
+            table.insert(lines, 'Host: ' .. item.host)
+            table.insert(lines, 'Featured mod: ' .. item.featuredMod)
+            if item.elapsed then table.insert(lines, 'Elapsed: ' .. Elapsed(item.elapsed)) end
+            if item.mods and item.mods[1] then
+                local names = {}
+                for _, mod in item.mods do table.insert(names, mod.name) end
+                table.insert(lines, 'Mods: ' .. table.concat(names, ', '))
+            end
+        elseif self.tab == 'local' then
             local info = self:Info(item)
             title = self:Title(item)
             if info then
@@ -974,7 +1071,12 @@ function Build(launcher, page)
 
         local note = ''
         local canWatch = true
-        if self.tab == 'vault' then
+        if live then
+            Theme.SetVisible(self.download, false)
+            local reason = self:LiveReason(item)
+            canWatch = not reason or self.liveRequest ~= nil
+            note = self.liveMessage or reason or 'Live replays run five minutes behind the game.'
+        elseif self.tab == 'vault' then
             Theme.SetVisible(self.download, true)
             local have = self.downloaded and self.downloaded[item.id]
             self.download:SetEnabled(item.available and not have and not self.downloadJob)
@@ -988,14 +1090,13 @@ function Build(launcher, page)
             Theme.SetVisible(self.download, false)
         end
         self.watch:SetEnabled(canWatch and not self.downloadJob)
-        self.detailNote:SetText(note, C.muted)
+        self.detailNote:SetText(note, live and self.liveError and C.bad or C.muted)
     end
 
     function view:Refresh()
         self:Poll()
         local vault = self.tab == 'vault'
-        self.tabs:Set(self.tab, { ['local'] = self.localItems and table.getn(self.localItems) or nil,
-            vault = vault and self.vaultTotal > 0 and self.vaultTotal or nil })
+        local live = self.tab == 'live'
         Theme.SetVisible(self.player, vault)
         Theme.SetVisible(self.exact, vault)
         Theme.SetVisible(self.rated, vault)
@@ -1009,9 +1110,10 @@ function Build(launcher, page)
                 self.fields[entry[1]]:Refresh() -- their hints show again otherwise, after the filters were hidden
             end
         end
-        Theme.SetVisible(self.rescan, not vault)
-        Theme.SetVisible(self.localList, not vault)
+        Theme.SetVisible(self.rescan, self.tab == 'local')
+        Theme.SetVisible(self.localList, self.tab == 'local')
         Theme.SetVisible(self.vaultList, vault)
+        Theme.SetVisible(self.liveList, live)
         Theme.SetVisible(self.previous, vault)
         Theme.SetVisible(self.next, vault)
         Theme.SetVisible(self.pageText, vault)
@@ -1022,7 +1124,27 @@ function Build(launcher, page)
 
         local empty = ''
         local loading = false
-        if not Available() then
+        if live then
+            local status = launcher.lastStatus or {}
+            local filter = self.search.edit:GetText()
+            local items = {}
+            if not rawget(_G, 'FafOnline_Games') or status.signIn ~= 'signedin' then
+                empty = 'Sign in to FAF to see live replays.'
+            elseif status.lobby ~= 'signedin' then
+                empty = 'Waiting for the FAF lobby connection.'
+            else
+                items = LiveItems(FafOnline_Games(), filter)
+                if not items[1] then
+                    empty = filter ~= '' and 'No live game matches the search.' or 'No public games are running.'
+                end
+            end
+            self.liveList:SetItems(items)
+            self.selected = self.liveList:Selected()
+            if not self.selected then
+                self.liveList.selectedKey = nil
+                self:CancelLive()
+            end
+        elseif not Available() then
             empty = 'This build of the game has no replay library.'
         elseif vault then
             if self.searchJob and table.getn(self.vaultItems) == 0 then
@@ -1069,12 +1191,16 @@ function Build(launcher, page)
             end
             self.localList:SetItems(shown)
         end
+        self.tabs:Set(self.tab, { ['local'] = self.localItems and table.getn(self.localItems) or nil,
+            vault = vault and self.vaultTotal > 0 and self.vaultTotal or nil,
+            live = live and table.getn(self.liveList.items) or nil })
         Theme.SetText(self.empty, empty)
         Theme.SetVisible(self.loader, loading)
-        Theme.SetText(self.footer, self.status ~= '' and self.status or (vault and
+        Theme.SetText(self.footer, live and 'Double-click a live game to watch. The countdown shows when viewing opens.' or
+            self.status ~= '' and self.status or (vault and
             'Double-click a game to download and watch its replay.' or
             'Double-click a replay to watch it.'))
-        Theme.SetColor(self.footer, self.statusColor)
+        Theme.SetColor(self.footer, live and C.subtle or self.statusColor)
         self:ShowDetails()
     end
 

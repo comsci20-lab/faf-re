@@ -67,6 +67,8 @@ namespace scfa::online
     std::vector<std::pair<std::string, std::string>> simMods; ///< uid, name
     /// When the host opened it (`hosted_at`), in seconds since 1970 UTC.
     std::optional<std::int64_t> hostedAt;
+    /// Game start (FAF's launched_at, fractional Unix seconds), separate from time in the lobby.
+    std::optional<double> launchedAt;
     /// Each team's number and its players' logins, as game_info's "teams" has them (team 1 is "no team" in FFA).
     std::vector<std::pair<std::string, std::vector<std::string>>> teams;
   };

@@ -17,6 +17,35 @@ namespace scfa::online
     constexpr auto kFlushTime = std::chrono::seconds(60);
     constexpr auto kFirstBackoff = std::chrono::seconds(2);
     constexpr auto kMaxBackoff = std::chrono::seconds(30);
+
+    /** Each upload or live viewer needs its own single-use address. Never log the returned URL. */
+    std::expected<std::string, std::string> ReplayAddress(
+      const ReplayRelaySettings& settings,
+      const ReplayRelay::TokenSource& tokens
+    )
+    {
+      const auto token = tokens ? tokens() : std::expected<std::string, std::string>();
+      if (!token || (token->empty() && settings.webSocketUrl.empty())) {
+        return std::unexpected("Sign in to FAF to access the replay service.");
+      }
+      if (!settings.webSocketUrl.empty()) {
+        return settings.webSocketUrl;
+      }
+      platform::http::Call call;
+      call.url = settings.userServiceUrl + "/replay/access";
+      call.headers = "Accept: application/json\r\nAuthorization: Bearer " + *token + "\r\n";
+      call.userAgent = settings.userAgent;
+      long status = 0;
+      std::string body;
+      if (!platform::http::Request(call, status, body)) {
+        return std::unexpected("FAF's replay service could not be reached.");
+      }
+      const auto answer = ParseJson(body);
+      if (status != 200 || !answer || answer->String("accessUrl").empty()) {
+        return std::unexpected("The FAF user service answered " + std::to_string(status) + " without a replay link.");
+      }
+      return answer->String("accessUrl");
+    }
   } // namespace
 
   ReplayRelay::ReplayRelay(
@@ -115,37 +144,13 @@ namespace scfa::online
       if (std::chrono::steady_clock::now() < mNextTry) {
         return false; // a failure a moment ago: the bytes wait for the next try
       }
-      std::string url = mSettings.webSocketUrl;
-      std::string token;
-      if (url.empty() || mTokens) {
-        const auto got = mTokens ? mTokens() : std::expected<std::string, std::string>(std::unexpected("no tokens"));
-        if (!got) {
-          Failed("no FAF sign-in: " + got.error());
-          return false;
-        }
-        token = *got;
+      const auto url = ReplayAddress(mSettings, mTokens);
+      if (!url) {
+        Failed(url.error());
+        return false;
       }
-      if (url.empty()) {
-        platform::http::Call call;
-        call.url = mSettings.userServiceUrl + "/replay/access";
-        call.headers = "Accept: application/json\r\nAuthorization: Bearer " + token + "\r\n";
-        call.userAgent = mSettings.userAgent;
-        long status = 0;
-        std::string body;
-        const auto sent = platform::http::Request(call, status, body);
-        const auto answer =
-          sent ? ParseJson(body) : std::expected<JsonNode, std::string>(std::unexpected(sent.error()));
-        if (!sent || status != 200 || !answer || answer->String("accessUrl").empty()) {
-          Failed(
-            "the replay service's address: " +
-            (sent ? "the user service answered " + std::to_string(status) : sent.error())
-          );
-          return false;
-        }
-        url = answer->String("accessUrl");
-      }
-      if (const auto opened = mSocket.Open(url, {}, mSettings.userAgent); !opened) {
-        Failed("the replay service: " + opened.error());
+      if (!mSocket.Open(*url, {}, mSettings.userAgent)) {
+        Failed("could not connect to the replay service");
         return false;
       }
       mConnected = true;
@@ -225,5 +230,161 @@ namespace scfa::online
     mDone = true;
     mAllSent = allSent;
     mDoneSignal.notify_all();
+  }
+
+  LiveReplayViewer::LiveReplayViewer(
+    ReplayRelaySettings settings
+  )
+    : mSettings(std::move(settings))
+  {
+    (void)link::SocketsInit();
+  }
+
+  LiveReplayViewer::~LiveReplayViewer()
+  {
+    Stop();
+  }
+
+  void LiveReplayViewer::Start(
+    ReplayRelay::TokenSource tokens,
+    std::string uid,
+    std::string viewer
+  )
+  {
+    Stop();
+    if (
+      uid.empty() || uid.size() > 20 || uid.find_first_not_of("0123456789") != std::string::npos || viewer.empty() ||
+      viewer.size() > 64 ||
+      viewer.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != std::string::npos
+    ) {
+      std::lock_guard lock(mLock);
+      mResult = std::unexpected("Invalid FAF game number or player name.");
+      return;
+    }
+    mStop = false;
+    mThread = std::thread([this, tokens = std::move(tokens), path = "/" + uid + "/" + viewer + ".scfareplay"] {
+      Run(tokens, path);
+      mSocket.Close();
+    });
+  }
+
+  std::expected<std::string, std::string> LiveReplayViewer::Poll()
+  {
+    std::lock_guard lock(mLock);
+    return mResult;
+  }
+
+  void LiveReplayViewer::Stop()
+  {
+    mStop = true;
+    mSocket.Close(); // ends a blocked Receive
+    if (mThread.joinable()) {
+      mThread.join();
+    }
+    std::lock_guard lock(mLock);
+    mResult = std::string{};
+  }
+
+  void LiveReplayViewer::Run(
+    const ReplayRelay::TokenSource& tokens,
+    const std::string& path
+  )
+  {
+    using namespace std::chrono_literals;
+    using Clock = std::chrono::steady_clock;
+    const auto fail = [this](const std::string& why) {
+      std::lock_guard lock(mLock);
+      mResult = std::unexpected(why);
+    };
+    const auto url = ReplayAddress(mSettings, tokens);
+    if (!url) {
+      return fail(url.error());
+    }
+    const std::string request = "G" + path + '\0';
+    if (mStop || !mSocket.Open(*url, {}, mSettings.userAgent) || mStop || !mSocket.SendBinary(request)) {
+      return fail("Could not connect to the live replay service.");
+    }
+    // A delayed or unavailable replay must not leave the launcher for a blocking read in the engine.
+    std::string bytes;
+    const auto receive = [&] {
+      const auto got = mSocket.Receive(bytes);
+      return got && *got == platform::http::WebSocket::Received::Message;
+    };
+    while (!mStop && bytes.empty()) {
+      if (!receive()) {
+        return fail("FAF has no live replay available for this game yet.");
+      }
+    }
+    if (mStop) {
+      return;
+    }
+    link::SocketHandle listener = link::ListenTcp("127.0.0.1", 0);
+    if (listener == link::kInvalidSocket) {
+      return fail("Could not open the local replay connection.");
+    }
+    link::SetNonBlocking(listener);
+    {
+      std::lock_guard lock(mLock);
+      mResult = "gpgnet://127.0.0.1:" + std::to_string(link::LocalPort(listener)) + path;
+    }
+    // Only the expected engine opening gets this stream. Discard other connections and partial requests.
+    link::SocketHandle game = link::kInvalidSocket;
+    const auto until = Clock::now() + 30s;
+    while (!mStop && Clock::now() < until) {
+      const int ready = link::WaitReadable(listener, 100);
+      if (ready < 0) {
+        break;
+      }
+      if (!ready || (game = ::accept(listener, nullptr, nullptr)) == link::kInvalidSocket) {
+        continue;
+      }
+      link::SetNonBlocking(game);
+      link::NoSigPipe(game);
+      std::string opening(request.size(), '\0');
+      std::size_t offset = 0;
+      const auto limit = std::min(until, Clock::now() + 3s);
+      while (!mStop && offset < opening.size() && Clock::now() < limit) {
+        const int readable = link::WaitReadable(game, 100);
+        if (readable == 0) {
+          continue;
+        }
+        const int n = readable < 0
+          ? -1
+          : static_cast<int>(::recv(game, opening.data() + offset, static_cast<int>(opening.size() - offset), 0));
+        if (n <= 0) {
+          break;
+        }
+        offset += static_cast<std::size_t>(n);
+      }
+      if (offset == opening.size() && opening == request) {
+        break;
+      }
+      link::CloseSocket(game);
+    }
+    link::CloseSocket(listener);
+    if (game == link::kInvalidSocket) {
+      return fail("The game did not open the live replay in time.");
+    }
+    // Let the TCP connection apply back pressure. Keep only one WebSocket message and stay cancellable when paused.
+    while (!mStop) {
+      std::size_t sent = 0;
+      while (!mStop && sent < bytes.size()) {
+        const int n = static_cast<int>(
+          ::send(game, bytes.data() + sent, static_cast<int>(std::min(kChunk, bytes.size() - sent)), link::kSendFlags)
+        );
+        if (n > 0) {
+          sent += static_cast<std::size_t>(n);
+        } else if (n < 0 && link::WouldBlock(link::LastSocketError())) {
+          std::this_thread::sleep_for(20ms);
+        } else {
+          link::CloseSocket(game);
+          return;
+        }
+      }
+      if (mStop || !receive()) {
+        break;
+      }
+    }
+    link::CloseSocket(game);
   }
 } // namespace scfa::online

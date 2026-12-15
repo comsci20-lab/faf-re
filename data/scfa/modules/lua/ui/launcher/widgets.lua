@@ -1147,6 +1147,7 @@ end
 --- onPick(item, double). A column with kind = 'player' draws a PlayerTag (flag, [clan], name) from text(item), which
 --- then gives { login, country, clan, color } (or nil); the launcher's lists show players that way everywhere. A column
 --- with kind = 'badge' draws a Theme.Tag from text(item), which gives { text, color } (or nil for none).
+--- One text column can supply mapThumbnail(item), a map folder to preview beside the text of visible rows only.
 ---
 --- A click on a column's title sorts by it (SortState): by the column's text, or by key(item) of a column with
 --- sort = key. A column with sort = false doesn't. opts.sort = false: no sorting (a list with sections, or of one
@@ -1174,7 +1175,13 @@ function VirtualList(parent, columns, onPick, opts)
     list.rows = {}
     list.selectedKey = false
     list.hoverRow = false
-    local rowHeight = 28
+    local mapColumn
+    for c, column in columns do
+        if column.mapThumbnail then
+            mapColumn = c
+        end
+    end
+    local rowHeight = mapColumn and 38 or 28
 
     local header = Group(list)
     LayoutHelpers.AtLeftTopIn(header, list, 0, 0)
@@ -1201,7 +1208,7 @@ function VirtualList(parent, columns, onPick, opts)
         local least = {}
         for i = 1, count do
             local advance = titles[i] and titles[i]:GetStringAdvance(string.upper(columns[i][1])) or 0
-            least[i] = math.max(advance + Scale(18), Scale(columns[i].least or 0))
+            least[i] = math.max(advance + Scale(i == mapColumn and 56 or 18), Scale(columns[i].least or 0))
         end
         local shown = count
         local function Sum(from, to, values)
@@ -1311,7 +1318,15 @@ function VirtualList(parent, columns, onPick, opts)
                 cell = Theme.Cell(row, 13, column[4] or C.text)
                 cell.Left:Set(Edge(c, body, false))
                 cell.Right:Set(Edge(c, body, true))
-                if column.thumbnail then
+                if c == mapColumn then
+                    local frame = Theme.Panel(row, 'ff060d13', C.line)
+                    LayoutHelpers.SetDimensions(frame, 32, 32)
+                    frame.Left:Set(Edge(c, body, false))
+                    LayoutHelpers.AtVerticalCenterIn(frame, row)
+                    MapPicture(frame)
+                    row.mapFrame = frame
+                    cell.Left:Set(function() return math.min(frame.Right() + Scale(6), cell.Right()) end)
+                elseif column.thumbnail then
                     local left = Edge(c, body, false)
                     row.thumbnail = Thumbnail(row, 22, left)
                     cell.Left:Set(function() return left() + Scale(28) end)
@@ -1443,6 +1458,11 @@ function VirtualList(parent, columns, onPick, opts)
         for i, row in self.rows do
             local item = self.shown[self.top + i - 1]
             row.item = item
+            if row.mapFrame then
+                local visible = item ~= nil and row.mapFrame.Right() <= row.cells[mapColumn].Right()
+                Theme.SetVisible(row.mapFrame, visible)
+                row.mapFrame:SetMap(visible and columns[mapColumn].mapThumbnail(item) or nil)
+            end
             if item then
                 local selected = item.key == self.selectedKey
                 for c, column in columns do
