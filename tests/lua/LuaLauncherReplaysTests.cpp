@@ -70,6 +70,7 @@ namespace
       end
       setmetatable(ui, { __index = function() return Control end })
       ui.GetFromCurrentProfile = Noop
+      function ui.Low() return false end
       function ui.SetVisible(control, visible) control.visible = visible end
       function ui.SetText(control, text) control.text = text end
       function ui.Button(parent, label, click)
@@ -81,6 +82,8 @@ namespace
         return { pick = pick, menu = opts.onContext }
       end
       widgets.MapPicture, widgets.Tabs, widgets.PlayerTag = Noop, Control, Control
+      function widgets.Heading() return edge end
+      function widgets.ListAndDetails() return Control(), Control() end
       function widgets.ScrollMark(area) teamArea = area return { Update = Noop } end
       function widgets.Dropdown(row, items, callback) command, choose = items[1][1], callback end
       function GetSystemTimeSeconds() return 1 end
@@ -110,9 +113,15 @@ namespace
     EXPECT_TRUE(Bool("return not linkRow.visible and command == nil and view.link == nil"));
     Run(R"(
       for i = 1, 6 do first.players[i] = { name = 'Player' .. i, team = 2 } end
+      first.players[1].rated, first.players[1].rating = true, 1563.6319580078
+      first.players[2].rated, first.players[2].rating = true, 1273.0889892578
       view.vaultList.pick(first, false)
-      teamArea:ScrollTo(10)
     )");
+    EXPECT_EQ(Str("return view.teamRows[1].value.text"), "avg 1418");
+    EXPECT_EQ(Str("return view.teamRows[2].value.text"), "1564");
+    EXPECT_EQ(Str("return view.teamRows[3].value.text"), "1273");
+    EXPECT_EQ(Str("return view.teamRows[4].value.text"), "");
+    Run("teamArea:ScrollTo(10)");
     EXPECT_TRUE(Bool("return table.getn(view.teamRows) == 4 and teamArea.top == 4"));
     Run("view.vaultList.pick(second, false)");
     EXPECT_EQ(Num("return teamArea.top"), 1);

@@ -686,8 +686,8 @@ function Build(launcher, page)
                     color = player.change >= 0 and C.good or C.bad
                 end
                 local winner = (ffa and player.won) and 'WINNER' or nil
-                Line(player.name, C.text, not low and winner or nil,
-                    low and winner or player.rated and tostring(player.rating) or nil, C.gold, change, color, 12, player)
+                local rating = player.rated and tostring(math.floor(player.rating + 0.5)) or nil
+                Line(player.name, C.text, not low and winner or nil, low and winner or rating, C.gold, change, color, 12, player)
             end
             if i < table.getn(teams) and not low then
                 Line('', C.text)
