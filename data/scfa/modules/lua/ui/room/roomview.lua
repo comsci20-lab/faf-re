@@ -1273,7 +1273,9 @@ end
 function LobbyView:AddChat(name, text, color)
     table.insert(self.chat, { name = name, text = text, color = color })
     if table.getn(self.chat) > 200 then
-        table.remove(self.chat, 1)
+        local oldest = table.remove(self.chat, 1)
+        -- Count only retained lines so incoming messages still anchor a scrolled history at the cap.
+        self.chatCount = self.chatCount - (oldest.lines and table.getn(oldest.lines) or 0)
     end
     if name and self.sides and self.side ~= 'chat' then
         self.unread = self.unread + 1
@@ -1362,6 +1364,7 @@ function LobbyView:PaintChat()
     end
     self.chatBack = math.max(0, math.min(self.chatBack, count - fit))
     self.chatCount = count
+    if self.chatMark then self.chatMark:Update() end
     for i = 1, fit do
         self:ChatRow(i)
     end
@@ -1820,22 +1823,28 @@ function LobbyView:Build()
     self.chatFit = 0
     self.chatBack = 0
     self.chatCount = 0
-    -- Older lines than the panel has room for: a finger and the wheel go back to them.
+    -- Unlike retail, the new room shares one scroll position across dragging, touch and the wheel.
     local history = Group(chat)
     history.Left:Set(chat.Left)
-    history.Right:Set(chat.Right)
-    history.Top:Set(chat.Top)
+    history.Right:Set(function() return chat.Right() - Scale(4) end)
+    history.Top:Set(function() return view:ChatRowTop(1) end)
     history.Bottom:Set(field.Top)
     Theme.SizeFromEdges(history)
     function history:Scrolled()
         local shown = math.min(view.chatFit, view.chatCount)
         return view.chatCount - view.chatBack - shown + 1, shown, view.chatCount
     end
-    Widgets.FollowFinger(history, history, function(first)
-        local _, shown, total = history:Scrolled()
-        view.chatBack = total - shown + 1 - first
-        view:PaintChat()
-    end)
+    function history:ScrollTo(first)
+        local _, shown, total = self:Scrolled()
+        local last = total - shown + 1
+        local back = last - math.max(1, math.min(first, last))
+        if back ~= view.chatBack then
+            view.chatBack = back
+            view:PaintChat()
+        end
+    end
+    self.chatMark = Widgets.ScrollMark(history, history)
+    self.chatMark:Update()
     Theme.WheelArea(history, function(up) history:ScrollLines('Vert', up and -3 or 3) end)
 
     -- Right: map, mods and restrictions, options.
